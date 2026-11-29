@@ -36,7 +36,7 @@ export function MobileNav({ nav, services, ctaLabel }: { nav: SiteNavResponse; s
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
-      <SheetTrigger render={<Button variant="ghost" size="icon" className="-ml-2 text-ink hover:bg-surface hover:text-brand-900 lg:hidden" aria-label="Open the menu" />}>
+      <SheetTrigger render={<Button variant="ghost" size="icon" className="-ml-2 text-white hover:bg-white/10 hover:text-white lg:hidden" aria-label="Open the menu" />}>
         <Menu />
       </SheetTrigger>
       <SheetContent side="right" className="w-full max-w-sm overflow-y-auto bg-panel">
@@ -45,7 +45,7 @@ export function MobileNav({ nav, services, ctaLabel }: { nav: SiteNavResponse; s
         </SheetHeader>
         <nav className="grid gap-1 px-4 pb-6">
           {nav.categories.some((c) => isGamingCategory(c.slug)) && (
-            <Link href="/gaming" onClick={close} className="mb-1 flex items-center gap-3 rounded-xl bg-[#0b0e14] px-3.5 py-3 text-[#2fcf7a]">
+            <Link href="/gaming" onClick={close} className="mb-1 flex items-center gap-3 rounded-xl bg-[#12043f] px-3.5 py-3 text-[#c8ff00]">
               <Gamepad2 className="size-5 shrink-0" />
               <span className="grid flex-1 leading-tight">
                 <span className="text-base font-semibold">Gaming</span>

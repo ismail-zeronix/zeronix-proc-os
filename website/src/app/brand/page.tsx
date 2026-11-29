@@ -8,19 +8,18 @@ import { Photo } from "@/components/brand/photo";
 export const metadata: Metadata = { title: "Brand system", robots: { index: false, follow: false }, alternates: { canonical: "/brand" } };
 
 const COLOURS = [
-  { name: "cta", hex: "#0f9d58", use: "Header bar, large green fills", cls: "bg-cta text-on-brand" },
-  { name: "brand-900", hex: "#0a8443", use: "Buttons, links, active states", cls: "bg-brand-900 text-on-brand" },
-  { name: "brand-800", hex: "#087236", use: "Hover on green", cls: "bg-brand-800 text-on-brand" },
-  { name: "brand-700", hex: "#0b8f47", use: "Icons and accents", cls: "bg-brand-700 text-white" },
-  { name: "brand-950", hex: "#05532a", use: "Deep green text on tints", cls: "bg-brand-950 text-white" },
-  { name: "highlight", hex: "#d6f5e3", use: "Mint: badges, text on green", cls: "bg-highlight text-brand-950" },
-  { name: "surface", hex: "#e8f5ee", use: "Icon circles, soft cards", cls: "bg-surface text-brand-950" },
-  { name: "surface-soft", hex: "#f5f6f8", use: "Grey wells and steps", cls: "bg-surface-soft text-ink" },
-  { name: "page", hex: "#f2f3f5", use: "Home page background", cls: "bg-page text-ink border border-line" },
+  { name: "brand-950", hex: "#1b075c", use: "Deep Purple: header, bands, footer", cls: "bg-brand-950 text-white" },
+  { name: "brand-900", hex: "#493cd8", use: "Royal Violet: buttons, links, active", cls: "bg-brand-900 text-on-brand" },
+  { name: "brand-800", hex: "#3a2eb8", use: "Hover on violet", cls: "bg-brand-800 text-on-brand" },
+  { name: "highlight", hex: "#c8ff00", use: "Electric Lime: ON PURPLE ONLY", cls: "bg-highlight text-brand-950" },
+  { name: "accent-line", hex: "#8475ec", use: "Lavender: strokes, accents", cls: "bg-accent-line text-white" },
+  { name: "band-soft", hex: "#241657", use: "Dark Ink cards on a band", cls: "bg-band-soft text-white" },
+  { name: "surface", hex: "#e9e5ff", use: "Soft Violet: icon circles, wells", cls: "bg-surface text-brand-950" },
+  { name: "page", hex: "#f5f3ff", use: "Frost: home background, wells", cls: "bg-page text-ink border border-line" },
   { name: "canvas", hex: "#ffffff", use: "Panels and pages", cls: "bg-canvas text-ink border border-line" },
-  { name: "ink", hex: "#1d2330", use: "Body text, slate banner", cls: "bg-ink text-white" },
-  { name: "muted", hex: "#666e7a", use: "Secondary text", cls: "bg-muted-ink text-white" },
-  { name: "line", hex: "#e5e7eb", use: "Borders, dividers", cls: "bg-line text-ink" },
+  { name: "ink", hex: "#241657", use: "Dark Ink: body text", cls: "bg-ink text-white" },
+  { name: "muted", hex: "#615c7e", use: "Secondary text", cls: "bg-muted-ink text-white" },
+  { name: "line", hex: "#e4e0f3", use: "Borders, dividers", cls: "bg-line text-ink" },
 ];
 
 function Block({ n, title, children }: { n: string; title: string; children: React.ReactNode }) {
@@ -65,7 +64,7 @@ export default function BrandPage() {
       <div className="container-site py-6 sm:py-8">
         <Tag>Brand system</Tag>
         <h1 className="mt-5 max-w-3xl text-h1">The rules every page of zeronixtech.com follows.</h1>
-        <p className="mt-4 max-w-2xl text-lead text-muted-ink">Written in website/BRAND.md. A bright green store in the noon.com style: green header, grey home page with white panels, slate text, rectangular buttons, icon categories. No lime, no dark-green bands, no gradients.</p>
+        <p className="mt-4 max-w-2xl text-lead text-muted-ink">Written in website/BRAND.md. Deep Purple header, Frost home page with white panels, Royal Violet buttons, Dark Ink text, Electric Lime as the spark on purple. Manrope Medium / SemiBold (Noto Sans Arabic for Arabic). No gradients, no glows.</p>
       </div>
 
       <Block n="01" title="Logo">
@@ -73,11 +72,11 @@ export default function BrandPage() {
           <div className="grid h-40 place-items-center rounded-card bg-panel">
             <Logo />
           </div>
-          <div className="grid h-40 place-items-center rounded-card bg-cta">
+          <div className="grid h-40 place-items-center rounded-card bg-brand-950">
             <Logo onDark />
           </div>
           <div className="grid h-40 place-items-center gap-2 rounded-card bg-surface">
-            <LogoMark className="size-16" />
+            <LogoMark className="h-16 w-auto" />
           </div>
         </div>
       </Block>
@@ -94,17 +93,17 @@ export default function BrandPage() {
             </div>
           ))}
         </div>
-        <p className="mt-6 text-sm text-muted-ink">About 70% white and grey, 20% green, 10% mint and slate. Green text only in the darker brand-900 shade; white text on green fills. No lime, purple, glows or gradients.</p>
+        <p className="mt-6 text-sm text-muted-ink">About 65% white and Frost, 25% purple and violet, 10% lime and lavender. White text on violet and purple fills. Lime is a fill or text on Deep Purple or violet only, never on white (1.2:1). Lavender is decorative, not small text on white.</p>
       </Block>
 
       <Block n="03" title="Typography">
         <div className="grid gap-8 rounded-card bg-panel p-8">
           <div>
-            <p className="text-xs text-muted-ink">Display · Manrope 500</p>
+            <p className="text-xs text-muted-ink">Display · Manrope 600</p>
             <p className="font-heading text-display font-semibold">Business IT, matched to your industry.</p>
           </div>
           <div>
-            <p className="text-xs text-muted-ink">H2 · Manrope 500</p>
+            <p className="text-xs text-muted-ink">H2 · Manrope 600</p>
             <p className="font-heading text-h2 font-semibold">Every team works differently.</p>
           </div>
           <div>

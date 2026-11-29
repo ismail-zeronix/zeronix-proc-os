@@ -4,44 +4,50 @@
 @plugin "@tailwindcss/typography";
 
 /*
- * Zeronix Tech theme (owner, 2026-11-22): a bright green store in the style of noon.com. Green header bar, grey home
- * page with white section panels, neutral slate text, NO lime and no dark-green bands. Overrides BRAND.md colours.
+ * Zeronix Tech theme (owner, 2026-11-29): the brand palette Deep Purple #1B075C, Royal Violet #493CD8, Electric Lime
+ * #C8FF00, Lavender #8475EC, Soft Violet #E9E5FF, Frost #F5F3FF, Dark Ink #241657. Fonts Manrope (+ Noto Sans Arabic).
+ * Deep Purple header, Frost home page with white panels, Royal Violet buttons. LIME ONLY ON DEEP PURPLE (or violet):
+ * never as text or a fill on white or Frost (1.2:1). Overrides BRAND.md colours.
  * Components use ROLE names, never colour names, so a theme is only the --zx-* values below:
- *   brand-900 = THE green: primary buttons, links, active states (white text on it passes AA)
- *   brand-800 = its hover (darker) | brand-700 = icons and accents | brand-950 = deep green text on green tints
- *   cta = the bright header / large-fill green (white text on it only when large or bold) | cta-strong = its hover
- *   highlight = pale mint (badges, text on green) | surface = green tint (icon circles, wells)
- *   surface-soft = neutral grey well | page = the grey home background | canvas = white | ink / muted-ink / line
- *   panel = section panels and cards (white) | on-brand = text on a brand-900 / cta fill
- *   band = green bands and promo cards | band-soft = cards on a band | band-btn(-ink, -hover) = the button on a band
+ *   brand-900 = Royal Violet: primary buttons, links, active states (white text on it 7.2:1)
+ *   brand-800 = its hover (darker) | brand-700 = icons and accents | brand-950 = Deep Purple: header, deep text on tints
+ *   cta = large violet fills, bullets, step numbers (white text) | cta-strong = its hover
+ *   highlight = Electric Lime, ON DARK ONLY (eyebrows, icons, one word on a purple band, header badges)
+ *   accent-line = Lavender: decorative strokes and accents (not small text on white, 3.7:1)
+ *   surface = Soft Violet tint (icon circles, wells) | surface-soft = Frost well | page = Frost home background
+ *   canvas = white | ink (Dark Ink) / muted-ink / line | panel = section panels and cards (white)
+ *   on-brand = text on a brand-900 / cta / band fill | top-strip = the thin bar above the desktop header
+ *   band = Deep Purple bands and promo cards | band-soft = cards on a band | band-btn(-ink, -hover) = the lime button on a band
  */
 :root {
-  --zx-brand-950: #05532a;
-  --zx-brand-900: #0a8443;
-  --zx-brand-800: #087236;
-  --zx-brand-700: #0b8f47;
-  --zx-cta: #0f9d58;
-  --zx-cta-strong: #0d8c4e;
-  --zx-highlight: #d6f5e3;
-  --zx-surface: #e8f5ee;
-  --zx-surface-soft: #f5f6f8;
-  --zx-page: #f2f3f5;
+  --zx-brand-950: #1b075c;
+  --zx-brand-900: #493cd8;
+  --zx-brand-800: #3a2eb8;
+  --zx-brand-700: #493cd8;
+  --zx-cta: #493cd8;
+  --zx-cta-strong: #3a2eb8;
+  --zx-highlight: #c8ff00;
+  --zx-accent: #8475ec;
+  --zx-surface: #e9e5ff;
+  --zx-surface-soft: #f5f3ff;
+  --zx-page: #f5f3ff;
   --zx-canvas: #ffffff;
-  --zx-ink: #1d2330;
-  --zx-muted-ink: #666e7a;
-  --zx-line: #e5e7eb;
+  --zx-ink: #241657;
+  --zx-muted-ink: #615c7e;
+  --zx-line: #e4e0f3;
   --zx-panel: #ffffff;
   --zx-on-brand: #ffffff;
-  --zx-band: #0a8443;
-  --zx-band-soft: #087236;
-  --zx-band-btn: #ffffff;
-  --zx-band-btn-ink: #0a8443;
-  --zx-band-btn-hover: #d6f5e3;
+  --zx-band: #1b075c;
+  --zx-band-soft: #241657;
+  --zx-band-btn: #c8ff00;
+  --zx-band-btn-ink: #1b075c;
+  --zx-band-btn-hover: #d6ff4d;
+  --zx-top-strip: #12043f;
 }
 
 @theme inline {
-  --font-sans: var(--font-body);
-  --font-heading: var(--font-display);
+  --font-sans: var(--font-arabic), var(--font-body);
+  --font-heading: var(--font-arabic), var(--font-display);
 
   --color-brand-950: var(--zx-brand-950);
   --color-brand-900: var(--zx-brand-900);
@@ -50,6 +56,8 @@
   --color-cta: var(--zx-cta);
   --color-cta-strong: var(--zx-cta-strong);
   --color-highlight: var(--zx-highlight);
+  --color-accent-line: var(--zx-accent);
+  --color-top-strip: var(--zx-top-strip);
   --color-surface: var(--zx-surface);
   --color-surface-soft: var(--zx-surface-soft);
   --color-page: var(--zx-page);
@@ -94,7 +102,7 @@
   --radius-card: 0.75rem;
   --radius-frame: 1rem;
 
-  --shadow-lift: 0 1px 2px rgb(16 28 22 / 0.04), 0 8px 24px -12px rgb(16 28 22 / 0.18);
+  --shadow-lift: 0 1px 2px rgb(27 7 92 / 0.04), 0 8px 24px -12px rgb(27 7 92 / 0.2);
 
   /*
    * Type scale: a standard store scale (about 1.2 steps), phone size at 390 px, desktop size from about 1200 px.
@@ -133,9 +141,8 @@
   body {
     @apply bg-canvas font-sans text-ink antialiased;
     font-size: 0.875rem;
-    font-weight: 400;
+    font-weight: 500;
     line-height: 1.55;
-    font-feature-settings: "cv11", "ss01";
     text-rendering: optimizeLegibility;
     font-optical-sizing: auto;
   }
@@ -333,11 +340,11 @@
 
 
 /*
- * Gaming pages (owner 2026-11-22: white background, but it must feel like gaming). Flat store green on white, near-black
+ * Gaming pages: a Deep Purple hero stage with lime (owner 2026-11-29), then white sections. Flat brand violet on white, purple-black
  * ink, and a few game-UI cues: HUD corner brackets, a faint grid, cut-corner shapes and a ticker of game titles.
  */
 @layer components {
-  /* green corner brackets (top-left, bottom-right) that reach further on hover; put on a positioned box */
+  /* violet corner brackets (top-left, bottom-right) that reach further on hover; put on a positioned box */
   .gx-frame {
     position: relative;
   }
@@ -384,6 +391,11 @@
     background-size: 32px 32px;
     mask-image: linear-gradient(to bottom, #000 55%, transparent);
   }
+  /* lime brackets for a frame on the purple stage */
+  .gx-frame-lime::before,
+  .gx-frame-lime::after {
+    border-color: var(--color-highlight);
+  }
   /* cut top-left and bottom-right corners: buttons, badges */
   .gx-cut {
     clip-path: polygon(0.5rem 0, 100% 0, 100% calc(100% - 0.5rem), calc(100% - 0.5rem) 100%, 0 100%, 0 0.5rem);
@@ -412,4 +424,46 @@
   to {
     transform: translateX(-50%);
   }
+}
+
+/*
+ * The IT-services artwork was drawn in the old green theme (green panels, lime swooshes). Until new pictures exist,
+ * .tint-brand turns its colours to the brand violet (mix-blend hue keeps light and shade; greys and white stay as
+ * they are). Put it on the element that holds the picture.
+ */
+.tint-brand {
+  position: relative;
+  isolation: isolate;
+}
+.tint-brand::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: var(--color-brand-900);
+  mix-blend-mode: hue;
+  pointer-events: none;
+}
+
+/*
+ * The logo mark as an outline (owner 2026-11-29): white "Z" and lime square, large and faint in the bottom-right
+ * corner of the Deep Purple cards and bands. Content stays above it (isolation + z-index -1); it never takes clicks.
+ */
+.mark-corner {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.mark-corner::before {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  translate: 14% 16%;
+  z-index: -1;
+  height: clamp(6.5rem, 125%, 14rem);
+  aspect-ratio: 151 / 146;
+  background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='-3 -3 151 146'><path d='M21 0H123C135.15 0 145 9.85 145 22C145 28.4 142.2 33.7 137.8 38.1L37.4 133.6A22 22 0 0 1 6.6 102.2L69.1 42H21A21 21 0 0 1 21 0Z' fill='none' stroke='%23ffffff' stroke-width='2' vector-effect='non-scaling-stroke'/><rect x='93' y='92' width='51' height='48' rx='13' fill='none' stroke='%23c8ff00' stroke-width='2' vector-effect='non-scaling-stroke'/></svg>") no-repeat center / contain;
+  opacity: 0.16;
+  pointer-events: none;
 }

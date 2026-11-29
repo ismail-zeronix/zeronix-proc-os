@@ -56,7 +56,7 @@ function Picks({ post }: { post: SitePostPage }) {
 
 function InlineCta({ text, href, label }: { text: string; href: string; label: string }) {
   return (
-    <div className="not-prose my-10 flex flex-col gap-5 rounded-card bg-band p-6 text-white sm:flex-row sm:items-center sm:justify-between">
+    <div className="mark-corner not-prose my-10 flex flex-col gap-5 rounded-card bg-band p-6 text-white sm:flex-row sm:items-center sm:justify-between">
       <p className="font-heading text-base font-semibold sm:text-xl">{text || "Want B2B pricing on these models?"}</p>
       <Action href={href} variant="light">
         {label}
@@ -128,7 +128,9 @@ export function Article({ post, brand, crumbs, products }: { post: SitePostPage;
 
       {cover && (
         <div className="container-site pt-4 sm:pt-8">
-          <Photo src={cover} subject={post.cover?.alt ?? post.title} ratio="21:9" priority sizes="(min-width: 1280px) 1240px, 95vw" className="rounded-frame" />
+          <div className={post.type === "service" ? "tint-brand" : undefined}>
+            <Photo src={cover} subject={post.cover?.alt ?? post.title} ratio="21:9" priority sizes="(min-width: 1280px) 1240px, 95vw" className="rounded-frame" />
+          </div>
         </div>
       )}
 

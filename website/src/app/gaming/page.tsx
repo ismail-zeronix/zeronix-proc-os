@@ -6,9 +6,10 @@ import { CtaStrip, Faq, JsonLd, quoteLink } from "@/components/catalog/page-part
 import { GameFinder } from "@/components/gaming/game-finder";
 import { BuildCard, G, GHeading, GamingCategoryStrip } from "@/components/gaming/parts";
 import { ProductRail } from "@/components/home/product-rail";
+import { LogoOutline } from "@/components/brand/logo";
 import { getCategories, getCategory, getProducts, getSettings } from "@/lib/api";
 import { SITE_URL } from "@/lib/defaults";
-import { bestResolution, buildByKey, GAMES, GAMING_CATEGORIES, GTA6, gamePath, RESOLUTIONS } from "@/lib/gaming";
+import { bestResolution, GAMES, GAMING_CATEGORIES, GTA6, gamePath } from "@/lib/gaming";
 import { finderBuilds, loadBuilds } from "@/lib/gaming-data";
 import { formatPrice } from "@/lib/price";
 import { cn } from "@/lib/utils";
@@ -20,6 +21,15 @@ export const metadata: Metadata = {
   description: "Zeronix Custom Gaming PCs from 1080p esports to 4K max, with estimated FPS in GTA VI, Warzone, EA FC, CS2, Valorant and more. Gaming laptops, monitors and gear, delivered across the UAE.",
   alternates: { canonical: "/gaming" },
 };
+
+/** The five setups from the owner's showcase artwork (public/images/gaming-pc, cropped from the PNG in content/images/originals). */
+const SETUPS = [
+  { key: "entry", name: "Entry Gaming PC", hint: "Esports and first builds", src: "/images/gaming-pc/setup-entry.webp" },
+  { key: "rgb", name: "RGB Gaming PC", hint: "Glass case, full RGB", src: "/images/gaming-pc/setup-rgb.webp" },
+  { key: "streaming", name: "Streaming PC", hint: "Play and stream at once", src: "/images/gaming-pc/setup-streaming.webp" },
+  { key: "compact", name: "Compact Gaming PC", hint: "Small case, full power", src: "/images/gaming-pc/setup-compact.webp" },
+  { key: "creator", name: "Creator Gaming PC", hint: "Gaming plus editing and 3D", src: "/images/gaming-pc/setup-creator.webp" },
+];
 
 const FAQ = [
   { q: "Which Zeronix PC do I need for GTA VI on PC?", a: "Rockstar has not published PC requirements yet. Based on the console version and today's biggest open-world games, we recommend the Riptide for 1440p and the Havoc as the lowest build for a smooth 1080p. We update the page when official requirements are out." },
@@ -39,81 +49,81 @@ export default async function GamingPage() {
   const brands = [...new Map(pages.flatMap((p) => p?.brands ?? []).filter((b) => b.slug !== "zeronix").map((b) => [b.slug, b])).values()];
   const finder = finderBuilds(builds);
   const gtaPicks = builds.filter((b) => ["havoc", "riptide", "warpath"].includes(b.tier.key));
-  const from = builds[0] ? formatPrice(builds[0].product.price, builds[0].product.currency) : null;
-  const recTier = buildByKey(GTA6.recommended);
-  const recFps = GTA6.fps[recTier.key][RESOLUTIONS.indexOf(recTier.resolution)];
 
   return (
     <>
       <div className={G.page}>
-        {/* hero: words and HUD stats left, the gaming PC in a bracket frame right (stacked on phones), on a faint grid */}
-        <section className="relative isolate overflow-hidden">
-          <div aria-hidden className="gx-grid absolute inset-0 -z-10" />
-          <div className="container-site grid items-center gap-6 py-6 sm:py-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:gap-12 lg:py-14">
-            <div className="grid gap-3.5 sm:gap-5">
-              <p className={cn("flex items-center gap-2", G.label, G.accentText)}>
-                <span className="gx-cut-sm bg-[#0b0e14] px-1.5 py-0.5 font-mono text-[#2fcf7a]">GG</span>
-                Zeronix Gaming
-              </p>
-              <h1 className={cn("text-2xl leading-[1.05] font-black tracking-tight uppercase sm:text-4xl xl:text-[2.5rem]", G.ink)}>
-                Gaming PCs built for the <span className="text-brand-900">games you play.</span>
-              </h1>
-              <p className={cn("max-w-xl text-lead", G.muted)}>Five Zeronix Custom PCs from 1080p esports to 4K max, with the frame rates to expect in GTA VI, Warzone, EA FC, CS2 and more.</p>
+        {/* hero (owner 2026-11-29): the PC setups are the hero. A Deep Purple stage with the logo outline drawn large in
+            the background (no grid), a short title row, then the five setups from the owner's showcase artwork. Every
+            PC is built to order, so a setup opens the gaming PC quote. */}
+        <section className="relative isolate overflow-hidden bg-brand-950 text-white">
+          <div aria-hidden className="absolute -top-48 left-1/3 -z-10 size-[40rem] rounded-full bg-brand-900/35 blur-3xl" />
+          <LogoOutline className="absolute top-[-12%] right-[-6%] -z-10 h-[125%] w-auto opacity-[0.16]" strokeWidth={1.75} />
+          <LogoOutline className="absolute bottom-[-30%] left-[-8%] -z-10 hidden h-[70%] w-auto opacity-[0.09] lg:block" />
+          <div className="container-site grid gap-5 py-6 sm:gap-7 sm:py-10 lg:py-12">
+            <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
+              <div className="grid max-w-2xl gap-2.5 sm:gap-3">
+                <p className={cn("flex items-center gap-2 text-highlight", G.label)}>
+                  <span className="gx-cut-sm bg-highlight px-1.5 py-0.5 font-mono text-brand-950">GG</span>
+                  Zeronix Gaming
+                </p>
+                <h1 className="text-2xl leading-[1.08] font-black tracking-tight uppercase sm:text-3xl xl:text-4xl">
+                  Gaming PCs, <span className="text-highlight">built to order</span> in the UAE
+                </h1>
+                <p className="text-sm text-white/70 sm:text-base">Pick a setup and tell us your games and budget. Every part can be changed, and every PC is tested before delivery.</p>
+              </div>
               <div className="flex flex-wrap gap-2">
-                <Link href="/gaming/gta-6-pc" className="gx-cut group inline-flex h-11 items-center gap-2 bg-[#0b0e14] px-5 text-sm font-bold text-white transition-colors duration-200 hover:bg-cta" data-track="gaming-hero-gta">
-                  GTA VI Ready PCs <ArrowRight className="size-4 text-[#2fcf7a] transition-[transform,color] group-hover:translate-x-1 group-hover:text-white" />
+                <Link href="/gaming/gta-6-pc" className="gx-cut group inline-flex h-11 items-center gap-2 bg-highlight px-5 text-sm font-bold text-brand-950 transition-colors duration-200 hover:bg-band-btn-hover" data-track="gaming-hero-gta">
+                  GTA VI Ready PCs <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />
                 </Link>
-                <a href="#builds" className="gx-cut inline-flex h-11 items-center bg-surface-soft px-5 text-sm font-bold text-ink transition-colors hover:bg-[#e3e6e9]">
-                  Shop custom PCs
+                <a href="#builds" className="gx-cut inline-flex h-11 items-center bg-white/10 px-5 text-sm font-bold text-white transition-colors hover:bg-white/20">
+                  See the 5 builds
                 </a>
               </div>
-              {/* HUD stats */}
-              <dl className="grid grid-cols-[repeat(3,minmax(0,0.75fr))_minmax(0,1.25fr)] border-y border-line py-3">
-                {[
-                  [String(builds.length || 5).padStart(2, "0"), "Builds"],
-                  ["4K", "Max res"],
-                  [String(GAMES.length).padStart(2, "0"), "Games"],
-                  [from ? from.replace(/\.00$/, "") : "UAE", from ? "From" : "Delivery"],
-                ].map(([v, k], i) => (
-                  <div key={k} className={cn("grid gap-0.5 px-2 sm:px-4", i === 0 ? "pl-0 sm:pl-0" : "border-l border-line")}>
-                    <dd className={cn("truncate font-mono text-base font-extrabold tabular-nums sm:text-xl xl:text-2xl", G.ink)}>{v}</dd>
-                    <dt className={cn("order-first text-[0.5625rem] sm:text-[0.625rem]", G.label, G.muted)}>{k}</dt>
-                  </div>
-                ))}
-              </dl>
-              <ul className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-ink/75">
-                <li className="inline-flex items-center gap-1.5"><Check className="size-3.5 text-brand-900" /> Built to order</li>
-                <li className="inline-flex items-center gap-1.5"><Wrench className="size-3.5 text-brand-900" /> Change any part</li>
-                <li className="inline-flex items-center gap-1.5"><Truck className="size-3.5 text-brand-900" /> Delivered across the UAE</li>
-              </ul>
             </div>
-            <div className="gx-frame group" data-on="true">
-              <div className="relative aspect-[16/10] overflow-hidden rounded-card bg-surface-soft">
-                <Image src="/images/hero-banners/gaming-pcs.webp" alt="Zeronix gaming PC" fill priority sizes="(min-width: 1024px) 50vw, 100vw" quality={60} className="object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]" style={{ objectPosition: "50% 70%" }} />
-                <span className="gx-cut absolute bottom-3 left-3 flex items-center gap-2 bg-[#0b0e14]/90 px-3 py-2 font-mono text-[0.6875rem] font-bold text-white backdrop-blur-sm sm:bottom-4 sm:left-4 sm:text-xs">
-                  <span className="relative flex size-2">
-                    <span className="absolute inline-flex size-full rounded-full bg-[#2fcf7a] opacity-75 motion-safe:animate-ping" />
-                    <span className="relative inline-flex size-2 rounded-full bg-[#2fcf7a]" />
-                  </span>
-                  GTA VI · {recTier.resolution} · <span className="text-[#2fcf7a]">{recFps} FPS</span>
-                  <span className="font-sans font-medium text-white/55">predicted</span>
-                </span>
-              </div>
-            </div>
+
+            <ul className="-mx-3 flex snap-x snap-mandatory gap-2.5 overflow-x-auto scroll-px-3 px-3 [scrollbar-width:none] sm:-mx-5 sm:scroll-px-5 sm:px-5 lg:mx-0 lg:grid lg:grid-cols-5 lg:gap-4 lg:overflow-visible lg:px-0 [&::-webkit-scrollbar]:hidden">
+              {SETUPS.map((s) => (
+                <li key={s.key} className="w-[46%] shrink-0 snap-start sm:w-[30%] lg:w-auto">
+                  <Link
+                    href={quoteLink({ category: "gaming-pcs" })}
+                    aria-label={`${s.name}: ask us to build one`}
+                    data-track={`gaming-setup-${s.key}`}
+                    className="group block overflow-hidden rounded-2xl bg-band-soft ring-1 ring-white/10 transition-[transform,box-shadow] duration-300 hover:-translate-y-1 hover:shadow-[0_18px_40px_-18px_rgb(200_255_0/0.45)] hover:ring-highlight/80"
+                  >
+                    <span className="relative block aspect-[360/479] overflow-hidden">
+                      <Image src={s.src} alt={s.name} fill priority sizes="(min-width: 1024px) 250px, (min-width: 640px) 30vw, 46vw" quality={75} className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]" />
+                    </span>
+                    <span className="grid gap-0.5 px-3 py-2.5 sm:px-3.5 sm:py-3">
+                      <span className="text-[0.6875rem] text-white/60 sm:text-xs">{s.hint}</span>
+                      <span className="flex items-center justify-between gap-2 text-[0.8125rem] font-bold sm:text-sm">
+                        Build mine <ArrowRight className="size-4 text-highlight transition-transform group-hover:translate-x-1" />
+                      </span>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+
+            <ul className="flex flex-wrap gap-x-5 gap-y-1.5 text-xs text-white/70">
+              <li className="inline-flex items-center gap-1.5"><Check className="size-3.5 text-highlight" /> Built to order</li>
+              <li className="inline-flex items-center gap-1.5"><Wrench className="size-3.5 text-highlight" /> Change any part</li>
+              <li className="inline-flex items-center gap-1.5"><Truck className="size-3.5 text-highlight" /> Delivered across the UAE</li>
+            </ul>
           </div>
         </section>
 
-        {/* ticker of the games we rate: two copies slide left, pauses on hover */}
-        <section aria-label="Games we rate" className="overflow-hidden border-y border-line bg-surface-soft">
+        {/* ticker of the games we rate on purple-black: two copies slide left, pauses on hover */}
+        <section aria-label="Games we rate" className="overflow-hidden border-t border-white/10 bg-[#12043f]">
           <div className="gx-marquee flex w-max">
             {[0, 1].map((copy) => (
               <ul key={copy} aria-hidden={copy === 1} className="flex shrink-0 items-center">
                 {GAMES.map((g) => (
                   <li key={g.slug} className="flex items-center">
-                    <Link href={gamePath(g)} tabIndex={copy === 1 ? -1 : undefined} className={cn("px-4 py-2.5 text-xs font-extrabold tracking-[0.12em] whitespace-nowrap uppercase transition-colors hover:text-brand-900 sm:px-6 sm:text-[0.8125rem]", G.ink)}>
+                    <Link href={gamePath(g)} tabIndex={copy === 1 ? -1 : undefined} className="px-4 py-2.5 text-xs font-extrabold tracking-[0.12em] whitespace-nowrap text-white/85 uppercase transition-colors hover:text-highlight sm:px-6 sm:text-[0.8125rem]">
                       {g.title}
                     </Link>
-                    <span aria-hidden className="gx-cut-sm size-2 bg-cta" />
+                    <span aria-hidden className="gx-cut-sm size-2 bg-highlight" />
                   </li>
                 ))}
               </ul>
@@ -143,13 +153,13 @@ export default async function GamingPage() {
                   <li key={tier.key}>
                     <Link
                       href={`/products/${product.categorySlug}/${product.slug}`}
-                      className={cn("gx-cut group grid gap-1 p-3 transition-colors duration-200", rec ? "bg-[#0b0e14] text-white" : "bg-surface-soft hover:bg-[#e3e6e9]")}
+                      className={cn("gx-cut group grid gap-1 p-3 transition-colors duration-200", rec ? "bg-[#12043f] text-white" : "bg-surface-soft hover:bg-[#ebe8f7]")}
                     >
                       <span className="flex items-center justify-between gap-2">
                         <span className={cn("text-sm font-extrabold tracking-wide uppercase", rec ? "text-white" : G.ink)}>{tier.name}</span>
-                        {rec && <span className={cn("text-[0.5625rem] text-[#2fcf7a]", G.label)}>Our pick</span>}
+                        {rec && <span className={cn("text-[0.5625rem] text-[#c8ff00]", G.label)}>Our pick</span>}
                       </span>
-                      <span className={cn("font-mono text-2xl font-extrabold tabular-nums", rec ? "text-[#2fcf7a]" : G.ink)}>
+                      <span className={cn("font-mono text-2xl font-extrabold tabular-nums", rec ? "text-[#c8ff00]" : G.ink)}>
                         {GTA6.fps[tier.key][res === "4K" ? 2 : res === "1440p" ? 1 : 0]}
                         <span className={cn("ml-1 text-[0.625rem] font-bold", rec ? "text-white/60" : G.muted)}>FPS · {res ?? "1080p"}</span>
                       </span>
@@ -200,7 +210,7 @@ export default async function GamingPage() {
             <ul className="flex flex-wrap gap-2">
               {brands.map((b) => (
                 <li key={b.slug}>
-                  <Link href={`/brands/${b.slug}`} className="gx-cut inline-flex h-10 items-center bg-surface-soft px-4 text-xs font-extrabold tracking-[0.1em] text-ink uppercase transition-colors duration-200 hover:bg-[#0b0e14] hover:text-white">
+                  <Link href={`/brands/${b.slug}`} className="gx-cut inline-flex h-10 items-center bg-surface-soft px-4 text-xs font-extrabold tracking-[0.1em] text-ink uppercase transition-colors duration-200 hover:bg-[#12043f] hover:text-white">
                     {b.name}
                   </Link>
                 </li>

@@ -72,7 +72,7 @@ export function GamePageView({ game, builds, ctaLabel, intro, specs, faq, extraT
             <GHeading kicker={game.predicted ? "Predicted" : "Requirements"} title={`${game.title.split(":")[0]} PC requirements`} lead={game.predicted ? "Our prediction until Rockstar publishes the official list. Windows 11 64-bit and an NVMe SSD are a safe bet." : undefined} />
             <div data-on="true" className={cn("gx-frame overflow-x-auto", G.panel)}>
               <table className="w-full min-w-[36rem] text-left text-[0.8125rem]">
-                <thead className="bg-[#0b0e14] font-mono text-[0.6875rem] tracking-wider text-white/70 uppercase">
+                <thead className="bg-[#12043f] font-mono text-[0.6875rem] tracking-wider text-white/70 uppercase">
                   <tr>
                     {["", "Processor", "Graphics", "Memory", "Storage"].map((h) => (
                       <th key={h} className="px-4 py-3 font-semibold">

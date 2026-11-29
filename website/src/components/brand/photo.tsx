@@ -52,7 +52,7 @@ export function Photo({
       )}
     >
       <span className="grid max-w-[16rem] justify-items-center gap-2.5">
-        <LogoMark className={cn("size-9", tone === "dark" && "[&_rect]:fill-brand-950")} />
+        <LogoMark inverse={tone === "dark"} className="h-8 w-auto opacity-80" />
         <span className="line-clamp-2 text-xs leading-snug font-semibold">{subject}</span>
       </span>
     </div>

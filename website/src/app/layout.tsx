@@ -14,9 +14,22 @@ import { JsonLd } from "@/components/catalog/page-parts";
 import { siteJsonLd } from "@/lib/seo";
 import "./globals.css";
 
-// One family for everything (Inter, self-hosted: next/font/google fails in the server's Docker build); variable, SIL OFL.
-const body = localFont({ src: "./fonts/Inter-latin-wght.woff2", variable: "--font-body", weight: "100 900", display: "swap" });
-const display = localFont({ src: "./fonts/Inter-latin-wght.woff2", variable: "--font-display", weight: "100 900", display: "swap" });
+// Brand fonts (owner, 2026-11-29), self-hosted because next/font/google fails in the server's Docker build; variable,
+// SIL OFL. Manrope for English (body Medium 500, headings SemiBold 600). Noto Sans Arabic sits first in the stack but
+// only covers the Arabic ranges (unicode-range), so the browser fetches it only when a page shows Arabic text; it has
+// no fallback of its own, so Latin text falls straight through to Manrope.
+const arabic = localFont({
+  src: "./fonts/NotoSansArabic-arabic-wght.woff2",
+  variable: "--font-arabic",
+  weight: "100 900",
+  display: "swap",
+  preload: false,
+  adjustFontFallback: false,
+  fallback: [],
+  declarations: [{ prop: "unicode-range", value: "U+0600-06FF, U+0750-077F, U+0870-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200E" }],
+});
+const body = localFont({ src: "./fonts/Manrope-latin-wght.woff2", variable: "--font-body", weight: "200 800", display: "swap" });
+const display = localFont({ src: "./fonts/Manrope-latin-wght.woff2", variable: "--font-display", weight: "200 800", display: "swap" });
 
 export async function generateMetadata(): Promise<Metadata> {
   const { brand } = await getSettings();
@@ -53,7 +66,7 @@ const GTM_ID = process.env.GTM_ID || "GTM-PJ5JPS9P";
 const CLARITY_ID = process.env.CLARITY_ID || "zkzms4pciq";
 
 export const viewport: Viewport = {
-  themeColor: "#ffffff",
+  themeColor: "#1b075c",
   // the app runs edge to edge on notched phones; the header and the tab bar pad themselves with the safe areas
   viewportFit: "cover",
 };
@@ -61,7 +74,7 @@ export const viewport: Viewport = {
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   const [{ brand, home }, nav] = await Promise.all([getSettings(), getNav()]);
   return (
-    <html lang="en" className={`${body.variable} ${display.variable}`}>
+    <html lang="en" className={`${arabic.variable} ${body.variable} ${display.variable}`}>
       <body className="flex min-h-dvh flex-col pb-[calc(5.5rem+env(safe-area-inset-bottom))] font-sans lg:pb-0">
         <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-cta focus:px-3 focus:py-2 focus:text-on-brand">
           Skip to content
@@ -81,8 +94,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           <Script
             strategy="lazyOnload"
             src={`${process.env.PORTAL_PUBLIC_URL.replace(/\/$/, "")}/widget/zeronix-chat.js`}
-            data-color="#0a8443"
-            data-dark="#087236"
+            data-color="#493cd8"
+            data-dark="#1b075c"
             data-title={`${brand.name} sales`}
             data-greeting={`Hi 👋 Welcome to ${brand.name}. Tell us what your team does, or which models you are looking at, and we will send B2B pricing.`}
             data-quick={`${brand.ctaLabel}|Which laptop suits my team?|Talk to a sales person`}

@@ -153,7 +153,7 @@ export function Faq({ items, title = "Questions we get asked" }: { items: SiteFa
 /** The B2B action strip at the end of catalog pages: navy frame, the action already filled in for this page. */
 export function CtaStrip({ title, text, quoteHref, label }: { title: string; text: string; quoteHref: string; label: string }) {
   return (
-    <section className="frame mb-4 bg-band text-white">
+    <section className="frame mark-corner mb-4 bg-band text-white">
       <div className="container-site flex flex-col gap-3 py-5 sm:gap-5 sm:py-10 lg:flex-row lg:items-center lg:justify-between">
         <div className="max-w-2xl">
           <h2 className="text-h2 text-white">{title}</h2>

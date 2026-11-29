@@ -1,6 +1,24 @@
-# Zeronix Tech: brand system
+# ZeronixTech: brand system
 
-> **Theme update, 2026-11-22 (owner): this block overrides the colour, type and shape rules below.**
+> **Brand update, 2026-11-29 (owner): this block overrides every colour, type and logo rule below, including the
+> 2026-11-22 green block. Layout, shape and navigation rules from 2026-11-22 still apply.**
+> - **Palette:** Deep Purple #1B075C, Royal Violet #493CD8, Electric Lime #C8FF00, White, Lavender #8475EC,
+>   Soft Violet #E9E5FF, Frost #F5F3FF, Dark Ink #241657. Role tokens in `src/app/globals.css`:
+>   brand-950 / band = Deep Purple, brand-900 / cta = Royal Violet (buttons, links; white text 7.2:1),
+>   highlight / band-btn = Electric Lime, accent-line = Lavender, surface = Soft Violet, page / surface-soft = Frost,
+>   ink = Dark Ink, muted-ink #615C7E, line #E4E0F3.
+> - **Lime only on purple.** Electric Lime is a fill or text on Deep Purple or Royal Violet (14:1 / 6:1), never text or
+>   a fill on white or Frost (1.2:1). The lime square in the logo mark is a shape and may sit on white.
+> - **Header:** Deep Purple bar on phones and desktop, white logo ("Zeronix" white, "Tech" lime), white icons, lime count
+>   badges; darker top strip (#12043F) above it on desktop. The category bar stays white with a lime top line.
+> - **Logo:** the owner's mark (ZeronixTech-Logo-Mark.svg: Z stroke + lime square) in `components/brand/logo.tsx`;
+>   wordmark "ZeronixTech" in Manrope Bold. On white: Deep Purple Z, "Zeronix" Deep Purple, "Tech" Royal Violet.
+>   App icons and favicon: Deep Purple tile, white Z, lime square.
+> - **Type:** Manrope for English (body Medium 500, headings SemiBold 600). Noto Sans Arabic for Arabic, loaded only
+>   when a page shows Arabic text (unicode-range).
+> - **Gaming:** purple-black (#12043F) panels with lime accents.
+
+> **Theme update, 2026-11-22 (owner), colours and type superseded by the 2026-11-29 block above; layout rules still apply.**
 > - **Feel:** a bright green store in the style of noon.com. **No lime, no dark-green bands, no gradients.**
 >   Green header bar (cta #0f9d58) with a white logo, white search and white icons; buttons and links in the readable
 >   green (brand-900 #0a8443, white text passes AA); neutral slate text (ink #1d2330); light footer.
