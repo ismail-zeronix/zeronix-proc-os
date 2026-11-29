@@ -1,11 +1,12 @@
 "use client";
 
-import { ChevronDown, LayoutGrid, LogOut, UserCog } from "lucide-react";
+import { ChevronDown, LayoutGrid, LogOut, Sparkles, UserCog } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { logout } from "@/app/(auth)/login/actions";
 import { HeaderClock } from "@/components/attendance/header-clock";
 import type { PunchProps } from "@/components/attendance/punch-toggle";
+import { ChangelogDot } from "@/components/changelog/seen";
 import { GlobalSearch } from "@/components/global-search";
 import { NewMenu } from "@/components/new-menu";
 import { NotificationBell } from "@/components/notifications/bell";
@@ -134,8 +135,9 @@ export function AppHeader({
 
       <DropdownMenu>
         <DropdownMenuTrigger data-punch-allow render={<Button variant="ghost" size="sm" aria-label="Your account" className="max-md:size-10 max-md:px-0" />}>
-          <span className="flex size-7 items-center justify-center rounded-full bg-muted text-xs font-medium md:size-6">
+          <span className="relative flex size-7 items-center justify-center rounded-full bg-muted text-xs font-medium md:size-6">
             {user.name.slice(0, 1).toUpperCase()}
+            <ChangelogDot className="absolute -top-0.5 -right-0.5 ring-2 ring-background" />
           </span>
           <span className="hidden max-w-32 truncate lg:inline">{user.name.split(" ")[0]}</span>
           <ChevronDown className="size-3.5 text-muted-foreground max-md:hidden" />
@@ -149,6 +151,10 @@ export function AppHeader({
             </DropdownMenuLabel>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
+          <DropdownMenuItem render={<Link href="/changelog" />}>
+            <Sparkles /> What&apos;s new
+            <ChangelogDot className="ml-auto" />
+          </DropdownMenuItem>
           <DropdownMenuItem render={<Link href="/account" />}>
             <UserCog /> My account and mailbox
           </DropdownMenuItem>
@@ -168,6 +174,7 @@ function pageTitle(pathname: string, orgName: string): string {
   if (pathname === "/") return "Home";
   if (pathname === "/notifications" || pathname.startsWith("/notifications/")) return "Notifications";
   if (pathname === "/account" || pathname.startsWith("/account/")) return "My account";
+  if (pathname === "/changelog") return "What's new";
   const app = appOfPath(pathname);
   if (!app) return orgName;
   const under = (base: string) => pathname.startsWith(base + "/");

@@ -1,11 +1,12 @@
 "use client";
 
-import { Download, LogOut, Moon, Share, Sun, UserCog, X } from "lucide-react";
+import { Download, LogOut, Moon, Share, Sparkles, Sun, UserCog, X } from "lucide-react";
 import { useTheme } from "next-themes";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { logout } from "@/app/(auth)/login/actions";
+import { ChangelogDot } from "@/components/changelog/seen";
 import { promptInstall, useInstallMode } from "@/components/pwa/install";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
@@ -119,6 +120,12 @@ export function MobileMenu({
 
         <section className="px-2 py-2" aria-label="Account">
           <ul className="grid gap-0.5">
+            <li>
+              <MenuLink href="/changelog" onClick={close} icon={Sparkles}>
+                What&apos;s new
+                <ChangelogDot className="ml-auto" />
+              </MenuLink>
+            </li>
             <li>
               <MenuLink href="/account" onClick={close} icon={UserCog} disabled={!punchedIn}>
                 My account and mailbox
