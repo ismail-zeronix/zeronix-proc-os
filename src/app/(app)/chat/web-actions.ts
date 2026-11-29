@@ -6,7 +6,7 @@ import { createDeal } from "@/app/(app)/crm/actions";
 import { db, schema } from "@/db";
 import { assertChat } from "@/lib/chat/access";
 import { setSetting } from "@/lib/settings";
-import { accept, agentSays, chatById, closeChat, markWebRead, messagesOf, notifyAgents } from "@/lib/webchat/chats";
+import { accept, agentSays, blockVisitor, chatById, closeChat, markWebRead, messagesOf, notifyAgents, setFormOff, unblock } from "@/lib/webchat/chats";
 import { looksLikeEmail } from "@/lib/webchat/qualify";
 import { MAX_WEB_BODY, type WebMessage } from "@/lib/webchat/types";
 import { parseInput, UserError } from "@/lib/user-error";
@@ -26,10 +26,28 @@ export async function acceptWebChat(chatId: number, takeOver = false): Promise<v
   await accept(id.parse(chatId), user, takeOver);
 }
 
-export async function sendWebMessage(chatId: number, text: string): Promise<WebMessage> {
+/** A reply; `askDetails` also offers the visitor the optional details card (chatting without the form). */
+export async function sendWebMessage(chatId: number, text: string, askDetails = false): Promise<WebMessage> {
   const { user } = await assertAgent();
   const body = parseInput(z.string().trim().min(1, "Write a message first.").max(MAX_WEB_BODY, `Keep a message under ${MAX_WEB_BODY} characters.`), text);
-  return agentSays(id.parse(chatId), user.id, body);
+  return agentSays(id.parse(chatId), user.id, body, askDetails === true);
+}
+
+/** Lets the visitor chat without the lead form (off = true), or asks for the form again. */
+export async function setWebFormOff(chatId: number, off: boolean): Promise<void> {
+  const { user } = await assertAgent();
+  await setFormOff(id.parse(chatId), user, z.boolean().parse(off));
+}
+
+/** Stops the widget for this visitor: by IP address (everyone on that network) or by their browser only. */
+export async function blockWebVisitor(chatId: number, by: "ip" | "browser", reason: string): Promise<void> {
+  const { user } = await assertAgent();
+  await blockVisitor(id.parse(chatId), z.enum(["ip", "browser"]).parse(by), z.string().max(300).parse(reason ?? ""), user);
+}
+
+export async function unblockWebVisitor(blockId: number): Promise<void> {
+  await assertAgent();
+  await unblock(id.parse(blockId));
 }
 
 export async function closeWebChat(chatId: number): Promise<void> {

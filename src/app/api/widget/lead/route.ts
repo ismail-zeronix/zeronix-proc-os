@@ -16,7 +16,9 @@ export const POST = visitorPost(
       message: cleanString(body.message, MAX_WEB_BODY),
     };
     if (lead.name.length < 2) throw new Error("Please enter your name.");
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(lead.email)) throw new Error("Please enter a valid email address.");
+    // chatting without the form, the details card the agent offers takes an email or a phone (WhatsApp) number
+    if (chat.formOff && !lead.email && !lead.phone) throw new Error("Please enter your email or phone number.");
+    if ((lead.email || !chat.formOff) && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(lead.email)) throw new Error("Please enter a valid email address.");
     if (lead.phone && !/^[+\d][\d\s()-]{5,}$/.test(lead.phone)) throw new Error("Please enter a valid phone number.");
     await saveLead(chat, lead);
     return { state: await visitorState({ ...chat, leadAt: new Date() }) };

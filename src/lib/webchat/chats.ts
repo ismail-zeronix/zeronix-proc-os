@@ -1,6 +1,6 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
-import { and, asc, desc, eq, gt, inArray, isNotNull, lt, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { allowedApps } from "@/lib/apps";
 import { publish, publishToVisitor } from "@/lib/chat/bus";
@@ -12,6 +12,9 @@ import {
   FEEDBACK_TAGS,
   webPreview,
   type VisitorState,
+  type WebBlock,
+  type WebFacets,
+  type WebListFilter,
   type WebChatSummary,
   type WebClientInfo,
   type WebMessage,
@@ -20,10 +23,13 @@ import {
   type WebVisitorInfo,
 } from "./types";
 import { UserError } from "@/lib/user-error";
+import { getBrandRow } from "@/lib/brand";
+import type { WebAgentCard } from "./replies";
 
 /**
  * The website chat (the widget on www.zeronix.ae). A visitor's chat is created the moment they land, so the sales team
- * hears them arrive; they must send the lead form before they can write. Events reach the portal through the same live
+ * hears them arrive; they must send the lead form before they can write, unless an agent turns the form off for their
+ * chat (setFormOff) and asks for the details later, once the visitor is ready. Events reach the portal through the same live
  * stream as the team chat (lib/chat/bus.ts), and the visitor's widget through its own stream (/api/widget/stream).
  */
 
@@ -111,6 +117,30 @@ export async function visitorState(c: Chat): Promise<VisitorState> {
     messages: await messagesOf(c.id),
     team: await onlineTeam(),
     rated: c.rating != null,
+    ...formState(c),
+  };
+}
+
+/** The lead form switch as the visitor's widget sees it. */
+function formState(c: Pick<Chat, "formOff" | "detailsAskedAt" | "leadAt">): { formOff: boolean; askDetails: string | null } {
+  return { formOff: c.formOff, askDetails: c.formOff && !c.leadAt ? (c.detailsAskedAt?.toISOString() ?? null) : null };
+}
+
+/** What "Share my contact" fills in: the agent's own name, title, email and phone, and the company's. */
+export async function agentCard(userId: number): Promise<WebAgentCard> {
+  const [u] = await db
+    .select({ name: schema.users.name, title: schema.users.jobTitle, email: schema.users.email, phone: schema.users.phone })
+    .from(schema.users)
+    .where(eq(schema.users.id, userId));
+  const brand = await getBrandRow();
+  return {
+    name: u?.name ?? "",
+    title: u?.title ?? "",
+    email: u?.email ?? "",
+    phone: u?.phone ?? "",
+    company: brand?.company || "Zeronix",
+    companyPhone: (brand?.mainPhone ?? "").split(/[|,]/)[0]?.trim() ?? "",
+    website: brand?.website ?? "",
   };
 }
 
@@ -159,6 +189,7 @@ export async function visitorInfo(c: Chat): Promise<WebVisitorInfo> {
     events: c.events,
     network,
     known: known ? { chatId: known.id, name: known.name, email: known.email, phone: known.phone, company: known.company, at: known.leadAt!.toISOString() } : null,
+    record: await visitorRecord(c),
     crm: await crmMatch([c.email, known?.email ?? ""], network === "business" ? (c.geo?.ip?.domain ?? "") : ""),
   };
 }
@@ -231,6 +262,9 @@ function partialOf(c: Chat): WebPartialLead | null {
 
 /** A visitor without the lead form who still left something to follow up on (an email or a phone number). */
 const hasPartialContact = sql`(${schema.webChats.email} <> '' OR ${schema.webChats.phone} <> '')`;
+
+/** Chats worth keeping after the visitor leaves: the form, an email or phone, or an agent let them chat without the form. */
+const worthKeeping = sql`(${schema.webChats.leadAt} IS NOT NULL OR ${hasPartialContact} OR ${schema.webChats.formOff})`;
 
 function heatOf(c: Chat) {
   return visitorHeat({
@@ -337,9 +371,7 @@ export async function arrive(a: Arrival): Promise<Chat> {
     return row;
   }
   // tidy up: visitors who left a week ago with no way to reach them are of no use
-  await db
-    .delete(schema.webChats)
-    .where(and(sql`${schema.webChats.leadAt} IS NULL`, sql`NOT ${hasPartialContact}`, lt(schema.webChats.visitorSeenAt, new Date(Date.now() - 7 * 86400_000))));
+  await db.delete(schema.webChats).where(and(sql`NOT ${worthKeeping}`, lt(schema.webChats.visitorSeenAt, new Date(Date.now() - 7 * 86400_000))));
   const lead = known?.leadAt ? { name: known.name, email: known.email, phone: known.phone, company: known.company, leadAt: new Date() } : {};
   const [row] = await db
     .insert(schema.webChats)
@@ -404,21 +436,43 @@ export async function saveLead(c: Chat, lead: LeadInput): Promise<void> {
     .update(schema.webChats)
     .set({ name: lead.name, email: lead.email, phone: lead.phone, company: lead.company, leadAt: new Date(), visitorSeenAt: new Date(), draft: "", draftAt: null })
     .where(eq(schema.webChats.id, c.id));
+  // mid-conversation (the form was off), so both sides see the moment they shared them
+  if (c.formOff) await addLine(c.id, "system", "Contact details shared");
   if (lead.message) await addLine(c.id, "visitor", lead.message);
+  if (c.formOff) await publishToVisitor(c.id, { t: "form", ...formState({ ...c, leadAt: new Date() }) });
   await notifyAgents(c.id);
 }
 
 export async function visitorSays(c: Chat, body: string): Promise<WebMessage> {
   if (c.status === "closed") throw new UserError("This chat has ended.");
-  if (!c.leadAt) throw new UserError("Please fill in your details first.");
-  // "call me on 050 123 4567": a phone number written in the chat fills in the one the form left empty
+  if (!c.leadAt && !c.formOff) throw new UserError("Please fill in your details first.");
+  // "call me on 050 123 4567": a phone number (or, chatting without the form, an email) written in the chat fills in
+  // the one still empty
   const found = contactsIn(body);
+  const fill = { ...(!c.phone && found.phone ? { phone: found.phone } : {}), ...(!c.leadAt && !c.email && found.email ? { email: found.email } : {}) };
   await db
     .update(schema.webChats)
-    .set({ visitorSeenAt: new Date(), draft: "", draftAt: null, ...(!c.phone && found.phone ? { phone: found.phone } : {}) })
+    .set({ visitorSeenAt: new Date(), draft: "", draftAt: null, ...fill })
     .where(eq(schema.webChats.id, c.id));
-  if (!c.phone && found.phone) await notifyAgents(c.id);
+  if (Object.keys(fill).length) await notifyAgents(c.id);
   return addLine(c.id, "visitor", body);
+}
+
+/**
+ * The agent turns the lead form off (the visitor chats freely, and can share their details later from a card the agent
+ * offers) or back on. Only before the form is sent, by the agent on the chat or anyone while it waits.
+ */
+export async function setFormOff(chatId: number, user: { id: number; name: string }, off: boolean): Promise<void> {
+  const c = await chatById(chatId);
+  if (!c) throw new UserError("That chat is gone.");
+  if (c.status === "closed") throw new UserError("This chat has ended.");
+  if (c.leadAt) throw new UserError("The visitor has already sent their details.");
+  if (c.status === "active" && c.agentId !== user.id) throw new UserError("Another agent is on this chat. Take it over first.");
+  if (c.formOff === off) return;
+  const [row] = await db.update(schema.webChats).set({ formOff: off, detailsAskedAt: null }).where(eq(schema.webChats.id, chatId)).returning();
+  if (off) await addLine(chatId, "system", "No form needed. Just type your message");
+  await publishToVisitor(chatId, { t: "form", ...formState(row) });
+  await notifyAgents(chatId);
 }
 
 /**
@@ -454,13 +508,18 @@ export async function addSiteEvent(c: Chat, e: Omit<WebSiteEvent, "at">): Promis
   await notifyAgents(c.id);
 }
 
-export async function agentSays(chatId: number, userId: number, body: string): Promise<WebMessage> {
+/** An agent's line; with `askDetails` (chatting without the form) the visitor's widget also offers the details card. */
+export async function agentSays(chatId: number, userId: number, body: string, askDetails = false): Promise<WebMessage> {
   const c = await chatById(chatId);
   if (!c) throw new UserError("That chat is gone.");
   if (c.status === "closed") throw new UserError("This chat has ended.");
   if (c.agentId !== userId) throw new UserError(c.agentId ? "Another agent is on this chat. Take it over to reply." : "Accept the chat first.");
   const m = await addLine(chatId, "agent", body, userId);
   await markWebRead(chatId, userId, m.id);
+  if (askDetails && c.formOff && !c.leadAt) {
+    const [row] = await db.update(schema.webChats).set({ detailsAskedAt: new Date() }).where(eq(schema.webChats.id, chatId)).returning();
+    await publishToVisitor(chatId, { t: "form", ...formState(row) });
+  }
   return m;
 }
 
@@ -548,47 +607,152 @@ export async function waitingCount(): Promise<number> {
   const [row] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(c)
-    .where(and(eq(c.status, "waiting"), or(isNotNull(c.leadAt), hasPartialContact, gt(c.visitorSeenAt, new Date(Date.now() - ONLINE_MS)))));
+    .where(and(eq(c.status, "waiting"), or(worthKeeping, gt(c.visitorSeenAt, new Date(Date.now() - ONLINE_MS)))));
   return row?.n ?? 0;
 }
 
+/** The visitor's IP or browser is on the block list. */
+const isBlockedSql = sql<boolean>`EXISTS (SELECT 1 FROM web_blocks b WHERE (b.ip <> '' AND b.ip = ${schema.webChats.ip}) OR (b.visitor_key IS NOT NULL AND b.visitor_key = ${schema.webChats.visitorKey}))`;
+
 /**
- * The Website tab: visitors on the site now, chats waiting or going on, and the last week's ended chats with a lead.
- * Visitors who left without the lead form drop off the list.
+ * The live Website list (chat popup, ringing, badges): visitors on the site now, chats waiting or going on, and the last
+ * week's ended chats worth keeping. Visitors who left without leaving anything drop off the list.
  */
 export async function listChats(userId: number): Promise<WebChatSummary[]> {
   const since = new Date(Date.now() - 7 * 86400_000);
   const onlineSince = new Date(Date.now() - ONLINE_MS);
   const c = schema.webChats;
   const rows = await db
-    .select({ c, agentName: schema.users.name })
+    .select({ c, agentName: schema.users.name, blocked: isBlockedSql })
     .from(c)
     .leftJoin(schema.users, eq(schema.users.id, c.agentId))
     .where(
       or(
         eq(c.status, "active"),
-        and(eq(c.status, "waiting"), or(isNotNull(c.leadAt), hasPartialContact, gt(c.visitorSeenAt, onlineSince))),
-        and(eq(c.status, "closed"), or(isNotNull(c.leadAt), hasPartialContact), gt(c.closedAt, since)),
+        and(eq(c.status, "waiting"), or(worthKeeping, gt(c.visitorSeenAt, onlineSince))),
+        and(eq(c.status, "closed"), worthKeeping, gt(c.closedAt, since)),
       ),
     )
     .orderBy(desc(sql`COALESCE(${c.lastMessageAt}, ${c.createdAt})`))
     .limit(150);
+  return summarize(rows, userId);
+}
+
+/** One chat as a list row (a chat opened from the full list that the live list no longer holds). */
+export async function chatSummary(chatId: number, userId: number): Promise<WebChatSummary | null> {
+  const c = schema.webChats;
+  const rows = await db
+    .select({ c, agentName: schema.users.name, blocked: isBlockedSql })
+    .from(c)
+    .leftJoin(schema.users, eq(schema.users.id, c.agentId))
+    .where(eq(c.id, chatId));
+  return (await summarize(rows, userId))[0] ?? null;
+}
+
+/** Rows a page of the full list holds. */
+export const WEB_PAGE_SIZE = 50;
+
+/**
+ * The Chat app's full Website list: every chat kept (not only the last week), filtered, waiting first, then live, then
+ * ended, newest activity first, a page at a time.
+ */
+export async function pageChats(userId: number, f: WebListFilter, offset: number): Promise<{ chats: WebChatSummary[]; more: boolean }> {
+  const c = schema.webChats;
+  const onlineSince = new Date(Date.now() - ONLINE_MS);
+  const where: SQL[] = [];
+  const add = (cond: SQL | undefined) => {
+    if (cond) where.push(cond);
+  };
+  // "No details" also shows visitors who only browsed (kept a week); otherwise those show only while on the site
+  if (f.details !== "none") add(or(eq(c.status, "active"), worthKeeping, and(eq(c.status, "waiting"), gt(c.visitorSeenAt, onlineSince))));
+  if (f.status) add(eq(c.status, f.status));
+  if (f.site) add(eq(c.site, f.site));
+  if (f.place) {
+    const [cc, city] = f.place.split("|");
+    add(sql`${c.geo}->'ip'->>'countryCode' = ${cc}`);
+    if (city) add(sql`${c.geo}->'ip'->>'city' = ${city}`);
+  }
+  if (f.details === "form") add(isNotNull(c.leadAt));
+  if (f.details === "partial") add(sql`(${c.leadAt} IS NULL AND ${hasPartialContact})`);
+  if (f.details === "none") add(sql`(${c.leadAt} IS NULL AND NOT ${hasPartialContact})`);
+  if (f.details === "free") add(sql`(${c.leadAt} IS NULL AND ${c.formOff})`);
+  if (f.agent) add(eq(c.agentId, f.agent));
+  if (f.rated === "any") add(isNotNull(c.rating));
+  if (f.rated === "good") add(sql`${c.rating} >= 4`);
+  if (f.rated === "bad") add(sql`${c.rating} <= 3`);
+  if (f.returning) add(sql`COALESCE((${c.client}->>'visits')::int, 1) > 1`);
+  if (f.blocked) add(isBlockedSql);
+  const q = f.q?.trim();
+  if (q) {
+    const like = `%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
+    add(
+      sql`(${c.name} ILIKE ${like} OR ${c.email} ILIKE ${like} OR ${c.phone} ILIKE ${like} OR ${c.company} ILIKE ${like} OR ${c.pageTitle} ILIKE ${like} OR ${c.pageUrl} ILIKE ${like} OR ${c.ip} ILIKE ${like} OR ${c.geo}->'ip'->>'city' ILIKE ${like} OR ${c.geo}->'ip'->>'country' ILIKE ${like})`,
+    );
+  }
+  const rows = await db
+    .select({ c, agentName: schema.users.name, blocked: isBlockedSql })
+    .from(c)
+    .leftJoin(schema.users, eq(schema.users.id, c.agentId))
+    .where(where.length ? and(...where) : undefined)
+    .orderBy(sql`CASE ${c.status} WHEN 'waiting' THEN 0 WHEN 'active' THEN 1 ELSE 2 END`, desc(sql`COALESCE(${c.lastMessageAt}, ${c.createdAt})`), desc(c.id))
+    .limit(WEB_PAGE_SIZE + 1)
+    .offset(Math.max(0, offset));
+  return { chats: await summarize(rows.slice(0, WEB_PAGE_SIZE), userId), more: rows.length > WEB_PAGE_SIZE };
+}
+
+/** What the full list's filters offer: the websites, places and agents of the chats kept, with counts. */
+export async function webFacets(): Promise<WebFacets> {
+  const c = schema.webChats;
+  const sites = await db
+    .select({ value: c.site, n: sql<number>`count(*)::int` })
+    .from(c)
+    .where(and(ne(c.site, ""), worthKeeping))
+    .groupBy(c.site)
+    .orderBy(desc(sql`count(*)`));
+  const places = await db.execute<{ cc: string; country: string | null; flag: string | null; city: string | null; n: number }>(sql`
+    SELECT geo->'ip'->>'countryCode' AS cc, max(geo->'ip'->>'country') AS country, max(geo->'ip'->>'flag') AS flag,
+      geo->'ip'->>'city' AS city, count(*)::int AS n
+    FROM web_chats WHERE geo->'ip'->>'countryCode' IS NOT NULL AND ${worthKeeping}
+    GROUP BY 1, 4 ORDER BY n DESC LIMIT 300`);
+  const countries = new Map<string, WebFacets["places"][number]>();
+  for (const p of places.rows) {
+    const country = countries.get(p.cc) ?? { value: p.cc, label: `${p.flag ? `${p.flag} ` : ""}${p.country ?? p.cc}`, n: 0, cities: [] };
+    country.n += p.n;
+    if (p.city) country.cities.push({ value: `${p.cc}|${p.city}`, label: p.city, n: p.n });
+    countries.set(p.cc, country);
+  }
+  const agents = await db
+    .select({ id: schema.users.id, name: schema.users.name, n: sql<number>`count(*)::int` })
+    .from(c)
+    .innerJoin(schema.users, eq(schema.users.id, c.agentId))
+    .groupBy(schema.users.id, schema.users.name)
+    .orderBy(asc(schema.users.name));
+  return { sites, places: [...countries.values()].sort((a, b) => b.n - a.n), agents };
+}
+
+type ListRow = { c: Chat; agentName: string | null; blocked: boolean };
+
+/** List rows: the last line of each, and my unread count on the chats I am on. */
+async function summarize(rows: ListRow[], userId: number): Promise<WebChatSummary[]> {
   if (!rows.length) return [];
+  const c = schema.webChats;
   const ids = rows.map((r) => r.c.id);
-  // the last line of each, and my unread count on the chats I am on
   const last = await db.execute<{ chat_id: number; sender: WebMessage["sender"]; body: string }>(sql`
     SELECT DISTINCT ON (chat_id) chat_id, sender, body FROM web_chat_messages
-    WHERE chat_id IN (${sql.join(ids.map((id) => sql`${id}`), sql`, `)}) AND sender <> 'system'
+    WHERE chat_id IN (${sql.join(
+      ids.map((id) => sql`${id}`),
+      sql`, `,
+    )}) AND sender <> 'system'
     ORDER BY chat_id, id DESC`);
   const unread = await db
     .select({ chatId: schema.webChatMessages.chatId, n: sql<number>`count(*)::int` })
     .from(schema.webChatMessages)
     .innerJoin(c, eq(c.id, schema.webChatMessages.chatId))
-    .where(and(eq(c.agentId, userId), ne(c.status, "closed"), eq(schema.webChatMessages.sender, "visitor"), gt(schema.webChatMessages.id, c.agentLastReadId)))
+    .where(and(inArray(c.id, ids), eq(c.agentId, userId), ne(c.status, "closed"), eq(schema.webChatMessages.sender, "visitor"), gt(schema.webChatMessages.id, c.agentLastReadId)))
     .groupBy(schema.webChatMessages.chatId);
   const lastOf = new Map(last.rows.map((r) => [r.chat_id, r]));
   const unreadOf = new Map(unread.map((r) => [r.chatId, r.n]));
-  return rows.map(({ c: row, agentName }) => {
+  return rows.map(({ c: row, agentName, blocked }) => {
     const l = lastOf.get(row.id);
     return {
       id: row.id,
@@ -611,8 +775,72 @@ export async function listChats(userId: number): Promise<WebChatSummary[]> {
       site: row.site,
       partial: partialOf(row),
       heat: heatOf(row),
+      formOff: row.formOff,
+      blocked: !!blocked,
     };
   });
+}
+
+// ---------- blocking visitors who are not genuine ----------
+
+/** The block list stops the widget for an IP address or one browser: no chat, no ringing (the site itself still works). */
+export async function isBlocked(ip: string, visitorKey: string): Promise<boolean> {
+  const b = schema.webBlocks;
+  const conds = [ip ? eq(b.ip, ip) : undefined, visitorKey ? eq(b.visitorKey, visitorKey) : undefined].filter((x): x is SQL => !!x);
+  if (!conds.length) return false;
+  const [row] = await db
+    .select({ id: b.id })
+    .from(b)
+    .where(or(...conds))
+    .limit(1);
+  return !!row;
+}
+
+/** Blocks the visitor of a chat by IP address or by browser, and ends their open chat. */
+export async function blockVisitor(chatId: number, by: "ip" | "browser", reason: string, user: { id: number; name: string }): Promise<void> {
+  const c = await chatById(chatId);
+  if (!c) throw new UserError("That chat is gone.");
+  if (by === "ip" && !c.ip) throw new UserError("This chat has no IP address to block.");
+  if (by === "browser" && !c.visitorKey) throw new UserError("This visitor's browser sent no id; block the IP address instead.");
+  if (await isBlocked(by === "ip" ? c.ip : "", by === "browser" ? (c.visitorKey ?? "") : "")) throw new UserError("Already blocked.");
+  await db.insert(schema.webBlocks).values({
+    ip: by === "ip" ? c.ip : "",
+    visitorKey: by === "browser" ? c.visitorKey : null,
+    reason: reason.slice(0, 300),
+    chatId: c.id,
+    userId: user.id,
+  });
+  if (c.status !== "closed") await closeChat(c.id, "agent", user.name);
+  await notifyAgents(c.id);
+}
+
+export async function unblock(blockId: number): Promise<void> {
+  await db.delete(schema.webBlocks).where(eq(schema.webBlocks.id, blockId));
+}
+
+export async function listBlocks(): Promise<WebBlock[]> {
+  const b = schema.webBlocks;
+  const rows = await db
+    .select({ id: b.id, ip: b.ip, visitorKey: b.visitorKey, reason: b.reason, chatId: b.chatId, by: schema.users.name, at: b.createdAt })
+    .from(b)
+    .leftJoin(schema.users, eq(schema.users.id, b.userId))
+    .orderBy(desc(b.createdAt));
+  return rows.map((r) => ({ id: r.id, ip: r.ip, browser: !!r.visitorKey, reason: r.reason, chatId: r.chatId, by: r.by ?? "", at: r.at.toISOString() }));
+}
+
+/** How the visitor's IP and browser have behaved: chats opened, and in how many they wrote or left their details. */
+async function visitorRecord(c: Chat): Promise<WebVisitorInfo["record"]> {
+  const w = schema.webChats;
+  const same = [c.ip ? eq(w.ip, c.ip) : undefined, c.visitorKey ? eq(w.visitorKey, c.visitorKey) : undefined].filter((x): x is SQL => !!x);
+  if (!same.length) return { chats: 1, engaged: 0, blocked: false };
+  const [row] = await db
+    .select({
+      chats: sql<number>`count(*)::int`,
+      engaged: sql<number>`(count(*) FILTER (WHERE ${w.leadAt} IS NOT NULL OR ${hasPartialContact} OR EXISTS (SELECT 1 FROM web_chat_messages m WHERE m.chat_id = ${w.id} AND m.sender = 'visitor')))::int`,
+    })
+    .from(w)
+    .where(or(...same));
+  return { chats: row?.chats ?? 1, engaged: row?.engaged ?? 0, blocked: await isBlocked(c.ip, c.visitorKey ?? "") };
 }
 
 /** "Get B2B pricing" on a site opened the chat: what the visitor was looking at (industry, product, page). */

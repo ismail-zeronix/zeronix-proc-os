@@ -97,6 +97,9 @@
   var sending = false;
   var formOpen = false; // the lead form shows once the visitor starts typing
   var formError = "";
+  // the details card an agent offered (chatting without the form): "Not now" hides that one offer
+  var DISMISS_KEY = "zx-chat-details-dismissed";
+  var detailsDismissed = get("sessionStorage", DISMISS_KEY) || "";
   var sendError = "";
   var confirmEnd = false;
   var note = ""; // a short line under the messages ("We will call you back")
@@ -332,6 +335,15 @@
         ding();
       }
       render();
+    } else if (evt.t === "form") {
+      // an agent let them chat without the form (or asked for it again), or offered the details card
+      state.formOff = evt.formOff;
+      state.askDetails = evt.askDetails;
+      if (evt.formOff && formOpen && !state.leadDone) {
+        formOpen = false;
+        formError = "";
+      }
+      render();
     } else if (evt.t === "typing") {
       showTyping();
     } else if (evt.t === "team") {
@@ -512,6 +524,16 @@
     return !!(state && state.team && state.team.length);
   }
 
+  // the lead form comes before chatting, unless an agent turned it off for this chat
+  function needForm() {
+    return !!state && !state.leadDone && !state.formOff;
+  }
+
+  // chatting without the form: the agent asked for their details, and they have not said "Not now" to that ask
+  function detailsOffered() {
+    return !!state && !state.leadDone && state.formOff && !!state.askDetails && state.askDetails !== detailsDismissed && state.status !== "closed";
+  }
+
   function teamLine() {
     var team = (state && state.team) || [];
     if (!team.length) return "We are away. Leave a message, we reply by email";
@@ -637,7 +659,9 @@
     ["name", "email", "phone", "company", "website"].forEach(function (k) {
       data[k] = form.elements[k] ? form.elements[k].value : "";
     });
-    data.message = draft.trim();
+    // the details card mid-chat: the message box stays theirs (with the lead form, its question goes out with it)
+    var fromCard = !needForm();
+    data.message = fromCard ? "" : draft.trim();
     data.token = token;
     if (data.name.trim().length < 2) {
       formError = "Please enter your name.";
@@ -655,7 +679,7 @@
         }
         sending = false;
         formOpen = false;
-        clearComposer();
+        if (!fromCard) clearComposer();
         render();
         focusInput();
         askLocation();
@@ -671,7 +695,7 @@
   function sendMessage() {
     var text = draft.trim();
     if (!text || sending) return;
-    if (!state.leadDone) {
+    if (needForm()) {
       // keep the question; it goes out with the form
       openForm();
       return;
@@ -860,7 +884,7 @@
 
   function renderHead() {
     var active = state.status === "active" && state.agent;
-    var k = JSON.stringify([state.status, state.agent, state.team, state.leadDone]);
+    var k = JSON.stringify([state.status, state.agent, state.team, state.leadDone, state.formOff]);
     if (keys.head === k) return;
     keys.head = k;
     var people = active ? [state.agent] : state.team || [];
@@ -869,7 +893,7 @@
     [
       people.length ? teamStack(people) : null,
       el("div", { class: "t" }, [el("b", { text: cfg.title }), el("span", null, [state.status !== "closed" && (active || online()) ? el("i", { class: "pulse" }) : null, sub])]),
-      state.leadDone && state.status !== "closed"
+      (state.leadDone || state.formOff) && state.status !== "closed"
         ? el("button", {
             class: "icon",
             type: "button",
@@ -904,8 +928,10 @@
       (state.team || []).map(function (p) { return p.name; }),
       formOpen,
       formError,
+      state.formOff,
+      detailsOffered(),
       // "Connecting…" / "Ending…" / "Sending…" on the form, the end card and the rating; a plain message send redraws nothing
-      sending && ((formOpen && !state.leadDone) || confirmEnd || state.status === "closed"),
+      sending && ((formOpen && !state.leadDone) || detailsOffered() || confirmEnd || state.status === "closed"),
       note,
       confirmEnd,
       rating,
@@ -932,15 +958,19 @@
         if (!mine && (!prev || prev.sender !== "agent")) body.appendChild(el("div", { class: "name", text: m.name || "Sales" }));
         body.appendChild(el("div", { class: "msg " + (mine ? "me" : "them") }, [mine ? null : avatar(m.name || "Sales", true), el("div", { class: "bubble", text: m.body })]));
       });
-      if (!state.leadDone && formOpen && state.status !== "closed") body.appendChild(leadCard());
-      if (state.leadDone && state.status === "waiting") {
+      if (needForm() && formOpen && state.status !== "closed") body.appendChild(leadCard());
+      if (detailsOffered()) body.appendChild(detailsCard());
+      var wrote = state.messages.some(function (m) { return m.sender === "visitor"; });
+      if (state.status === "waiting" && (state.leadDone || (state.formOff && wrote))) {
         body.appendChild(
           el("div", { class: "wait" }, [
             online() ? el("span", { class: "dots" }, [el("span"), el("span"), el("span")]) : null,
             el("span", {
               text: online()
                 ? "Connecting you to our sales team…"
-                : "Our team is away right now. We have your details and will get back to you by email soon. You can keep writing here.",
+                : state.leadDone
+                  ? "Our team is away right now. We have your details and will get back to you by email soon. You can keep writing here."
+                  : "Our team is away right now. Keep writing here; we reply as soon as we are back.",
             }),
           ]),
         );
@@ -987,7 +1017,7 @@
           draft = ui.input.value;
           sendDraft();
           // they started typing: ask who they are, right in the chat
-          if (!state.leadDone && draft.trim() && !formOpen) {
+          if (needForm() && draft.trim() && !formOpen) {
             formOpen = true;
             render();
           }
@@ -1006,10 +1036,11 @@
     }
     // small changes in place, so the message box is never replaced while typing
     if (mode === "compose") {
-      ui.input.placeholder = state.leadDone ? "Write a message…" : "Type your question…";
+      ui.input.placeholder = state.leadDone || state.formOff ? "Write a message…" : "Type your question…";
       ui.sendBtn.disabled = sending;
       ui.err.textContent = sendError;
       ui.err.style.display = sendError ? "" : "none";
+      ui.brand.textContent = state.formOff ? "No sign-up needed. Share your details only if you want to." : "Your details are only used to reply to you.";
       ui.brand.style.display = state.leadDone ? "none" : "";
     }
   }
@@ -1047,7 +1078,7 @@
     var who = online() ? state.team[0].name : cfg.title;
     body.appendChild(el("div", { class: "name", text: online() ? who + " · " + (state.team[0].title || "Sales") : cfg.title }));
     body.appendChild(el("div", { class: "msg them" }, [avatar(who, true), el("div", { class: "bubble", text: cfg.greeting })]));
-    if (!state.leadDone && !formOpen && cfg.quick.length) {
+    if (!state.leadDone && !formOpen && cfg.quick.length && !state.messages.some(function (m) { return m.sender === "visitor"; })) {
       var chips = el("div", { class: "chips" });
       cfg.quick.forEach(function (q) {
         chips.appendChild(
@@ -1058,6 +1089,8 @@
             onclick: function () {
               draft = q;
               if (ui.input) ui.input.value = q;
+              // chatting without the form: the chip is simply their first message
+              if (!needForm()) return sendMessage();
               sendDraft();
               openForm();
             },
@@ -1114,6 +1147,48 @@
     return el("div", { class: "card" }, [
       el("h4", { text: "Before we connect you" }),
       el("p", { text: online() ? "Tell us who you are and " + state.team[0].name + " will be right with you." : "Tell us who you are so we can reply, even after you leave." }),
+      form,
+    ]);
+  }
+
+  // the agent asked for their details while chatting without the form: optional, and "Not now" keeps the chat going
+  function detailsCard() {
+    var form = el("form", {
+      class: "lead",
+      novalidate: "",
+      onsubmit: function (e) {
+        e.preventDefault();
+        sendLead();
+      },
+    });
+    form.appendChild(field("Name", "name", "text", true, { maxlength: "120" }));
+    form.appendChild(el("div", { class: "row2" }, [field("Email", "email", "email", false, { maxlength: "200" }), field("Phone / WhatsApp", "phone", "tel", false, { maxlength: "40" })]));
+    form.appendChild(field("Company", "company", "text", false, { maxlength: "160" }));
+    form.appendChild(el("div", { class: "hp", "aria-hidden": "true" }, [el("input", { name: "website", tabindex: "-1", autocomplete: "off" })]));
+    if (formError) form.appendChild(el("p", { class: "err", role: "alert", text: formError }));
+    var btn = el("button", { class: "btn", type: "submit", text: sending ? "Sending…" : "Share details" });
+    if (sending) btn.disabled = true;
+    form.appendChild(
+      el("div", { class: "row-btns" }, [
+        el("button", {
+          class: "btn ghost",
+          type: "button",
+          text: "Not now",
+          onclick: function () {
+            detailsDismissed = state.askDetails || "";
+            set("sessionStorage", DISMISS_KEY, detailsDismissed);
+            formError = "";
+            render();
+            focusInput();
+          },
+        }),
+        btn,
+      ]),
+    );
+    var who = (state.agent && state.agent.name) || "our team";
+    return el("div", { class: "card" }, [
+      el("h4", { text: "Share your details (optional)" }),
+      el("p", { text: "So " + who + " can send you the quote and follow up. An email or a phone number is enough; we only use it to reply to you." }),
       form,
     ]);
   }

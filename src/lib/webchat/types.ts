@@ -45,6 +45,48 @@ export interface WebChatSummary {
   partial: WebPartialLead | null;
   /** How warm they are, from what they did on the site. */
   heat: WebHeat;
+  /** An agent let them chat without the lead form. */
+  formOff: boolean;
+  /** Their IP address or browser is on the block list. */
+  blocked: boolean;
+}
+
+/** The full Website list's filters (Chat app). Empty = everything kept. */
+export interface WebListFilter {
+  q?: string;
+  status?: WebChatStatus;
+  /** zeronix.ae, zeronixtech.com… */
+  site?: string;
+  /** "AE" (a country) or "AE|Dubai" (a city in it), from their IP. */
+  place?: string;
+  /** form = sent the form; partial = left an email or phone only; none = nothing (also visitors who only browsed); free = chatting without the form */
+  details?: "form" | "partial" | "none" | "free";
+  agent?: number;
+  /** any = rated; good = 4-5 stars; bad = 1-3. */
+  rated?: "any" | "good" | "bad";
+  returning?: boolean;
+  blocked?: boolean;
+}
+
+export const WEB_DETAILS = ["form", "partial", "none", "free"] as const;
+
+/** What the full list's filter menus offer, with how many chats each holds. */
+export interface WebFacets {
+  sites: { value: string; n: number }[];
+  places: { value: string; label: string; n: number; cities: { value: string; label: string; n: number }[] }[];
+  agents: { id: number; name: string; n: number }[];
+}
+
+/** An IP address or a browser the widget no longer opens for. */
+export interface WebBlock {
+  id: number;
+  /** "" when a browser is blocked. */
+  ip: string;
+  browser: boolean;
+  reason: string;
+  chatId: number | null;
+  by: string;
+  at: string;
 }
 
 /** Contact details a visitor typed but did not send (any of them may be empty). */
@@ -168,6 +210,8 @@ export interface WebVisitorInfo {
   network: WebNetworkKind | null;
   /** The same browser sent its details in an earlier chat (when this one has none yet). */
   known: { chatId: number; name: string; email: string; phone: string; company: string; at: string } | null;
+  /** Chats from the same IP or browser, how many of those they wrote in or left details in, and whether they are blocked. */
+  record: { chats: number; engaged: number; blocked: boolean };
   /** A company already in the CRM that matches their email, email domain or network. */
   crm: { companyId: number; companyName: string; contactName: string | null; how: "email" | "email domain" | "network"; deals: number; orders: number } | null;
 }
@@ -183,6 +227,10 @@ export interface VisitorState {
   team: { name: string; title: string }[];
   /** The visitor has already rated this chat (the widget skips the rating). */
   rated: boolean;
+  /** An agent turned the lead form off: the visitor chats freely. */
+  formOff: boolean;
+  /** When the agent last asked for their details (the widget shows an optional card), or null. */
+  askDetails: string | null;
 }
 
 /** Feedback chips the widget offers after a chat: the first set for 4-5 stars, the second for 1-3. */
@@ -195,7 +243,8 @@ export type VisitorEvent =
   | { t: "message"; message: WebMessage }
   | { t: "state"; status: WebChatStatus; agent: VisitorState["agent"] }
   | { t: "typing" }
-  | { t: "team"; team: VisitorState["team"] };
+  | { t: "team"; team: VisitorState["team"] }
+  | { t: "form"; formOff: boolean; askDetails: string | null };
 
 /** Short lines as the portal lists them. */
 export function webPreview(m: Pick<WebMessage, "sender" | "body">): string {
