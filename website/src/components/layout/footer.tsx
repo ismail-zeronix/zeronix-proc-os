@@ -1,4 +1,4 @@
-import { Clock, Mail, MapPin, MessageCircle, Phone } from "lucide-react";
+import { ChevronDown, Clock, Mail, MapPin, MessageCircle, Phone } from "lucide-react";
 import Link from "next/link";
 import type { SiteBrand, SiteIconLink, SiteNavResponse } from "@/lib/contract";
 import { Logo } from "@/components/brand/logo";
@@ -25,20 +25,65 @@ function Column({ title, links }: { title: string; links: { href: string; label:
   );
 }
 
+/**
+ * Phones (owner 2026-11-29): each link group folds shut behind its title; "Read more" opens it. A plain <details>, so it
+ * works before any script loads and the links stay in the page for search engines.
+ */
+function FoldColumn({ title, links }: { title: string; links: { href: string; label: string }[] }) {
+  if (!links.length) return null;
+  return (
+    <details className="group/f">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-3.5 text-sm font-semibold text-ink [&::-webkit-details-marker]:hidden">
+        {title}
+        <span className="inline-flex items-center gap-1 text-xs font-semibold text-brand-900">
+          <span className="group-open/f:hidden">Read more</span>
+          <span className="hidden group-open/f:inline">Show less</span>
+          <ChevronDown className="size-4 transition-transform duration-200 group-open/f:rotate-180" />
+        </span>
+      </summary>
+      <ul className="grid grid-cols-2 gap-x-4 gap-y-2.5 pb-4">
+        {links.map((l) => (
+          <li key={l.href}>
+            <Link href={l.href} className="text-[0.8125rem] text-muted-ink transition-colors hover:text-brand-900">
+              {l.label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
 const contact = "inline-flex h-10 items-center gap-2 rounded-lg border border-line bg-panel px-4 text-sm font-medium text-ink transition-colors hover:border-brand-900 hover:text-brand-900";
 
 /**
- * Full-width navy footer: brand and contact row, link columns, the emirates we deliver to, then the address, hours and
- * legal line (the same name, address and phone as schema.org and the Google Business Profile), and a faded wordmark.
+ * Footer on every screen (phones again since 2026-11-29): brand and contact row, link columns (folding groups on
+ * phones), the emirates we deliver to, then the address, hours and legal line (the same name, address and phone as schema.org and the Google Business Profile), and a faded wordmark.
  * No "Laptops in Dubai / in Sharjah…" link lists: links that all lead to the same pages read as doorway text to Google
  * (website/SEO-STRATEGY.md).
  */
 export function Footer({ brand, nav, services }: { brand: SiteBrand; nav: SiteNavResponse; services: SiteIconLink[] }) {
   const wa = brand.whatsapp.replace(/\D/g, "");
+  const groups = [
+    { title: "Products", links: nav.categories.map((c) => ({ href: `/products/${c.slug}`, label: c.name })) },
+    { title: "Services", links: services.map((x) => ({ href: x.href, label: x.label })) },
+    { title: "Industries", links: nav.industries.slice(0, 7).map((i) => ({ href: `/industries/${i.slug}`, label: i.name })) },
+    {
+      title: "Company",
+      links: [
+        { href: "/about", label: "About us" },
+        { href: "/guides", label: "Buying guides" },
+        { href: "/blog", label: "Blog" },
+        { href: "/quote", label: brand.ctaLabel },
+        { href: "/contact", label: "Contact" },
+        { href: "/delivery-warranty", label: "Delivery and warranty" },
+      ],
+    },
+  ];
   return (
-    <footer className="relative hidden border-t border-line bg-panel text-ink lg:block">
+    <footer className="relative border-t border-line bg-panel text-ink">
       <div className="relative container-site">
-        <div className="flex flex-col gap-5 border-b border-line py-8 sm:py-10 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-col gap-4 border-b border-line py-6 sm:gap-5 sm:py-10 lg:flex-row lg:items-center lg:justify-between">
           <div className="grid max-w-md gap-3">
             <Logo />
             <p className="text-sm leading-relaxed text-muted-ink">
@@ -71,21 +116,16 @@ export function Footer({ brand, nav, services }: { brand: SiteBrand; nav: SiteNa
           </ul>
         </div>
 
-        <div className="grid grid-cols-2 gap-x-6 gap-y-8 py-8 sm:py-10 lg:grid-cols-4">
-          <Column title="Products" links={nav.categories.map((c) => ({ href: `/products/${c.slug}`, label: c.name }))} />
-          <Column title="Services" links={services.map((x) => ({ href: x.href, label: x.label }))} />
-          <Column title="Industries" links={nav.industries.slice(0, 7).map((i) => ({ href: `/industries/${i.slug}`, label: i.name }))} />
-          <Column
-            title="Company"
-            links={[
-              { href: "/about", label: "About us" },
-              { href: "/guides", label: "Buying guides" },
-              { href: "/blog", label: "Blog" },
-              { href: "/quote", label: brand.ctaLabel },
-              { href: "/contact", label: "Contact" },
-              { href: "/delivery-warranty", label: "Delivery and warranty" },
-            ]}
-          />
+        {/* desktop: four columns; phones and tablets: folding groups */}
+        <div className="hidden grid-cols-4 gap-x-6 gap-y-8 py-10 lg:grid">
+          {groups.map((g) => (
+            <Column key={g.title} title={g.title} links={g.links} />
+          ))}
+        </div>
+        <div className="divide-y divide-line lg:hidden">
+          {groups.map((g) => (
+            <FoldColumn key={g.title} title={g.title} links={g.links} />
+          ))}
         </div>
 
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-line py-5 text-xs text-muted-ink">

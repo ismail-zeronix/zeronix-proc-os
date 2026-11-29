@@ -19,7 +19,7 @@ export function ResolutionTabs({ value, onChange }: { value: Resolution; onChang
   return (
     <div role="tablist" aria-label="Resolution" className="gx-cut inline-flex bg-[#eef0f2] p-0.5">
       {RESOLUTIONS.map((r) => (
-        <button key={r} type="button" role="tab" aria-selected={value === r} onClick={() => onChange(r)} className={cn("gx-cut-sm h-8 px-3 font-mono text-xs font-bold tracking-wide transition-colors duration-200 sm:px-4", value === r ? "bg-[#0b0e14] text-[#2fcf7a]" : "text-ink/70 hover:bg-panel hover:text-ink")}>
+        <button key={r} type="button" role="tab" aria-selected={value === r} onClick={() => onChange(r)} className={cn("gx-cut-sm h-8 px-3 font-mono text-xs font-bold tracking-wide transition-colors duration-200 sm:px-4", value === r ? "bg-[#12043f] text-[#c8ff00]" : "text-ink/70 hover:bg-panel hover:text-ink")}>
           {r}
         </button>
       ))}
@@ -94,12 +94,12 @@ export function GamePanel({ game, builds, showLink = true }: { game: Game; build
         <p className={cn("text-[0.6875rem]", G.muted)}>{game.predicted ? "Predicted from the console version and today's biggest open-world games. We update this when official PC requirements are out." : "Estimates from public benchmarks of the same processor and graphics card. Real FPS depends on settings, drivers and game updates."}</p>
         <div className="flex flex-wrap gap-2 pt-1">
           {rec && (
-            <Link href={rec.href} className="gx-cut group/b inline-flex h-11 items-center gap-2 bg-[#0b0e14] px-5 text-sm font-bold text-white transition-colors hover:bg-cta">
+            <Link href={rec.href} className="gx-cut group/b inline-flex h-11 items-center gap-2 bg-[#12043f] px-5 text-sm font-bold text-white transition-colors hover:bg-cta">
               Get the {recTier.name} {rec.price && <span className="font-medium text-white/75">· {rec.price}</span>} <ArrowRight className="size-4 transition-transform group-hover/b:translate-x-1" />
             </Link>
           )}
           {showLink && (
-            <Link href={gamePath(game)} className="gx-cut inline-flex h-11 items-center gap-2 bg-surface-soft px-5 text-sm font-bold text-ink transition-colors hover:bg-[#e3e6e9]">
+            <Link href={gamePath(game)} className="gx-cut inline-flex h-11 items-center gap-2 bg-surface-soft px-5 text-sm font-bold text-ink transition-colors hover:bg-[#ebe8f7]">
               {game.title.split(":")[0]} PC guide
             </Link>
           )}

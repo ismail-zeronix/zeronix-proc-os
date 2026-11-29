@@ -74,7 +74,7 @@ export default async function IndustryPage({ params }: PageProps<"/industries/[s
       )}
 
       {x.roles.length > 0 && (
-        <section className="frame bg-band py-8 sm:py-10">
+        <section className="frame mark-corner bg-band py-8 sm:py-10">
           <div className="container-site">
             <SectionHeading onDark rule tag="Setups by role" title={`What each role in ${x.name.toLowerCase()} needs`} />
             <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

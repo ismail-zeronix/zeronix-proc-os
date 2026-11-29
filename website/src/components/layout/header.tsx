@@ -1,7 +1,6 @@
-import { BriefcaseBusiness, ChevronDown, MapPin, MessageCircle, Phone, Search } from "lucide-react";
+import { ChevronDown, MapPin, MessageCircle, Phone, Search } from "lucide-react";
 import Link from "next/link";
 import { Logo, LogoMark } from "@/components/brand/logo";
-import { QuoteListLink } from "@/components/quote/quote-buttons";
 import { AccountLink, CartLink } from "@/components/store/cart-buttons";
 import { getCategory } from "@/lib/api";
 import type { SiteBrand, SiteHome, SiteNavLink, SiteNavResponse } from "@/lib/contract";
@@ -16,18 +15,18 @@ const digits = (v: string) => v.replace(/[^\d+]/g, "");
 function TopBar({ brand, links }: { brand: SiteBrand; links: SiteHome["topLinks"] }) {
   const place = brand.address.split(",").slice(0, 2).join(",").trim();
   return (
-    <div className="hidden border-b border-line bg-panel text-xs text-muted-ink lg:block">
+    <div className="hidden bg-top-strip text-xs text-white/70 lg:block">
       <div className="container-site flex h-7 items-center justify-between gap-4">
         <div className="flex min-w-0 items-center gap-4">
           {place && (
             <span className="inline-flex items-center gap-1.5 truncate">
-              <MapPin className="size-3.5 shrink-0 text-brand-700" /> {place}
+              <MapPin className="size-3.5 shrink-0 text-highlight" /> {place}
             </span>
           )}
           <ul className="hidden items-center gap-4 md:flex">
             {links.map((l) => (
-              <li key={l.href} className="before:mr-4 before:text-line before:content-['|']">
-                <Link href={l.href} className="transition-colors hover:text-brand-900">
+              <li key={l.href} className="before:mr-4 before:text-white/25 before:content-['|']">
+                <Link href={l.href} className="transition-colors hover:text-white">
                   {l.label}
                 </Link>
               </li>
@@ -36,16 +35,16 @@ function TopBar({ brand, links }: { brand: SiteBrand; links: SiteHome["topLinks"
         </div>
         <div className="flex shrink-0 items-center gap-4">
           {brand.phone && (
-            <a href={`tel:${digits(brand.phone)}`} className="inline-flex items-center gap-1.5 transition-colors hover:text-brand-900" data-track="topbar-phone">
-              <Phone className="size-3.5 text-brand-700" /> {brand.phone}
+            <a href={`tel:${digits(brand.phone)}`} className="inline-flex items-center gap-1.5 transition-colors hover:text-white" data-track="topbar-phone">
+              <Phone className="size-3.5 text-highlight" /> {brand.phone}
             </a>
           )}
           {brand.whatsapp && (
-            <a href={`https://wa.me/${digits(brand.whatsapp).replace(/^\+/, "")}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 transition-colors hover:text-brand-900" data-track="topbar-whatsapp">
-              <MessageCircle className="size-3.5 text-brand-700" /> <span className="hidden sm:inline">WhatsApp</span>
+            <a href={`https://wa.me/${digits(brand.whatsapp).replace(/^\+/, "")}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 transition-colors hover:text-white" data-track="topbar-whatsapp">
+              <MessageCircle className="size-3.5 text-highlight" /> <span className="hidden sm:inline">WhatsApp</span>
             </a>
           )}
-          <Link href="/quote" className="hidden h-5.5 items-center rounded-md bg-brand-900 px-2.5 text-[0.6875rem] font-semibold text-on-brand transition-colors hover:bg-brand-800 sm:inline-flex">
+          <Link href="/quote" className="hidden h-5.5 items-center rounded-md bg-highlight px-2.5 text-[0.6875rem] font-semibold text-brand-950 transition-colors hover:bg-band-btn-hover sm:inline-flex">
             Get a quote
           </Link>
         </div>
@@ -56,7 +55,7 @@ function TopBar({ brand, links }: { brand: SiteBrand; links: SiteHome["topLinks"
 
 /**
  * Desktop product search (a plain form: works before any script loads): a bordered field with a category picker
- * (?in=laptops) and a green search button. Phones get a search icon in the header and the field on /search.
+ * (?in=laptops) and a violet search button. Phones get a search icon in the header and the field on /search.
  */
 function SearchBox({ categories, className }: { categories?: SiteNavLink[]; className?: string }) {
   return (
@@ -153,57 +152,43 @@ async function menuEntries(nav: SiteNavResponse, home: SiteHome, ctaLabel: strin
 }
 
 /**
- * Store header. Phones: one white bar (menu, a small green logo, then search and quote list icons; owner 2026-11-22: no
- * green bar on phones); the search field itself is on
- * /search, and cart and account live in the app tab bar. Desktop: a white bar (logo, wide search, business enquiries,
- * quote list, account, cart) and the category bar with mega menus under it.
+ * Store header (owner 2026-11-29). Phones: one Deep Purple bar (menu, the white logo, account and cart icons); search
+ * is in the app tab bar. Desktop: a Deep Purple bar (logo, wide search, account, cart) and the white
+ * category bar with mega menus. On desktop only the category bar stays at the top (owner 2026-11-29); the top strip
+ * and the purple bar scroll away, and the logo mark and cart slide into the pinned bar. Phones keep the purple bar.
  */
 export async function Header({ brand, home, nav }: { brand: SiteBrand; home: SiteHome; nav: SiteNavResponse }) {
   const entries = await menuEntries(nav, home, brand.ctaLabel);
   return (
     <>
       <TopBar brand={brand} links={home.topLinks} />
-      {/* phones: this bar stays at the top; desktop: it scrolls away and only the category bar stays */}
-      <header className="sticky top-0 z-30 bg-panel text-ink shadow-[0_1px_0_var(--color-line)] lg:static lg:shadow-none">
+      <header className="sticky top-0 z-30 bg-brand-950 text-white lg:static">
         <div className="container-site flex h-12 items-center gap-1 sm:h-14 lg:hidden">
           <MobileNav nav={nav} services={home.services} ctaLabel={brand.ctaLabel} />
-          <Logo size="sm" className="ml-0.5" />
+          <Logo size="sm" onDark className="ml-0.5" />
           <div className="ml-auto flex items-center">
-            <Link href="/search" aria-label="Search products" className="grid size-10 place-items-center rounded-lg text-ink transition-colors hover:bg-surface hover:text-brand-900">
-              <Search className="size-5" strokeWidth={2} />
-            </Link>
-            <QuoteListLink />
+            <AccountLink onDark />
+            <CartLink onDark />
           </div>
         </div>
 
         <div className="container-site hidden h-[4.5rem] items-center gap-6 lg:flex xl:gap-8">
-          <Logo tagline="Business IT · UAE" />
-          <SearchBox categories={nav.categories} className="max-w-2xl flex-1" />
+          <Logo onDark tagline="Business IT · UAE" />
+          <SearchBox categories={nav.categories} className="flex-1" />
           <div className="ml-auto flex items-center gap-1">
-            <Link href="/quote" className="mr-1 hidden h-10 items-center gap-2 rounded-lg border border-line px-3.5 text-sm font-semibold text-ink transition-colors hover:border-brand-900 hover:text-brand-900 xl:inline-flex" data-track="header">
-              <BriefcaseBusiness className="size-4" /> {brand.ctaLabel}
-            </Link>
-            <QuoteListLink withLabel />
-            <AccountLink />
-            <CartLink />
+            <AccountLink onDark />
+            <CartLink onDark />
           </div>
         </div>
       </header>
       <CategoryNav
         entries={entries}
         start={
-          <Link href="/" aria-label="Zeronix Tech home" className="rounded-lg transition-transform hover:scale-105">
-            <LogoMark className="size-8" />
+          <Link href="/" aria-label="ZeronixTech home" className="rounded-lg transition-transform hover:scale-105">
+            <LogoMark className="h-7 w-auto" />
           </Link>
         }
-        end={
-          <>
-            <Link href="/search" aria-label="Search products" className="grid size-10 place-items-center rounded-lg text-ink transition-colors hover:bg-surface hover:text-brand-900">
-              <Search className="size-5" strokeWidth={2} />
-            </Link>
-            <CartLink compact />
-          </>
-        }
+        end={<CartLink compact />}
       />
     </>
   );

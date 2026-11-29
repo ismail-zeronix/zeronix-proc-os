@@ -47,7 +47,7 @@ export function Byline({ author, date, minutes }: { author: SiteAuthor | null; d
 export function PostCard({ post, className }: { post: SitePostSummary; className?: string }) {
   return (
     <article className={cn("group relative flex h-full gap-3 rounded-card bg-panel p-2 transition-shadow duration-200 hover:shadow-lift sm:flex-col sm:gap-0", className)}>
-      <div className="w-[40%] shrink-0 self-start sm:w-full">
+      <div className={cn("w-[40%] shrink-0 self-start sm:w-full", post.type === "service" && "tint-brand")}>
         <Photo src={coverSrc(post)} subject={post.title} ratio="16:9" sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 40vw" />
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-1 py-0.5 pr-1 sm:gap-3 sm:px-3 sm:pt-4 sm:pb-3">

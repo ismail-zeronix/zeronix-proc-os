@@ -1,7 +1,7 @@
 import { CtaStrip, Faq, quoteLink } from "@/components/catalog/page-parts";
 import { Benefits, Hero, heroPicks } from "@/components/home/hero";
 import { LazyShelf } from "@/components/home/lazy-shelf";
-import { Brands, BundlesBand, CategoryShelf, CategoryTiles, Featured, HowItWorks, Industries, LatestGuides, ServicesBento, WhyUs } from "@/components/home/sections";
+import { Brands, BundlesBand, CategoryShelf, CategoryTiles, Featured, HowItWorks, Industries, LatestGuides, WhyUs } from "@/components/home/sections";
 import type { CategoryCardData } from "@/components/home/category-icons";
 import { getCategories, getCategory, getIndustries, getNav, getPosts, getProducts, getSettings } from "@/lib/api";
 import type { SiteCategoriesResponse, SiteCategoryPage, SiteProductSummary } from "@/lib/contract";
@@ -114,29 +114,19 @@ export default async function HomePage() {
   // the hero shows three products; the featured rail mixes categories and leaves those three out
   const picks = heroPicks(newest.products);
   const featured = featuredMix(pages, picks);
-  // desktop banners: one pictured product per banner category (priced first), not one the phone banners already show
-  const used = new Set(picks.map((p) => p.slug));
-  const bannerProducts = Object.fromEntries(
-    stocked.map((c, i) => {
-      const pictured = (pages[i]?.products ?? []).filter((p) => p.image);
-      const fresh = pictured.filter((p) => !used.has(p.slug));
-      return [c.slug, fresh.find((p) => formatPrice(p.price)) ?? fresh[0] ?? pictured[0]];
-    }),
-  );
 
   return (
     <div className="page-grey bg-page pb-4 sm:pb-6">
-      <Hero brand={brand} home={home} bannerProducts={bannerProducts} />
+      <Hero brand={brand} />
       <CategoryTiles cards={cards} ctaLabel={brand.ctaLabel} />
       <Featured featured={home.featured} products={featured.length >= 4 ? featured : newest.products} />
       <Brands brands={nav.brands} />
-      <ServicesBento services={home.services} />
+      <Industries industries={industries} />
       <Benefits home={home} />
       {first && <CategoryShelf category={first} products={firstShelf} />}
       {shelf(0, 2)}
       <HowItWorks ctaLabel={brand.ctaLabel} />
       {shelf(2, 4)}
-      <Industries industries={industries} />
       <BundlesBand bundles={home.bundles} />
       {shelf(4)}
       <LatestGuides posts={guides.posts} />

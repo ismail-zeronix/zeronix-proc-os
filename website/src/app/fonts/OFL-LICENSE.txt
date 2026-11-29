@@ -1,4 +1,4 @@
-Geist, Geist Mono and Plus Jakarta Sans (bundled so the build never fetches Google Fonts) are licensed under the SIL Open Font License 1.1.
+Geist, Geist Mono, Plus Jakarta Sans, Inter, Manrope, Figtree and Noto Sans Arabic (bundled so the build never fetches Google Fonts) are licensed under the SIL Open Font License 1.1. Noto Sans Arabic: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/arabic).
 
 Copyright 2020 The Plus Jakarta Sans Project Authors (https://github.com/tokotype/PlusJakartaSans) PlusJakartaSans-Italic[wght].ttf: Copyright 2020 The Plus Jakarta Sans Project Authors (https://github.com/tokotype/PlusJakartaSans)
 

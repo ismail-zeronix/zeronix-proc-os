@@ -6,7 +6,8 @@ import { Action, ArrowCircle, SectionHeading, Tag } from "@/components/brand/act
 import { ProductGallery } from "@/components/catalog/product-gallery";
 import { BuyBox } from "@/components/store/buy-box";
 import { STOCK_SCHEMA } from "@/components/store/stock";
-import { Breadcrumbs, CtaStrip, Faq, JsonLd, ProductGrid, quoteLink } from "@/components/catalog/page-parts";
+import { Breadcrumbs, CtaStrip, Faq, JsonLd, quoteLink } from "@/components/catalog/page-parts";
+import { ProductRail } from "@/components/home/product-rail";
 import { SpecTable } from "@/components/catalog/spec-table";
 import { AddToQuote } from "@/components/quote/quote-buttons";
 import { ChatNowButton } from "@/components/quote/chat-now";
@@ -17,6 +18,33 @@ import { SITE_URL } from "@/lib/defaults";
 import { aboutModel, productDescription, productFaq, productTitle, shortName } from "@/lib/product-copy";
 
 export const revalidate = 600;
+
+/** Spec rows that make a good one-line highlight, in this order, with the word that follows the value. */
+const HIGHLIGHT_ROWS: [RegExp, string][] = [
+  [/^processor|^cpu/i, "processor"],
+  [/^graphics|^gpu/i, "graphics"],
+  [/^memory|^ram/i, "memory"],
+  [/^storage/i, "storage"],
+  [/^display|^screen/i, "display"],
+  [/^operating system|^os$/i, ""],
+];
+
+/**
+ * The tick list next to the title: the editor's highlights, or else (owner 2026-11-29) the product's own key spec
+ * rows as plain facts, "AMD Ryzen 7 170 processor", "16GB memory". Nothing is said that the spec table does not say.
+ */
+function highlightsOf(p: { highlights: string[]; specGroups: { rows: { label: string; value: string }[] }[] }): string[] {
+  if (p.highlights.length) return p.highlights;
+  const rows = p.specGroups.flatMap((g) => g.rows);
+  const out: string[] = [];
+  for (const [re, word] of HIGHLIGHT_ROWS) {
+    const r = rows.find((x) => re.test(x.label.trim()) && x.value.trim());
+    if (!r) continue;
+    const v = r.value.trim();
+    out.push(word && !v.toLowerCase().includes(word) ? `${v} ${word}` : v);
+  }
+  return out.slice(0, 5);
+}
 
 const AVAILABILITY_TEXT = {
   in_stock: "UAE stock, delivered across the Emirates",
@@ -49,6 +77,7 @@ export default async function ProductPage({ params }: PageProps<"/products/[cate
   // the business "who it suits" copy does not fit a gaming build; its performance panel says it better
   const about = p.summaryHtml || tier ? [] : aboutModel(p);
   const faq = productFaq(p);
+  const highlights = highlightsOf(p);
   const store = p.store;
   const facts = [
     p.uae.keyboard && { icon: Keyboard, label: "Keyboard", value: p.uae.keyboard },
@@ -90,7 +119,7 @@ export default async function ProductPage({ params }: PageProps<"/products/[cate
                 </a>
               )}
             </div>
-            {p.keySpecs.length > 0 && (
+            {p.keySpecs.length > 0 && p.highlights.length > 0 && (
               <ul className="flex flex-wrap gap-1.5 sm:gap-2">
                 {p.keySpecs.map((s) => (
                   <li key={s} className="max-w-full truncate rounded-full bg-surface px-2.5 py-1 text-xs text-brand-900 sm:px-3 sm:py-1.5 sm:text-sm">
@@ -99,9 +128,9 @@ export default async function ProductPage({ params }: PageProps<"/products/[cate
                 ))}
               </ul>
             )}
-            {p.highlights.length > 0 && (
-              <ul className="grid gap-2 text-[0.8125rem] sm:gap-2.5 sm:text-base">
-                {p.highlights.map((h) => (
+            {highlights.length > 0 && (
+              <ul className="grid gap-2 text-[0.8125rem] sm:gap-2.5 sm:text-[0.9375rem]">
+                {highlights.map((h) => (
                   <li key={h} className="flex gap-2.5 sm:gap-3">
                     <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-cta text-on-brand">
                       <Check className="size-3" strokeWidth={3} />
@@ -114,7 +143,7 @@ export default async function ProductPage({ params }: PageProps<"/products/[cate
             {sold && p.price ? (
               <BuyBox item={{ slug: p.slug, name: p.name, href: `/products/${p.categorySlug}/${p.slug}`, image: p.images[0]?.src ?? null, price: p.price }} quoteHref={quote} stock={p.availability} />
             ) : (
-            <div className="rounded-card bg-band p-4 text-white sm:p-6">
+            <div className="mark-corner rounded-card bg-band p-4 text-white sm:p-6">
               <p className="text-xs text-white/60 sm:text-sm">Price</p>
               <p className="mt-0.5 font-heading text-lg font-semibold sm:mt-1 sm:text-2xl">B2B price on request</p>
               <p className="mt-1 text-xs text-white/60 sm:text-sm">Volume pricing for your quantity, with a VAT invoice.</p>
@@ -273,8 +302,9 @@ export default async function ProductPage({ params }: PageProps<"/products/[cate
       {p.related.length > 0 && (
         <section className="container-site pb-6 sm:pb-14">
           <SectionHeading tag="Related" title={`More ${p.category.toLowerCase()}`} />
+          {/* a full-width swipe row with arrows (up to 10 from the portal), no empty space at the end of a short grid */}
           <div className="mt-3 sm:mt-5">
-            <ProductGrid products={p.related} />
+            <ProductRail products={p.related} label={`More ${p.category.toLowerCase()}`} />
           </div>
           <div className="mt-5 flex flex-wrap gap-2 sm:mt-8">
             {p.related.slice(0, 3).map((r) => (

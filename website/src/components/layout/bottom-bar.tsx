@@ -61,7 +61,7 @@ export function BottomBar() {
     <nav
       aria-label="App"
       className={cn(
-        "fixed inset-x-3 bottom-[calc(0.5rem+env(safe-area-inset-bottom))] z-40 mx-auto max-w-md rounded-2xl bg-white/90 shadow-[0_8px_28px_-8px_rgb(29_35_48/0.28)] ring-1 ring-line backdrop-blur-xl transition-transform duration-300 ease-out lg:hidden",
+        "fixed inset-x-3 bottom-[calc(0.5rem+env(safe-area-inset-bottom))] z-40 mx-auto max-w-md rounded-2xl bg-white/90 shadow-[0_8px_28px_-8px_rgb(27_7_92/0.28)] ring-1 ring-line backdrop-blur-xl transition-transform duration-300 ease-out lg:hidden",
         tucked && "translate-y-[calc(100%+1rem+env(safe-area-inset-bottom))]",
       )}
     >

@@ -1,9 +1,11 @@
 "use client";
 
 import { ReceiptText, ShieldCheck, ShoppingCart, Truck } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { cn } from "@/lib/utils";
 import { cart, type CartItem } from "@/lib/cart";
 import { useStoreInfo } from "@/lib/store-info";
 import { StockLabel, type Stock } from "./stock";
@@ -20,7 +22,8 @@ const TRUST = [
 /**
  * Product page for products sold online: price with VAT, quantity, Add to cart and Buy now, the trust row and the B2B
  * way out. On phones the buttons live in a bar fixed to the bottom of the screen (price, Add to cart, Buy now), the
- * app-store pattern; the page hides the tab bar so the two never stack.
+ * app-store pattern; the page hides the tab bar so the two never stack. Desktop (owner 2026-11-29): once the box has
+ * scrolled out of view, a slim bar slides in under the pinned category bar (picture, name, price, Add to cart, Buy now).
  */
 export function BuyBox({ item, quoteHref, stock }: { item: Omit<CartItem, "qty">; quoteHref: string; stock?: Stock }) {
   const router = useRouter();
@@ -28,6 +31,27 @@ export function BuyBox({ item, quoteHref, stock }: { item: Omit<CartItem, "qty">
   const rules = store?.delivery;
   const [qty, setQty] = useState(1);
   const price = Number(item.price);
+  const box = useRef<HTMLDivElement>(null);
+  const [past, setPast] = useState(false);
+  const [top, setTop] = useState(0);
+
+  // desktop bar: shown once the whole box has gone up behind the pinned category bar, and placed right under that bar
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const bar = document.querySelector<HTMLElement>("[data-category-bar]");
+    const h = bar?.offsetHeight ?? 0;
+    const io = new IntersectionObserver(
+      ([e]) => {
+        const gone = !e.isIntersecting && e.boundingClientRect.top < (e.rootBounds?.top ?? 0);
+        if (gone) setTop(bar ? Math.max(0, bar.getBoundingClientRect().bottom) : 0);
+        setPast(gone);
+      },
+      { rootMargin: `-${h}px 0px 0px 0px` },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
   const buyNow = () => {
     cart.add(item, qty);
     router.push("/checkout");
@@ -35,7 +59,7 @@ export function BuyBox({ item, quoteHref, stock }: { item: Omit<CartItem, "qty">
 
   return (
     <>
-      <div className="grid gap-3 rounded-card border border-line/70 bg-panel p-3.5 sm:gap-4 sm:p-5">
+      <div ref={box} className="grid gap-3 rounded-card border border-line/70 bg-panel p-3.5 sm:gap-4 sm:p-5">
         <div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="font-heading text-xl font-semibold tracking-tight text-ink tabular-nums sm:text-3xl">{priceText(item.price)}</p>
@@ -78,6 +102,33 @@ export function BuyBox({ item, quoteHref, stock }: { item: Omit<CartItem, "qty">
         <Link href={quoteHref} className="text-xs font-semibold text-brand-700 hover:text-brand-950">
           Buying 10 or more for your company? Get a B2B quote →
         </Link>
+      </div>
+
+      {/* desktop: the buy bar under the header once the box has scrolled away */}
+      <div
+        inert={!past}
+        style={{ top }}
+        className={cn(
+          "fixed inset-x-0 z-20 hidden border-b border-line bg-white/95 shadow-[0_10px_24px_-16px_rgb(27_7_92/0.35)] backdrop-blur-xl transition-[transform,opacity] duration-300 ease-out motion-reduce:transition-none lg:block",
+          past ? "translate-y-0 opacity-100" : "pointer-events-none -translate-y-3 opacity-0",
+        )}
+      >
+        <div className="container-site flex h-16 items-center gap-4">
+          {item.image && (
+            <span className="relative size-11 shrink-0 overflow-hidden rounded-md bg-surface-soft">
+              <Image src={item.image} alt="" fill sizes="44px" className="object-contain p-1" />
+            </span>
+          )}
+          <p className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{item.name}</p>
+          <p className="shrink-0 text-right leading-tight">
+            <span className="block text-lg font-bold text-ink tabular-nums">{priceText(item.price)}</span>
+            <span className="block text-[0.6875rem] text-muted-ink">{qty > 1 ? `${qty} × incl. VAT` : "Incl. VAT"}</span>
+          </p>
+          <AddToCart item={item} qty={qty} label className="h-10 whitespace-nowrap" />
+          <button type="button" onClick={buyNow} className="inline-flex h-10 items-center justify-center rounded-lg bg-brand-900 px-5 text-sm font-semibold whitespace-nowrap text-on-brand transition-colors hover:bg-brand-800" data-track="buy-now-sticky">
+            Buy now
+          </button>
+        </div>
       </div>
 
       {/* phones: the buy bar, always at the bottom of the screen */}

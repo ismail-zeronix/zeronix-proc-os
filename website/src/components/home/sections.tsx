@@ -1,13 +1,9 @@
-import { ArrowUpRight } from "lucide-react";
-import Image from "next/image";
+import { Briefcase, Building, BuildingComplex, Calculator, Clapperboard, DraftingCompass, GraduationCap, HardHat, Hospital, Hotel, type LucideIcon, Scale, Store, Truck } from "lucide-react";
 import Link from "next/link";
 import { Action } from "@/components/brand/action";
-import { Photo } from "@/components/brand/photo";
 import { PostGrid } from "@/components/content/post-card";
 import type { SiteBrand, SiteHome, SiteIndustryCard, SiteNavLink, SitePostSummary, SiteProductSummary } from "@/lib/contract";
 import { SiteIconView } from "@/lib/icons";
-import { imageFor } from "@/lib/images";
-import { RiseItem } from "@/components/motion/motion";
 import { cn } from "@/lib/utils";
 import { type CategoryCardData, CategoryIcons } from "./category-icons";
 import { ProductRail } from "./product-rail";
@@ -60,23 +56,47 @@ export function CategoryShelf({ category, products }: { category: SiteNavLink; p
   );
 }
 
-/** Industries as small photo tiles: a sideways row on phones, six across on desktop. */
+/** Lucide line icon per industry slug (owner, 2026-11-29): white strokes, the last detail drawn in lime. */
+const INDUSTRY_ICONS: Record<string, LucideIcon> = {
+  "real-estate": BuildingComplex,
+  "architecture-design": DraftingCompass,
+  "engineering-construction": HardHat,
+  legal: Scale,
+  healthcare: Hospital,
+  "finance-accounting": Calculator,
+  education: GraduationCap,
+  hospitality: Hotel,
+  "logistics-trading": Truck,
+  "media-production": Clapperboard,
+  retail: Store,
+  "corporate-offices": Building,
+};
+
+/**
+ * Industries as Deep Purple icon tiles (owner 2026-11-29): white line icon with one lime detail and a white bold name.
+ * Phones: a two-row strip that swipes sideways; tablets four across; desktop six across (two rows of twelve). It sits
+ * where the IT services cards used to be.
+ */
 export function Industries({ industries }: { industries: SiteIndustryCard[] }) {
   if (!industries.length) return null;
   return (
     <Panel id="industries">
       <ShelfHeading title="Shop by industry" lead="IT matched to the way each kind of business works." href="/industries" linkLabel="View all" />
-      <ul className="scroll-row lg:mx-0 lg:grid lg:grid-cols-6 lg:gap-3 lg:overflow-visible lg:px-0">
-        {industries.slice(0, 6).map((x) => (
-          <li key={x.slug} className="w-28 sm:w-40 lg:w-auto">
-            <Link href={`/industries/${x.slug}`} className="group block">
-              <span className="block overflow-hidden rounded-lg">
-                <Photo src={x.image?.src ?? imageFor(`industry-${x.slug}`)} subject={`${x.name}: ${x.summary}`} ratio="4:3" sizes="(min-width: 1024px) 200px, 140px" />
-              </span>
-              <span className="block pt-1.5 text-xs leading-snug font-medium text-ink group-hover:text-brand-900 sm:text-sm">{x.name}</span>
-            </Link>
-          </li>
-        ))}
+      <ul className="-mx-3 grid auto-cols-[30%] grid-flow-col grid-rows-2 gap-2 overflow-x-auto px-3 [scrollbar-width:none] sm:mx-0 sm:grid-flow-row sm:grid-cols-4 sm:grid-rows-none sm:gap-3 sm:overflow-visible sm:px-0 lg:grid-cols-6 [&::-webkit-scrollbar]:hidden">
+        {industries.slice(0, 12).map((x) => {
+          const Glyph = INDUSTRY_ICONS[x.slug] ?? Briefcase;
+          return (
+            <li key={x.slug}>
+              <Link
+                href={`/industries/${x.slug}`}
+                className="group flex aspect-[1/0.9] flex-col items-center justify-center gap-1.5 rounded-xl bg-brand-950 p-2 text-center text-white transition-[background-color,transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:bg-band-soft hover:shadow-lift sm:aspect-[1.1/1] sm:gap-2.5 sm:rounded-2xl sm:p-3 lg:aspect-[1.35/1]"
+              >
+                <Glyph aria-hidden strokeWidth={1.5} className="size-7 text-white transition-transform duration-200 group-hover:scale-110 sm:size-9 lg:size-10 [&>*:last-child]:stroke-highlight" />
+                <span className="line-clamp-2 text-[0.6875rem] leading-tight font-bold sm:text-[0.8125rem] lg:text-sm">{x.name}</span>
+              </Link>
+            </li>
+          );
+        })}
       </ul>
     </Panel>
   );
@@ -87,7 +107,7 @@ export function BundlesBand({ bundles }: { bundles: SiteHome["bundles"] }) {
   if (!bundles.title) return null;
   return (
     <section className="container-site mt-1.5 sm:mt-3">
-      <div className="flex flex-col gap-2.5 rounded-xl bg-band px-4 py-3.5 text-white sm:flex-row sm:items-center sm:justify-between sm:px-7 sm:py-5">
+      <div className="mark-corner flex flex-col gap-2.5 rounded-xl bg-band px-4 py-3.5 text-white sm:flex-row sm:items-center sm:justify-between sm:px-7 sm:py-5">
         <div className="min-w-0">
           <h2 className="text-base font-semibold sm:text-xl">{bundles.title}</h2>
           {bundles.text && <p className="mt-0.5 text-sm text-white/85">{bundles.text}</p>}
@@ -99,42 +119,6 @@ export function BundlesBand({ bundles }: { bundles: SiteHome["bundles"] }) {
         )}
       </div>
     </section>
-  );
-}
-
-/**
- * IT services as an even grid of the service artwork. Each picture already carries its own title, so the card is the
- * picture alone (the name is the link's accessible label). A service with no picture yet gets a green card with the
- * title and icon. A sideways row on phones, four across from `lg`.
- */
-export function ServicesBento({ services }: { services: SiteHome["services"] }) {
-  if (!services.length) return null;
-  return (
-    <Panel>
-      <ShelfHeading title="IT services" lead="Build, secure and run your office IT with one team." href="/services" linkLabel="View all" />
-      <ul className="scroll-row lg:mx-0 lg:grid lg:grid-cols-4 lg:gap-3 lg:overflow-visible lg:px-0">
-        {services.map((s, i) => {
-          const photo = imageFor(`service-${s.href.split("/").pop()}`);
-          return (
-            <RiseItem key={s.href} index={i % 4} className="w-[62%] sm:w-[40%] lg:w-auto">
-              <Link href={s.href} aria-label={s.label} className="group relative block aspect-video overflow-hidden rounded-lg bg-band transition-shadow duration-300 hover:shadow-lift">
-                {photo ? (
-                  <Image src={photo} alt={`${s.label} for UAE businesses`} fill sizes="(min-width: 1024px) 25vw, 62vw" quality={60} className="object-cover transition-transform duration-700 ease-out group-hover:scale-[1.04]" />
-                ) : (
-                  <span className="absolute inset-0 flex flex-col justify-between p-4 text-white sm:p-5">
-                    <span className="max-w-[70%] font-heading text-[0.9375rem] leading-tight font-semibold sm:text-lg">{s.label}</span>
-                    <SiteIconView name={s.icon} className="size-9 self-end text-highlight" strokeWidth={1.5} />
-                  </span>
-                )}
-                <span className="absolute right-2.5 bottom-2.5 grid size-8 place-items-center rounded-full bg-panel text-brand-900 opacity-0 shadow-lift transition-all duration-300 group-hover:opacity-100 group-focus-visible:opacity-100">
-                  <ArrowUpRight className="size-4" />
-                </span>
-              </Link>
-            </RiseItem>
-          );
-        })}
-      </ul>
-    </Panel>
   );
 }
 

@@ -9,7 +9,7 @@ const PILL: Record<Variant, string> = {
   dark: "bg-brand-900 text-on-brand hover:bg-brand-800",
   outline: "border border-ink/15 bg-panel text-ink hover:border-ink/40",
   onDark: "border border-white/30 text-white hover:bg-white/10",
-  /** white button for green bands */
+  /** white button for coloured bands */
   light: "bg-band-btn text-band-btn-ink hover:bg-band-btn-hover",
 };
 
