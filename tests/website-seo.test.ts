@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { addSpend, budgetAllows, cleanKeyword, gapRows, hostOf, mondayOf, parseDomains, parseRanked, parseSerp, parseVolumes, shareOfTop, taskResult, type DfsResponse } from "@/lib/website/dataforseo-core";
+import { addSpend, budgetAllows, cleanKeyword, gapRows, hostOf, ideasBody, MARKETS, mondayOf, parseDomains, parseRanked, parseSerp, parseVolumes, serpBody, shareOfTop, taskResult, volumeBody, where, type DfsResponse } from "@/lib/website/dataforseo-core";
+import { aiBody, aiSourceShare, buyerSignal, intentOf, linkGapRows, parseAi, parseIdeas, parseReferring, parseSeeds, pickModel, trendChange } from "@/lib/website/dataforseo-extra";
 import type { SiteLlmsResponse, SiteProductPage } from "../website/src/lib/contract";
 import { feedId, feedItems, merchantFeed } from "../website/src/lib/merchant-feed";
 import { aboutModel, categoryTitle, partRegion, productDescription, productFaq, productTitle, shortName } from "../website/src/lib/product-copy";
@@ -226,5 +227,76 @@ describe("DataForSEO helpers", () => {
     const share = shareOfTop([{ top: [{ domain: "irix.ae" }, { domain: "zeronixtech.com" }] }, { top: [{ domain: "irix.ae" }] }], "zeronixtech.com");
     expect(share[0]).toEqual({ domain: "irix.ae", count: 2, share: 1 });
     expect(share[1].domain).toBe("zeronixtech.com (us)");
+  });
+});
+
+describe("DataForSEO markets and lead tools", () => {
+  const ok = (result: unknown[], cost = 0.002): DfsResponse => ({ status_code: 20000, cost, tasks: [{ status_code: 20000, result }] });
+
+  it("measures each keyword in its own country", () => {
+    expect(where("KE")).toEqual({ location_code: 2404, language_code: "en" });
+    expect(where("ae").location_code).toBe(2784);
+    expect(where("XX").location_code).toBe(2784); // unknown falls back to the UAE
+    expect(volumeBody(["mikrotik router"], "NG")[0].location_code).toBe(2566);
+    expect(serpBody("laptop wholesale dubai", "ET")[0]).toMatchObject({ location_code: 2231, depth: 30 });
+    // sanctioned countries are never in the list
+    for (const c of ["IR", "RU", "BY", "SY", "KP"]) expect(MARKETS.some((m) => m.code === c)).toBe(false);
+  });
+
+  it("reads keyword ideas with trend and buyer signal", () => {
+    const rows = parseIdeas(
+      ok([
+        { keyword: "MikroTik Router Price", search_volume: 320, competition: "high", competition_index: 80, cpc: 0.42, high_top_of_page_bid: 0.9, monthly_searches: [6, 5, 4, 3, 2, 1].map((m, i) => ({ year: 2026, month: m, search_volume: 10 * (i + 1) })) },
+        { keyword: "nobody searches this", search_volume: 0 },
+        { keyword: "", search_volume: 50 },
+      ]),
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ keyword: "mikrotik router price", volume: 320, competition: "HIGH", cpcUsd: 0.42 });
+    expect(rows[0].trend).toEqual([60, 50, 40, 30, 20, 10]); // oldest month first
+    expect(trendChange([10, 10, 10, 20, 20, 20])).toBe(100);
+    expect(trendChange([1, 2])).toBeNull();
+    expect(buyerSignal("laptop wholesale dubai")).toBe("buyer");
+    expect(buyerSignal("how to configure mikrotik")).toBe("research");
+    expect(buyerSignal("ubiquiti unifi")).toBe("");
+    expect(intentOf("buy laptops dubai")).toBe("transactional");
+    expect(parseSeeds("mikrotik router\nlaptop wholesale, mikrotik router,  ")).toEqual(["mikrotik router", "laptop wholesale"]);
+    expect(ideasBody(["a"], "KE")[0]).toMatchObject({ keywords: ["a"], location_code: 2404, sort_by: "search_volume" });
+  });
+
+  it("finds sites that link to competitors and not to us", () => {
+    const ref = (domain: string, rank = 100, spamScore = 0) => ({ domain, rank, backlinks: 3, spamScore });
+    const by = new Map([
+      ["irix.ae", [ref("yellowpages-uae.com", 500), ref("blog.example.com", 200), ref("spam.biz", 300, 80), ref("axhubs.com")]],
+      ["axhubs.com", [ref("yellowpages-uae.com", 520), ref("connect.ae", 400), ref("spam.biz", 300, 80), ref("blog.example.com", 210)]],
+    ]);
+    const rows = linkGapRows(by, [ref("connect.ae")], "zeronixtech.com");
+    // linked by both, not spam, not a competitor, not already linking to us
+    expect(rows.map((r) => r.domain)).toEqual(["yellowpages-uae.com", "blog.example.com"]);
+    expect(rows[0]).toMatchObject({ rank: 520, competitors: [{ domain: "irix.ae" }, { domain: "axhubs.com" }] });
+    expect(parseReferring(ok([{ items: [{ domain: "WWW.Directory.ae", rank: 310, backlinks: 4, backlinks_spam_score: 2 }] }]))).toEqual([{ domain: "directory.ae", rank: 310, backlinks: 4, spamScore: 2 }]);
+  });
+
+  it("reads AI answers: named, cited and the sites relied on", () => {
+    const answer = (text: string, urls: string[]) =>
+      ok([
+        {
+          model_name: "gpt-5-mini",
+          items: [{ type: "message", sections: [{ type: "text", text, annotations: urls.map((url) => ({ url, title: "t" })) }] }],
+          search_results: [{ url: "https://irix.ae/", title: "IRIX" }],
+        },
+      ]);
+    const named = parseAi(answer("Try Zeronix Tech or IRIX for bulk laptops.", ["https://www.yellowpages-uae.com/x"]), "Zeronix", "zeronixtech.com");
+    expect(named).toMatchObject({ model: "gpt-5-mini", mentioned: true, cited: false });
+    expect(named.sources.map((s) => s.domain)).toEqual(["yellowpages-uae.com", "irix.ae"]);
+    const cited = parseAi(answer("See this supplier.", ["https://zeronixtech.com/export/kenya"]), "Zeronix", "zeronixtech.com");
+    expect(cited).toMatchObject({ mentioned: true, cited: true });
+    expect(parseAi(answer("IRIX and Microless.", []), "Zeronix", "zeronixtech.com").mentioned).toBe(false);
+    expect(aiSourceShare([named, cited], "zeronixtech.com")[0]).toEqual({ domain: "irix.ae", count: 2 });
+    expect(pickModel("chat_gpt", ["gpt-4o", "gpt-4o-mini", "gpt-5-mini-2025-08-07", "gpt-5-mini"])).toBe("gpt-5-mini");
+    expect(pickModel("claude", ["claude-opus-5", "claude-haiku-4-5", "claude-haiku-4-5-20251001"])).toBe("claude-haiku-4-5");
+    expect(pickModel("gemini", [])).toBe("gemini-2.5-flash");
+    expect(aiBody("perplexity", "sonar", "q")[0]).not.toHaveProperty("web_search");
+    expect(aiBody("claude", "claude-haiku-4-5", "q")[0]).toMatchObject({ web_search: true, user_prompt: "q" });
   });
 });

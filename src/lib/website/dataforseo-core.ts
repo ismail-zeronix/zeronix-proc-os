@@ -12,6 +12,38 @@ export const DFS_BASE = "https://api.dataforseo.com/v3";
 /** Google results as seen from the United Arab Emirates (country code 2000 + ISO 784), in English. */
 export const UAE = { location_code: 2784, language_code: "en" } as const;
 
+/**
+ * The countries we measure Google in: the UAE, the Gulf and the export markets that buy IT from Dubai
+ * (website/content/reports/Dubai IT export markets and SEO.md). DataForSEO's country code is 2000 + the ISO numeric
+ * code. `labs`: DataForSEO Labs (keyword difficulty, ranked keywords) covers it; Google Ads volumes and ideas cover all.
+ * Iran, Russia, Belarus, Syria and North Korea are left out on purpose (sanctions).
+ */
+export const MARKETS = [
+  { code: "AE", name: "UAE", iso: 784, labs: true },
+  { code: "SA", name: "Saudi Arabia", iso: 682, labs: true },
+  { code: "OM", name: "Oman", iso: 512, labs: false },
+  { code: "IQ", name: "Iraq", iso: 368, labs: false },
+  { code: "KE", name: "Kenya", iso: 404, labs: true },
+  { code: "NG", name: "Nigeria", iso: 566, labs: true },
+  { code: "ET", name: "Ethiopia", iso: 231, labs: false },
+  { code: "UG", name: "Uganda", iso: 800, labs: false },
+  { code: "TZ", name: "Tanzania", iso: 834, labs: false },
+  { code: "SO", name: "Somalia", iso: 706, labs: false },
+  { code: "GH", name: "Ghana", iso: 288, labs: true },
+  { code: "ZW", name: "Zimbabwe", iso: 716, labs: false },
+  { code: "RW", name: "Rwanda", iso: 646, labs: false },
+  { code: "DJ", name: "Djibouti", iso: 262, labs: false },
+  { code: "CD", name: "DR Congo", iso: 180, labs: false },
+  { code: "AO", name: "Angola", iso: 24, labs: false },
+] as const;
+export type MarketCode = (typeof MARKETS)[number]["code"];
+export const MARKET_CODES = MARKETS.map((m) => m.code) as [MarketCode, ...MarketCode[]];
+
+export const marketOf = (code: string) => MARKETS.find((m) => m.code === code.toUpperCase()) ?? MARKETS[0];
+export const marketName = (code: string) => marketOf(code).name;
+/** DataForSEO location and language for a market (unknown codes fall back to the UAE). */
+export const where = (code: string) => ({ location_code: 2000 + marketOf(code).iso, language_code: "en" });
+
 /** How deep a ranking check reads Google: the top 30 covers page one plus the "almost there" band (positions 8–30). */
 export const SERP_DEPTH = 30;
 
@@ -19,7 +51,7 @@ export const SERP_DEPTH = 30;
  * Upper estimates per call in USD, used only to refuse a call that could push the month over the budget. What a call
  * really cost comes back in the response (`cost`) and is what gets added to the month's spending.
  */
-export const ESTIMATE_USD = { volume: 0.1, difficulty: 0.05, serp: 0.006, ranked: 0.06, test: 0 } as const;
+export const ESTIMATE_USD = { volume: 0.1, difficulty: 0.05, serp: 0.006, ranked: 0.06, ideas: 0.1, backlinks: 0.06, ai: 0.15, test: 0 } as const;
 export type DfsKind = keyof typeof ESTIMATE_USD;
 
 /** The UAE sellers of the same products (website/SEO-STRATEGY.md section 2); editable in Website › Settings. */
@@ -46,9 +78,23 @@ export interface DfsSettings {
   lastError: string;
   /** The last competitor-gap result, so the page shows it without paying for it again. */
   gap: { at: string; rows: DfsGapRow[] } | null;
+  /** The month ("2026-11") of the last monthly AI answers check, and when the link gap last ran. */
+  lastAiMonth: string | null;
+  linksAt: string | null;
 }
 
-export const DFS_DEFAULTS: DfsSettings = { login: "", password: "", budgetUsd: 10, competitors: DEFAULT_COMPETITORS, spend: { month: "", usd: 0 }, lastRankWeek: null, lastError: "", gap: null };
+export const DFS_DEFAULTS: DfsSettings = {
+  login: "",
+  password: "",
+  budgetUsd: 10,
+  competitors: DEFAULT_COMPETITORS,
+  spend: { month: "", usd: 0 },
+  lastRankWeek: null,
+  lastError: "",
+  gap: null,
+  lastAiMonth: null,
+  linksAt: null,
+};
 
 export const monthOf = (day: string) => day.slice(0, 7);
 
@@ -102,9 +148,13 @@ export const chunk = <T>(list: T[], size: number): T[][] => Array.from({ length:
 
 // ---------- request bodies ----------
 
-export const volumeBody = (keywords: string[]) => [{ keywords, ...UAE }];
-export const difficultyBody = (keywords: string[]) => [{ keywords, ...UAE }];
-export const serpBody = (keyword: string) => [{ keyword, ...UAE, depth: SERP_DEPTH, device: "desktop" }];
+export const volumeBody = (keywords: string[], market = "AE") => [{ keywords, ...where(market) }];
+export const difficultyBody = (keywords: string[], market = "AE") => [{ keywords, ...where(market) }];
+export const serpBody = (keyword: string, market = "AE") => [{ keyword, ...where(market), depth: SERP_DEPTH, device: "desktop" }];
+/** Google Ads keyword ideas for up to 20 seed terms in one country, most searched first. */
+export const ideasBody = (seeds: string[], market: string) => [{ keywords: seeds.slice(0, 20), ...where(market), sort_by: "search_volume" }];
+/** The strongest sites linking to a domain (live links, internal links left out). */
+export const referringBody = (domain: string, limit = 300) => [{ target: domain, limit, order_by: ["rank,desc"], backlinks_status_type: "live", exclude_internal_backlinks: true }];
 export const rankedBody = (domain: string, limit = 500) => [
   { target: domain, ...UAE, limit, item_types: ["organic"], filters: [["ranked_serp_element.serp_item.rank_group", "<=", 20]], order_by: ["keyword_data.keyword_info.search_volume,desc"] },
 ];

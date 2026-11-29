@@ -343,6 +343,8 @@ export const siteKeywords = pgTable(
   {
     id: serial("id").primaryKey(),
     keyword: text("keyword").notNull(),
+    /** The country whose Google it is measured in (ISO 3166 alpha-2, MARKETS in lib/website/dataforseo-core.ts): volumes and rank checks use it. */
+    market: text("market").notNull().default("AE"),
     cluster: text("cluster").notNull().default(""),
     intent: text("intent", { enum: ["commercial", "transactional", "informational", "navigational"] }).notNull().default("commercial"),
     industryId: integer("industry_id").references(() => siteIndustries.id, { onDelete: "set null" }),
@@ -362,7 +364,96 @@ export const siteKeywords = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("site_keywords_keyword_uq").on(sql`lower(${t.keyword})`), index("site_keywords_cluster_idx").on(t.cluster), index("site_keywords_status_idx").on(t.status, t.plannedFor)],
+  (t) => [
+    uniqueIndex("site_keywords_keyword_market_uq").on(sql`lower(${t.keyword})`, t.market),
+    index("site_keywords_cluster_idx").on(t.cluster),
+    index("site_keywords_status_idx").on(t.status, t.plannedFor),
+  ],
+);
+
+/**
+ * Keyword ideas from Google (DataForSEO "Find keywords": Google Ads keyword ideas for seed terms in one country). The
+ * good ones are added to the plan (site_keywords); the rest are dismissed. Searching again refreshes the numbers.
+ */
+export const siteKeywordIdeas = pgTable(
+  "site_keyword_ideas",
+  {
+    id: serial("id").primaryKey(),
+    market: text("market").notNull().default("AE"),
+    keyword: text("keyword").notNull(),
+    /** The seed terms that found it and the cluster it goes into when added. */
+    seed: text("seed").notNull().default(""),
+    cluster: text("cluster").notNull().default(""),
+    volume: integer("volume"),
+    /** Google Ads competition for paid ads: LOW / MEDIUM / HIGH, and 0-100. */
+    competition: text("competition"),
+    competitionIndex: integer("competition_index"),
+    /** What advertisers pay per click in USD: a high price means buyers search it. */
+    cpcUsd: real("cpc_usd"),
+    highBidUsd: real("high_bid_usd"),
+    /** The last 12 months, oldest first. */
+    trend: jsonb("trend").$type<number[]>().notNull().default([]),
+    status: text("status", { enum: ["new", "added", "dismissed"] }).notNull().default("new"),
+    keywordId: integer("keyword_id").references(() => siteKeywords.id, { onDelete: "set null" }),
+    foundAt: timestamp("found_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("site_keyword_ideas_uq").on(t.market, sql`lower(${t.keyword})`), index("site_keyword_ideas_status_idx").on(t.market, t.status)],
+);
+
+/**
+ * Link prospects (DataForSEO backlinks): sites that link to several competitors but not to us (directories, trade
+ * portals, blogs, partner lists). The team works through them: contacted, listed, or skipped.
+ */
+export const siteLinkProspects = pgTable(
+  "site_link_prospects",
+  {
+    id: serial("id").primaryKey(),
+    domain: text("domain").notNull(),
+    /** DataForSEO domain rank, 0-1000 (higher = stronger). */
+    rank: integer("rank").notNull().default(0),
+    spamScore: integer("spam_score").notNull().default(0),
+    /** Each competitor it links to, with how many links. */
+    competitors: jsonb("competitors").$type<{ domain: string; backlinks: number }[]>().notNull().default([]),
+    linksToUs: boolean("links_to_us").notNull().default(false),
+    status: text("status", { enum: ["new", "contacted", "listed", "skipped"] }).notNull().default("new"),
+    notes: text("notes").notNull().default(""),
+    foundAt: timestamp("found_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("site_link_prospects_domain_uq").on(t.domain), index("site_link_prospects_status_idx").on(t.status)],
+);
+
+/** Questions a buyer would ask an AI assistant ("where to buy MikroTik in Dubai for Kenya"), checked once a month. */
+export const siteAiPrompts = pgTable("site_ai_prompts", {
+  id: serial("id").primaryKey(),
+  prompt: text("prompt").notNull(),
+  market: text("market").notNull().default("AE"),
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** One AI engine's answer to one question on one day: whether it names us, cites our site, and which sites it relies on. */
+export const siteAiChecks = pgTable(
+  "site_ai_checks",
+  {
+    id: serial("id").primaryKey(),
+    promptId: integer("prompt_id")
+      .notNull()
+      .references(() => siteAiPrompts.id, { onDelete: "cascade" }),
+    engine: text("engine", { enum: ["chat_gpt", "perplexity", "gemini", "claude"] }).notNull(),
+    model: text("model").notNull().default(""),
+    checkedOn: date("checked_on").notNull(),
+    /** The answer names Zeronix. */
+    mentioned: boolean("mentioned").notNull().default(false),
+    /** The answer links to our site. */
+    cited: boolean("cited").notNull().default(false),
+    answer: text("answer").notNull().default(""),
+    sources: jsonb("sources").$type<{ domain: string; url: string; title: string }[]>().notNull().default([]),
+    error: text("error").notNull().default(""),
+    costUsd: real("cost_usd").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("site_ai_checks_day_uq").on(t.promptId, t.engine, t.checkedOn), index("site_ai_checks_day_idx").on(t.checkedOn)],
 );
 
 /**

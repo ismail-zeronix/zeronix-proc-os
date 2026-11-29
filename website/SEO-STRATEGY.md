@@ -113,7 +113,11 @@ DataForSEO fills in real UAE volumes and difficulty: Website › SEO › Ranking
   - **Who ranks above us:** how often each site sits in the top ten.
   - **Competitor gap:** searches the competitors rank for in the UAE top 20 that we neither rank for nor plan. **Add** puts one in the plan as an idea.
   - Every call checks the monthly budget first and then adds its real cost; a budget of 0 switches everything off.
-- **Code:** `src/lib/website/dataforseo-core.ts` (pure, tested) and `dataforseo.ts`. Table `site_keyword_ranks`, site migration 0005.
+- **Countries (added 2026-11-29):** every keyword has a market (UAE, Saudi Arabia, Oman, Iraq, Kenya, Nigeria, Ethiopia, Uganda, Tanzania, Somalia, Ghana, Zimbabwe, Rwanda, Djibouti, DR Congo, Angola). Volumes and the Monday rank check use that country's Google. Keyword difficulty exists only for the UAE, Saudi Arabia, Kenya, Nigeria and Ghana. A CSV import may carry a `market` or `country` column. Sanctioned countries (Iran, Russia, Belarus, Syria, North Korea) are not in the list.
+- **Website › SEO › Keyword ideas:** **Find keywords** takes up to 20 seed terms and a country and returns Google Ads ideas with monthly searches, a 12-month trend, CPC and ads competition. "Buyer" marks searches with buy, price, wholesale, supplier, import and similar words. **Add** puts an idea in the plan in its own country; **Add N buyer searches** adds every buyer search shown.
+- **Website › SEO › Links:** **Find link gap** reads who links to up to 8 competitors and to us, then lists sites that link to two or more competitors and not to us (spam score over 40 left out). The team marks each one New, Contacted, Listed or Skipped, with notes. A site that starts linking to us turns Listed by itself.
+- **Website › SEO › AI answers:** buyer questions (8 starters, editable) go to ChatGPT, Perplexity, Gemini and Claude with web search on the 1st of each month or on **Ask AI now**. Each answer is marked Cited (links to zeronixtech.com), Named (mentions Zeronix) or Not named, and "Sites AI relies on" lists the sites the answers cite: the places to get listed.
+- **Code:** `src/lib/website/dataforseo-core.ts` and `dataforseo-extra.ts` (pure, tested), `dataforseo.ts` and `dataforseo-tools.ts`. Tables `site_keyword_ranks` (site migration 0005), plus `site_keyword_ideas`, `site_link_prospects`, `site_ai_prompts` and `site_ai_checks` and `site_keywords.market` (site migration 0007).
 - **Tests:** `tests/website-seo.test.ts`.
 
 ---
