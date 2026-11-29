@@ -23,10 +23,10 @@ export async function importKeywords(text: string): Promise<{ added: number; upd
   const existing = new Map(
     (
       await siteDb
-        .select({ id: K.id, keyword: K.keyword })
+        .select({ id: K.id, keyword: K.keyword, market: K.market })
         .from(K)
         .where(inArray(sql`lower(${K.keyword})`, rows.map((r) => r.keyword)))
-    ).map((r) => [r.keyword.toLowerCase(), r.id]),
+    ).map((r) => [`${r.keyword.toLowerCase()}|${r.market}`, r.id]),
   );
   let added = 0;
   let updated = 0;
@@ -35,6 +35,7 @@ export async function importKeywords(text: string): Promise<{ added: number; upd
       const post = posts.find((p) => postPath(p.type, p.slug) === r.target);
       const values = {
         keyword: r.keyword,
+        market: r.market,
         cluster: r.cluster,
         intent: r.intent,
         industryId: industries.find((x) => x.slug === r.industry)?.id ?? null,
@@ -50,7 +51,7 @@ export async function importKeywords(text: string): Promise<{ added: number; upd
         notes: r.notes,
         updatedAt: new Date(),
       };
-      const id = existing.get(r.keyword);
+      const id = existing.get(`${r.keyword}|${r.market}`);
       if (id) {
         await tx.update(K).set(values).where(eq(K.id, id));
         updated++;
@@ -68,6 +69,7 @@ export type KeywordStatus = "idea" | "planned" | "writing" | "draft" | "publishe
 export interface KeywordView {
   id: number;
   keyword: string;
+  market: string;
   cluster: string;
   intent: string;
   industry: string | null;
@@ -99,6 +101,7 @@ export async function listKeywords(): Promise<KeywordView[]> {
     return {
       id: k.id,
       keyword: k.keyword,
+      market: k.market,
       cluster: k.cluster || "Not grouped",
       intent: k.intent,
       industry,

@@ -1,6 +1,7 @@
 import { siteDbConfigured } from "@/db/site";
 import { pruneEvents, rebuildDaily } from "@/lib/website/analytics";
 import { weeklyRankCheck } from "@/lib/website/dataforseo";
+import { monthlyAiCheck } from "@/lib/website/dataforseo-tools";
 import { dailySearchImport } from "@/lib/website/gsc";
 import { runPictureQueue } from "@/lib/website/picture-queue";
 import { publishDuePosts } from "@/lib/website/posts";
@@ -11,7 +12,7 @@ import { dubaiDay } from "@/lib/website/traffic";
 const TICK_MS = 60_000;
 const ROLLUP_MS = 15 * 60_000;
 const SALES_SYNC_MS = 5 * 60_000;
-const g = globalThis as unknown as { __websiteTimer?: NodeJS.Timeout; __websiteBusy?: boolean; __websiteDown?: boolean; __websiteRollupAt?: number; __websitePrunedOn?: string; __websiteGscOn?: string; __websitePicturesTimer?: NodeJS.Timeout; __websiteSalesAt?: number; __websiteRankOn?: string };
+const g = globalThis as unknown as { __websiteTimer?: NodeJS.Timeout; __websiteBusy?: boolean; __websiteDown?: boolean; __websiteRollupAt?: number; __websitePrunedOn?: string; __websiteGscOn?: string; __websitePicturesTimer?: NodeJS.Timeout; __websiteSalesAt?: number; __websiteRankOn?: string; __websiteAiOn?: string };
 
 /**
  * Public website, on the website's own database: publishes scheduled posts when their time comes, and every 15
@@ -62,6 +63,13 @@ async function tick() {
       void weeklyRankCheck()
         .then((n) => n && console.log(`[website] checked Google rankings for ${n} keyword(s)`))
         .catch((e: Error) => console.error("[website] ranking check failed:", e.message));
+    }
+    // once a month (first tick of a new month after 06:00 UAE): what AI assistants answer to buyers' questions
+    if (g.__websiteAiOn !== today && new Date(Date.now() + 4 * 3600_000).getUTCHours() >= 6) {
+      g.__websiteAiOn = today;
+      void monthlyAiCheck()
+        .then((n) => n && console.log(`[website] AI answers: asked ${n} question(s)`))
+        .catch((e: Error) => console.error("[website] AI answers check failed:", e.message));
     }
     if (g.__websiteDown) console.log("[website] website database is back");
     g.__websiteDown = false;

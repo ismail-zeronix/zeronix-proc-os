@@ -4,8 +4,12 @@
  * "Competition (indexed value)" become volume and difficulty. No database here, so it can be tested.
  */
 
+import { MARKETS } from "./dataforseo-core";
+
 export interface KeywordRow {
   keyword: string;
+  /** Country code (MARKETS in dataforseo-core.ts); "AE" when the file has no market or country column. */
+  market: string;
   cluster: string;
   intent: "commercial" | "transactional" | "informational" | "navigational";
   industry: string;
@@ -17,6 +21,13 @@ export interface KeywordRow {
   status: "idea" | "planned" | "writing" | "draft" | "published";
   plannedFor: string | null;
   notes: string;
+}
+
+/** "KE", "ke" or "Kenya" → "KE"; anything unknown → "AE". */
+function marketCode(v: string): string {
+  const s = v.trim().toLowerCase();
+  if (!s) return "AE";
+  return MARKETS.find((m) => m.code.toLowerCase() === s || m.name.toLowerCase() === s)?.code ?? "AE";
 }
 
 /** Splits CSV text into rows, with quoted fields, doubled quotes and newlines inside quotes. Tabs work too (Keyword Planner). */
@@ -82,6 +93,7 @@ export function keywordsFromCsv(text: string): { rows: KeywordRow[]; skipped: nu
   const col = (...names: string[]) => head.findIndex((h) => names.includes(h));
   const at = {
     keyword: col("keyword"),
+    market: col("market", "country"),
     cluster: col("cluster", "group", "topic"),
     intent: col("intent"),
     industry: col("industry"),
@@ -100,17 +112,19 @@ export function keywordsFromCsv(text: string): { rows: KeywordRow[]; skipped: nu
   const seen = new Set<string>();
   for (const r of all.slice(headAt + 1)) {
     const keyword = get(r, at.keyword).toLowerCase().replace(/\s+/g, " ").slice(0, 200);
-    if (!keyword || seen.has(keyword)) {
+    const market = marketCode(get(r, at.market));
+    if (!keyword || seen.has(`${keyword}|${market}`)) {
       skipped++;
       continue;
     }
-    seen.add(keyword);
+    seen.add(`${keyword}|${market}`);
     const intent = get(r, at.intent).toLowerCase();
     const status = get(r, at.status).toLowerCase();
     const date = get(r, at.plannedFor);
     const target = get(r, at.target);
     rows.push({
       keyword,
+      market,
       cluster: get(r, at.cluster).slice(0, 120),
       intent: (INTENTS as readonly string[]).includes(intent) ? (intent as KeywordRow["intent"]) : "commercial",
       industry: get(r, at.industry).toLowerCase(),

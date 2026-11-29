@@ -7,8 +7,10 @@ import { getGsc, pageStats, queryStats } from "@/lib/website/gsc";
 import { listKeywords, type KeywordView } from "@/lib/website/keywords";
 import { dubaiDay } from "@/lib/website/traffic";
 import { getDfs, rankOverview } from "@/lib/website/dataforseo";
+import { marketName } from "@/lib/website/dataforseo-core";
 import { AddGapIdea, DfsButtons, KeywordDelete, KeywordImport, KeywordState } from "./seo-controls";
 import { PhoneCards } from "@/components/phone-cards";
+import { AiTab, IdeasTab, LinksTab, MarketChips } from "./seo-tools-tabs";
 
 export const metadata = { title: "SEO · Zeronix Website" };
 
@@ -17,6 +19,9 @@ const TABS = [
   { key: "calendar", label: "Calendar" },
   { key: "opportunities", label: "Opportunities" },
   { key: "rankings", label: "Rankings" },
+  { key: "ideas", label: "Keyword ideas" },
+  { key: "links", label: "Links" },
+  { key: "ai", label: "AI answers" },
 ] as const;
 
 const STATUS_TONE: Record<string, string> = {
@@ -37,7 +42,10 @@ const dayLabel = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateStrin
 /** The SEO plan: what to rank for, which page answers it, and when it gets written (website/content/seo-research.md). */
 export default async function SeoPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { user } = await requireApp("website");
-  const want = String((await searchParams).tab ?? "");
+  const sp = await searchParams;
+  const want = String(sp.tab ?? "");
+  const one = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : "");
+  const market = /^[A-Z]{2}$/.test(one("market")) ? one("market") : "";
   const tab = TABS.find((t) => t.key === want)?.key ?? "clusters";
   const [list, gsc] = await Promise.all([listKeywords(), getGsc()]);
   // real Google numbers for the last 28 days, once Search Console is connected
@@ -53,9 +61,9 @@ export default async function SeoPage({ searchParams }: { searchParams: Promise<
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-sm font-semibold">SEO plan</h1>
-        <nav className="flex gap-1">
+        <nav className="flex max-w-full gap-1 overflow-x-auto">
           {TABS.map((t) => (
-            <Link key={t.key} href={t.key === "clusters" ? "/website/seo" : `/website/seo?tab=${t.key}`} className={cn("rounded-md px-2.5 py-1 text-sm", tab === t.key ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted")}>
+            <Link key={t.key} href={t.key === "clusters" ? "/website/seo" : `/website/seo?tab=${t.key}`} className={cn("shrink-0 rounded-md px-2.5 py-1 text-sm whitespace-nowrap", tab === t.key ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted")}>
               {t.label}
             </Link>
           ))}
@@ -67,7 +75,13 @@ export default async function SeoPage({ searchParams }: { searchParams: Promise<
       </div>
 
       {tab === "rankings" ? (
-        <Rankings admin={user.role === "admin"} />
+        <Rankings admin={user.role === "admin"} market={market} />
+      ) : tab === "ideas" ? (
+        <IdeasTab admin={user.role === "admin"} market={market} status={one("status")} signal={one("signal")} />
+      ) : tab === "links" ? (
+        <LinksTab admin={user.role === "admin"} status={one("status")} />
+      ) : tab === "ai" ? (
+        <AiTab admin={user.role === "admin"} />
       ) : list.length === 0 ? (
         <section className="rounded-lg border bg-card p-6 text-sm">
           <p className="font-medium">No keywords yet.</p>
@@ -140,6 +154,7 @@ function Clusters({ list, clusters, rank }: { list: KeywordView[]; clusters: str
                         <div className="font-medium">{k.keyword}</div>
                         <div className="truncate text-xs text-muted-foreground" title={k.notes}>
                           P{k.priority} · {k.intent}
+                          {k.market !== "AE" ? ` · ${marketName(k.market)}` : ""}
                           {k.industry ? ` · ${k.industry}` : ""}
                           {k.volume !== null ? ` · ${k.volume.toLocaleString("en-US")}/mo` : ""}
                           {k.difficulty !== null ? ` · KD ${k.difficulty}` : ""}
@@ -276,7 +291,7 @@ async function Opportunities({ queries, planned }: { queries: QueryStat[]; plann
  * DataForSEO (website/SEO-STRATEGY.md step 7): where we rank on Google UAE for the tracked keywords, who holds the top
  * ten, and the searches competitors rank for that we do not.
  */
-async function Rankings({ admin }: { admin: boolean }) {
+async function Rankings({ admin, market }: { admin: boolean; market: string }) {
   const dfs = await getDfs();
   if (!dfs?.login) {
     return (
@@ -291,7 +306,7 @@ async function Rankings({ admin }: { admin: boolean }) {
       </section>
     );
   }
-  const { rows, share, lastDay } = await rankOverview();
+  const { rows, share, lastDay, markets } = await rankOverview(market || undefined);
   const gap = dfs.gap;
   const move = (r: (typeof rows)[number]) => {
     if (r.previous === null || r.position === null) return null;
@@ -301,8 +316,9 @@ async function Rankings({ admin }: { admin: boolean }) {
   return (
     <div className="grid gap-3">
       <div className="flex flex-wrap items-center gap-3">
+        <MarketChips markets={markets} current={market} tab="rankings" />
         <span className="text-xs text-muted-foreground">
-          Google UAE, top 30{lastDay ? ` · last checked ${dayLabel(lastDay)}` : " · not checked yet"} · {rows.filter((r) => r.position !== null && r.position <= 10).length} on page one · {rows.filter((r) => r.position !== null).length} of {rows.length} in the top 30
+          Google{market ? ` ${marketName(market)}` : markets.length > 1 ? "" : " UAE"}, top 30{lastDay ? ` · last checked ${dayLabel(lastDay)}` : " · not checked yet"} · {rows.filter((r) => r.position !== null && r.position <= 10).length} on page one · {rows.filter((r) => r.position !== null).length} of {rows.length} in the top 30
         </span>
         {admin && (
           <div className="ml-auto">
@@ -321,7 +337,10 @@ async function Rankings({ admin }: { admin: boolean }) {
                 <li key={r.keywordId} className="flex items-center gap-3 px-3 py-1.5">
                   <span className="w-12 shrink-0 font-semibold tabular-nums">{r.position === null ? "—" : `#${r.position}`}</span>
                   <span className="grid min-w-0 flex-1">
-                    <span className="truncate font-medium">{r.keyword}</span>
+                    <span className="truncate font-medium">
+                      {r.keyword}
+                      {r.market !== "AE" && <span className="ml-1.5 rounded border px-1 text-[10px] font-normal text-muted-foreground">{r.market}</span>}
+                    </span>
                     <span className="truncate text-xs text-muted-foreground">{r.url ? r.url.replace(/^https?:\/\/(www\.)?/, "") : `Top: ${r.top.slice(0, 3).map((t) => t.domain).join(", ") || "no results"}`}</span>
                   </span>
                   <span className="shrink-0 text-xs tabular-nums">{move(r)}</span>
