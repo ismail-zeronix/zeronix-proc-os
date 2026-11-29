@@ -6,7 +6,6 @@ import { CtaStrip, Faq, JsonLd, PageHero, ProductGrid, quoteLink } from "@/compo
 import { X } from "lucide-react";
 import { GRID_COLS, GRID_COLS_FILTERED } from "@/components/brand/skeleton";
 import { FilterSheet } from "@/components/catalog/filter-sheet";
-import { MoreProducts } from "@/components/catalog/more-products";
 import { Pagination } from "@/components/catalog/pagination";
 import { getCategory, getSettings } from "@/lib/api";
 import { SITE_URL } from "@/lib/defaults";
@@ -212,9 +211,8 @@ export default async function CategoryPage({ params, searchParams }: PageProps<"
               </div>
             </div>
           )}
-          <MoreProducts category={c.slug} brand={brandFilter} industry={industryFilter} sort={sort || undefined} page={page} pages={pages} per={PER_PAGE} cols={cols}>
-            <Pagination page={page} pages={pages} href={(n) => listHref(base, { ...filters, page: n })} label={`${c.name} pages`} />
-          </MoreProducts>
+          {/* numbered pages, 15 models each (owner 2026-11-29: no endless scrolling) */}
+          <Pagination page={page} pages={pages} href={(n) => listHref(base, { ...filters, page: n })} label={`${c.name} pages`} />
         </div>
       </section>
 

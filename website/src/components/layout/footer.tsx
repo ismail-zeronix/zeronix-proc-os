@@ -13,20 +13,46 @@ const SISTER_BRANDS = [
 
 const EMIRATES = ["Dubai", "Abu Dhabi", "Sharjah", "Ajman", "Ras Al Khaimah", "Fujairah", "Umm Al Quwain"];
 
-function Column({ title, links }: { title: string; links: { href: string; label: string }[] }) {
+type FooterLink = { href: string; label: string };
+
+/** Links shown before "See more" in a footer group (owner 2026-11-29: the Products list was too long). */
+const FIRST = 8;
+
+/**
+ * A footer link list: the first FIRST links, then "See more" opening the rest. A plain <details>, so the links work
+ * without JavaScript and stay in the page for search engines.
+ */
+function LinkList({ links, ul, a }: { links: FooterLink[]; ul: string; a: string }) {
+  const item = (l: FooterLink) => (
+    <li key={l.href}>
+      <Link href={l.href} className={a}>
+        {l.label}
+      </Link>
+    </li>
+  );
+  return (
+    <>
+      <ul className={ul}>{links.slice(0, FIRST).map(item)}</ul>
+      {links.length > FIRST && (
+        <details className="group/more">
+          <summary className="mt-2 inline-flex cursor-pointer list-none items-center gap-1 text-xs font-semibold text-brand-900 [&::-webkit-details-marker]:hidden">
+            <span className="group-open/more:hidden">See more ({links.length - FIRST})</span>
+            <span className="hidden group-open/more:inline">Show less</span>
+            <ChevronDown className="size-3.5 transition-transform duration-200 group-open/more:rotate-180" />
+          </summary>
+          <ul className={ul + " mt-2"}>{links.slice(FIRST).map(item)}</ul>
+        </details>
+      )}
+    </>
+  );
+}
+
+function Column({ title, links }: { title: string; links: FooterLink[] }) {
   if (!links.length) return null;
   return (
     <div>
       <h3 className="flex items-center gap-2 text-sm font-semibold text-ink">{title}</h3>
-      <ul className="mt-3 grid gap-2">
-        {links.map((l) => (
-          <li key={l.href}>
-            <Link href={l.href} className="text-sm text-muted-ink transition-colors hover:text-brand-900">
-              {l.label}
-            </Link>
-          </li>
-        ))}
-      </ul>
+      <LinkList links={links} ul="mt-3 grid gap-2" a="text-sm text-muted-ink transition-colors hover:text-brand-900" />
     </div>
   );
 }
@@ -47,15 +73,9 @@ function FoldColumn({ title, links }: { title: string; links: { href: string; la
           <ChevronDown className="size-4 transition-transform duration-200 group-open/f:rotate-180" />
         </span>
       </summary>
-      <ul className="grid grid-cols-2 gap-x-4 gap-y-2.5 pb-4">
-        {links.map((l) => (
-          <li key={l.href}>
-            <Link href={l.href} className="text-[0.8125rem] text-muted-ink transition-colors hover:text-brand-900">
-              {l.label}
-            </Link>
-          </li>
-        ))}
-      </ul>
+      <div className="pb-4">
+        <LinkList links={links} ul="grid grid-cols-2 gap-x-4 gap-y-2.5" a="text-[0.8125rem] text-muted-ink transition-colors hover:text-brand-900" />
+      </div>
     </details>
   );
 }
