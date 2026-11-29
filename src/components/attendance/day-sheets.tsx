@@ -20,7 +20,7 @@ function Num({ label, value, target, sub, week }: { label: string; value: number
   return (
     <div className="grid content-start gap-0.5 bg-card px-2.5 py-2">
       <div className="truncate text-[11px] text-muted-foreground">{label}</div>
-      <div className={`text-base leading-none font-semibold tabular-nums ${short ? "text-amber-700 dark:text-amber-400" : ""}`}>
+      <div className={`text-base leading-none font-semibold tabular-nums ${short ? "text-warning-fg" : ""}`}>
         {value}
         {target != null && <span className="text-xs font-normal text-muted-foreground">/{target}</span>}
       </div>
@@ -161,7 +161,7 @@ export function StartOfDayDialog({ sheet, onOpen, onClose }: { sheet: StartOfDay
           {rows.map((r) => (
             <li key={r.label} className="flex items-center justify-between gap-3 bg-card px-3 py-1.5">
               <span>{r.label}</span>
-              <span className={`font-semibold tabular-nums ${r.red && r.n ? "text-red-700 dark:text-red-400" : r.n ? "" : "text-muted-foreground"}`}>{r.n}</span>
+              <span className={`font-semibold tabular-nums ${r.red && r.n ? "text-danger-fg" : r.n ? "" : "text-muted-foreground"}`}>{r.n}</span>
             </li>
           ))}
         </ul>

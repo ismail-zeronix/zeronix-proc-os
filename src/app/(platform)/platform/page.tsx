@@ -95,7 +95,7 @@ export default async function PlatformHome() {
                   <TableCell>
                     {(() => {
                       const b = billingState({ plan: t.plan, trialEndsOn: t.trial_ends_on, paidUntil: t.paid_until }, today);
-                      return <span className={`text-xs ${b.tone === "bad" ? "text-destructive" : b.tone === "warn" ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground"}`}>{b.label}</span>;
+                      return <span className={`text-xs ${b.tone === "bad" ? "text-destructive" : b.tone === "warn" ? "text-warning-fg" : "text-muted-foreground"}`}>{b.label}</span>;
                     })()}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">

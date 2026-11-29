@@ -8,6 +8,7 @@
     "start": "next start -p 3100",
     "lint": "eslint",
     "worker": "tsx src/worker/standalone.ts",
+    "check:colors": "node scripts/check-colors.mjs",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.ts",
     "db:site:generate": "drizzle-kit generate --config drizzle.site.config.ts",

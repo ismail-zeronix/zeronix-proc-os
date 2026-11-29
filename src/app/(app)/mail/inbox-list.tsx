@@ -88,7 +88,7 @@ export function InboxList() {
           className={`flex items-start gap-2 border-b px-3 py-2 hover:bg-muted ${activeUid === m.uid ? "bg-muted" : ""}`}
         >
           <span
-            className={`mt-1.5 size-2 shrink-0 rounded-full ${m.seen ? "bg-transparent" : "bg-primary"}`}
+            className={`mt-1.5 size-2 shrink-0 rounded-full ${m.seen ? "bg-transparent" : "bg-primary-solid"}`}
             aria-label={m.seen ? "read" : "unread"}
           />
           <UserAvatar name={m.fromName || m.fromEmail || "?"} size={28} className="mt-0.5" />

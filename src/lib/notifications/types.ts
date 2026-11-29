@@ -10,9 +10,9 @@ export const PRIORITY_LABEL: Record<Priority, string> = { critical: "Critical", 
 
 /** The priority dot's colour class. */
 export const PRIORITY_DOT: Record<Priority, string> = {
-  critical: "bg-red-500",
-  high: "bg-orange-500",
-  normal: "bg-sky-500",
+  critical: "bg-danger",
+  high: "bg-pending",
+  normal: "bg-info",
   info: "bg-muted-foreground/40",
 };
 

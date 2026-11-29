@@ -90,7 +90,7 @@ export async function LatestEmailsCard({ userId }: { userId: number }) {
               className="flex min-w-0 items-center justify-between gap-3 rounded-md px-2 py-2 hover:bg-muted"
             >
               <div className="flex min-w-0 items-center gap-2">
-                <span className={`size-2 shrink-0 rounded-full ${m.seen ? "bg-transparent" : "bg-primary"}`} aria-label={m.seen ? "read" : "unread"} />
+                <span className={`size-2 shrink-0 rounded-full ${m.seen ? "bg-transparent" : "bg-primary-solid"}`} aria-label={m.seen ? "read" : "unread"} />
                 <div className="min-w-0">
                   <div className={`truncate text-sm ${m.seen ? "" : "font-semibold"}`}>{m.fromName || m.fromEmail || "Unknown sender"}</div>
                   <div className="truncate text-xs text-muted-foreground">{m.subject || "(no subject)"}</div>
@@ -303,7 +303,7 @@ export async function PipelineCard({ userId, team }: { userId: number; team: boo
             <div key={s.key} className="grid grid-cols-[9.5rem_1fr_auto] items-center gap-3 text-sm">
               <span className="truncate text-muted-foreground">{s.label}</span>
               <span className="h-2 overflow-hidden rounded-full bg-muted">
-                <span className="block h-full rounded-full bg-primary" style={{ width: `${(n / max) * 100}%` }} />
+                <span className="block h-full rounded-full bg-primary-solid" style={{ width: `${(n / max) * 100}%` }} />
               </span>
               <span className="w-8 text-right tabular-nums">{n}</span>
             </div>

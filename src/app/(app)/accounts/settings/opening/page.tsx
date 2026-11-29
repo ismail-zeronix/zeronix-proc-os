@@ -19,7 +19,7 @@ function Step({ n, title, done, children }: { n: number; title: string; done?: b
   return (
     <section className="grid gap-2 rounded-xl border bg-card p-4">
       <h2 className="flex items-center gap-2 text-sm font-semibold">
-        <span className={`inline-flex size-5 items-center justify-center rounded-full text-xs ${done ? "bg-emerald-600 text-white" : "bg-muted text-muted-foreground"}`}>{done ? "✓" : n}</span>
+        <span className={`inline-flex size-5 items-center justify-center rounded-full text-xs ${done ? "bg-success text-white" : "bg-muted text-muted-foreground"}`}>{done ? "✓" : n}</span>
         {title}
       </h2>
       {children}
@@ -115,7 +115,7 @@ export default async function OpeningPage() {
                     </TableCell>
                     <TableCell className="py-1.5 text-right tabular-nums">{amount(c.documents)}</TableCell>
                     <TableCell className="py-1.5 text-right tabular-nums">{amount(c.ledger)}</TableCell>
-                    <TableCell className={`py-1.5 text-right font-medium tabular-nums ${c.difference ? "text-amber-600 dark:text-amber-400" : "text-emerald-600 dark:text-emerald-400"}`}>
+                    <TableCell className={`py-1.5 text-right font-medium tabular-nums ${c.difference ? "text-warning-fg" : "text-success-fg"}`}>
                       {c.difference ? amount(c.difference) : "Matches"}
                     </TableCell>
                   </TableRow>

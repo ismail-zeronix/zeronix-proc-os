@@ -49,7 +49,7 @@ function ScreenTable({ t, showTitle }: { t: ReportTable; showTitle: boolean }) {
                 const text = showCell(v, c);
                 const indent = j === 0 && t.levels?.[i] ? { paddingLeft: `${0.75 + t.levels[i] * 1.1}rem` } : undefined;
                 return (
-                  <td key={j} style={indent} className={`px-3 py-1.5 ${isNumeric(c) ? "text-right tabular-nums whitespace-nowrap" : ""} ${c?.kind === "date" ? "whitespace-nowrap" : ""} ${typeof v === "number" && v < 0 ? "text-red-700 dark:text-red-400" : ""}`}>
+                  <td key={j} style={indent} className={`px-3 py-1.5 ${isNumeric(c) ? "text-right tabular-nums whitespace-nowrap" : ""} ${c?.kind === "date" ? "whitespace-nowrap" : ""} ${typeof v === "number" && v < 0 ? "text-danger-fg" : ""}`}>
                     {/* the first cell and every number lead on: click a total to see what makes it up */}
                     {href && text && (j === 0 || typeof v === "number") ? (
                       <Link href={href} className="hover:underline">
@@ -76,7 +76,7 @@ function ScreenTable({ t, showTitle }: { t: ReportTable; showTitle: boolean }) {
         <tfoot className={scrolls ? "sticky bottom-0 z-[1] bg-card" : undefined}>
           <tr className="border-t-2 font-semibold">
             {t.total.map((v, j) => (
-              <td key={j} className={`px-3 py-1.5 ${isNumeric(t.columns[j]) ? "text-right tabular-nums whitespace-nowrap" : ""} ${typeof v === "number" && v < 0 ? "text-red-700 dark:text-red-400" : ""}`}>
+              <td key={j} className={`px-3 py-1.5 ${isNumeric(t.columns[j]) ? "text-right tabular-nums whitespace-nowrap" : ""} ${typeof v === "number" && v < 0 ? "text-danger-fg" : ""}`}>
                 {showCell(v, t.columns[j])}
               </td>
             ))}
@@ -101,7 +101,7 @@ export function ReportScreen({ report }: { report: Report }) {
   const { tables } = report;
   return (
     <>
-      {report.notice && <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">{report.notice}</p>}
+      {report.notice && <p className="rounded-lg border border-warning/40 bg-warning-subtle px-3 py-2 text-sm">{report.notice}</p>}
       {report.kpis.length > 0 && <StatStrip items={report.kpis.map((k) => ({ label: k.label, value: showKpi(k), hint: k.hint }))} />}
       <div className="grid min-w-0 gap-3">
         {tables.map((t, i) => (

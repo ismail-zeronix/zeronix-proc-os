@@ -9,13 +9,15 @@
  * The version changes with every build, so the browser sees a new worker after a deploy; it waits until the user
  * presses Refresh in the "new version" message (components/pwa/sw-register.tsx), which posts SKIP_WAITING.
  */
+import { PWA_ICONS, PWA_MARK } from "@/lib/pwa";
+
 const VERSION = process.env.APP_VERSION ?? "dev";
 
 const source = `// Zeronix OS service worker, build ${VERSION}
 const VERSION = ${JSON.stringify(VERSION)};
 const STATIC_CACHE = "zeronix-static-" + VERSION;
 const OFFLINE_URL = "/offline.html";
-const PRECACHE = [OFFLINE_URL, "/icons/icon-192.png", "/icons/zeronix-mark.svg"];
+const PRECACHE = [OFFLINE_URL, ${JSON.stringify(`${PWA_ICONS}/icon-192.png`)}, ${JSON.stringify(PWA_MARK)}];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(STATIC_CACHE).then((c) => c.addAll(PRECACHE.map((u) => new Request(u, { cache: "reload" })))));

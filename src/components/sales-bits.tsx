@@ -3,9 +3,9 @@ import { Badge } from "@/components/ui/badge";
 import { TEMPERATURE_LABEL, type Checks, type Temperature, temperature } from "@/lib/sales";
 
 const STYLE: Record<Temperature, { icon: typeof Flame; cls: string }> = {
-  hot: { icon: Flame, cls: "bg-red-500/15 text-red-700 dark:text-red-400" },
-  warm: { icon: Sun, cls: "bg-amber-500/15 text-amber-700 dark:text-amber-400" },
-  cold: { icon: Snowflake, cls: "bg-slate-500/15 text-slate-600 dark:text-slate-300" },
+  hot: { icon: Flame, cls: "bg-danger-subtle text-danger-fg" },
+  warm: { icon: Sun, cls: "bg-warning-subtle text-warning-fg" },
+  cold: { icon: Snowflake, cls: "bg-neutral-subtle text-neutral-fg" },
 };
 
 /** Hot / Warm / Cold, always with an icon and a word so it never depends on colour alone. */

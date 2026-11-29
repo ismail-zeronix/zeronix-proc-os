@@ -25,7 +25,7 @@ export function Trend({
       title={`Was ${prevPrice.toLocaleString("en-US")} on their previous list`}
       className={cn(
         "inline-flex items-center gap-0.5 text-xs font-medium tabular-nums",
-        down ? "text-emerald-700 dark:text-emerald-400" : "text-red-700 dark:text-red-400",
+        down ? "text-success-fg" : "text-danger-fg",
         className,
       )}
     >

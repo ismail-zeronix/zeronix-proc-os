@@ -1,3 +1,4 @@
+import { PRODUCT } from "@/lib/product";
 /**
  * Terms of service and privacy notice of the SaaS (demo.zeronixos.online). DRAFTS written by the developer for the owner
  * to review with a lawyer: while `approved` is false every page says so at the top. Edit the text here, then set
@@ -10,7 +11,7 @@ export interface LegalDoc {
   sections: { heading: string; body: string[] }[];
 }
 
-const OPERATOR = "Zeronix (the operator of ZeronixOS)";
+const OPERATOR = `Zeronix (the operator of ${PRODUCT.name})`;
 const CONTACT = "support@zeronixos.online";
 
 export const TERMS: LegalDoc = {
@@ -21,7 +22,7 @@ export const TERMS: LegalDoc = {
     {
       heading: "1. The service",
       body: [
-        `ZeronixOS is business software provided by ${OPERATOR} as an online service: CRM, sales, accounting, projects, tasks, files and team chat for your company ("the service").`,
+        `${PRODUCT.name} is business software provided by ${OPERATOR} as an online service: CRM, sales, accounting, projects, tasks, files and team chat for your company ("the service").`,
         "During the trial the service is provided by invitation, free of charge and as it is. Features may change while it is being developed.",
       ],
     },
@@ -78,7 +79,7 @@ export const PRIVACY: LegalDoc = {
   sections: [
     {
       heading: "1. Who we are",
-      body: [`${OPERATOR} runs ZeronixOS. For the data your company enters about its own customers and staff, your company is in charge of it and we process it on your company's behalf. Contact: ${CONTACT}.`],
+      body: [`${OPERATOR} runs ${PRODUCT.name}. For the data your company enters about its own customers and staff, your company is in charge of it and we process it on your company's behalf. Contact: ${CONTACT}.`],
     },
     {
       heading: "2. What we keep about you as a user",

@@ -45,7 +45,7 @@ export default async function FilesPage({ searchParams }: PageProps<"/files">) {
               key={f.label}
               href={href(f.key)}
               aria-current={active ? "page" : undefined}
-              className={`shrink-0 rounded-full border px-2.5 py-1 font-medium ${active ? "border-primary bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}
+              className={`shrink-0 rounded-full border px-2.5 py-1 font-medium ${active ? "border-primary-solid bg-primary-solid text-primary-solid-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}
             >
               {f.label}
             </Link>

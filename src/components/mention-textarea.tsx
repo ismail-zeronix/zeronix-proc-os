@@ -243,7 +243,7 @@ export function MentionTextarea({
               >
                 {o.person ? <UserAvatar name={o.person.name} size={20} /> : Icon ? <Icon className="size-4 shrink-0 text-muted-foreground" /> : null}
                 <span className="min-w-0 flex-1 truncate">{o.label}</span>
-                {o.sub && <span className={`max-w-[45%] shrink-0 truncate text-xs ${o.warn ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground"}`}>{o.sub}</span>}
+                {o.sub && <span className={`max-w-[45%] shrink-0 truncate text-xs ${o.warn ? "text-warning-fg" : "text-muted-foreground"}`}>{o.sub}</span>}
               </button>
             );
           })}

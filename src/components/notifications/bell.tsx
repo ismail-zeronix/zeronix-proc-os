@@ -36,10 +36,10 @@ export function NotificationBell({ initial }: { initial?: BellData }) {
         data-punch-allow
         render={<Button variant="ghost" size="icon-sm" className="relative" aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"} title="Notifications" />}
       >
-        <Icon className={data?.critical ? "text-red-600 dark:text-red-400" : undefined} />
+        <Icon className={data?.critical ? "text-danger-fg" : undefined} />
         {unread > 0 && (
           <span
-            className={`absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold text-white ring-2 ring-background ${data?.critical ? "animate-pulse bg-red-600" : "bg-orange-500"}`}
+            className={`absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold text-white ring-2 ring-background ${data?.critical ? "animate-pulse bg-danger" : "bg-pending"}`}
           >
             {unread > 99 ? "99+" : unread}
           </span>

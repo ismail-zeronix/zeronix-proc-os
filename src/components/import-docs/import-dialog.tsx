@@ -355,7 +355,7 @@ export function ImportDocsDialog({ kind }: { kind: "invoice" | "bill" }) {
                 )}
               </span>
             </div>
-            {running && <div className="h-1 overflow-hidden rounded bg-muted"><div className="h-full bg-primary transition-all" style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%` }} /></div>}
+            {running && <div className="h-1 overflow-hidden rounded bg-muted"><div className="h-full bg-primary-solid transition-all" style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%` }} /></div>}
             {inv && highest && !running && <p className="text-xs text-muted-foreground">Highest number saved: {highest}. The series for new invoices is not changed: set the next number in Admin › Settings › Document numbers if it should continue after it.</p>}
 
             <PartyPanel kind={kind} parties={parties} suppliers={ctx.suppliers} onChoose={choose} />

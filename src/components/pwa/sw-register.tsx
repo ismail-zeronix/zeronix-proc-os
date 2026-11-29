@@ -7,7 +7,7 @@ import { toast } from "sonner";
  * Registers the service worker (production only: in development it would hold on to stale build files) and offers a
  * new version when one has been deployed. Nothing reloads until the user presses Refresh.
  */
-export function ServiceWorkerRegister() {
+export function ServiceWorkerRegister({ appName }: { appName: string }) {
   useEffect(() => {
     if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) return;
     let registration: ServiceWorkerRegistration | undefined;
@@ -17,7 +17,7 @@ export function ServiceWorkerRegister() {
     const offer = (worker: ServiceWorker) => {
       if (offered) return;
       offered = true;
-      toast("A new version of Zeronix is available", {
+      toast(`A new version of ${appName} is available`, {
         id: "app-update",
         duration: Infinity,
         action: {
@@ -61,7 +61,7 @@ export function ServiceWorkerRegister() {
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
-  }, []);
+  }, [appName]);
 
   return null;
 }

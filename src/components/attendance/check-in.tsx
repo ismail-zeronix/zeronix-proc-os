@@ -200,7 +200,7 @@ export function CheckInPrompt({ me, name }: { me: number; name: string }) {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="fixed right-4 bottom-20 z-50 inline-flex items-center gap-2 rounded-full bg-amber-500 px-3.5 py-2 text-sm font-medium text-white shadow-lg md:bottom-24"
+          className="fixed right-4 bottom-20 z-50 inline-flex items-center gap-2 rounded-full bg-warning px-3.5 py-2 text-sm font-medium text-white shadow-lg md:bottom-24"
         >
           <BellRing className="size-4" aria-hidden /> Check-in waiting
         </button>
@@ -209,12 +209,12 @@ export function CheckInPrompt({ me, name }: { me: number; name: string }) {
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <BellRing className="size-4 text-amber-500" aria-hidden /> Quick check-in
+              <BellRing className="size-4 text-warning" aria-hidden /> Quick check-in
             </DialogTitle>
             <DialogDescription>What have you done since {hm(state.since)}?</DialogDescription>
           </DialogHeader>
           {state.missed && (
-            <p className="rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
+            <p className="rounded-md bg-warning-subtle px-3 py-2 text-xs text-warning-fg">
               This one was not answered in time and shows as missed. Answer it anyway.
             </p>
           )}
@@ -241,7 +241,7 @@ export function CheckInPrompt({ me, name }: { me: number; name: string }) {
                     type="button"
                     aria-pressed={on}
                     onClick={() => setDone(on ? done.filter((x) => x !== d.key) : [...done, d.key])}
-                    className={`rounded-full border px-3 py-1 text-sm ${on ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted"}`}
+                    className={`rounded-full border px-3 py-1 text-sm ${on ? "border-primary-solid bg-primary-solid text-primary-solid-foreground" : "hover:bg-muted"}`}
                   >
                     {d.label}
                   </button>

@@ -17,9 +17,12 @@ export async function AppShell({
   badges,
   perms,
   fill = false,
+  activeHref,
   children,
 }: {
   app: AppKey;
+  /** The sidebar item to show as current when the address is not the app's own (the /design-system previews). */
+  activeHref?: string;
   badges?: Record<string, number>;
   /** Extra permissions that show hidden sidebar groups (Accounts › Accountant). */
   perms?: NavPerms;
@@ -30,8 +33,9 @@ export async function AppShell({
   const [open, brand, settingsApps] = await Promise.all([(async () => (await cookies()).get("sidebar_state")?.value === "true")(), getBrand(), mySettingsApps()]);
   return (
     <SidebarProvider defaultOpen={open}>
-      <AppSidebar app={app} badges={badges} perms={{ ...perms, zeronix: zeronixFeatures(), settingsApps }} orgName={brand.company} />
-      <SidebarInset className={fill ? "h-svh overflow-hidden pb-(--mobile-nav-h)" : undefined}>
+      <AppSidebar app={app} badges={badges} perms={{ ...perms, zeronix: zeronixFeatures(), settingsApps }} orgName={brand.company} activeHref={activeHref} />
+      {/* min-w-0: a wide table scrolls inside its own box instead of pushing the page past the screen (sidebar open) */}
+      <SidebarInset className={fill ? "h-svh min-w-0 overflow-hidden pb-(--mobile-nav-h)" : "min-w-0"}>
         <PortalHeader withSidebar />
         {fill ? (
           <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col p-2 md:p-3">{children}</div>

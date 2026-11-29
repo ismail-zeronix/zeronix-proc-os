@@ -160,7 +160,7 @@ export function DealForm({
           {company ? (
             <div className="flex items-center justify-between rounded-lg border bg-muted/40 px-3 py-1.5">
               <span className="flex items-center gap-2 text-sm font-medium">
-                <Check className="size-4 text-emerald-600" /> {company.name}
+                <Check className="size-4 text-success-fg" /> {company.name}
               </span>
               <Button
                 type="button"
@@ -317,7 +317,7 @@ export function DealForm({
           </Button>
         )}
         {missing ? (
-          <span className="ml-auto text-xs font-medium text-amber-700 dark:text-amber-400" role="status">
+          <span className="ml-auto text-xs font-medium text-warning-fg" role="status">
             {missing}
           </span>
         ) : (

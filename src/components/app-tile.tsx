@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AppIcon } from "@/components/app-icon";
 import type { AppDef } from "@/lib/apps";
 
 /**
@@ -17,11 +18,7 @@ export function AppTile({ app, badge, badgeLabel }: { app: AppDef; badge?: numbe
         (live ? "active:bg-muted sm:hover:shadow-sm" : "opacity-50")
       }
     >
-      <span
-        className="relative flex size-12 shrink-0 items-center justify-center rounded-2xl text-white sm:size-9 sm:rounded-lg"
-        style={{ background: live ? app.color : "var(--muted-foreground)" }}
-      >
-        <app.icon className="size-6 sm:size-5" />
+      <AppIcon app={app} off={!live} className="size-12 rounded-2xl sm:size-9 sm:rounded-lg" iconClassName="size-6 sm:size-5">
         {count && (
           <span
             className="absolute -top-1.5 -right-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1 text-[11px] font-semibold text-white ring-2 ring-background sm:hidden"
@@ -30,7 +27,7 @@ export function AppTile({ app, badge, badgeLabel }: { app: AppDef; badge?: numbe
             {count}
           </span>
         )}
-      </span>
+      </AppIcon>
       <div className="grid w-full min-w-0 sm:flex-1">
         <span className="truncate text-[11px] leading-tight font-medium sm:text-sm sm:font-semibold">{app.label}</span>
         <span className={`hidden truncate text-xs sm:block ${badge ? "font-medium text-primary" : "text-muted-foreground"}`}>
@@ -40,7 +37,7 @@ export function AppTile({ app, badge, badgeLabel }: { app: AppDef; badge?: numbe
       </div>
       {count && (
         <span
-          className="hidden h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-medium text-primary-foreground sm:flex"
+          className="hidden h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary-solid px-1.5 text-xs font-medium text-primary-solid-foreground sm:flex"
           aria-hidden
         >
           {count}

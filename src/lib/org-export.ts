@@ -2,6 +2,7 @@ import "server-only";
 import JSZip from "jszip";
 import { sql, type SQL } from "drizzle-orm";
 import { readStoredFile } from "@/lib/files-store";
+import { PRODUCT } from "@/lib/product";
 
 /**
  * "Download all our data": one ZIP with a CSV per table (only the tables that have rows), the uploaded files and a
@@ -71,7 +72,7 @@ export async function buildOrgExport(exec: Exec, orgId: number, orgName: string)
   zip.file(
     "README.txt",
     [
-      `All data of ${orgName} in ZeronixOS, made ${new Date().toISOString()}.`,
+      `All data of ${orgName} in ${PRODUCT.name}, made ${new Date().toISOString()}.`,
       "",
       "tables/  one CSV file per kind of record (UTF-8, comma separated; open with Excel or Google Sheets).",
       "         Ids link the files together, e.g. invoices.csv company_id = companies.csv id.",

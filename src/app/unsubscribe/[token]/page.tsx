@@ -42,7 +42,7 @@ export default async function UnsubscribePage({ params, searchParams }: PageProp
           <h1 className="text-xl font-semibold">Unsubscribe</h1>
           <p className="text-sm text-muted-foreground">Stop all emails from us to {who.email}?</p>
           <form action={confirm}>
-            <button type="submit" className="inline-flex h-11 items-center justify-center rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground">
+            <button type="submit" className="inline-flex h-11 items-center justify-center rounded-lg bg-primary-solid px-5 text-sm font-medium text-primary-solid-foreground">
               Yes, unsubscribe me
             </button>
           </form>

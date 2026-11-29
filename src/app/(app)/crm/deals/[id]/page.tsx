@@ -136,7 +136,7 @@ export default async function DealPage({ params, searchParams }: PageProps<"/crm
             {contact.jobTitle ? ` · ${contact.jobTitle}` : ""}
           </Link>
         ) : (
-          <span className={`${meta} text-amber-700 dark:text-amber-400`} title="Pick the primary contact in Details">
+          <span className={`${meta} text-warning-fg`} title="Pick the primary contact in Details">
             <User /> No primary contact
           </span>
         )}
@@ -150,17 +150,17 @@ export default async function DealPage({ params, searchParams }: PageProps<"/crm
           <CalendarClock /> {deal.expectedClose ? `Closes ${dayLabel(deal.expectedClose)}` : "No close date"}
         </span>
         {nextTask && (
-          <span className={`${meta} ${nextTask.dueDate && nextTask.dueDate < today ? "text-red-700 dark:text-red-400" : ""}`} title={`Next task: ${nextTask.title}`}>
+          <span className={`${meta} ${nextTask.dueDate && nextTask.dueDate < today ? "text-danger-fg" : ""}`} title={`Next task: ${nextTask.title}`}>
             <CalendarCheck /> Task {nextTask.dueDate ? dayLabel(nextTask.dueDate) : "no date"}
           </span>
         )}
         {deal.followUpAt ? (
-          <span className={`${meta} ${isPast(deal.followUpAt) ? "font-medium text-red-700 dark:text-red-400" : ""}`} title="Next follow-up time: set when a call or message is logged (or in Details)">
+          <span className={`${meta} ${isPast(deal.followUpAt) ? "font-medium text-danger-fg" : ""}`} title="Next follow-up time: set when a call or message is logged (or in Details)">
             <AlarmClock /> Follow up {deal.followUpAt.toLocaleString("en-GB", { timeZone: "Asia/Dubai", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
           </span>
         ) : (
           isOpen(deal.stage) && (
-            <span className={`${meta} font-medium text-amber-700 dark:text-amber-400`} title="Log a call or message and pick the next follow-up">
+            <span className={`${meta} font-medium text-warning-fg`} title="Log a call or message and pick the next follow-up">
               <AlarmClock /> No next follow-up
             </span>
           )
@@ -220,7 +220,7 @@ export default async function DealPage({ params, searchParams }: PageProps<"/crm
                           {a.outcome && (
                             <span
                               className={`ml-1.5 rounded-full px-1.5 py-px text-[11px] font-medium ${
-                                REACHED_OUTCOMES.includes(a.outcome as CallOutcome) ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400" : "bg-amber-500/15 text-amber-800 dark:text-amber-300"
+                                REACHED_OUTCOMES.includes(a.outcome as CallOutcome) ? "bg-success-subtle text-success-fg" : "bg-warning-subtle text-warning-fg"
                               }`}
                             >
                               {outcomeLabel(a.outcome)}

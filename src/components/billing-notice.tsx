@@ -3,6 +3,7 @@ import { db, schema } from "@/db";
 import { billingState, supportEmail, type BillingState } from "@/lib/billing";
 import { dubaiToday } from "@/lib/dates";
 import { zeronixFeatures } from "@/lib/edition";
+import { PRODUCT } from "@/lib/product";
 
 /** The signed-in organisation's plan (its own row, row-level security) and where it stands today. */
 async function orgBilling(): Promise<{ state: BillingState; priceMonthly: number | null } | null> {
@@ -23,8 +24,8 @@ export async function BillingBanner({ isAdmin }: { isAdmin: boolean }) {
   if (!b || b.state.tone === "ok") return null;
   const bad = b.state.tone === "bad";
   return (
-    <div role="status" className={`px-3 py-1.5 text-center text-xs ${bad ? "bg-destructive text-white" : "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200"}`}>
-      {b.state.label}. To keep using ZeronixOS, write to{" "}
+    <div role="status" className={`px-3 py-1.5 text-center text-xs ${bad ? "bg-destructive text-white" : "bg-warning-subtle text-warning-fg"}`}>
+      {b.state.label}. To keep using {PRODUCT.name}, write to{" "}
       <a href={`mailto:${supportEmail()}`} className="font-medium underline">
         {supportEmail()}
       </a>
@@ -39,7 +40,7 @@ export async function PlanCard() {
   const b = await orgBilling();
   if (!b) return null;
   const { state } = b;
-  const color = state.tone === "bad" ? "text-destructive" : state.tone === "warn" ? "text-amber-700 dark:text-amber-400" : "";
+  const color = state.tone === "bad" ? "text-destructive" : state.tone === "warn" ? "text-warning-fg" : "";
   const plan = state.plan === "trial" ? "Free trial" : state.plan === "paid" ? "Subscription" : "Free";
   return (
     <section aria-label="Your plan" className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border bg-card px-3 py-2 text-sm">

@@ -140,7 +140,7 @@ export function WebChatList({ me, onOpen, selectedId, searchable = false }: { me
                           {c.lastPreview || (c.lead ? "Sent the form" : c.partial ? "Left contact details, did not send the form" : `Browsing ${pathOf(c.pageUrl)}`)}
                         </span>
                         {c.unread > 0 && (
-                          <span className="flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">{c.unread}</span>
+                          <span className="flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-primary-solid px-1 text-[10px] font-semibold text-primary-solid-foreground">{c.unread}</span>
                         )}
                         {c.dealId && <Handshake className="size-3.5 shrink-0 text-muted-foreground" aria-label="Saved to leads" />}
                         {c.rating != null && <Stars value={c.rating} small />}
@@ -397,7 +397,7 @@ export function WebConversation({
               <div className={`max-w-[80%] ${fromVisitor ? "" : "text-right"}`}>
                 {first && <p className="mb-0.5 text-[11px] text-muted-foreground">{fromVisitor ? (chat.lead?.name ?? "Visitor") : (m.name ?? "Sales")} · {timeOf(m.createdAt)}</p>}
                 <div
-                  className={`rounded-2xl px-3 py-1.5 text-left text-sm wrap-break-word whitespace-pre-wrap ${fromVisitor ? "rounded-bl-md bg-muted" : "rounded-br-md bg-primary text-primary-foreground"}`}
+                  className={`rounded-2xl px-3 py-1.5 text-left text-sm wrap-break-word whitespace-pre-wrap ${fromVisitor ? "rounded-bl-md bg-muted" : "rounded-br-md bg-primary-solid text-primary-solid-foreground"}`}
                 >
                   {m.body}
                 </div>

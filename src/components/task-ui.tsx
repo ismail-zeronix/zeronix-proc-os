@@ -146,7 +146,7 @@ export function QuickAddTask() {
       trigger={
         <Button variant="ghost" size="sm" aria-label="Add task">
           <Plus />
-          <span className="hidden lg:inline">Task</span>
+          <span className="hidden @4xl/header:inline">Task</span>
         </Button>
       }
     />

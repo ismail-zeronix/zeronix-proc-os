@@ -76,7 +76,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
         { key: "day", label: "My day", on: myDay },
         { key: "overview", label: "Overview", on: !myDay },
       ].map((v) => (
-        <Link key={v.key} href={`/?view=${v.key}`} replace className={`rounded-md px-2.5 py-1 ${v.on ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}>
+        <Link key={v.key} href={`/?view=${v.key}`} replace className={`rounded-md px-2.5 py-1 ${v.on ? "bg-primary-solid text-primary-solid-foreground" : "text-muted-foreground hover:bg-muted"}`}>
           {v.label}
         </Link>
       ))}

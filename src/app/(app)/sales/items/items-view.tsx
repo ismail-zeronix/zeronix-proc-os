@@ -146,7 +146,7 @@ export async function ItemsView({ access, base, searchParams }: { access: Access
           card: (
             <div className="flex items-start gap-2">
               <div className="min-w-0 flex-1">
-                <ItemDialog item={draftOf(i)} categories={categories} business={business} finance={costs} trigger={<button type="button" className="block truncate text-left font-medium hover:underline">{i.name}</button>} />
+                <ItemDialog item={draftOf(i)} categories={categories} business={business} finance={costs} trigger={<button type="button" className="block max-w-full truncate text-left font-medium hover:underline">{i.name}</button>} />
                 <div className="truncate text-xs text-muted-foreground">{[i.sku, i.categoryName, i.trackStock ? `${i.onHand} ${i.unit} in stock` : ""].filter(Boolean).join(" · ")}</div>
               </div>
               <span className="text-sm tabular-nums">{i.salePrice != null ? money(i.salePrice) : "-"}</span>
@@ -188,7 +188,7 @@ export async function ItemsView({ access, base, searchParams }: { access: Access
               : []),
             ...(trader
               ? [
-                  <span key="q" className={`tabular-nums ${i.trackStock && i.reorderLevel != null && i.onHand < i.reorderLevel ? "text-amber-600 dark:text-amber-400" : ""}`}>
+                  <span key="q" className={`tabular-nums ${i.trackStock && i.reorderLevel != null && i.onHand < i.reorderLevel ? "text-warning-fg" : ""}`}>
                     {i.trackStock ? (
                       base === "/inventory" ? (
                         <Link href={`/inventory/items/${i.id}`} className="hover:underline" title="Stock card">

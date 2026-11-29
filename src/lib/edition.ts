@@ -18,6 +18,14 @@ export function zeronixFeatures(): boolean {
   return process.env.MULTI_TENANT !== "true";
 }
 
+/**
+ * The SaaS product's own look (indigo and emerald, app/theme-saas.css): the root layout puts data-theme="saas" on <html>.
+ * Zeronix's install keeps its colours. Visual only: no feature, permission or data depends on it.
+ */
+export function saasLook(): boolean {
+  return !zeronixFeatures();
+}
+
 /** For the server actions of a Zeronix-only feature. */
 export function assertZeronixFeatures(): void {
   if (!zeronixFeatures()) throw new Error("This feature is not available on this account.");

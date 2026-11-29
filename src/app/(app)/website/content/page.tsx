@@ -39,7 +39,7 @@ export default async function ContentPage({ searchParams }: PageProps<"/website/
             <Link
               key={t.key}
               href={`/website/content?tab=${t.key}`}
-              className={cn("rounded-md px-2.5 py-1 text-sm", status === t.key ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted")}
+              className={cn("rounded-md px-2.5 py-1 text-sm", status === t.key ? "bg-primary-solid text-primary-solid-foreground" : "text-muted-foreground hover:bg-muted")}
             >
               {t.label} <span className="tabular-nums opacity-70">{counts[t.key] ?? 0}</span>
             </Link>

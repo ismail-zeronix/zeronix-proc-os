@@ -282,7 +282,7 @@ export function AdminUsers({
                   <TableCell className="hidden py-1.5 text-xs whitespace-nowrap sm:table-cell">
                     {t ? (
                       <span className="inline-flex items-center gap-1.5">
-                        <span className={`size-2 rounded-full ${t.punchedIn ? "bg-emerald-500" : "bg-muted-foreground/40"}`} aria-hidden />
+                        <span className={`size-2 rounded-full ${t.punchedIn ? "bg-success" : "bg-muted-foreground/40"}`} aria-hidden />
                         {t.label}
                       </span>
                     ) : (

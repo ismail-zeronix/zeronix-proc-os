@@ -88,7 +88,7 @@ function StockLines({ mode, rows, setRows, items }: { mode: Mode; rows: Row[]; s
                           aria-label={`Serial numbers of ${r.item.name}`}
                           className="font-mono text-xs"
                         />
-                        <span className={`text-xs ${typed === serialsNeeded ? "text-muted-foreground" : "text-amber-600 dark:text-amber-400"}`}>
+                        <span className={`text-xs ${typed === serialsNeeded ? "text-muted-foreground" : "text-warning-fg"}`}>
                           {typed} of {serialsNeeded} serial number{serialsNeeded === 1 ? "" : "s"}
                         </span>
                       </div>
@@ -99,7 +99,7 @@ function StockLines({ mode, rows, setRows, items }: { mode: Mode; rows: Row[]; s
                     <Input inputMode="decimal" className="h-8 text-right tabular-nums" value={r.qty} onChange={(e) => set(i, { qty: e.target.value })} aria-label={`${qtyLabel}: ${r.item.name}`} />
                   </td>
                   {mode === "count" && (
-                    <td className={`px-2 py-1.5 text-right tabular-nums ${diff == null || diff === 0 ? "text-muted-foreground" : diff < 0 ? "text-red-600 dark:text-red-400" : "text-emerald-600 dark:text-emerald-400"}`}>
+                    <td className={`px-2 py-1.5 text-right tabular-nums ${diff == null || diff === 0 ? "text-muted-foreground" : diff < 0 ? "text-danger-fg" : "text-success-fg"}`}>
                       {diff == null ? "-" : diff > 0 ? `+${diff}` : diff}
                     </td>
                   )}
@@ -242,7 +242,7 @@ export function StartStockForm({ today, minDate, balance1310, items }: { today: 
           <PlayCircle /> Start stock
         </Button>
       </div>
-      {checked && <p className="rounded-md border border-emerald-600/30 bg-emerald-600/5 px-3 py-2 text-sm">{checked} Nothing is saved until you press Start stock.</p>}
+      {checked && <p className="rounded-md border border-success/30 bg-success-subtle px-3 py-2 text-sm">{checked} Nothing is saved until you press Start stock.</p>}
     </div>
   );
 }

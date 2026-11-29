@@ -8,7 +8,16 @@ const badgeVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground [a]:hover:bg-primary/80",
+        default: "bg-primary-solid text-primary-solid-foreground [a]:hover:bg-primary-hover",
+        // status (globals.css tokens): a tinted background with readable text; the words still say what it means
+        success: "bg-success-subtle text-success-fg",
+        warning: "bg-warning-subtle text-warning-fg",
+        danger: "bg-danger-subtle text-danger-fg",
+        info: "bg-info-subtle text-info-fg",
+        pending: "bg-pending-subtle text-pending-fg",
+        ai: "bg-ai-subtle text-ai-fg",
+        analytics: "bg-analytics-subtle text-analytics-fg",
+        neutral: "bg-neutral-subtle text-neutral-fg",
         secondary:
           "bg-secondary text-secondary-foreground [a]:hover:bg-secondary/80",
         destructive:

@@ -24,6 +24,7 @@ export function MobileNav({
   visible,
   punchedIn,
   perms,
+  productName,
 }: {
   user: { name: string; email: string; role: Role };
   /** Every app the user may open. */
@@ -33,6 +34,8 @@ export function MobileNav({
   punchedIn: boolean;
   /** Extra permissions that show hidden menu groups (Accounts › Accountant). */
   perms?: NavPerms;
+  /** lib/product.ts, read on the server */
+  productName: string;
 }) {
   const pathname = usePathname();
   const [menu, setMenu] = useState(false);
@@ -106,7 +109,7 @@ export function MobileNav({
           </li>
         </ul>
       </nav>
-      <MobileMenu open={menu} onOpenChange={setMenu} user={user} visible={visible} punchedIn={punchedIn} perms={perms} />
+      <MobileMenu open={menu} onOpenChange={setMenu} user={user} visible={visible} punchedIn={punchedIn} perms={perms} productName={productName} />
     </>
   );
 }
@@ -115,7 +118,7 @@ const TAB =
   "relative flex h-full min-w-0 flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors focus-visible:bg-muted focus-visible:outline-none";
 
 function Indicator({ active }: { active: boolean }) {
-  return <span aria-hidden className={`absolute top-0 h-0.5 w-8 rounded-b-full bg-primary transition-opacity ${active ? "opacity-100" : "opacity-0"}`} />;
+  return <span aria-hidden className={`absolute top-0 h-0.5 w-8 rounded-b-full bg-primary-solid transition-opacity ${active ? "opacity-100" : "opacity-0"}`} />;
 }
 
 function Tab({
@@ -200,7 +203,7 @@ function Count({ n, urgent }: { n: number; urgent?: boolean }) {
   if (!ready || n <= 0) return null;
   return (
     <span
-      className={`absolute -top-1.5 left-3 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] leading-none font-semibold ring-2 ring-background ${urgent ? "bg-destructive text-white" : "bg-primary text-primary-foreground"}`}
+      className={`absolute -top-1.5 left-3 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] leading-none font-semibold ring-2 ring-background ${urgent ? "bg-destructive text-white" : "bg-primary-solid text-primary-solid-foreground"}`}
     >
       <span className="sr-only">, </span>
       {n > 99 ? "99+" : n}

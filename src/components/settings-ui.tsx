@@ -81,7 +81,7 @@ export function VatPeriodForm({ initial, trn, emirate, canEditTrn }: { initial: 
             {emirate && <span className="text-muted-foreground"> · {emirate}</span>}
           </>
         ) : (
-          <span className="text-amber-700 dark:text-amber-400">No TRN yet.</span>
+          <span className="text-warning-fg">No TRN yet.</span>
         )}{" "}
         {canEditTrn ? (
           <Link href="/admin/settings/company" className="underline">
@@ -137,7 +137,7 @@ export function LockDateForm({ lockDate }: { lockDate: string | null }) {
   return (
     <Section title="Lock date" hint="Closes past periods: nothing can be posted on or before this day, by anyone. Set it after filing a VAT return or finishing a year.">
       <p className="flex items-center gap-1.5 text-sm">
-        {lockDate ? <Lock className="size-4 text-amber-600" /> : <LockOpen className="size-4 text-muted-foreground" />}
+        {lockDate ? <Lock className="size-4 text-warning-fg" /> : <LockOpen className="size-4 text-muted-foreground" />}
         {lockDate ? `Locked up to ${longDay(lockDate)}` : "Not locked"}
       </p>
       <div className="grid max-w-2xl gap-3 sm:grid-cols-2">

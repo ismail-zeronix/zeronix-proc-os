@@ -68,7 +68,7 @@ export default async function AdjustmentPage({ params }: PageProps<"/inventory/a
                   {l.serials.length > 0 && <div className="mt-0.5 font-mono text-xs text-muted-foreground">{l.serials.join(", ")}</div>}
                 </td>
                 {a.kind === "count" && <td className="px-3 py-1.5 text-right tabular-nums">{l.countedQty ?? "-"}</td>}
-                <td className={`px-3 py-1.5 text-right tabular-nums ${l.qty < 0 ? "text-red-600 dark:text-red-400" : ""}`}>
+                <td className={`px-3 py-1.5 text-right tabular-nums ${l.qty < 0 ? "text-danger-fg" : ""}`}>
                   {l.qty > 0 ? `+${l.qty}` : l.qty} {l.unit}
                 </td>
                 {costs && a.kind === "opening" && <td className="px-3 py-1.5 text-right tabular-nums">{l.unitCost != null ? money(l.unitCost) : "-"}</td>}

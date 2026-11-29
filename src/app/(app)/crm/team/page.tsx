@@ -44,7 +44,7 @@ export default async function TeamPage({ searchParams }: PageProps<"/crm/team">)
           key={r.key}
           href={r.key === "today" ? "/crm/team" : `/crm/team?range=${r.key}`}
           replace
-          className={`rounded-md px-2.5 py-1 ${r.key === range ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}
+          className={`rounded-md px-2.5 py-1 ${r.key === range ? "bg-primary-solid text-primary-solid-foreground" : "text-muted-foreground hover:bg-muted"}`}
         >
           {r.label}
         </Link>

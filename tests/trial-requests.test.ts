@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { PRODUCT } from "@/lib/product";
 import { adminQuery } from "./helpers/orgs";
 
 vi.mock("server-only", () => ({}));
@@ -36,8 +37,8 @@ describe.skipIf(!live)("trial requests (needs the test database)", () => {
     );
     expect(row).toEqual({ company: input.company, email, status: "new", ip: "10.9.9.9", team_size: "6-20" });
     expect(sent.map((m) => [m.to, m.subject])).toEqual([
-      [email, "Your ZeronixOS trial request"],
-      ["owner@platform.test", `[ZeronixOS platform] New trial request: ${input.company}`],
+      [email, `Your ${PRODUCT.name} trial request`],
+      ["owner@platform.test", `[${PRODUCT.name} platform] New trial request: ${input.company}`],
     ]);
   });
 

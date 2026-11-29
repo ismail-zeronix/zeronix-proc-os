@@ -145,7 +145,7 @@ export function ActivityForm({
             role="radio"
             aria-checked={type === t.key}
             onClick={() => setType(t.key)}
-            className={`rounded-full border px-2.5 py-0.5 text-xs ${type === t.key ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted"}`}
+            className={`rounded-full border px-2.5 py-0.5 text-xs ${type === t.key ? "border-primary-solid bg-primary-solid text-primary-solid-foreground" : "hover:bg-muted"}`}
           >
             {t.label}
           </button>
@@ -165,7 +165,7 @@ export function ActivityForm({
         className="field-sizing-content min-h-16 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm dark:bg-input/30"
       />
       {blocked.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 rounded-md bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-800 dark:text-amber-300">
+        <div className="flex flex-wrap items-center gap-2 rounded-md bg-warning-subtle px-2.5 py-1.5 text-xs text-warning-fg">
           <span className="flex-1">
             {blocked.map((p) => p.name).join(", ")} cannot see this deal, so they will get a locked card.
           </span>

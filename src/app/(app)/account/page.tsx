@@ -78,7 +78,7 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
                   {acc && (
                     <div className="flex items-start gap-2 text-sm">
                       {acc.lastStatus === "ok" ? (
-                        <CheckCircle2 className="mt-0.5 size-4 text-emerald-600" />
+                        <CheckCircle2 className="mt-0.5 size-4 text-success-fg" />
                       ) : (
                         <XCircle className="mt-0.5 size-4 text-destructive" />
                       )}

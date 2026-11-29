@@ -13,7 +13,7 @@ import { dayToFollowUp, NEXT_STEPS, nextStepAt, type NextStepKey } from "@/lib/n
 
 const chip = (on: boolean, tone?: "good" | "bad") =>
   `rounded-full border px-2.5 py-0.5 text-xs ${
-    on ? (tone === "bad" ? "border-destructive bg-destructive text-white" : "border-primary bg-primary text-primary-foreground") : "hover:bg-muted"
+    on ? (tone === "bad" ? "border-destructive bg-destructive text-white" : "border-primary-solid bg-primary-solid text-primary-solid-foreground") : "hover:bg-muted"
   }`;
 
 export function OutcomeChips({ value, onChange, required }: { value: CallOutcome | null; onChange: (v: CallOutcome | null) => void; required?: boolean }) {
@@ -66,7 +66,7 @@ export function NextStepPicker({ value, onChange, hours, required, existing }: {
   const [today] = useState(() => dubaiToday());
   return (
     <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="Next step">
-      <span className={`inline-flex items-center gap-1 text-xs ${required && !value ? "font-medium text-amber-700 dark:text-amber-400" : "text-muted-foreground"}`}>
+      <span className={`inline-flex items-center gap-1 text-xs ${required && !value ? "font-medium text-warning-fg" : "text-muted-foreground"}`}>
         <CalendarClock className="size-3.5" />
         Next follow-up{required ? "" : " (optional)"}
       </span>

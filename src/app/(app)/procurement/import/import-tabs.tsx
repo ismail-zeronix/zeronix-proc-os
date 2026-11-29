@@ -25,7 +25,7 @@ export function ImportTabs({ suppliers, fxUsd }: { suppliers: SupplierOption[]; 
             <ol className="grid gap-2.5">
               {STEPS.map(([title, text], i) => (
                 <li key={title} className="flex gap-2.5">
-                  <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary text-[11px] font-semibold text-primary-foreground">{i + 1}</span>
+                  <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary-solid text-[11px] font-semibold text-primary-solid-foreground">{i + 1}</span>
                   <span>
                     <span className="block text-sm font-medium">{title}</span>
                     <span className="block text-xs text-muted-foreground">{text}</span>

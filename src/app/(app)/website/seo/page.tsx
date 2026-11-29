@@ -55,7 +55,7 @@ export default async function SeoPage({ searchParams }: { searchParams: Promise<
         <h1 className="text-sm font-semibold">SEO plan</h1>
         <nav className="flex gap-1">
           {TABS.map((t) => (
-            <Link key={t.key} href={t.key === "clusters" ? "/website/seo" : `/website/seo?tab=${t.key}`} className={cn("rounded-md px-2.5 py-1 text-sm", tab === t.key ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted")}>
+            <Link key={t.key} href={t.key === "clusters" ? "/website/seo" : `/website/seo?tab=${t.key}`} className={cn("rounded-md px-2.5 py-1 text-sm", tab === t.key ? "bg-primary-solid text-primary-solid-foreground" : "text-muted-foreground hover:bg-muted")}>
               {t.label}
             </Link>
           ))}
@@ -191,7 +191,7 @@ function Calendar({ list, thisWeek }: { list: KeywordView[]; thisWeek: string })
         <section key={w} className="rounded-lg border bg-card">
           <h2 className="flex items-center gap-2 border-b px-3 py-2 text-sm font-semibold">
             Week of {dayLabel(w)}
-            {w === thisWeek && <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-medium text-primary-foreground">This week</span>}
+            {w === thisWeek && <span className="rounded-full bg-primary-solid px-2 py-0.5 text-[11px] font-medium text-primary-solid-foreground">This week</span>}
             {w < thisWeek && [...pages.values()].some((p) => p.week === w && p.status !== "published") && <span className="text-xs font-normal text-amber-700 dark:text-amber-400">Behind</span>}
           </h2>
           <ul className="divide-y text-sm">
@@ -343,7 +343,7 @@ async function Rankings({ admin }: { admin: boolean }) {
                 <li key={s.domain} className="flex items-center gap-2 px-3 py-1.5">
                   <span className="min-w-0 flex-1 truncate">{s.domain}</span>
                   <span className="h-1.5 w-20 overflow-hidden rounded-full bg-muted" aria-hidden>
-                    <span className="block h-full rounded-full bg-primary" style={{ width: `${Math.round(s.share * 100)}%` }} />
+                    <span className="block h-full rounded-full bg-primary-solid" style={{ width: `${Math.round(s.share * 100)}%` }} />
                   </span>
                   <span className="w-10 text-right text-xs tabular-nums">{Math.round(s.share * 100)}%</span>
                 </li>

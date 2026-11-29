@@ -20,7 +20,7 @@ export function ChannelAvatar({ channel, presence, size }: { channel: ChannelSum
 }
 
 /** online green, away amber, do not disturb red; nothing when offline. */
-export const STATUS_DOT: Record<PresenceStatus, string> = { online: "bg-emerald-500", away: "bg-amber-400", dnd: "bg-red-500", offline: "" };
+export const STATUS_DOT: Record<PresenceStatus, string> = { online: "bg-success", away: "bg-warning", dnd: "bg-danger", offline: "" };
 export const STATUS_LABEL: Record<PresenceStatus, string> = { online: "Online", away: "Away", dnd: "Do not disturb", offline: "Offline" };
 
 export function PresenceAvatar({ name, status, size }: { name: string; status?: PresenceStatus; size: number }) {

@@ -97,7 +97,7 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
         </p>
       )}
       {inv.status === "cancelled" && !opening && (
-        <p className="rounded-lg border border-red-500/30 bg-red-500/5 px-3 py-2 text-sm">
+        <p className="rounded-lg border border-danger/30 bg-danger-subtle px-3 py-2 text-sm">
           Cancelled by credit note. {inv.orderId ? "Issue a corrected invoice from the order (Orders › To invoice)." : "Make a new invoice if it needs correcting."}
         </p>
       )}
@@ -145,7 +145,7 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
                         {p.number}
                         {p.byName ? ` · by ${p.byName}` : ""}
                       </span>
-                      {p.paymentVoided && <span className="text-xs text-red-700 dark:text-red-400">Voided: {p.voidReason}</span>}
+                      {p.paymentVoided && <span className="text-xs text-danger-fg">Voided: {p.voidReason}</span>}
                       {p.voidedAt && !p.paymentVoided && <span className="text-xs text-muted-foreground">Taken off, kept as an advance</span>}
                     </div>
                     <Button variant="ghost" size="icon-sm" nativeButton={false} render={<Link href={`/print/receipt/${p.id}`} target="_blank" />} aria-label={`Receipt ${p.number}`} title="Receipt voucher">

@@ -1,4 +1,5 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { PRODUCT } from "@/lib/product";
 
 /**
  * Time-based one-time codes (RFC 6238, the 6-digit codes of Google Authenticator, Microsoft Authenticator, 1Password...).
@@ -77,6 +78,6 @@ export function verifyTotp(secret: string, code: string, lastUsedStep = 0, now =
 }
 
 /** The link an authenticator app scans (as a QR code) or opens. */
-export function totpUri(secret: string, account: string, issuer = "ZeronixOS Platform"): string {
+export function totpUri(secret: string, account: string, issuer = `${PRODUCT.name} Platform`): string {
   return `otpauth://totp/${encodeURIComponent(issuer)}:${encodeURIComponent(account)}?secret=${secret}&issuer=${encodeURIComponent(issuer)}&algorithm=SHA1&digits=6&period=30`;
 }

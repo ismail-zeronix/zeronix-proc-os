@@ -220,7 +220,7 @@ function Attention({ d }: { d: SalesDashboard }) {
           {more(d.expired.length, "/sales/quotes?status=expired")}
         </TabsContent>
         <TabsContent value="waiting" className="grid grid-cols-[minmax(0,1fr)] gap-0.5">
-          {d.waiting.slice(0, 8).map((q) => line(q.id, `/sales/quotes/${q.id}`, q.number, q.company, q.value, <span className={soon(q.validUntil) ? "font-medium text-amber-700 dark:text-amber-400" : ""}>valid until {dayLabel(q.validUntil, today)}</span>))}
+          {d.waiting.slice(0, 8).map((q) => line(q.id, `/sales/quotes/${q.id}`, q.number, q.company, q.value, <span className={soon(q.validUntil) ? "font-medium text-warning-fg" : ""}>valid until {dayLabel(q.validUntil, today)}</span>))}
           {!d.waiting.length && <p className="px-2 py-3 text-sm text-muted-foreground">No quote is waiting for an answer.</p>}
           {more(d.waiting.length, "/sales/quotes?status=sent")}
         </TabsContent>

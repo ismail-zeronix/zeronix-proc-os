@@ -7,12 +7,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { platformLogin } from "./actions";
 
-export function PlatformLoginForm() {
+/** `productName`: lib/product.ts, read on the server (the browser bundle does not know which install it is). */
+export function PlatformLoginForm({ productName }: { productName: string }) {
   const [state, action, pending] = useActionState(platformLogin, undefined);
   return (
     <Card className="w-full max-w-sm">
       <CardHeader>
-        <CardTitle className="text-xl">ZeronixOS Platform</CardTitle>
+        <CardTitle className="text-xl">{productName} Platform</CardTitle>
         <CardDescription>For the team that runs the platform. Password and authenticator code.</CardDescription>
       </CardHeader>
       <CardContent>

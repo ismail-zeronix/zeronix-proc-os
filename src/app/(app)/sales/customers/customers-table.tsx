@@ -35,11 +35,11 @@ import { aedShort } from "@/lib/sales";
 export type Flag = "top" | "new" | "repeat" | "noTrn" | "noContact";
 
 const FLAGS: Record<Flag, { label: string; icon: typeof Star; cls: string; title: string }> = {
-  top: { label: "Top", icon: Star, cls: "bg-amber-500/15 text-amber-700 dark:text-amber-400", title: "One of the biggest customers by sales orders" },
-  new: { label: "New", icon: Sparkles, cls: "bg-sky-500/15 text-sky-700 dark:text-sky-400", title: "Became a customer in the last 30 days" },
-  repeat: { label: "Repeat", icon: Repeat, cls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400", title: "Ordered more than once" },
-  noTrn: { label: "No TRN", icon: AlertTriangle, cls: "bg-orange-500/15 text-orange-700 dark:text-orange-400", title: "Save their TRN before the tax invoice" },
-  noContact: { label: "No contact", icon: UserRound, cls: "bg-slate-500/15 text-slate-600 dark:text-slate-300", title: "Nobody saved at this company yet" },
+  top: { label: "Top", icon: Star, cls: "bg-warning-subtle text-warning-fg", title: "One of the biggest customers by sales orders" },
+  new: { label: "New", icon: Sparkles, cls: "bg-info-subtle text-info-fg", title: "Became a customer in the last 30 days" },
+  repeat: { label: "Repeat", icon: Repeat, cls: "bg-success-subtle text-success-fg", title: "Ordered more than once" },
+  noTrn: { label: "No TRN", icon: AlertTriangle, cls: "bg-pending-subtle text-pending-fg", title: "Save their TRN before the tax invoice" },
+  noContact: { label: "No contact", icon: UserRound, cls: "bg-neutral-subtle text-neutral-fg", title: "Nobody saved at this company yet" },
 };
 
 /** Small label badges on a customer, always an icon and a word. */
@@ -216,7 +216,7 @@ function CustomerTableRow({ c, users, canEdit, crm, today, picked, onTick }: Row
         </TableCell>
         <TableCell className="py-1.5 text-right">
           <div className="font-medium tabular-nums">{c.owed ? money(c.owed) : "-"}</div>
-          {c.overdue > 0 && <div className="text-xs font-medium text-red-700 tabular-nums dark:text-red-400">{money(c.overdue)} overdue</div>}
+          {c.overdue > 0 && <div className="text-xs font-medium text-danger-fg tabular-nums">{money(c.overdue)} overdue</div>}
           {c.advance > 0 && <div className="text-xs text-muted-foreground tabular-nums">{money(c.advance)} in advance</div>}
         </TableCell>
         <TableCell className="hidden py-1.5 text-xs xl:table-cell">{c.lastPaid ? when(c.lastPaid, today) : "-"}</TableCell>
@@ -347,7 +347,7 @@ function CustomerCard({ c, users, canEdit, crm }: RowProps) {
             {c.owed || c.orders ? (
               <>
                 <div className="text-sm font-medium tabular-nums">{c.owed ? money(c.owed) : aedShort(c.sales)}</div>
-                <div className={c.overdue ? "font-medium text-red-700 dark:text-red-400" : "text-muted-foreground"}>
+                <div className={c.overdue ? "font-medium text-danger-fg" : "text-muted-foreground"}>
                   {c.overdue ? `${money(c.overdue)} overdue` : c.owed ? "owes us" : `${c.orders} sales order${c.orders === 1 ? "" : "s"}`}
                 </div>
               </>

@@ -424,7 +424,7 @@ export function ImportItemsDialog() {
               {fileName}: <strong>{read.rows.length}</strong> item{read.rows.length === 1 ? "" : "s"} read.
             </p>
             {read.problems.length > 0 && (
-              <ul className="max-h-32 list-disc overflow-y-auto pl-5 text-xs text-red-600 dark:text-red-400">
+              <ul className="max-h-32 list-disc overflow-y-auto pl-5 text-xs text-danger-fg">
                 {read.problems.slice(0, 20).map((p) => (
                   <li key={p}>{p}</li>
                 ))}

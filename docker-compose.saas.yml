@@ -84,7 +84,11 @@ services:
     logging: *logging
 
   zxsaas-app:
-    build: .
+    build:
+      context: .
+      # the SaaS look and product name are also built into the pages made ahead of time (see Dockerfile)
+      args:
+        MULTI_TENANT: "true"
     image: zeronix-saas:${APP_IMAGE_TAG:-latest}
     container_name: zxsaas-app
     restart: unless-stopped

@@ -34,7 +34,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/website/le
         <h1 className="text-sm font-semibold">Leads</h1>
         <nav className="flex gap-1">
           {TABS.map((t) => (
-            <Link key={t.key} href={`/website/leads?tab=${t.key}`} className={cn("rounded-md px-2.5 py-1 text-sm", status === t.key ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted")}>
+            <Link key={t.key} href={`/website/leads?tab=${t.key}`} className={cn("rounded-md px-2.5 py-1 text-sm", status === t.key ? "bg-primary-solid text-primary-solid-foreground" : "text-muted-foreground hover:bg-muted")}>
               {t.label} <span className="tabular-nums opacity-70">{counts[t.key] ?? 0}</span>
             </Link>
           ))}

@@ -71,7 +71,7 @@ export default async function AccountsSuppliersPage({ searchParams }: PageProps<
               {s.owed ? money(s.owed) : "-"}
               {s.advance > 0 && <div className="text-xs font-normal text-muted-foreground">{money(s.advance)} in advance</div>}
             </div>,
-            <span key="v" className={`tabular-nums ${s.overdue ? "font-medium text-red-700 dark:text-red-400" : ""}`}>
+            <span key="v" className={`tabular-nums ${s.overdue ? "font-medium text-danger-fg" : ""}`}>
               {s.overdue ? money(s.overdue) : "-"}
             </span>,
             <span key="p" className="text-xs">

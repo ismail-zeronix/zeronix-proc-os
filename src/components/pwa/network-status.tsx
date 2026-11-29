@@ -40,7 +40,7 @@ export function NetworkStatus() {
   return (
     <div
       role="status"
-      className="fixed inset-x-0 top-0 z-[60] flex items-center justify-center gap-2 bg-amber-500 px-3 pt-[env(safe-area-inset-top)] text-xs font-medium text-amber-950"
+      className="fixed inset-x-0 top-0 z-[60] flex items-center justify-center gap-2 bg-warning px-3 pt-[env(safe-area-inset-top)] text-xs font-medium text-warning-fg"
     >
       <span className="flex min-h-8 items-center gap-2">
         <WifiOff className="size-3.5 shrink-0" />

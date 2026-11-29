@@ -36,7 +36,7 @@ export default async function ClosingStockPage({ searchParams }: PageProps<"/acc
           <ClosingStockForm date={date} book={book} today={dubaiToday()} />
         </section>
       ) : (
-        <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
+        <p className="rounded-lg border border-warning/40 bg-warning-subtle px-3 py-2 text-sm">
           The ledger is not switched on yet. Set the cut-over date in{" "}
           <Link href="/accounts/settings/opening" className="underline">
             Opening balances

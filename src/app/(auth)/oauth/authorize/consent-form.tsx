@@ -29,7 +29,7 @@ export function ConsentForm(props: { userName: string; appName: string; host: st
           ))}
           {write && <input type="hidden" name="write" value="on" />}
           {props.loopback && (
-            <p className="flex gap-2 rounded-md border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900">
+            <p className="flex gap-2 rounded-md border border-warning/40 bg-warning-subtle p-2 text-sm text-warning-fg">
               <TriangleAlert className="mt-0.5 size-4 shrink-0" />
               This returns to a program on your own computer (Claude Code). Only allow it if you started this connection yourself just now.
             </p>

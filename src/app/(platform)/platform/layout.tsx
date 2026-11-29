@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { loadPlatformAdmin } from "@/platform/session";
+import { PRODUCT } from "@/lib/product";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Platform · ZeronixOS" };
+export const metadata = { title: `Platform · ${PRODUCT.name}` };
 
 /**
  * The platform console (god mode): the organisations on this install and what the platform team did. Its own sign-in
@@ -16,7 +17,7 @@ export default async function PlatformLayout({ children }: { children: React.Rea
         <header className="sticky top-0 z-40 border-b bg-neutral-950 text-neutral-100">
           <div className="mx-auto flex h-11 max-w-6xl items-center gap-4 px-4 text-sm">
             <Link href="/platform" className="font-semibold tracking-tight">
-              ZeronixOS Platform
+              {PRODUCT.name} Platform
             </Link>
             <nav className="flex gap-3 text-neutral-300">
               <Link href="/platform" className="hover:text-white">

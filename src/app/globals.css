@@ -3,8 +3,106 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+/* the SaaS install's look (data-theme="saas", lib/edition.ts saasLook()); Zeronix keeps the values in this file */
+@import "./theme-saas.css";
 
 @custom-variant dark (&:is(.dark *));
+
+/*
+ * The SaaS brand's colour families, 50 to 950 (bg-royal-700, text-jade-600 ...). Royal, jade and lagoon are the brand's
+ * own scales; ocean, coral, saffron, iris and aqua grow the supporting colours into full scales (OKLCH, even steps).
+ * Slate is Tailwind's. Screens use the semantic tokens; these are for the theme files, charts and illustrations.
+ */
+@theme static {
+  --color-royal-50: #f0f0fa;
+  --color-royal-100: #e2e2f5;
+  --color-royal-200: #c5c4eb;
+  --color-royal-300: #a3a1db;
+  --color-royal-400: #7775c4;
+  --color-royal-500: #5150a8;
+  --color-royal-600: #393794;
+  --color-royal-700: #292886;
+  --color-royal-800: #211f70;
+  --color-royal-900: #19164d;
+  --color-royal-950: #100e35;
+  --color-jade-50: #eefbf5;
+  --color-jade-100: #d5f5e7;
+  --color-jade-200: #adebd1;
+  --color-jade-300: #7dddb5;
+  --color-jade-400: #49ca96;
+  --color-jade-500: #23b27d;
+  --color-jade-600: #189567;
+  --color-jade-700: #137653;
+  --color-jade-800: #105e43;
+  --color-jade-900: #0d4834;
+  --color-jade-950: #06291e;
+  --color-lagoon-50: #edf9f8;
+  --color-lagoon-100: #d3efec;
+  --color-lagoon-200: #a8deda;
+  --color-lagoon-300: #77c8c2;
+  --color-lagoon-400: #45a8a0;
+  --color-lagoon-500: #23877d;
+  --color-lagoon-600: #1c7069;
+  --color-lagoon-700: #185b56;
+  --color-lagoon-800: #144943;
+  --color-lagoon-900: #103b36;
+  --color-lagoon-950: #082521;
+  --color-ocean-50: #f0f8fc;
+  --color-ocean-100: #def0f7;
+  --color-ocean-200: #c0e3f0;
+  --color-ocean-300: #9bd1e4;
+  --color-ocean-400: #72b8d0;
+  --color-ocean-500: #509eb8;
+  --color-ocean-600: #338199;
+  --color-ocean-700: #266d83;
+  --color-ocean-800: #0f4e60;
+  --color-ocean-900: #033846;
+  --color-ocean-950: #00222d;
+  --color-coral-50: #fff4f3;
+  --color-coral-100: #fee6e4;
+  --color-coral-200: #ffcfcb;
+  --color-coral-300: #feb0aa;
+  --color-coral-400: #fd827c;
+  --color-coral-500: #f16d68;
+  --color-coral-600: #c24544;
+  --color-coral-700: #9f2f2f;
+  --color-coral-800: #7d2021;
+  --color-coral-900: #5d1113;
+  --color-coral-950: #3d0508;
+  --color-saffron-50: #fff5e7;
+  --color-saffron-100: #ffeaca;
+  --color-saffron-200: #fdd698;
+  --color-saffron-300: #f4b544;
+  --color-saffron-400: #e09e0b;
+  --color-saffron-500: #bd871b;
+  --color-saffron-600: #9a6c11;
+  --color-saffron-700: #7a5404;
+  --color-saffron-800: #5d4005;
+  --color-saffron-900: #442c00;
+  --color-saffron-950: #2b1b00;
+  --color-iris-50: #f6f6ff;
+  --color-iris-100: #ebeaff;
+  --color-iris-200: #dad8fe;
+  --color-iris-300: #c3bffe;
+  --color-iris-400: #a89efd;
+  --color-iris-500: #8b7ce8;
+  --color-iris-600: #7363ca;
+  --color-iris-700: #5a4ba6;
+  --color-iris-800: #453783;
+  --color-iris-900: #312562;
+  --color-iris-950: #1d1442;
+  --color-aqua-50: #ebfafc;
+  --color-aqua-100: #d5f4f7;
+  --color-aqua-200: #ace9ef;
+  --color-aqua-300: #78d9e3;
+  --color-aqua-400: #16b8c5;
+  --color-aqua-500: #1da5b0;
+  --color-aqua-600: #11858f;
+  --color-aqua-700: #036971;
+  --color-aqua-800: #055056;
+  --color-aqua-900: #03393e;
+  --color-aqua-950: #002327;
+}
 
 @theme inline {
   --color-background: var(--background);
@@ -12,7 +110,43 @@
   --font-sans: var(--font-sans);
   --font-mono: var(--font-geist-mono);
   --font-digital: var(--font-dseg);
-  --font-heading: var(--font-sans);
+  --font-heading: var(--font-heading-face);
+  /* design tokens beyond shadcn's: headings, hover of the main button, selected rows, the sidebar's active marker */
+  --color-heading: var(--heading);
+  --color-primary-hover: var(--primary-hover);
+  /* the filled main button; differs from --primary only where a theme needs a lighter primary for text (SaaS dark) */
+  --color-primary-solid: var(--primary-solid);
+  --color-primary-solid-foreground: var(--primary-solid-foreground);
+  /* an inset surface a step below the card: table headers, wells, the clock */
+  --color-surface-sunken: var(--surface-sunken);
+  --color-selected: var(--selected);
+  --color-sidebar-indicator: var(--sidebar-indicator);
+  /* status colours: `solid` for dots, bars and fills; `subtle` for a tinted background; `fg` for text and icons on
+     either the page or the subtle tint (checked for contrast). Never decoration: they always mean the status. */
+  --color-success: var(--success);
+  --color-success-subtle: var(--success-subtle);
+  --color-success-fg: var(--success-fg);
+  --color-warning: var(--warning);
+  --color-warning-subtle: var(--warning-subtle);
+  --color-warning-fg: var(--warning-fg);
+  --color-danger: var(--danger);
+  --color-danger-subtle: var(--danger-subtle);
+  --color-danger-fg: var(--danger-fg);
+  --color-info: var(--info);
+  --color-info-subtle: var(--info-subtle);
+  --color-info-fg: var(--info-fg);
+  --color-pending: var(--pending);
+  --color-pending-subtle: var(--pending-subtle);
+  --color-pending-fg: var(--pending-fg);
+  --color-ai: var(--ai);
+  --color-ai-subtle: var(--ai-subtle);
+  --color-ai-fg: var(--ai-fg);
+  --color-analytics: var(--analytics);
+  --color-analytics-subtle: var(--analytics-subtle);
+  --color-analytics-fg: var(--analytics-fg);
+  /* a status with no colour of its own: draft, closed, inactive */
+  --color-neutral-subtle: var(--neutral-subtle);
+  --color-neutral-fg: var(--neutral-fg);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -42,13 +176,14 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  /* each theme sets its own scale (the SaaS one stops at 12 px) */
+  --radius-sm: var(--r-sm);
+  --radius-md: var(--r-md);
+  --radius-lg: var(--r-lg);
+  --radius-xl: var(--r-xl);
+  --radius-2xl: var(--r-2xl);
+  --radius-3xl: var(--r-3xl);
+  --radius-4xl: var(--r-4xl);
 }
 
 :root {
@@ -94,6 +229,59 @@
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
   --radius: 0.625rem;
+  --r-sm: calc(var(--radius) * 0.6);
+  --r-md: calc(var(--radius) * 0.8);
+  --r-lg: var(--radius);
+  --r-xl: calc(var(--radius) * 1.4);
+  --r-2xl: calc(var(--radius) * 1.8);
+  --r-3xl: calc(var(--radius) * 2.2);
+  --r-4xl: calc(var(--radius) * 2.6);
+  --font-heading-face: var(--font-sans);
+  --heading: var(--foreground);
+  /* the same colour as Tailwind's bg-primary/80, which the button used before */
+  --primary-hover: color-mix(in oklab, var(--primary) 80%, transparent);
+  --primary-solid: var(--primary);
+  --primary-solid-foreground: var(--primary-foreground);
+  --surface-sunken: var(--muted);
+  --selected: var(--muted);
+  --sidebar-indicator: var(--sidebar-primary);
+  /* status colours, equal to the emerald / amber / red / blue classes the screens used before */
+  --success: var(--color-emerald-500);
+  --success-subtle: color-mix(in oklab, var(--color-emerald-500) 15%, transparent);
+  --success-fg: var(--color-emerald-700);
+  --warning: var(--color-amber-500);
+  --warning-subtle: color-mix(in oklab, var(--color-amber-500) 15%, transparent);
+  --warning-fg: var(--color-amber-700);
+  --danger: var(--color-red-500);
+  --danger-subtle: color-mix(in oklab, var(--color-red-500) 15%, transparent);
+  --danger-fg: var(--color-red-700);
+  --info: var(--color-blue-500);
+  --info-subtle: color-mix(in oklab, var(--color-blue-500) 15%, transparent);
+  --info-fg: var(--color-blue-700);
+  --pending: var(--color-amber-500);
+  --pending-subtle: color-mix(in oklab, var(--color-amber-500) 15%, transparent);
+  --pending-fg: var(--color-amber-700);
+  --ai: var(--color-violet-500);
+  --ai-subtle: color-mix(in oklab, var(--color-violet-500) 15%, transparent);
+  --ai-fg: var(--color-violet-700);
+  --analytics: var(--color-cyan-500);
+  --analytics-subtle: color-mix(in oklab, var(--color-cyan-500) 15%, transparent);
+  --analytics-fg: var(--color-cyan-700);
+  --neutral-subtle: color-mix(in oklab, var(--color-slate-500) 15%, transparent);
+  --neutral-fg: var(--color-slate-600);
+  /* app colours (lib/apps.ts): the tile, the switcher and the sidebar header. Zeronix keeps its chart-series tiles. */
+  --app-procurement: var(--series-1);
+  --app-crm: var(--series-3);
+  --app-sales: var(--series-6);
+  --app-tasks: var(--series-4);
+  --app-mail: var(--series-6);
+  --app-knowledge: var(--series-7);
+  --app-files: var(--series-5);
+  --app-accounts: var(--series-2);
+  --app-prospecting: var(--series-5);
+  --app-newsletter: var(--series-4);
+  --app-website: var(--series-3);
+  --app-admin: var(--series-8);
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.52 0.16 257);
@@ -152,6 +340,14 @@
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
+  --success-fg: var(--color-emerald-400);
+  --warning-fg: var(--color-amber-400);
+  --danger-fg: var(--color-red-400);
+  --info-fg: var(--color-blue-400);
+  --pending-fg: var(--color-amber-400);
+  --ai-fg: var(--color-violet-400);
+  --analytics-fg: var(--color-cyan-400);
+  --neutral-fg: var(--color-slate-300);
 }
 
 @layer base {
@@ -294,6 +490,15 @@ body {
       content: none;
     }
   }
+}
+
+/* An app's icon tile (components/app-icon.tsx): solid app colour, white glyph. theme-saas.css draws it as a tint. */
+.app-icon {
+  background: var(--app);
+  color: #fff;
+}
+.app-icon[data-off] {
+  background: var(--muted-foreground);
 }
 
 /* Launch screen of the installed app (components/pwa/app-splash.tsx). Hidden in browser tabs. */

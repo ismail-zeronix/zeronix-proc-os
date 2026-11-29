@@ -12,7 +12,7 @@ export interface SegmentItem {
 /** A small pill-shaped switch made of links, e.g. List | Board or Mine | All. State lives in the URL, so it works without JavaScript. */
 export function Segmented({ items, className = "" }: { items: SegmentItem[]; className?: string }) {
   return (
-    <div className={`inline-flex max-w-full shrink-0 overflow-x-auto rounded-lg border bg-muted/50 p-0.5 ${className}`} role="group">
+    <div data-slot="segmented" className={`inline-flex max-w-full shrink-0 overflow-x-auto rounded-lg border bg-muted/50 p-0.5 ${className}`} role="group">
       {items.map((i) => (
         <Link
           key={i.title}

@@ -78,7 +78,7 @@ export function ChatWidget({ me }: { me: Me }) {
         onClick={toggle}
         aria-label={open ? "Close chat" : unread ? `Open chat, ${unread} unread` : "Open chat"}
         title="Chat (Alt+C)"
-        className={`fixed right-4 bottom-4 z-40 flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-transform hover:scale-105 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none max-md:hidden`}
+        className={`fixed right-4 bottom-4 z-40 flex size-12 items-center justify-center rounded-full bg-primary-solid text-primary-solid-foreground shadow-lg transition-transform hover:scale-105 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none max-md:hidden`}
       >
         {open ? <X className="size-5" /> : <MessageCircle className="size-5" />}
         {!open && unread > 0 && (
@@ -226,7 +226,7 @@ export function ChannelList({
                 <t.icon className="size-4" />
                 {/* phones: only the open tab is named, so the buttons on the right stay on screen */}
                 <span className={tab === t.key ? undefined : "max-sm:sr-only"}>{t.label}</span>
-                {n > 0 && <span className="rounded-full bg-primary px-1.5 text-[10px] leading-4 font-semibold text-primary-foreground">{n}</span>}
+                {n > 0 && <span className="rounded-full bg-primary-solid px-1.5 text-[10px] leading-4 font-semibold text-primary-solid-foreground">{n}</span>}
               </button>
             );
           })}
@@ -306,7 +306,7 @@ export function ChannelList({
                       </span>
                       {c.unread > 0 && (
                         <span
-                          className={`flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-1 text-[10px] font-semibold ${c.muted ? "bg-muted text-muted-foreground" : "bg-primary text-primary-foreground"}`}
+                          className={`flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-1 text-[10px] font-semibold ${c.muted ? "bg-muted text-muted-foreground" : "bg-primary-solid text-primary-solid-foreground"}`}
                         >
                           {c.unread}
                         </span>

@@ -137,7 +137,7 @@ export function SerialsField({ qty, value, onChange, label = "Serial numbers" }:
         aria-label={label}
         className="w-full rounded-md border border-input bg-transparent px-2 py-1 font-mono text-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
       />
-      <span className={`text-xs ${typed === need ? "text-muted-foreground" : "text-amber-600 dark:text-amber-400"}`}>
+      <span className={`text-xs ${typed === need ? "text-muted-foreground" : "text-warning-fg"}`}>
         {typed} of {need} serial number{need === 1 ? "" : "s"}
       </span>
     </div>
@@ -148,7 +148,7 @@ export function SerialsField({ qty, value, onChange, label = "Serial numbers" }:
 export function ShortageNote({ qty, onHand, unit }: { qty: number; onHand: number; unit: string }) {
   if (!(qty > onHand)) return null;
   return (
-    <span className="text-xs text-amber-600 dark:text-amber-400">
+    <span className="text-xs text-warning-fg">
       Only {Math.max(onHand, 0)} {unit} in stock
     </span>
   );

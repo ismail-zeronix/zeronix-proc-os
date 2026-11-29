@@ -122,14 +122,14 @@ export function InvoiceForm({ initial, nextNumber, ourTrn, stockStart = null }: 
         </Button>
       </div>
 
-      {!ourTrn && <p className="rounded-md bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-400">Our TRN is not set. An admin adds it in Admin › Settings › Company & branding; a tax invoice must show it.</p>}
+      {!ourTrn && <p className="rounded-md bg-danger-subtle px-3 py-2 text-sm text-danger-fg">Our TRN is not set. An admin adds it in Admin › Settings › Company & branding; a tax invoice must show it.</p>}
 
       <div className="grid gap-3 lg:grid-cols-[20rem_minmax(0,1fr)]">
         <aside className="grid content-start gap-3 rounded-xl border bg-card p-3" aria-label="Customer and terms">
           <div className="grid gap-1.5">
             <Label htmlFor="in-co">Customer</Label>
             <CustomerPicker id="in-co" value={company} onChange={pick} locked={!!initial.quote} />
-            {company && !trn && <span className="text-xs text-amber-700 dark:text-amber-400">No TRN saved. Fine if they are not VAT registered.</span>}
+            {company && !trn && <span className="text-xs text-warning-fg">No TRN saved. Fine if they are not VAT registered.</span>}
             {company && trn && <span className="text-xs text-muted-foreground">TRN {trn}</span>}
           </div>
           <div className="grid gap-1.5">

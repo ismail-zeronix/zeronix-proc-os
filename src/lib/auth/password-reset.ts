@@ -10,6 +10,7 @@ import { revokeSessions } from "@/lib/auth/session-cookie";
 import { publicBaseUrl } from "@/lib/invites";
 import { sendPlatformMail } from "@/lib/platform-mail";
 import { UserError } from "@/lib/user-error";
+import { PRODUCT } from "@/lib/product";
 
 /**
  * "Forgot password?": a one-time link to choose a new password, emailed from the platform mailbox. Only the token's hash
@@ -46,10 +47,10 @@ export async function requestPasswordReset(emailRaw: string, ip: string): Promis
   const first = user.name.trim().split(/\s+/)[0];
   await sendPlatformMail({
     to: email,
-    subject: "Reset your ZeronixOS password",
+    subject: `Reset your ${PRODUCT.name} password`,
     lines: [
       first ? `Hello ${first},` : "Hello,",
-      "Someone (hopefully you) asked to reset the password for this email on ZeronixOS.",
+      `Someone (hopefully you) asked to reset the password for this email on ${PRODUCT.name}.`,
       "Open the link to choose a new password. Your current password keeps working until you do.",
     ],
     button: { label: "Choose a new password", url: `${await publicBaseUrl()}/reset-password/${token}` },

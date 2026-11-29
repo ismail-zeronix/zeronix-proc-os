@@ -30,7 +30,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/website/o
         <h1 className="text-sm font-semibold">Orders</h1>
         <nav className="flex flex-wrap gap-1">
           {ORDER_STATUSES.map((s) => (
-            <Link key={s} href={`/website/orders?tab=${s}`} className={cn("rounded-md px-2.5 py-1 text-sm", status === s ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted")}>
+            <Link key={s} href={`/website/orders?tab=${s}`} className={cn("rounded-md px-2.5 py-1 text-sm", status === s ? "bg-primary-solid text-primary-solid-foreground" : "text-muted-foreground hover:bg-muted")}>
               {ORDER_LABEL[s]} <span className="tabular-nums opacity-70">{counts[s] ?? 0}</span>
             </Link>
           ))}

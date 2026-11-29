@@ -267,7 +267,7 @@ export function BillingBox({
   const [reference, setReference] = useState("");
   const [f, setF] = useState({ plan, trialEndsOn: trialEndsOn ?? "", paidUntil: paidUntil ?? "", price: priceMonthly == null ? "" : String(priceMonthly), note });
   const [pending, start] = useTransition();
-  const color = tone === "bad" ? "text-destructive" : tone === "warn" ? "text-amber-700 dark:text-amber-400" : "text-foreground";
+  const color = tone === "bad" ? "text-destructive" : tone === "warn" ? "text-warning-fg" : "text-foreground";
   return (
     <Card>
       <CardHeader>

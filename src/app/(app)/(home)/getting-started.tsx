@@ -40,7 +40,7 @@ export async function GettingStarted() {
         {steps.map((s) => (
           <li key={s.label}>
             <Link href={s.href} className="flex items-start gap-2 rounded-md p-1.5 text-sm hover:bg-muted">
-              {s.done ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" /> : <Circle className="mt-0.5 size-4 shrink-0 text-muted-foreground" />}
+              {s.done ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success-fg" /> : <Circle className="mt-0.5 size-4 shrink-0 text-muted-foreground" />}
               <span className="grid">
                 <span className={s.done ? "text-muted-foreground line-through" : "font-medium"}>{s.label}</span>
                 {!s.done && <span className="text-xs text-muted-foreground">{s.hint}</span>}

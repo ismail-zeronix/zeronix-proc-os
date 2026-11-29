@@ -49,7 +49,7 @@ function SerialPick({ all, picked, need, onChange }: { all: string[]; picked: st
           );
         })}
       </div>
-      <span className={`text-xs ${picked.length === need ? "text-muted-foreground" : "text-amber-600 dark:text-amber-400"}`}>
+      <span className={`text-xs ${picked.length === need ? "text-muted-foreground" : "text-warning-fg"}`}>
         {picked.length} of {need} serial number{need === 1 ? "" : "s"} picked
       </span>
     </div>
@@ -209,7 +209,7 @@ export function NoteDialog(p: {
             </div>
           )}
           {lateBy < 0 && <p className="text-sm text-destructive sm:col-span-2">The return date cannot be after the credit note&apos;s date.</p>}
-          {lateBy > 14 && <p className="rounded-md bg-amber-500/10 px-3 py-2 text-sm text-amber-800 sm:col-span-2 dark:text-amber-300">This is {lateBy} days after the return. A tax credit note is due within 14 days. You can still save it; it will show in the Tax invoice checks.</p>}
+          {lateBy > 14 && <p className="rounded-md bg-warning-subtle px-3 py-2 text-sm text-warning-fg sm:col-span-2">This is {lateBy} days after the return. A tax credit note is due within 14 days. You can still save it; it will show in the Tax invoice checks.</p>}
           {!customer && (
             <div className="grid gap-1.5">
               <Label htmlFor="n-ref">Their credit note no.</Label>
@@ -242,7 +242,7 @@ export function NoteDialog(p: {
                     {x.l.stock!.serials.length ? (
                       <SerialPick all={x.l.stock!.serials} picked={serialsBack[x.l.id] ?? []} need={x.qty} onChange={(s) => setSerialsBack({ ...serialsBack, [x.l.id]: s })} />
                     ) : (
-                      <span className="text-xs text-amber-600 dark:text-amber-400">No serial numbers are left on this line to send back.</span>
+                      <span className="text-xs text-warning-fg">No serial numbers are left on this line to send back.</span>
                     )}
                   </div>
                 ))}
@@ -270,7 +270,7 @@ export function NoteDialog(p: {
           </div>
         </dl>
         {toAdvance > 0 && (
-          <p className="rounded-md bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">
+          <p className="rounded-md bg-warning-subtle px-3 py-2 text-sm text-warning-fg">
             {money(toAdvance)} already paid on {p.number} comes off it and stays as an advance {customer ? "for the customer" : "with the supplier"}, to apply elsewhere or refund.
           </p>
         )}

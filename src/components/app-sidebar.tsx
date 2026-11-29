@@ -15,12 +15,27 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
+import { AppIcon } from "@/components/app-icon";
 import { BADGE_LABELS, navFor, type NavItem, type NavPerms } from "@/lib/app-nav";
 import { appByKey, type AppKey } from "@/lib/apps";
 
 /** The left menu of one app. Pages come from lib/app-nav.ts; `badges` maps a badge name to its number. */
-export function AppSidebar({ app, badges = {}, perms, orgName = "Zeronix" }: { app: AppKey; badges?: Record<string, number>; perms?: NavPerms; orgName?: string }) {
-  const pathname = usePathname();
+export function AppSidebar({
+  app,
+  badges = {},
+  perms,
+  orgName = "Zeronix",
+  activeHref,
+}: {
+  app: AppKey;
+  badges?: Record<string, number>;
+  perms?: NavPerms;
+  orgName?: string;
+  /** Marks this page as the current one instead of the address (the /design-system previews). */
+  activeHref?: string;
+}) {
+  const current = usePathname();
+  const pathname = activeHref ?? current;
   const { isMobile, setOpenMobile } = useSidebar();
   const def = appByKey(app);
 
@@ -36,12 +51,7 @@ export function AppSidebar({ app, badges = {}, perms, orgName = "Zeronix" }: { a
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" render={<Link href={def.href} onClick={close} />}>
-              <div
-                className="flex size-8 shrink-0 items-center justify-center rounded-lg text-white"
-                style={{ background: def.color }}
-              >
-                <def.icon className="size-4" />
-              </div>
+              <AppIcon app={def} className="size-8 rounded-lg" iconClassName="size-4" />
               <div className="grid leading-tight">
                 <span className="font-semibold">{def.label}</span>
                 <span className="truncate text-xs text-muted-foreground">{orgName}</span>
@@ -71,7 +81,7 @@ export function AppSidebar({ app, badges = {}, perms, orgName = "Zeronix" }: { a
                       {count > 0 && (
                         <SidebarMenuBadge
                           aria-label={`${count} ${BADGE_LABELS[n.badge!] ?? "new"}`}
-                          className={n.badge === "review" ? "bg-primary text-primary-foreground" : ""}
+                          className={n.badge === "review" ? "bg-primary-solid text-primary-solid-foreground" : ""}
                         >
                           {count > 99 ? "99+" : count}
                         </SidebarMenuBadge>

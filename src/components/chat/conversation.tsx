@@ -47,7 +47,7 @@ function PendingBubbles({ pending, retry }: { pending: Pending[]; retry: (p: Pen
     <div key={p.key} className="mt-0.5 flex justify-end">
       <div className="max-w-[80%] text-right">
         <div
-          className={`rounded-2xl rounded-br-md px-3 py-1.5 text-left text-sm wrap-break-word whitespace-pre-wrap ${p.failed ? "bg-destructive/10 text-destructive" : "bg-primary/70 text-primary-foreground"}`}
+          className={`rounded-2xl rounded-br-md px-3 py-1.5 text-left text-sm wrap-break-word whitespace-pre-wrap ${p.failed ? "bg-destructive/10 text-destructive" : "bg-primary-solid/70 text-primary-solid-foreground"}`}
         >
           <MessageText body={p.body} />
         </div>

@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { sendPlatformMail } from "@/lib/platform-mail";
 import { notifyPlatform } from "@/lib/platform-notify";
+import { PRODUCT } from "@/lib/product";
 
 /** The team sizes the form offers. */
 export const TEAM_SIZES = ["1-5", "6-20", "21-50", "51+"] as const;
@@ -30,10 +31,10 @@ export async function submitTrialRequest(input: TrialRequestInput, ip: string): 
     const first = input.contactName.trim().split(/\s+/)[0];
     await sendPlatformMail({
       to: input.email,
-      subject: "Your ZeronixOS trial request",
+      subject: `Your ${PRODUCT.name} trial request`,
       lines: [
         first ? `Hello ${first},` : "Hello,",
-        `Thank you for asking to try ZeronixOS for ${input.company}.`,
+        `Thank you for asking to try ${PRODUCT.name} for ${input.company}.`,
         "We will be in touch within one working day with a link to set up your account. The trial is free, with no card needed.",
       ],
       note: "If you did not ask for this, you can ignore this email.",

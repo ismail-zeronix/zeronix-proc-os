@@ -141,7 +141,7 @@ export function SearchClient() {
         <Popover>
           <PopoverTrigger render={<Button variant="outline" size="sm" aria-label="Filters" />}>
             <ListFilter /> Filters
-            {activeChips.length > 0 && <span className="rounded-full bg-primary px-1.5 text-[10px] text-primary-foreground">{activeChips.length}</span>}
+            {activeChips.length > 0 && <span className="rounded-full bg-primary-solid px-1.5 text-[10px] text-primary-solid-foreground">{activeChips.length}</span>}
           </PopoverTrigger>
           <PopoverContent align="end" className="w-[min(92vw,26rem)] gap-3 p-3">
             <div className="grid grid-cols-2 gap-3">

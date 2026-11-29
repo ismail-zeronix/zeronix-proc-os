@@ -10,6 +10,10 @@ RUN npm ci
 FROM node:22-alpine AS build
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1 NEXT_OUTPUT=standalone
+# Which install the image is for, so the pages built ahead of time (manifest, legal pages) wear the right look and
+# name: docker-compose.saas.yml passes "true"; Zeronix's build leaves it empty. The container still sets it at run time.
+ARG MULTI_TENANT=""
+ENV MULTI_TENANT=$MULTI_TENANT
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npm run build

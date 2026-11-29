@@ -151,7 +151,7 @@ function ProjectTable({ rows, grouped, canSales }: { rows: ProjectRow[]; grouped
         </Table>
       </div>
 
-      <ul className="grid gap-2 md:hidden">
+      <ul className="grid grid-cols-1 gap-2 md:hidden">
         {rows.map((r) => (
           <li key={r.id} className="grid grid-cols-[minmax(0,1fr)] gap-1.5 rounded-lg border bg-card p-3">
             <div className="flex items-start justify-between gap-2">

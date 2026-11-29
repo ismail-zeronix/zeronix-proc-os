@@ -79,7 +79,7 @@ export default async function AdminUserPage({ params, searchParams }: PageProps<
         </Badge>
         {!u.isActive && <Badge variant="destructive">Disabled</Badge>}
         <span className="ml-auto inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs">
-          <span className={`size-2 rounded-full ${punch.punchedIn ? "bg-emerald-500" : "bg-muted-foreground/40"}`} aria-hidden />
+          <span className={`size-2 rounded-full ${punch.punchedIn ? "bg-success" : "bg-muted-foreground/40"}`} aria-hidden />
           {punch.punchedIn && punch.since ? `In since ${formatHm(dubaiMinutes(new Date(punch.since)))}` : "Not punched in"}
           {punch.workedMinutes > 0 && <span className="text-muted-foreground">· {formatDuration(punch.workedMinutes)} today</span>}
         </span>
@@ -157,7 +157,7 @@ export default async function AdminUserPage({ params, searchParams }: PageProps<
                       <span className="font-medium">
                         {ci.dueAt.toLocaleString("en-GB", { timeZone: "Asia/Dubai", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}
                       </span>
-                      <span className={ci.missed ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground"}>
+                      <span className={ci.missed ? "text-warning-fg" : "text-muted-foreground"}>
                         {ci.answeredAt ? `${ci.missed ? "late, " : ""}answered ${formatHm(dubaiMinutes(ci.answeredAt))}` : "missed (no answer)"}
                       </span>
                     </div>
@@ -195,23 +195,23 @@ export default async function AdminUserPage({ params, searchParams }: PageProps<
                       </div>
                       <div className="grid min-w-0 gap-0.5">
                         <div className="text-xs text-muted-foreground tabular-nums">
-                          <span className={c.calls < c.targets.callsDay ? "text-amber-700 dark:text-amber-400" : ""}>
+                          <span className={c.calls < c.targets.callsDay ? "text-warning-fg" : ""}>
                             {c.calls}/{c.targets.callsDay} calls
                           </span>{" "}
                           ({c.reached} talked) · {c.messages} messages · {c.meetings} meetings ·{" "}
-                          <span className={c.prospectsAdded < c.targets.prospectsDay ? "text-amber-700 dark:text-amber-400" : ""}>
+                          <span className={c.prospectsAdded < c.targets.prospectsDay ? "text-warning-fg" : ""}>
                             {c.prospectsAdded}/{c.targets.prospectsDay} new prospects
                           </span>
                           {r.moved > 0 && <> · {r.moved} follow-ups moved</>}
                           {c.checkIns && (
-                            <span className={c.checkIns.missed ? "text-amber-700 dark:text-amber-400" : ""}>
+                            <span className={c.checkIns.missed ? "text-warning-fg" : ""}>
                               {" "}
                               · check-ins {c.checkIns.answered} answered{c.checkIns.missed ? `, ${c.checkIns.missed} missed` : ""}
                             </span>
                           )}
                         </div>
                         <p className="whitespace-pre-line break-words">{r.note}</p>
-                        {r.behindReason && <p className="text-xs text-amber-700 dark:text-amber-400">Behind: {r.behindReason}</p>}
+                        {r.behindReason && <p className="text-xs text-warning-fg">Behind: {r.behindReason}</p>}
                       </div>
                     </li>
                   );

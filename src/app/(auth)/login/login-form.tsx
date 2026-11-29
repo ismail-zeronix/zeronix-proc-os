@@ -12,7 +12,10 @@ export function LoginForm({
   showLegal = false,
   forgot = false,
   reset = false,
+  productName,
 }: {
+  /** lib/product.ts, read on the server (the browser bundle does not know which install it is) */
+  productName: string;
   next?: string;
   /** the SaaS install links its terms and privacy notice */
   showLegal?: boolean;
@@ -24,17 +27,25 @@ export function LoginForm({
   const [state, action, pending] = useActionState(login, undefined);
   return (
     <Card className="w-full max-w-sm">
-      <CardHeader>
-        {/* eslint-disable-next-line @next/next/no-img-element -- a tiny static SVG, nothing to optimise */}
-        <img src="/icons/zeronix-mark.svg" alt="" width={40} height={40} className="mb-2 size-10 rounded-lg" />
-        <CardTitle className="text-xl">Zeronix OS</CardTitle>
-        <CardDescription>Sign in to continue.</CardDescription>
-      </CardHeader>
+      {showLegal ? (
+        // the SaaS install: the brand panel beside it carries the mark and the name (components/auth-frame.tsx)
+        <CardHeader>
+          <CardTitle className="brand-heading text-2xl">Sign in</CardTitle>
+          <CardDescription>to your company&apos;s workspace</CardDescription>
+        </CardHeader>
+      ) : (
+        <CardHeader>
+          {/* eslint-disable-next-line @next/next/no-img-element -- a tiny static SVG, nothing to optimise */}
+          <img src="/icons/zeronix-mark.svg" alt="" width={40} height={40} className="mb-2 size-10 rounded-lg" />
+          <CardTitle className="text-xl">{productName}</CardTitle>
+          <CardDescription>Sign in to continue.</CardDescription>
+        </CardHeader>
+      )}
       <CardContent>
         <form action={action} className="grid gap-4">
           <input type="hidden" name="next" value={next ?? ""} />
           {reset && !state?.error && (
-            <p className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">Password changed. Sign in with your new password.</p>
+            <p className="rounded-md bg-success-subtle px-3 py-2 text-sm text-success-fg">Password changed. Sign in with your new password.</p>
           )}
           <div className="grid gap-2">
             <Label htmlFor="email">Email</Label>
@@ -60,8 +71,8 @@ export function LoginForm({
           <>
             {/* the SaaS install: new companies ask for a trial (the platform console approves it) */}
             <p className="mt-4 text-sm">
-              New to ZeronixOS?{" "}
-              <a href="/request-trial" className="font-medium hover:underline">
+              New to {productName}?{" "}
+              <a href="/request-trial" className="font-medium text-primary hover:underline">
                 Request a free trial
               </a>
             </p>

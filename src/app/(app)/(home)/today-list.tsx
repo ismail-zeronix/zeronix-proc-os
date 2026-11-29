@@ -16,9 +16,9 @@ import { errorText } from "@/lib/user-error";
 import { logProspectCall } from "./my-day-actions";
 
 const GROUPS: { kind: ItemKind; label: string; short: string; icon: typeof Phone; tone?: string }[] = [
-  { kind: "overdue", label: "Overdue follow-ups", short: "Overdue", icon: AlarmClock, tone: "text-red-700 dark:text-red-400" },
+  { kind: "overdue", label: "Overdue follow-ups", short: "Overdue", icon: AlarmClock, tone: "text-danger-fg" },
   { kind: "today", label: "Follow up today", short: "Today", icon: Timer },
-  { kind: "new_lead", label: "New leads to contact", short: "New leads", icon: Sparkles, tone: "text-amber-700 dark:text-amber-400" },
+  { kind: "new_lead", label: "New leads to contact", short: "New leads", icon: Sparkles, tone: "text-warning-fg" },
   { kind: "quote", label: "Quotes waiting for an answer", short: "Quotes", icon: FileText },
   { kind: "no_step", label: "Deals with no next step", short: "No next step", icon: CalendarX2 },
   { kind: "cold", label: "Call list (prospects)", short: "Call list", icon: PhoneCall },
@@ -97,7 +97,7 @@ export function TodayList({ items, hours, moreCold, coldCalls }: { items: DayIte
 }
 
 function chip(on: boolean) {
-  return `rounded-full border px-2 py-0.5 text-xs tabular-nums ${on ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted"}`;
+  return `rounded-full border px-2 py-0.5 text-xs tabular-nums ${on ? "border-primary-solid bg-primary-solid text-primary-solid-foreground" : "hover:bg-muted"}`;
 }
 
 type Open = { key: string; mode: "log" | "later"; type?: string };
@@ -114,7 +114,7 @@ function Row({ item: i, hours, open, setOpen }: { item: DayItem; hours: WorkHour
             {i.title}
             {i.kind !== "cold" && i.company && <span className="font-normal text-muted-foreground"> · {i.company}</span>}
           </div>
-          <div className={`truncate text-xs ${i.kind === "overdue" ? "text-red-700 dark:text-red-400" : "text-muted-foreground"}`}>
+          <div className={`truncate text-xs ${i.kind === "overdue" ? "text-danger-fg" : "text-muted-foreground"}`}>
             {i.contact && <>{i.contact} · </>}
             {i.why}
           </div>

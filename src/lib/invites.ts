@@ -6,6 +6,7 @@ import { db, runAsOrg, schema } from "@/db";
 import { audit } from "@/lib/audit";
 import { loginUser } from "@/lib/auth/login-user";
 import { UserError } from "@/lib/user-error";
+import { PRODUCT } from "@/lib/product";
 
 /** How long an invitation link works. */
 export const INVITE_HOURS = 72;
@@ -55,10 +56,10 @@ export async function emailInvite(input: { to: string; name?: string; orgName: s
   const name = (input.name ?? "").trim().split(/\s+/)[0];
   return sendPlatformMail({
     to: input.to,
-    subject: `Join ${input.orgName} on ZeronixOS`,
+    subject: `Join ${input.orgName} on ${PRODUCT.name}`,
     lines: [
       name ? `Hello ${name},` : "Hello,",
-      `${input.by ? `${input.by} has invited you` : "You have been invited"} to join ${input.orgName} on ZeronixOS, for its CRM, quotes, invoices and projects.`,
+      `${input.by ? `${input.by} has invited you` : "You have been invited"} to join ${input.orgName} on ${PRODUCT.name}, for its CRM, quotes, invoices and projects.`,
       "Open the link to choose your own password and sign in.",
     ],
     button: { label: `Join ${input.orgName}`, url: input.url },

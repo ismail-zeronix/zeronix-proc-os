@@ -1,19 +1,19 @@
 import {
   BookOpen,
-  FolderKanban,
-  FolderOpen,
+  Boxes,
+  ChartGantt,
+  Folders,
   Globe,
-  Handshake,
-  ListChecks,
+  Landmark,
   Mail,
   Megaphone,
-  MessageCircle,
+  MessagesSquare,
   PackageSearch,
   Radar,
-  Receipt,
-  Settings,
-  ShoppingCart,
-  Warehouse,
+  Settings2,
+  ShoppingBag,
+  SquareCheckBig,
+  Target,
   type LucideIcon,
 } from "lucide-react";
 
@@ -38,7 +38,7 @@ export interface AppDef {
   defaultFor: readonly Role[];
   /** "soon" apps have no pages yet: shown greyed, to admins only. */
   status: "live" | "soon";
-  /** CSS variable (see globals.css) used to colour the tile icon. */
+  /** The app's colour, `var(--app-<key>)` (globals.css for Zeronix, theme-saas.css for the SaaS look); `--app-<key>-tint` is its tile. */
   color: string;
   /** Every active user has it; not one of the apps an admin switches per user. */
   always?: boolean;
@@ -56,34 +56,34 @@ export const APPS = [
     blurb: "Compare supplier prices",
     defaultFor: ["admin", "sales"],
     status: "live",
-    color: "var(--series-1)",
+    color: "var(--app-procurement)",
   },
   {
     key: "crm",
     label: "CRM",
     href: "/crm",
-    icon: Handshake,
+    icon: Target,
     blurb: "Leads, deals, companies",
     defaultFor: ["admin", "sales"],
     status: "live",
-    color: "var(--series-3)",
+    color: "var(--app-crm)",
   },
   {
     // owns customers (companies once a deal is won), quotes and sales orders; CRM owns leads and deals, Accounts the money
     key: "sales",
     label: "Sales",
     href: "/sales",
-    icon: ShoppingCart,
+    icon: ShoppingBag,
     blurb: "Customers, quotes, orders",
     defaultFor: ["admin", "sales"],
     status: "live",
-    color: "var(--series-6)",
+    color: "var(--app-sales)",
   },
   {
     key: "projects",
     label: "Projects",
     href: "/projects",
-    icon: FolderKanban,
+    icon: ChartGantt,
     blurb: "Proposals, site work, handover",
     defaultFor: ["admin", "sales"],
     status: "live",
@@ -93,18 +93,18 @@ export const APPS = [
     key: "tasks",
     label: "Tasks",
     href: "/tasks",
-    icon: ListChecks,
+    icon: SquareCheckBig,
     blurb: "What to do today",
     defaultFor: ["admin", "sales"],
     status: "live",
-    color: "var(--series-4)",
+    color: "var(--app-tasks)",
   },
   {
     // team chat and website visitors; for everyone (the chat button is on every page too)
     key: "chat",
     label: "Chat",
     href: "/chat",
-    icon: MessageCircle,
+    icon: MessagesSquare,
     blurb: "Team and website chats",
     defaultFor: ["admin", "sales"],
     status: "live",
@@ -119,7 +119,7 @@ export const APPS = [
     blurb: "Read and write email",
     defaultFor: ["admin", "sales"],
     status: "live",
-    color: "var(--series-6)",
+    color: "var(--app-mail)",
   },
   {
     key: "knowledge",
@@ -129,35 +129,35 @@ export const APPS = [
     blurb: "Hardware guide and sales playbook",
     defaultFor: ["admin", "sales"],
     status: "live",
-    color: "var(--series-7)",
+    color: "var(--app-knowledge)",
   },
   {
     key: "files",
     label: "Files",
     href: "/files",
-    icon: FolderOpen,
+    icon: Folders,
     blurb: "Shared company documents",
     defaultFor: ["admin", "sales"],
     status: "live",
-    color: "var(--series-5)",
+    color: "var(--app-files)",
   },
   {
     key: "accounts",
     label: "Accounts",
     href: "/accounts",
-    icon: Receipt,
+    icon: Landmark,
     blurb: "Invoices, payments, bills, reports",
     // the money: admins, plus whoever the admin gives this app to (the accounts person)
     defaultFor: ["admin"],
     status: "live",
-    color: "var(--series-2)",
+    color: "var(--app-accounts)",
   },
   {
     // traders only (lib/apps.ts appsForBusiness): items with stock on hand, adjustments and serial numbers
     key: "inventory",
     label: "Inventory",
     href: "/inventory",
-    icon: Warehouse,
+    icon: Boxes,
     blurb: "Items, stock on hand, serial numbers",
     defaultFor: ["admin"],
     status: "live",
@@ -173,7 +173,7 @@ export const APPS = [
     blurb: "Find customers, cold calls, email and newsletters",
     defaultFor: ["admin", "sales"],
     status: "live",
-    color: "var(--series-5)",
+    color: "var(--app-prospecting)",
   },
   {
     // ready-made newsletters to pasted lists, sent from the Prospecting mailboxes with a working unsubscribe link
@@ -184,7 +184,7 @@ export const APPS = [
     blurb: "Send newsletters to your lists (inside Outreach)",
     defaultFor: ["admin"],
     status: "live",
-    color: "var(--series-4)",
+    color: "var(--app-newsletter)",
     inside: "prospecting",
   },
   {
@@ -196,17 +196,17 @@ export const APPS = [
     blurb: "zeronixtech.com content and analytics",
     defaultFor: ["admin"],
     status: "live",
-    color: "var(--series-3)",
+    color: "var(--app-website)",
   },
   {
     key: "admin",
     label: "Admin",
     href: "/admin",
-    icon: Settings,
+    icon: Settings2,
     blurb: "Users, AI and settings",
     defaultFor: ["admin"],
     status: "live",
-    color: "var(--series-8)",
+    color: "var(--app-admin)",
   },
 ] as const satisfies readonly AppDef[];
 

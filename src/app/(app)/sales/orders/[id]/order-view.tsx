@@ -97,7 +97,7 @@ export async function OrderView({ access, base, id, searchParams }: { access: Ac
       </div>
 
       {o.status === "cancelled" && (
-        <p className="rounded-lg border border-red-500/30 bg-red-500/5 px-3 py-2 text-sm">
+        <p className="rounded-lg border border-danger/30 bg-danger-subtle px-3 py-2 text-sm">
           Cancelled{o.cancelledAt ? ` on ${longDay(o.cancelledAt.toISOString().slice(0, 10))}` : ""}: {o.cancelReason}
         </p>
       )}
@@ -192,7 +192,7 @@ export async function OrderView({ access, base, id, searchParams }: { access: Ac
                           <dt>{pr.partial ? "Expected profit (partial)" : "Expected profit"}</dt>
                           <dd className="tabular-nums">{money(pr.profit!)}</dd>
                         </div>
-                        {pr.partial && <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">{pr.uncostedLines} line{pr.uncostedLines === 1 ? " has" : "s have"} no cost, so this profit covers only {money(pr.soldWithCost)} of the sale.</p>}
+                        {pr.partial && <p className="mt-1 text-xs text-warning-fg">{pr.uncostedLines} line{pr.uncostedLines === 1 ? " has" : "s have"} no cost, so this profit covers only {money(pr.soldWithCost)} of the sale.</p>}
                       </>
                     )}
                     {costs && (

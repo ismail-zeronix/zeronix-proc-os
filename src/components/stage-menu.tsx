@@ -152,7 +152,7 @@ function WonDialog({ dealId, onClose }: { dealId: number; onClose: () => void })
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Trophy className="size-4 text-emerald-600" /> Mark as won
+            <Trophy className="size-4 text-success-fg" /> Mark as won
           </DialogTitle>
           <DialogDescription>The company becomes a customer in Sales. Nothing is copied.</DialogDescription>
         </DialogHeader>
@@ -183,9 +183,9 @@ function WonDialog({ dealId, onClose }: { dealId: number; onClose: () => void })
               </div>
             )}
             {check.gaps.length > 0 ? (
-              <div className="grid gap-1 rounded-md border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-xs">
+              <div className="grid gap-1 rounded-md border border-warning/40 bg-warning-subtle px-3 py-2 text-xs">
                 <span className="flex items-center gap-1.5 font-medium">
-                  <CircleAlert className="size-3.5 text-amber-600" /> Customer details missing (the deal can still be won)
+                  <CircleAlert className="size-3.5 text-warning-fg" /> Customer details missing (the deal can still be won)
                 </span>
                 <ul className="ml-5 list-disc">
                   {check.gaps.map((g) => (

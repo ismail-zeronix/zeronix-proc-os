@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { logout } from "@/app/(auth)/login/actions";
+import { AppIcon } from "@/components/app-icon";
 import { ChangelogDot } from "@/components/changelog/seen";
 import { promptInstall, useInstallMode } from "@/components/pwa/install";
 import { Button } from "@/components/ui/button";
@@ -24,6 +25,7 @@ export function MobileMenu({
   visible,
   punchedIn,
   perms,
+  productName,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -31,6 +33,8 @@ export function MobileMenu({
   visible: string[];
   punchedIn: boolean;
   perms?: NavPerms;
+  /** lib/product.ts, read on the server (the browser bundle does not know which install it is) */
+  productName: string;
 }) {
   const pathname = usePathname();
   const current = appOfPath(pathname);
@@ -100,16 +104,12 @@ export function MobileMenu({
                     aria-current={current?.key === a.key ? "true" : undefined}
                     className={`grid justify-items-center gap-1 rounded-lg px-1 py-2 text-[11px] leading-tight active:bg-muted ${current?.key === a.key ? "bg-muted font-medium" : ""}`}
                   >
-                    <span className="flex size-10 items-center justify-center rounded-xl text-white" style={{ background: a.color }}>
-                      <a.icon className="size-5" />
-                    </span>
+                    <AppIcon app={a} className="size-10 rounded-xl" iconClassName="size-5" />
                     <span className="max-w-full truncate">{a.label}</span>
                   </Link>
                 ) : (
                   <span title="Coming soon" className="grid justify-items-center gap-1 px-1 py-2 text-[11px] leading-tight text-muted-foreground opacity-50">
-                    <span className="flex size-10 items-center justify-center rounded-xl bg-muted">
-                      <a.icon className="size-5" />
-                    </span>
+                    <AppIcon app={a} off className="size-10 rounded-xl" iconClassName="size-5" />
                     <span className="max-w-full truncate">{a.label}</span>
                   </span>
                 )}
@@ -134,7 +134,7 @@ export function MobileMenu({
             <li>
               <ThemeRow />
             </li>
-            <InstallRow />
+            <InstallRow productName={productName} />
             <li>
               <form action={logout}>
                 <button type="submit" data-punch-allow className={`${ROW} w-full text-destructive`}>
@@ -184,18 +184,18 @@ function ThemeRow() {
 }
 
 /** "Install app" where the browser offers it; on an iPhone, how to add it from Safari's Share menu. */
-function InstallRow() {
+function InstallRow({ productName }: { productName: string }) {
   const mode = useInstallMode();
   const [help, setHelp] = useState(false);
   if (!mode) return null;
   return (
     <li>
       <button type="button" data-punch-allow onClick={() => (mode === "prompt" ? promptInstall() : setHelp(!help))} className={`${ROW} w-full`}>
-        <Download className="size-4 text-muted-foreground" /> Install Zeronix OS on this device
+        <Download className="size-4 text-muted-foreground" /> Install {productName} on this device
       </button>
       {help && (
         <p className="mx-2 mb-1 rounded-lg bg-muted px-3 py-2 text-xs leading-relaxed text-muted-foreground">
-          In Safari, tap <Share className="inline size-3.5 align-text-bottom" /> <b>Share</b>, then <b>Add to Home Screen</b>. Zeronix OS then opens
+          In Safari, tap <Share className="inline size-3.5 align-text-bottom" /> <b>Share</b>, then <b>Add to Home Screen</b>. {productName} then opens
           from its own icon, full screen.
         </p>
       )}

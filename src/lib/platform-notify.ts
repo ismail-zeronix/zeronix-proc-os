@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { publicBaseUrl } from "@/lib/invites";
 import { sendPlatformMail } from "@/lib/platform-mail";
+import { PRODUCT } from "@/lib/product";
 
 /**
  * Emails the platform's own people (new trial requests, unpaid and paused organisations): PLATFORM_NOTIFY_EMAIL (comma
@@ -19,5 +20,5 @@ export async function notifyPlatform(subject: string, lines: string[], link = "/
     to = r.rows.map((x) => x.email);
   }
   const base = await publicBaseUrl();
-  for (const address of to) await sendPlatformMail({ to: address, subject: `[ZeronixOS platform] ${subject}`, lines, button: { label: "Open the platform console", url: `${base}${link}` } });
+  for (const address of to) await sendPlatformMail({ to: address, subject: `[${PRODUCT.name} platform] ${subject}`, lines, button: { label: "Open the platform console", url: `${base}${link}` } });
 }

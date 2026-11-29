@@ -105,12 +105,12 @@ export default async function StockCardPage({ params }: PageProps<"/inventory/it
                     </td>
                     <td className="hidden py-1 pr-2 text-muted-foreground sm:table-cell">
                       {KIND[m.kind] ?? m.kind}
-                      {m.uncostedQty > 0 && <span className="text-amber-600 dark:text-amber-400"> · {m.uncostedQty} awaiting a bill</span>}
+                      {m.uncostedQty > 0 && <span className="text-warning-fg"> · {m.uncostedQty} awaiting a bill</span>}
                     </td>
                     <td className="py-1 pr-2 text-right tabular-nums">{m.qty > 0 ? m.qty : ""}</td>
                     <td className="py-1 pr-2 text-right tabular-nums">{m.qty < 0 ? -m.qty : ""}</td>
                     {costs && <td className="hidden py-1 pr-2 text-right text-xs tabular-nums md:table-cell">{money(m.value)}</td>}
-                    <td className={`py-1 text-right tabular-nums ${m.qtyAfter < 0 ? "text-red-600 dark:text-red-400" : ""}`}>{m.qtyAfter}</td>
+                    <td className={`py-1 text-right tabular-nums ${m.qtyAfter < 0 ? "text-danger-fg" : ""}`}>{m.qtyAfter}</td>
                   </tr>
                 ))}
               </tbody>

@@ -8,10 +8,10 @@ import { routineFor, teamTargetsNow } from "@/lib/routine-data";
 import { TodayList } from "./today-list";
 
 const TONE: Record<Pace, { bar: string; text: string }> = {
-  done: { bar: "bg-emerald-500", text: "text-emerald-700 dark:text-emerald-400" },
-  on: { bar: "bg-primary", text: "" },
-  behind: { bar: "bg-amber-500", text: "text-amber-700 dark:text-amber-400" },
-  idle: { bar: "bg-red-500", text: "text-red-700 dark:text-red-400" },
+  done: { bar: "bg-success", text: "text-success-fg" },
+  on: { bar: "bg-primary-solid", text: "" },
+  behind: { bar: "bg-warning", text: "text-warning-fg" },
+  idle: { bar: "bg-danger", text: "text-danger-fg" },
 };
 
 const PACE_HINT: Record<Pace, string> = { done: "Target reached", on: "On pace", behind: "Behind for this time of day", idle: "Nothing yet" };
@@ -72,8 +72,8 @@ export async function MyDaySection({ userId, coldCalls }: { userId: number; cold
         <Stat label="Quotes this week" value={c.quotesWeek} target={t.quotesWeek} p={pace(c.quotesWeek, t.quotesWeek, wf)} sub="sent to customers" />
         <div className="grid content-start gap-1 bg-card px-3 py-2">
           <div className="truncate text-xs text-muted-foreground">Follow-ups due</div>
-          <div className={`text-lg leading-none font-semibold tabular-nums ${overdue ? "text-red-700 dark:text-red-400" : ""}`}>{overdue + dueToday}</div>
-          <div className={`truncate text-[11px] ${overdue ? "font-medium text-red-700 dark:text-red-400" : "text-muted-foreground"}`}>
+          <div className={`text-lg leading-none font-semibold tabular-nums ${overdue ? "text-danger-fg" : ""}`}>{overdue + dueToday}</div>
+          <div className={`truncate text-[11px] ${overdue ? "font-medium text-danger-fg" : "text-muted-foreground"}`}>
             {overdue ? `${overdue} overdue` : dueToday ? "all on time" : "nothing due"}
           </div>
         </div>

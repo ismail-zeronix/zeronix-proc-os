@@ -60,7 +60,59 @@ async function ico(sizes, file) {
 }
 
 const pub = (...p) => join(root, "public", ...p);
-const app = (...p) => join(root, "src", "app", ...p);
+
+/*
+ * The SaaS product's icons (`node scripts/make-app-icons.mjs --saas`): the brand mark of components/brand/graphics.tsx
+ * (a three-quarter ring closed by an emerald segment, an emerald node in the middle) on Royal Indigo. Written to
+ * public/icons/saas and public/splash/saas only; Zeronix's files above are left as they are.
+ */
+const ROYAL = "#292886";
+const MIDNIGHT = "#19164D";
+const JADE = "#49CA96";
+
+function arc(cx, cy, r, from, to) {
+  const pt = (deg) => {
+    const a = ((deg - 90) * Math.PI) / 180;
+    return `${(cx + r * Math.cos(a)).toFixed(2)} ${(cy + r * Math.sin(a)).toFixed(2)}`;
+  };
+  return `M ${pt(from)} A ${r} ${r} 0 ${(to - from) % 360 > 180 ? 1 : 0} 1 ${pt(to)}`;
+}
+
+/** The mark on a 32-unit grid, scaled to `mark` of the canvas; `radius` rounds the tile (0 = full bleed). */
+function saasSvg(size, { mark = 0.62, radius = 0.22, bg = ROYAL } = {}) {
+  const k = (size * mark) / 32;
+  const off = (size - size * mark) / 2;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
+  <rect width="${size}" height="${size}" rx="${size * radius}" fill="${bg}"/>
+  <g transform="translate(${off} ${off}) scale(${k})" fill="none" stroke-linecap="round">
+    <path d="${arc(16, 16, 11, 58, 274)}" stroke="#FFFFFF" stroke-width="4.5"/>
+    <path d="${arc(16, 16, 11, 304, 388)}" stroke="${JADE}" stroke-width="4.5"/>
+    <circle cx="16" cy="16" r="3.2" fill="${JADE}" stroke="none"/>
+  </g>
+</svg>`;
+}
+
+if (process.argv.includes("--saas")) {
+  await png(saasSvg(192), pub("icons", "saas", "icon-192.png"));
+  await png(saasSvg(512), pub("icons", "saas", "icon-512.png"));
+  await png(saasSvg(512, { mark: 0.5, radius: 0 }), pub("icons", "saas", "icon-maskable-512.png"));
+  await png(saasSvg(180, { radius: 0 }), pub("icons", "saas", "apple-icon.png"));
+  writeFileSync(pub("icons", "saas", "icon.svg"), saasSvg(64, { mark: 0.74, radius: 0.22 }));
+  writeFileSync(pub("icons", "saas", "mark.svg"), saasSvg(512));
+  console.log("wrote ./public/icons/saas/icon.svg and mark.svg");
+  const splashList = JSON.parse(readFileSync(join(root, "src", "lib", "pwa-splash.json"), "utf8"));
+  for (const { w, h, r } of splashList) {
+    const W = w * r;
+    const H = h * r;
+    const m = Math.round(W * 0.24);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
+  <rect width="${W}" height="${H}" fill="${MIDNIGHT}"/>
+  <g transform="translate(${(W - m) / 2} ${(H - m) / 2 - H * 0.04})">${saasSvg(m).replace(/^<svg[^>]*>|<\/svg>$/g, "")}</g>
+</svg>`;
+    await png(svg, pub("splash", "saas", `apple-splash-${W}x${H}.png`));
+  }
+  process.exit(0);
+}
 
 // manifest icons
 await png(markSvg(192), pub("icons", "icon-192.png"));
@@ -68,11 +120,11 @@ await png(markSvg(512), pub("icons", "icon-512.png"));
 // maskable: full bleed, Z well inside the 80% safe circle
 await png(markSvg(512, { z: 0.38, radius: 0 }), pub("icons", "icon-maskable-512.png"));
 // iOS rounds the corners itself
-await png(markSvg(180, { radius: 0 }), app("apple-icon.png"));
+await png(markSvg(180, { radius: 0 }), pub("icons", "apple-icon.png"));
 // browser tab
-writeFileSync(app("icon.svg"), markSvg(64, { z: 0.58, radius: 0.2 }));
-console.log("wrote ./src/app/icon.svg");
-await ico([16, 32, 48], app("favicon.ico"));
+writeFileSync(pub("icons", "icon.svg"), markSvg(64, { z: 0.58, radius: 0.2 }));
+console.log("wrote ./public/icons/icon.svg");
+await ico([16, 32, 48], pub("favicon.ico"));
 // reusable mark (login card, in-app splash)
 writeFileSync(pub("icons", "zeronix-mark.svg"), markSvg(512));
 console.log("wrote ./public/icons/zeronix-mark.svg");

@@ -4,7 +4,7 @@
  */
 export function SupportBanner({ adminName, orgName, readOnly }: { adminName: string; orgName: string; readOnly: boolean }) {
   return (
-    <div role="status" className="sticky top-0 z-[60] flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-red-600 px-3 py-1.5 text-center text-xs font-medium text-white">
+    <div role="status" className="sticky top-0 z-[60] flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-danger px-3 py-1.5 text-center text-xs font-medium text-white">
       <span>
         Support view of {orgName} by {adminName}: {readOnly ? "read only" : "changes are ON and recorded"}
       </span>

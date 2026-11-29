@@ -77,7 +77,7 @@ export default async function StockPage({ searchParams }: PageProps<"/inventory/
                   {r.available} available
                 </div>
               </div>
-              <span className={`text-sm tabular-nums ${r.onHand < 0 ? "text-red-600 dark:text-red-400" : ""}`}>
+              <span className={`text-sm tabular-nums ${r.onHand < 0 ? "text-danger-fg" : ""}`}>
                 {r.onHand} {r.unit}
               </span>
             </Link>
@@ -94,11 +94,11 @@ export default async function StockPage({ searchParams }: PageProps<"/inventory/
             <span key="s" className="font-mono text-xs">
               {r.sku}
             </span>,
-            <span key="h" className={`tabular-nums ${r.onHand < 0 ? "text-red-600 dark:text-red-400" : ""}`}>{r.onHand}</span>,
+            <span key="h" className={`tabular-nums ${r.onHand < 0 ? "text-danger-fg" : ""}`}>{r.onHand}</span>,
             <span key="c" className="tabular-nums text-muted-foreground">
               {r.committed || "-"}
             </span>,
-            <span key="a" className={`font-medium tabular-nums ${low(r) || r.available < 0 ? "text-amber-600 dark:text-amber-400" : ""}`}>
+            <span key="a" className={`font-medium tabular-nums ${low(r) || r.available < 0 ? "text-warning-fg" : ""}`}>
               {r.available}
             </span>,
             <span key="r" className="tabular-nums text-muted-foreground">

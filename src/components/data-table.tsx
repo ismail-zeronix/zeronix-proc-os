@@ -181,7 +181,7 @@ export function DataTable({
         </div>
         {/* phones: the page's own small card per row (with its own tick box), when it gives one */}
         {withCards && (
-          <ul className="grid gap-2 md:hidden">
+          <ul className="grid grid-cols-1 gap-2 md:hidden">
             {rows.map((r) => {
               const on = picked.has(r.id) || allMatching;
               return (

@@ -113,7 +113,7 @@ export function MessageRow({
                 <div
                   title={grouped ? timeOf(m.createdAt) : undefined}
                   className={`min-w-0 rounded-2xl px-3 py-1.5 text-sm wrap-break-word whitespace-pre-wrap ${
-                    deleted ? "border text-muted-foreground italic" : mine ? "rounded-br-md bg-primary text-primary-foreground" : "rounded-bl-md bg-muted"
+                    deleted ? "border text-muted-foreground italic" : mine ? "rounded-br-md bg-primary-solid text-primary-solid-foreground" : "rounded-bl-md bg-muted"
                   }`}
                 >
                   {deleted ? "Message deleted" : <MessageText body={m.body} me={me.id} inverse={mine} />}

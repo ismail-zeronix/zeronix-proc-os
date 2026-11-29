@@ -4,10 +4,10 @@ import type { InvoiceStateKey } from "@/lib/invoicing";
 import { orderStatusLabel } from "@/lib/invoicing";
 
 const ORDER: Record<string, { icon: typeof Truck; cls: string }> = {
-  open: { icon: Clock, cls: "bg-blue-500/15 text-blue-700 dark:text-blue-400" },
-  delivered: { icon: Truck, cls: "bg-violet-500/15 text-violet-700 dark:text-violet-400" },
-  invoiced: { icon: PackageCheck, cls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400" },
-  cancelled: { icon: Ban, cls: "bg-slate-500/15 text-slate-600 dark:text-slate-300" },
+  open: { icon: Clock, cls: "bg-info-subtle text-info-fg" },
+  delivered: { icon: Truck, cls: "bg-ai-subtle text-ai-fg" },
+  invoiced: { icon: PackageCheck, cls: "bg-success-subtle text-success-fg" },
+  cancelled: { icon: Ban, cls: "bg-neutral-subtle text-neutral-fg" },
 };
 
 /** Confirmed / Delivered / Invoiced / Cancelled, always an icon and a word. */
@@ -21,11 +21,11 @@ export function OrderStatusBadge({ status }: { status: string }) {
 }
 
 const INV: Record<InvoiceStateKey, { icon: typeof Truck; cls: string }> = {
-  unpaid: { icon: Receipt, cls: "bg-blue-500/15 text-blue-700 dark:text-blue-400" },
-  part: { icon: CircleDashed, cls: "bg-amber-500/15 text-amber-700 dark:text-amber-400" },
-  overdue: { icon: AlertTriangle, cls: "bg-red-500/15 text-red-700 dark:text-red-400" },
-  paid: { icon: CheckCircle2, cls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400" },
-  cancelled: { icon: Ban, cls: "bg-slate-500/15 text-slate-600 dark:text-slate-300" },
+  unpaid: { icon: Receipt, cls: "bg-info-subtle text-info-fg" },
+  part: { icon: CircleDashed, cls: "bg-warning-subtle text-warning-fg" },
+  overdue: { icon: AlertTriangle, cls: "bg-danger-subtle text-danger-fg" },
+  paid: { icon: CheckCircle2, cls: "bg-success-subtle text-success-fg" },
+  cancelled: { icon: Ban, cls: "bg-neutral-subtle text-neutral-fg" },
 };
 
 /** Due in 5 days / Part paid / Overdue 12 days / Paid / Cancelled. */

@@ -49,10 +49,10 @@ const TONE = {
 function Segments({ text, className, glow }: { text: string; className: string; glow: string }) {
   return (
     <span className={`relative inline-block font-digital leading-none ${className}`}>
-      <span className="text-white/[0.07]" aria-hidden>
+      <span data-lcd-ghost className="text-white/[0.07]" aria-hidden>
         {text.replace(/[0-9!]/g, "8")}
       </span>
-      <span className="absolute inset-0" style={{ textShadow: glow }}>
+      <span data-lcd-lit className="absolute inset-0" style={{ textShadow: glow }}>
         {text}
       </span>
     </span>
@@ -65,6 +65,7 @@ function LcdTime({ punchedIn, large = false }: { punchedIn: boolean; large?: boo
   const tone = punchedIn ? TONE.in : TONE.out;
   return (
     <span
+      data-lcd={punchedIn ? "in" : "out"}
       className={`inline-flex items-end rounded-md bg-zinc-950 shadow-[inset_0_1px_3px_rgb(0_0_0/0.6)] ring-1 ring-white/10 ${tone.text} ${
         large ? "gap-2 px-3 py-2.5" : "gap-1 px-2 py-1"
       }`}
@@ -118,7 +119,7 @@ export function HeaderClock({ punchedIn, since, closedMinutes, hours }: PunchPro
           </div>
           <div className="grid gap-1 rounded-md bg-muted/60 px-2.5 py-2 text-xs">
             <div className="flex items-center gap-1.5 font-medium">
-              <span className={`size-2 rounded-full ${punchedIn ? "bg-emerald-500" : "bg-amber-500"}`} aria-hidden />
+              <span className={`size-2 rounded-full ${punchedIn ? "bg-success" : "bg-warning"}`} aria-hidden />
               {punchedIn && since ? `Punched in since ${formatHm(dubaiMinutes(new Date(since)))}` : "Not punched in"}
             </div>
             <div className="flex justify-between text-muted-foreground">

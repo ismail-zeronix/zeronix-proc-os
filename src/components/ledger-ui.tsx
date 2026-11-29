@@ -369,7 +369,7 @@ export function JournalForm({ accounts, parties, today }: { accounts: PostableAc
         </table>
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <span className={`text-sm tabular-nums ${t.difference === 0 ? "text-emerald-600 dark:text-emerald-400" : "text-destructive"}`}>
+        <span className={`text-sm tabular-nums ${t.difference === 0 ? "text-success-fg" : "text-destructive"}`}>
           {t.difference === 0 ? (t.debit ? "Balanced" : "Enter the amounts") : `Difference ${amount(Math.abs(t.difference))} ${t.difference > 0 ? "more debit" : "more credit"}`}
         </span>
         {problem && t.difference === 0 && t.debit > 0 && <span className="text-sm text-muted-foreground">{problem}</span>}

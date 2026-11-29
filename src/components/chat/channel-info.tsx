@@ -109,7 +109,7 @@ export function ChannelInfo({ channel, me, presence, teammates }: { channel: Cha
                 {u.name}
                 {u.id === me.id && <span className="text-muted-foreground"> (you)</span>}
               </span>
-              {u.role === "owner" && <Crown className="size-3.5 text-amber-500" aria-label="Owner" />}
+              {u.role === "owner" && <Crown className="size-3.5 text-warning" aria-label="Owner" />}
               {canManage && u.id !== me.id && (
                 <Button size="icon-xs" variant="ghost" aria-label={`Remove ${u.name}`} title="Remove" disabled={pending} onClick={() => run(() => removeFromGroup(channel.id, u.id), `${u.name} removed`)}>
                   <UserMinus />

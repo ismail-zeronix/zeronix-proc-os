@@ -102,7 +102,7 @@ export default async function PriceListsPage({ searchParams }: PageProps<"/procu
               )}
             >
               {t.label}
-              {!!tabCount[t.key] && <span className="rounded-full bg-primary px-1.5 text-[10px] text-primary-foreground">{tabCount[t.key]}</span>}
+              {!!tabCount[t.key] && <span className="rounded-full bg-primary-solid px-1.5 text-[10px] text-primary-solid-foreground">{tabCount[t.key]}</span>}
             </Link>
           ))}
         </div>

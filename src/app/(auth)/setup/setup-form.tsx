@@ -14,7 +14,7 @@ export function SetupForm() {
   return (
     <Card className="w-full max-w-md">
       <CardHeader>
-        <div className="mb-2 flex size-10 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+        <div className="mb-2 flex size-10 items-center justify-center rounded-lg bg-primary-solid text-primary-solid-foreground">
           <PackageSearch className="size-5" />
         </div>
         <CardTitle className="text-xl">Welcome to Zeronix Procurement</CardTitle>

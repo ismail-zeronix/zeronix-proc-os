@@ -337,7 +337,7 @@ const WIDGETS: Record<string, Render> = {
     return (
       <section className="h-full rounded-xl border bg-card p-4">
         <h2 className="flex items-center gap-1.5 text-sm font-medium">
-          {!start || off.length ? <TriangleAlert className="size-4 text-amber-600" /> : <ShieldCheck className="size-4 text-emerald-600" />}
+          {!start || off.length ? <TriangleAlert className="size-4 text-warning-fg" /> : <ShieldCheck className="size-4 text-success-fg" />}
           Books check
         </h2>
         <p className="mt-0.5 text-xs text-muted-foreground">
@@ -376,7 +376,7 @@ export async function Widget({ id, context }: { id: string; context: WidgetConte
     console.error(`[overview] widget ${id} failed:`, e);
     return (
       <div className="flex h-full min-h-20 items-center gap-2 rounded-xl border bg-card p-4 text-sm text-muted-foreground">
-        <TriangleAlert className="size-4 shrink-0 text-amber-600" /> {widgetDef(id)?.title ?? "This widget"} could not load. Refresh to try again.
+        <TriangleAlert className="size-4 shrink-0 text-warning-fg" /> {widgetDef(id)?.title ?? "This widget"} could not load. Refresh to try again.
       </div>
     );
   }

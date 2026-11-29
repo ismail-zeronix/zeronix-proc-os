@@ -47,7 +47,7 @@ function EditTile({ place, slot, onWidth, onRemove }: { place: WidgetPlacement; 
                 aria-pressed={place.w === w}
                 title={`Take up ${WIDTH_NAME[w]} width`}
                 onClick={() => onWidth(w)}
-                className={`h-6 min-w-6 rounded px-1 text-xs ${place.w === w ? "bg-primary font-medium text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}
+                className={`h-6 min-w-6 rounded px-1 text-xs ${place.w === w ? "bg-primary-solid font-medium text-primary-solid-foreground" : "text-muted-foreground hover:bg-muted"}`}
               >
                 {WIDTH_LABEL[w]}
               </button>

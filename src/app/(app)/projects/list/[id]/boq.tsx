@@ -272,7 +272,7 @@ function Line({
         />
         {(line?.supplierName || optional || (!line && desc.trim())) && (
           <div className="mt-0.5 px-1 text-[11px] text-muted-foreground">
-            {optional && <span className="mr-2 font-medium text-amber-700 dark:text-amber-400">Optional extra, not in the total</span>}
+            {optional && <span className="mr-2 font-medium text-warning-fg">Optional extra, not in the total</span>}
             {line?.supplierName && `from ${line.supplierName}`}
             {!line && desc.trim() && "Not saved yet: press Enter, + or move to another row to add it"}
           </div>
@@ -345,7 +345,7 @@ function Line({
             variant="ghost"
             size="icon-sm"
             aria-pressed={optional}
-            className={optional ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground"}
+            className={optional ? "text-warning-fg" : "text-muted-foreground"}
             aria-label={optional ? "Optional extra: click to include it in the total" : "Make this an optional extra (left out of the total)"}
             title={optional ? "Optional extra: click to include it in the total" : "Make this an optional extra (left out of the total)"}
             onClick={() => {
@@ -592,7 +592,7 @@ export function BoqEditor({
         </p>
         {accepted ? (
           <span className="flex items-center gap-1.5 text-xs text-muted-foreground" title="The customer accepted this quote. Changes here no longer reach the customer.">
-            <CircleCheck className="size-4 text-emerald-600" /> Quote {quoteLink(accepted.id, accepted.number)} accepted
+            <CircleCheck className="size-4 text-success-fg" /> Quote {quoteLink(accepted.id, accepted.number)} accepted
           </span>
         ) : open ? (
           <Button

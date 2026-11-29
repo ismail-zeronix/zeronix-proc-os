@@ -223,7 +223,7 @@ export function MoneyForm({ party, initial, suppliers, preselect, accounts }: { 
               <span className="tabular-nums">{money(Math.abs(rest))}</span>
             </div>
           </div>
-          {rest > 0 && customer && <p className="text-xs text-amber-700 dark:text-amber-400">No VAT is posted on an advance here. In the UAE an advance can create a tax point: ask your accountant how to treat it.</p>}
+          {rest > 0 && customer && <p className="text-xs text-warning-fg">No VAT is posted on an advance here. In the UAE an advance can create a tax point: ask your accountant how to treat it.</p>}
         </aside>
 
         <section className="grid content-start overflow-x-auto rounded-xl border bg-card" aria-label={customer ? "Open invoices" : "Unpaid bills"}>

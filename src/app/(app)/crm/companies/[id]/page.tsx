@@ -80,12 +80,12 @@ export default async function CompanyPage({ params }: PageProps<"/crm/companies/
           (apps.includes("sales") ? (
             <AppLink href={`/sales/customers/${c.id}`} className={`${meta} font-medium text-foreground hover:underline`} title="Customer in Accounts: documents and statement">
               <Wallet /> {bal.owed ? `Owes ${money(bal.owed)}` : "Nothing owed"}
-              {bal.overdue > 0 && <span className="text-red-700 dark:text-red-400">· {money(bal.overdue)} overdue</span>}
+              {bal.overdue > 0 && <span className="text-danger-fg">· {money(bal.overdue)} overdue</span>}
             </AppLink>
           ) : (
             <span className={`${meta} font-medium text-foreground`}>
               <Wallet /> {bal.owed ? `Owes ${money(bal.owed)}` : "Nothing owed"}
-              {bal.overdue > 0 && <span className="text-red-700 dark:text-red-400">· {money(bal.overdue)} overdue</span>}
+              {bal.overdue > 0 && <span className="text-danger-fg">· {money(bal.overdue)} overdue</span>}
             </span>
           ))}
       </div>

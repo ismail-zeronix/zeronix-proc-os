@@ -348,13 +348,13 @@ export function IssueInvoiceDialog({
           <Textarea id="ii-addr" rows={2} value={f.customerAddress} onChange={(e) => setF({ ...f, customerAddress: e.target.value })} maxLength={500} />
         </div>
         {!ourTrn && (
-          <p className="rounded-md bg-red-500/10 px-2 py-1.5 text-xs text-red-700 dark:text-red-400">
+          <p className="rounded-md bg-danger-subtle px-2 py-1.5 text-xs text-danger-fg">
             Our TRN is not set. An admin adds it in Admin › Settings › Company & branding; a tax invoice must show it.
           </p>
         )}
-        {!customerTrn && <p className="text-xs text-amber-700 dark:text-amber-400">The customer has no TRN saved. Fine if they are not VAT registered; otherwise add it on the company first.</p>}
+        {!customerTrn && <p className="text-xs text-warning-fg">The customer has no TRN saved. Fine if they are not VAT registered; otherwise add it on the company first.</p>}
         {shortLines.length > 0 && (
-          <p className="text-xs text-amber-700 dark:text-amber-400">
+          <p className="text-xs text-warning-fg">
             Not enough in stock: {shortLines.map((l) => `${l.description.split("\n")[0]} (${Math.max(l.onHand, 0)} of ${l.qty} ${l.unit})`).join("; ")}.
           </p>
         )}

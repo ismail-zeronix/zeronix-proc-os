@@ -40,7 +40,23 @@ How screens in the Zeronix portal are built. They come from the owner's review o
 - Single-measure bars use one colour. Do not colour bars by value.
 - **Attendance** (`components/attendance/`): one look everywhere from `status-cell.tsx`. Filled square = at work (present green, late amber), outlined + tint = away (absent red, medical blue, other magenta), grey = day off. The fill/outline split is the second cue next to colour; the colours are `--att-*` tokens checked with the dataviz validator.
 
-## 6. Phones and the installed app
+## 6. Colour, type and the two looks
+
+The same code wears two looks: Zeronix's own install (`src/app/globals.css`) and the SaaS product (`src/app/theme-saas.css`, on when `MULTI_TENANT=true`: `lib/edition.ts` `saasLook()` puts `data-theme="saas"` on `<html>`). Screens never pick a look; they use **tokens**, and each look gives the tokens their values. The SaaS look is browsable at `/design-system` (admins), with screen previews.
+
+- **Tokens only, no fixed palette colours.** Write `text-success-fg`, `bg-warning-subtle`, `text-muted-foreground`, `bg-primary-solid`, never `text-emerald-700 dark:text-emerald-400` or `bg-[#…]`. Tokens carry their dark-mode value, so there are no `dark:` colour pairs. `npm run check:colors` fails on fixed palette classes outside the allowed places (paper documents, Zeronix-only apps, a short list in the script).
+- **Status colours mean status, in every app and for every company:** success, warning, danger, info, pending, ai (AI and automation), analytics, neutral (draft, closed). Each has `solid` (dots, bars, fills: `bg-success`), `subtle` (tinted background: `bg-success-subtle`) and `fg` (text and icons: `text-success-fg`). Badges: `<Badge variant="success">` and friends. Banners: `<Alert tone="warning">` (`components/ui/alert.tsx`). The word always says the status too.
+- **Text-safe shades.** Bright brand colours fail as text on white (emerald `#23B27D` is 2.7:1). Text and icons use the `-fg` shades; the bright ones are for fills, bars, dots and charts. `tests/theme-contrast.test.ts` checks every text and background pair of the SaaS look against WCAG AA (4.5:1 text, 3:1 icons and focus rings); run it after changing a value.
+- **Main action vs. brand accent.** A filled main button or chip uses `bg-primary-solid text-primary-solid-foreground` (vivid indigo with white text in both modes). `text-primary` is for links, rings and accents (a light indigo on the dark page). On Zeronix both are the same blue.
+- **Surfaces, lowest to highest:** `background` (page) < `surface-sunken` (table headers, wells) < `card` < `popover` (menus, dialogs). Dark mode separates them by getting lighter, never by tinting them purple. `selected` is the selected-row colour.
+- **App colours** come from `--app-<key>` and `--app-<key>-tint` (`lib/apps.ts`); show an app's icon with `<AppIcon>` (`components/app-icon.tsx`), never a hand-made tile.
+- **Colour families** (SaaS brand, 50 to 950, Tailwind names): royal (indigo), jade (emerald), lagoon (deep teal), ocean, coral, saffron, iris, aqua, plus slate. They feed the themes, charts and illustrations; screens use the semantic tokens.
+- **Type.** The app UI is Inter (SaaS) or Geist (Zeronix) at the compact sizes of section 1; money and counts in tables are tabular figures. Plus Jakarta Sans (`.brand-heading`) only for brand headings: sign-in and other signed-out pages, onboarding, the changelog.
+- **Brand graphics** (`components/brand/graphics.tsx`: arcs and rings, node networks, modular blocks, growth curves, dot fields, the mark) belong on signed-out pages, onboarding, empty states (`components/empty-state.tsx`), the changelog and marketing. Never inside data screens or tables.
+- **Shape and depth.** 4 px spacing grid. Corners 6 to 12 px (the SaaS scale stops at 12). Borders first; one soft shadow only for things above the page (menus, dialogs, the main button).
+- **The product's name** comes from `lib/product.ts` (`PRODUCT`), read on the server; a client component gets it as a prop. Icons and the installed app's colours come from `lib/pwa.ts` per install.
+
+## 7. Phones and the installed app
 
 The portal installs as an app (Zeronix OS) on phones and desktops: `src/app/manifest.ts`, the service worker at `src/app/sw.js/route.ts`, the icons from `scripts/make-app-icons.mjs` and `components/pwa/`.
 
@@ -54,11 +70,11 @@ The portal installs as an app (Zeronix OS) on phones and desktops: `src/app/mani
 - **Touch targets** on phone-only controls are at least 44 px (`min-h-11`, `size-10`/`size-11`).
 - **No business data in the browser cache.** The service worker only caches build files, icons and the offline page. Never add API routes, pages or PDFs to it.
 
-## 7. Checks before shipping a screen
+## 8. Checks before shipping a screen
 
 1. Does it fit a laptop screen without scrolling the page?
 2. Is any text bigger or heavier than it needs to be? Is any card only there to hold a heading?
-3. Phone width (390 px): no sideways scroll, one pane at a time.
-4. Dark mode.
+3. Phone width (390 px): no sideways scroll, one pane at a time. Tablet (1024 px) with the sidebar open: no sideways scroll.
+4. Dark mode, in both looks (the SaaS look: `/design-system` and an install with `MULTI_TENANT=true`). `npm run check:colors` passes.
 5. Keyboard and screen reader: icon buttons have `aria-label` and `title`; the state of toggles is exposed.
 6. Look at it. Headless Edge with `puppeteer-core` can screenshot every page (install with `npm install --no-save puppeteer-core`).

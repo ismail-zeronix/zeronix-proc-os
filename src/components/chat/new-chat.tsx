@@ -61,7 +61,7 @@ export function PeopleList({
                   {u.jobTitle && <p className="truncate text-xs text-muted-foreground">{u.jobTitle}</p>}
                 </div>
                 {picked ? (
-                  <span className={`flex size-4.5 items-center justify-center rounded border ${on ? "border-primary bg-primary text-primary-foreground" : ""}`}>{on && <Check className="size-3" />}</span>
+                  <span className={`flex size-4.5 items-center justify-center rounded border ${on ? "border-primary-solid bg-primary-solid text-primary-solid-foreground" : ""}`}>{on && <Check className="size-3" />}</span>
                 ) : (
                   isOn(presence, u.id) && <span className="text-[11px] text-muted-foreground">{STATUS_LABEL[presence[u.id]]}</span>
                 )}

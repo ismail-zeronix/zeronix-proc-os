@@ -20,7 +20,7 @@ export function BusinessTypeCard({ value }: { value: BusinessType | null }) {
     <div className="grid gap-2 rounded-lg border bg-card px-3 py-3">
       <div>
         <h2 className="text-sm font-medium">What the company does</h2>
-        {!value && <p className="text-xs text-amber-700 dark:text-amber-400">Not set yet: pick one so items show the right fields.</p>}
+        {!value && <p className="text-xs text-warning-fg">Not set yet: pick one so items show the right fields.</p>}
       </div>
       <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="What the company does">
         {BUSINESS_TYPES.map((b) => (

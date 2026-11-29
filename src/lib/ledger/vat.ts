@@ -11,6 +11,7 @@ import { buildVat201, type Vat201, type VatLedgerRow } from "@/lib/tax/vat201";
 import { dubaiToday } from "@/lib/dates";
 import { currentOrgId, orgProfile } from "@/lib/org";
 import type { Tx } from "@/lib/tx";
+import { PRODUCT } from "@/lib/product";
 
 type Reader = Pick<Tx, "execute">;
 
@@ -238,7 +239,7 @@ export async function fafFile(orgId: number, from: string, to: string): Promise<
   });
 
   return buildFaf(
-    { nameEn: org.legalName, nameAr: "", trn: org.taxRegNo, agencyName: "", tan: "", agentName: "", taan: "", from, to, created: dubaiToday(), product: "Zeronix OS" },
+    { nameEn: org.legalName, nameAr: "", trn: org.taxRegNo, agencyName: "", tan: "", agentName: "", taan: "", from, to, created: dubaiToday(), product: `${PRODUCT.name}` },
     purchases,
     supplies,
     ledger,

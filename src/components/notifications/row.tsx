@@ -34,10 +34,10 @@ export function NotificationRow({ n, onOpen, refresh }: { n: NotificationView; o
         className="min-w-0 flex-1"
       >
         <span className={`block truncate text-sm ${unread ? "font-semibold" : ""}`}>{n.title}</span>
-        {sub && <span className={`block truncate text-xs ${isPast(n.dueAt) ?"text-red-600 dark:text-red-400" : "text-muted-foreground"}`}>{sub}</span>}
+        {sub && <span className={`block truncate text-xs ${isPast(n.dueAt) ?"text-danger-fg" : "text-muted-foreground"}`}>{sub}</span>}
         <span className="block text-[11px] text-muted-foreground">
           {n.resolvedAt ? (
-            <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
+            <span className="inline-flex items-center gap-1 text-success-fg">
               <CheckCircle2 className="size-3" /> Resolved
             </span>
           ) : (

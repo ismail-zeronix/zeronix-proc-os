@@ -7,7 +7,7 @@ export function LegalPage({ doc }: { doc: LegalDoc }) {
     <main className="min-h-svh bg-muted/30 px-4 py-8">
       <article className="mx-auto grid max-w-2xl gap-5 rounded-xl border bg-card p-5 text-sm leading-relaxed md:p-8">
         {!doc.approved && (
-          <p role="note" className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+          <p role="note" className="rounded-md border border-warning/40 bg-warning-subtle px-3 py-2 text-warning-fg">
             Draft for review: this text is not yet in force.
           </p>
         )}

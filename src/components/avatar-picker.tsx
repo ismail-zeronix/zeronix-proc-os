@@ -22,7 +22,7 @@ export function AvatarPicker({ users, value, onChange }: { users: Person[]; valu
           >
             <UserAvatar name={u.name} size={30} />
             {on && value[0] === u.id && value.length > 1 && (
-              <span className="absolute -right-1 -bottom-1 rounded-full bg-primary px-1 text-[8px] leading-3 text-primary-foreground">1</span>
+              <span className="absolute -right-1 -bottom-1 rounded-full bg-primary-solid px-1 text-[8px] leading-3 text-primary-solid-foreground">1</span>
             )}
           </button>
         );

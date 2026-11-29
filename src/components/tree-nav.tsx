@@ -79,7 +79,7 @@ export function TreeNav({ label, folders, current, storageKey, search, stars: wi
         title={i.hint}
         aria-current={i.key === current ? "page" : undefined}
         onClick={() => setPhoneOpen(false)}
-        className={`min-w-0 flex-1 truncate rounded-md px-2 py-1 text-xs ${i.key === current ? "bg-primary font-medium text-primary-foreground" : "text-foreground hover:bg-muted"}`}
+        className={`min-w-0 flex-1 truncate rounded-md px-2 py-1 text-xs ${i.key === current ? "bg-primary-solid font-medium text-primary-solid-foreground" : "text-foreground hover:bg-muted"}`}
       >
         {i.label}
       </Link>
@@ -92,7 +92,7 @@ export function TreeNav({ label, folders, current, storageKey, search, stars: wi
           title={stars.includes(i.key) ? "Remove the star" : "Keep at the top"}
           className={`shrink-0 rounded p-1 text-muted-foreground hover:text-foreground ${stars.includes(i.key) ? "" : "md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"}`}
         >
-          <Star className={`size-3 ${stars.includes(i.key) ? "fill-current text-amber-500" : ""}`} />
+          <Star className={`size-3 ${stars.includes(i.key) ? "fill-current text-warning" : ""}`} />
         </button>
       )}
     </li>
@@ -114,7 +114,7 @@ export function TreeNav({ label, folders, current, storageKey, search, stars: wi
         {starred.length > 0 && (
           <div className="mb-1 border-b pb-1">
             <div className="flex items-center gap-1.5 px-1 py-1 text-xs font-medium">
-              <Star className="size-3.5 fill-current text-amber-500" /> Starred
+              <Star className="size-3.5 fill-current text-warning" /> Starred
             </div>
             <ul className="ml-[0.7rem] border-l pl-1.5">{starred.map(leaf)}</ul>
           </div>
@@ -131,7 +131,7 @@ export function TreeNav({ label, folders, current, storageKey, search, stars: wi
                 className="flex w-full items-center gap-1.5 rounded-md px-1 py-1 text-left text-xs font-medium hover:bg-muted disabled:hover:bg-transparent"
               >
                 <ChevronRight className={`size-3 shrink-0 text-muted-foreground transition-transform ${isOpen ? "rotate-90" : ""}`} />
-                {isOpen ? <FolderOpen className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" /> : <Folder className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" />}
+                {isOpen ? <FolderOpen className="size-3.5 shrink-0 text-warning-fg" /> : <Folder className="size-3.5 shrink-0 text-warning-fg" />}
                 <span className="min-w-0 flex-1 truncate">{f.label}</span>
                 <span className="text-[10px] font-normal text-muted-foreground tabular-nums">{f.items.length}</span>
               </Collapsible.Trigger>

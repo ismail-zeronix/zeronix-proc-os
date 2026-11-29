@@ -136,7 +136,7 @@ export function PunchToggle({ punchedIn, since, closedMinutes, hours }: PunchPro
         onClick={toggle}
         className={`group inline-flex h-9 items-center gap-2.5 rounded-full border py-1 pr-1 pl-3.5 text-sm font-medium transition-colors disabled:opacity-60 ${
           punchedIn
-            ? "border-emerald-600/30 bg-emerald-600/10 text-emerald-800 dark:text-emerald-300"
+            ? "border-success/30 bg-success-subtle text-success-fg"
             : "border-border bg-card hover:bg-muted"
         }`}
       >
@@ -152,7 +152,7 @@ export function PunchToggle({ punchedIn, since, closedMinutes, hours }: PunchPro
         </span>
         <span
           aria-hidden
-          className={`relative h-7 w-12 rounded-full transition-colors ${punchedIn ? "bg-emerald-600" : "bg-muted-foreground/30"}`}
+          className={`relative h-7 w-12 rounded-full transition-colors ${punchedIn ? "bg-success" : "bg-muted-foreground/30"}`}
         >
           <span
             className={`absolute top-1 size-5 rounded-full bg-white shadow transition-[left] ${punchedIn ? "left-6" : "left-1"}`}

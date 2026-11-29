@@ -50,12 +50,12 @@ const ICON: Record<string, typeof Handshake> = {
 const TYPE_LABEL: Record<string, string> = { deal: "Deal", quote: "Quote", order: "Sales order", invoice: "Invoice", company: "Company", product: "Product", task: "Task", chat: "Message" };
 
 const TONE: Record<CardTone, string> = {
-  blue: "bg-blue-500/15 text-blue-700 dark:text-blue-400",
-  green: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
-  amber: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
-  red: "bg-red-500/15 text-red-700 dark:text-red-400",
-  violet: "bg-violet-500/15 text-violet-700 dark:text-violet-400",
-  slate: "bg-slate-500/15 text-slate-600 dark:text-slate-300",
+  blue: "bg-info-subtle text-info-fg",
+  green: "bg-success-subtle text-success-fg",
+  amber: "bg-warning-subtle text-warning-fg",
+  red: "bg-danger-subtle text-danger-fg",
+  violet: "bg-ai-subtle text-ai-fg",
+  slate: "bg-neutral-subtle text-neutral-fg",
 };
 
 /**

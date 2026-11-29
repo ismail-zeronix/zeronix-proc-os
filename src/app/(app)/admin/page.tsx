@@ -85,7 +85,7 @@ export default async function AdminOverviewPage({ searchParams }: PageProps<"/ad
                   </TableCell>
                   <TableCell className="py-1.5 text-xs whitespace-nowrap">
                     <span className="inline-flex items-center gap-1.5">
-                      <span className={`size-2 rounded-full ${line.punchedIn ? "bg-emerald-500" : "bg-muted-foreground/40"}`} aria-hidden />
+                      <span className={`size-2 rounded-full ${line.punchedIn ? "bg-success" : "bg-muted-foreground/40"}`} aria-hidden />
                       {line.label}
                     </span>
                   </TableCell>

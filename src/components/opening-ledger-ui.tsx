@@ -108,7 +108,7 @@ export function TrialBalanceImport({ accounts, arId, apId }: { accounts: MapAcco
           </thead>
           <tbody>
             {data.rows.map((r, i) => (
-              <tr key={`${r.name}-${i}`} className={`border-b last:border-0 ${r.accountId ? "" : "bg-amber-500/10"}`}>
+              <tr key={`${r.name}-${i}`} className={`border-b last:border-0 ${r.accountId ? "" : "bg-warning-subtle"}`}>
                 <td className="px-2 py-1.5">
                   {r.name}
                   {r.code && <span className="ml-1 font-mono text-xs text-muted-foreground">{r.code}</span>}
@@ -160,7 +160,7 @@ export function TrialBalanceImport({ accounts, arId, apId }: { accounts: MapAcco
                   Portal open documents ({c.n} {c.who})
                 </span>
                 <span className="text-right">{amount(c.portal)}</span>
-                <span className={diff ? "text-amber-600 dark:text-amber-400" : "text-emerald-600 dark:text-emerald-400"}>{diff ? "Not matched (kept on the account without a name)" : "Matches"}</span>
+                <span className={diff ? "text-warning-fg" : "text-success-fg"}>{diff ? "Not matched (kept on the account without a name)" : "Matches"}</span>
                 <span className="text-right">{diff ? amount(diff) : ""}</span>
               </div>
             </div>
@@ -171,7 +171,7 @@ export function TrialBalanceImport({ accounts, arId, apId }: { accounts: MapAcco
         <Button variant="outline" size="sm" onClick={() => setData(null)}>
           Another file
         </Button>
-        {missing > 0 && <span className="text-sm text-amber-600 dark:text-amber-400">{missing} line{missing === 1 ? "" : "s"} still need an account.</span>}
+        {missing > 0 && <span className="text-sm text-warning-fg">{missing} line{missing === 1 ? "" : "s"} still need an account.</span>}
         <span className="ml-auto text-xs text-muted-foreground">Dated the day before the cut-over. Reverse it from Journals to post again.</span>
         <Button
           pending={pending}

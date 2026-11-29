@@ -1,0 +1,482 @@
+/*
+ * The SaaS look: Royal Indigo, Emerald (jade), Teal (lagoon) and Ocean on white and neutral surfaces. On when
+ * <html data-theme="saas"> (MULTI_TENANT, lib/edition.ts saasLook()), or inside any element with data-theme="saas"
+ * (the /design-system page). Zeronix's own install keeps the values in globals.css.
+ *
+ * Selectors: `:root[data-theme]` outranks the plain `:root` block in globals.css, and the dark ones outrank both.
+ * Text colours here are checked by tests/theme-contrast.test.ts (WCAG AA): when you change one, run it.
+ * The full colour families (royal, jade, lagoon, ocean, coral, saffron, iris, aqua; 50 to 950) are in globals.css.
+ *
+ * Light: a cool off-white workspace, white cards, indigo for identity and the main action.
+ * Dark: neutral blue-grey surfaces (not purple) that get lighter as they rise (page < card < popover); indigo stays in
+ * the sidebar, the main button and links, so the brand reads without tinting every surface.
+ */
+
+:root[data-theme="saas"],
+[data-theme="saas"] {
+  --font-sans: "ZX Doc Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-heading-face: "ZX Doc Jakarta", "ZX Doc Inter", ui-sans-serif, system-ui, sans-serif;
+
+  /* surfaces, lowest to highest */
+  --background: #f7f8fc;
+  --surface-sunken: #f3f5f9;
+  --card: #ffffff;
+  --popover: #ffffff;
+  --muted: #f1f4f9;
+  --secondary: #eef1f6;
+  --accent: #f0f0fa;
+  --selected: #eeeefa;
+  --row-hover: #f8f9fd;
+
+  /* text */
+  --foreground: #334155;
+  --heading: #19164d;
+  --card-foreground: #334155;
+  --popover-foreground: #334155;
+  --secondary-foreground: #19164d;
+  --accent-foreground: #19164d;
+  /* a shade under slate-500 (#64748B), so muted text also passes AA on the grey surfaces, not only on white */
+  --muted-foreground: #5f6f87;
+
+  /* the brand action */
+  --primary: #292886;
+  --primary-foreground: #ffffff;
+  --primary-solid: #292886;
+  --primary-solid-foreground: #ffffff;
+  --primary-hover: #211f70;
+  --destructive: #dc2626;
+
+  /* lines and focus */
+  --border: #e3e8ef;
+  --input: #d5dce6;
+  --input-bg: #ffffff;
+  --ring: #7775c4;
+  --scrollbar: #cbd5e1;
+
+  /* depth: borders first, a soft shadow only where something sits above the page */
+  --shadow-xs: 0 1px 2px rgb(16 24 40 / 0.05);
+  --shadow-card: 0 1px 2px rgb(16 24 40 / 0.04), 0 1px 3px rgb(16 24 40 / 0.03);
+  --shadow-pop: 0 10px 28px -8px rgb(25 22 77 / 0.18), 0 2px 6px rgb(16 24 40 / 0.06);
+  --shadow-primary: 0 1px 2px rgb(25 22 77 / 0.25), inset 0 1px 0 rgb(255 255 255 / 0.08);
+  --scrim: rgb(16 14 53 / 0.42);
+
+  --radius: 0.5rem;
+  --r-sm: 4px;
+  --r-md: 6px;
+  --r-lg: 8px;
+  --r-xl: 10px;
+  --r-2xl: 12px;
+  --r-3xl: 12px;
+  --r-4xl: 12px;
+
+  /* charts: brand first, then the supporting colours (checked with the dataviz validator) */
+  --series-1: #393794;
+  --series-2: #23b27d;
+  --series-3: #266d83;
+  --series-4: #f16d68;
+  --series-5: #16b8c5;
+  --series-6: #8b7ce8;
+  --series-7: #e09e0b;
+  --series-8: #64748b;
+  --chart-1: #393794;
+  --chart-2: #23b27d;
+  --chart-3: #266d83;
+  --chart-4: #f16d68;
+  --chart-5: #16b8c5;
+
+  /* status: `solid` fills and dots, `subtle` tinted backgrounds, `fg` text (bright fills fail as text on white) */
+  --success: #189567;
+  --success-subtle: #eefbf5;
+  --success-fg: #137653;
+  --warning: #e09e0b;
+  --warning-subtle: #fff5e7;
+  --warning-fg: #7a5404;
+  --danger: #ef4444;
+  --danger-subtle: #fef2f2;
+  --danger-fg: #b91c1c;
+  --info: #3b82f6;
+  --info-subtle: #eff6ff;
+  --info-fg: #1d4ed8;
+  --pending: #d97706;
+  --pending-subtle: #fff7ed;
+  --pending-fg: #b45309;
+  --ai: #8b7ce8;
+  --ai-subtle: #f6f6ff;
+  --ai-fg: #5a4ba6;
+  --analytics: #16b8c5;
+  --analytics-subtle: #ebfafc;
+  --analytics-fg: #036971;
+  --neutral-subtle: #eef1f6;
+  --neutral-fg: #475569;
+
+  /* app tiles: each app's own family, a light tint with the glyph two steps darker (3:1 or more) */
+  --app-crm: #393794;
+  --app-crm-tint: #e2e2f5;
+  --app-sales: #137653;
+  --app-sales-tint: #d5f5e7;
+  --app-accounts: #1c7069;
+  --app-accounts-tint: #d3efec;
+  --app-projects: #266d83;
+  --app-projects-tint: #def0f7;
+  --app-inventory: #c24544;
+  --app-inventory-tint: #fee6e4;
+  --app-tasks: #5a4ba6;
+  --app-tasks-tint: #ebeaff;
+  --app-files: #7a5404;
+  --app-files-tint: #ffeaca;
+  --app-chat: #036971;
+  --app-chat-tint: #d5f4f7;
+  --app-admin: #334155;
+  --app-admin-tint: #e2e8f0;
+  --app-procurement: #266d83;
+  --app-procurement-tint: #def0f7;
+  --app-mail: #1d4ed8;
+  --app-mail-tint: #dbeafe;
+  --app-knowledge: #5a4ba6;
+  --app-knowledge-tint: #ebeaff;
+  --app-prospecting: #c24544;
+  --app-prospecting-tint: #fee6e4;
+  --app-newsletter: #7a5404;
+  --app-newsletter-tint: #ffeaca;
+  --app-website: #137653;
+  --app-website-tint: #d5f5e7;
+
+  /* the indigo sidebar */
+  --sidebar: #292886;
+  --sidebar-foreground: #c5c4eb;
+  --sidebar-muted: #a3a1db;
+  --sidebar-primary: #23b27d;
+  --sidebar-primary-foreground: #19164d;
+  --sidebar-accent: #393794;
+  --sidebar-hover: #312f8d;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #393794;
+  --sidebar-ring: #49ca96;
+  --sidebar-indicator: #23b27d;
+
+  font-family: var(--font-sans);
+}
+
+:root.dark[data-theme="saas"],
+.dark [data-theme="saas"],
+[data-theme="saas"].dark {
+  --background: #0b0e17;
+  --surface-sunken: #0e121b;
+  --card: #11151f;
+  --popover: #171c29;
+  --muted: #161b27;
+  --secondary: #1a2030;
+  --accent: #1d2140;
+  --selected: #1b1f3f;
+  --row-hover: #141926;
+
+  --foreground: #d5dce8;
+  --heading: #f3f5fa;
+  --card-foreground: #d5dce8;
+  --popover-foreground: #d5dce8;
+  --secondary-foreground: #e6ebf3;
+  --accent-foreground: #eef0fb;
+  --muted-foreground: #8f9bb0;
+
+  /* links and accents need a light indigo on the dark page; the filled button stays a vivid indigo with white text */
+  --primary: #a3a1f0;
+  --primary-foreground: #12113a;
+  --primary-solid: #5856d6;
+  --primary-solid-foreground: #ffffff;
+  --primary-hover: #6462dc;
+  --destructive: #f87171;
+
+  --border: #232a39;
+  --input: #303849;
+  --input-bg: #0e121b;
+  --ring: #8b89ec;
+  --scrollbar: #2e3647;
+
+  --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.3);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.35);
+  --shadow-pop: 0 14px 36px -10px rgb(0 0 0 / 0.65), 0 0 0 1px rgb(255 255 255 / 0.04);
+  --shadow-primary: 0 1px 2px rgb(0 0 0 / 0.4), inset 0 1px 0 rgb(255 255 255 / 0.12);
+  --scrim: rgb(3 4 10 / 0.62);
+
+  --series-1: #8b89ec;
+  --series-2: #34c992;
+  --series-3: #509eb8;
+  --series-4: #fd827c;
+  --series-5: #2fc7d3;
+  --series-6: #a89efd;
+  --series-7: #f4b544;
+  --series-8: #94a3b8;
+  --chart-1: #8b89ec;
+  --chart-2: #34c992;
+  --chart-3: #509eb8;
+  --chart-4: #fd827c;
+  --chart-5: #2fc7d3;
+
+  /* status on dark: the fill keeps its hue, the tint is mixed into the card, the text is a light step */
+  --success: #23b27d;
+  --success-subtle: color-mix(in oklab, #23b27d 15%, #11151f);
+  --success-fg: #5fd4a3;
+  --warning: #f4b544;
+  --warning-subtle: color-mix(in oklab, #f4b544 14%, #11151f);
+  --warning-fg: #f5c56a;
+  --danger: #ef4444;
+  --danger-subtle: color-mix(in oklab, #ef4444 16%, #11151f);
+  --danger-fg: #f8a0a0;
+  --info: #3b82f6;
+  --info-subtle: color-mix(in oklab, #3b82f6 16%, #11151f);
+  --info-fg: #8fb8fb;
+  --pending: #d97706;
+  --pending-subtle: color-mix(in oklab, #d97706 16%, #11151f);
+  --pending-fg: #f9b26b;
+  --ai: #8b7ce8;
+  --ai-subtle: color-mix(in oklab, #8b7ce8 17%, #11151f);
+  --ai-fg: #c3bffe;
+  --analytics: #16b8c5;
+  --analytics-subtle: color-mix(in oklab, #16b8c5 15%, #11151f);
+  --analytics-fg: #78d9e3;
+  --neutral-subtle: #1a2030;
+  --neutral-fg: #b8c2d3;
+
+  --app-crm: #a3a1f0;
+  --app-sales: #7dddb5;
+  --app-accounts: #77c8c2;
+  --app-projects: #9bd1e4;
+  --app-inventory: #feb0aa;
+  --app-tasks: #c3bffe;
+  --app-files: #fdd698;
+  --app-chat: #78d9e3;
+  --app-admin: #cbd5e1;
+  --app-procurement: #9bd1e4;
+  --app-mail: #93c5fd;
+  --app-knowledge: #c3bffe;
+  --app-prospecting: #feb0aa;
+  --app-newsletter: #fdd698;
+  --app-website: #7dddb5;
+  --app-crm-tint: color-mix(in oklab, #7775c4 24%, #11151f);
+  --app-sales-tint: color-mix(in oklab, #23b27d 20%, #11151f);
+  --app-accounts-tint: color-mix(in oklab, #23877d 26%, #11151f);
+  --app-projects-tint: color-mix(in oklab, #338199 26%, #11151f);
+  --app-inventory-tint: color-mix(in oklab, #f16d68 20%, #11151f);
+  --app-tasks-tint: color-mix(in oklab, #8b7ce8 22%, #11151f);
+  --app-files-tint: color-mix(in oklab, #e09e0b 18%, #11151f);
+  --app-chat-tint: color-mix(in oklab, #16b8c5 20%, #11151f);
+  --app-admin-tint: color-mix(in oklab, #94a3b8 18%, #11151f);
+  --app-procurement-tint: color-mix(in oklab, #338199 26%, #11151f);
+  --app-mail-tint: color-mix(in oklab, #3b82f6 20%, #11151f);
+  --app-knowledge-tint: color-mix(in oklab, #8b7ce8 22%, #11151f);
+  --app-prospecting-tint: color-mix(in oklab, #f16d68 20%, #11151f);
+  --app-newsletter-tint: color-mix(in oklab, #e09e0b 18%, #11151f);
+  --app-website-tint: color-mix(in oklab, #23b27d 20%, #11151f);
+
+  /* a deep indigo sidebar beside the neutral page: the brand's one large colour field in dark mode */
+  --sidebar: #131238;
+  --sidebar-foreground: #b4b3e0;
+  --sidebar-muted: #8786c9;
+  --sidebar-primary: #49ca96;
+  --sidebar-primary-foreground: #06291e;
+  --sidebar-accent: #222163;
+  --sidebar-hover: #1b1a4e;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #1e1d4a;
+  --sidebar-ring: #49ca96;
+  --sidebar-indicator: #49ca96;
+}
+
+/* ---------- chrome ---------- */
+
+[data-theme="saas"] ::selection {
+  background: color-mix(in oklab, var(--ring) 32%, transparent);
+}
+:root[data-theme="saas"] {
+  scrollbar-color: var(--scrollbar) transparent;
+}
+
+/* The header: a white bar over the workspace (the card colour in dark mode). */
+[data-theme="saas"] [data-app-header] {
+  background: var(--card);
+}
+
+/* The header clock: a quiet inset pill with the time in the heading colour and the punch state as a coloured word. */
+[data-theme="saas"] [data-lcd] {
+  background: var(--surface-sunken);
+  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--heading);
+}
+[data-theme="saas"] [data-lcd] [data-lcd-lit] {
+  text-shadow: none !important;
+}
+[data-theme="saas"] [data-lcd] [data-lcd-ghost] {
+  color: color-mix(in oklab, var(--heading) 7%, transparent);
+}
+[data-theme="saas"] [data-lcd="in"] > span:last-child > span:last-child {
+  color: var(--success-fg);
+  opacity: 1;
+}
+[data-theme="saas"] [data-lcd="out"] > span:last-child > span:last-child {
+  color: var(--pending-fg);
+  opacity: 1;
+}
+
+/* ---------- the indigo sidebar ---------- */
+
+/* Inside it the page's muted grey would be unreadable: its own lighter shades. */
+[data-theme="saas"] [data-sidebar="sidebar"] {
+  --muted-foreground: var(--sidebar-muted);
+  --foreground: #ffffff;
+  --border: var(--sidebar-border);
+  --ring: var(--sidebar-ring);
+}
+[data-theme="saas"] [data-sidebar="group-label"] {
+  color: var(--sidebar-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+[data-theme="saas"] [data-sidebar="menu-button"]:hover:not([data-active]) {
+  background: var(--sidebar-hover);
+  color: #ffffff;
+}
+/* The active page: a lighter indigo row, an emerald bar on its left edge and an emerald icon. */
+[data-theme="saas"] [data-sidebar="menu-button"][data-active] {
+  box-shadow: inset 3px 0 0 var(--sidebar-indicator);
+}
+[data-theme="saas"] [data-sidebar="menu-button"][data-active] > svg {
+  color: var(--sidebar-indicator);
+}
+
+/* ---------- elements ---------- */
+
+/* App tiles: the app's light tint with the glyph in its colour (components/app-icon.tsx). */
+[data-theme="saas"] .app-icon {
+  background: var(--app-tint);
+  color: var(--app);
+}
+[data-theme="saas"] .app-icon[data-off] {
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+
+/* One stroke weight for every Lucide icon. */
+[data-theme="saas"] svg.lucide {
+  stroke-width: 1.75;
+}
+
+/* Buttons: the main one sits slightly above the page; outline ones are white, so they read on grey and on cards. */
+[data-theme="saas"] [data-slot="button"][data-variant="default"]:not(:disabled) {
+  box-shadow: var(--shadow-primary);
+}
+[data-theme="saas"] [data-slot="button"][data-variant="outline"] {
+  background-color: var(--card);
+  box-shadow: var(--shadow-xs);
+}
+[data-theme="saas"] [data-slot="button"][data-variant="outline"]:hover {
+  background-color: var(--muted);
+}
+
+/* Fields: white (sunken in dark), a hairline shadow; the focus ring comes from the component. */
+[data-theme="saas"] :is([data-slot="input"], [data-slot="textarea"], [data-slot="native-select"], [data-slot="select-trigger"]) {
+  background-color: var(--input-bg);
+  box-shadow: var(--shadow-xs);
+}
+[data-theme="saas"] :is([data-slot="input"], [data-slot="textarea"]):disabled {
+  background-color: var(--muted);
+}
+
+/* Cards and overlays. */
+[data-theme="saas"] [data-slot="card"] {
+  box-shadow: var(--shadow-card);
+}
+[data-theme="saas"] :is([data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="select-content"], [data-slot="dialog-content"], [data-slot="alert-dialog-content"]) {
+  box-shadow: var(--shadow-pop);
+}
+[data-theme="saas"] :is([data-slot="dialog-overlay"], [data-slot="sheet-overlay"], [data-slot="alert-dialog-overlay"]) {
+  background: var(--scrim);
+  backdrop-filter: none;
+}
+
+/* Tables: a tinted header row with small muted labels, a faint hover, tabular figures. */
+[data-theme="saas"] [data-slot="table-header"] [data-slot="table-row"] {
+  background: var(--surface-sunken);
+}
+[data-theme="saas"] [data-slot="table-head"] {
+  height: 2.25rem;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+[data-theme="saas"] [data-slot="table-body"] [data-slot="table-row"]:hover:not([data-state="selected"]) {
+  background: var(--row-hover);
+}
+[data-theme="saas"] [data-slot="table-footer"] {
+  background: var(--surface-sunken);
+}
+[data-theme="saas"] td,
+[data-theme="saas"] .tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Tabs and segmented switches: the chosen one is a raised white chip on the grey track. */
+[data-theme="saas"] [data-slot="tabs-list"][data-variant="default"] {
+  background: var(--muted);
+}
+[data-theme="saas"] [data-slot="tabs-list"][data-variant="default"] [data-slot="tabs-trigger"][data-active] {
+  background: var(--card);
+  color: var(--heading);
+  box-shadow: var(--shadow-xs);
+}
+[data-theme="saas"] [data-slot="tabs-list"][data-variant="line"] [data-slot="tabs-trigger"][data-active]::after {
+  background: var(--primary);
+}
+[data-theme="saas"] [data-slot="segmented"] {
+  background: var(--muted);
+}
+[data-theme="saas"] [data-slot="segmented"] [aria-current="true"] {
+  background: var(--card);
+  color: var(--heading);
+  box-shadow: var(--shadow-xs);
+}
+
+/* Status badges get a hairline of their own colour, so they hold their shape on white and on dark cards. */
+[data-theme="saas"] :is([data-slot="badge"], span)[class*="bg-success-subtle"] { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--success) 30%, transparent); }
+[data-theme="saas"] :is([data-slot="badge"], span)[class*="bg-warning-subtle"] { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--warning) 40%, transparent); }
+[data-theme="saas"] :is([data-slot="badge"], span)[class*="bg-danger-subtle"] { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--danger) 30%, transparent); }
+[data-theme="saas"] :is([data-slot="badge"], span)[class*="bg-info-subtle"] { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--info) 28%, transparent); }
+[data-theme="saas"] :is([data-slot="badge"], span)[class*="bg-pending-subtle"] { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--pending) 30%, transparent); }
+[data-theme="saas"] :is([data-slot="badge"], span)[class*="bg-ai-subtle"] { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ai) 32%, transparent); }
+[data-theme="saas"] :is([data-slot="badge"], span)[class*="bg-analytics-subtle"] { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--analytics) 30%, transparent); }
+[data-theme="saas"] :is([data-slot="badge"], span)[class*="bg-neutral-subtle"],
+[data-theme="saas"] [data-slot="badge"][data-variant="secondary"]:not([class*="-subtle"]) { box-shadow: inset 0 0 0 1px var(--border); }
+[data-theme="saas"] [data-slot="badge"][data-variant="destructive"] { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--destructive) 30%, transparent); }
+
+/* Headings in the brand typeface only where marketing meets the product (auth, onboarding, changelog). */
+[data-theme="saas"] .brand-heading {
+  font-family: var(--font-heading-face);
+  letter-spacing: -0.01em;
+  color: var(--heading);
+}
+
+/* The installed app's launch screen (components/pwa/app-splash.tsx): midnight indigo with the brand mark. */
+.app-splash-tile {
+  display: flex;
+  width: 72px;
+  height: 72px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 16px;
+  background: #292886;
+}
+@media (display-mode: standalone) {
+  [data-theme="saas"] .app-splash {
+    background: #19164d;
+  }
+}
+[data-theme="saas"] .app-splash-sub {
+  color: #a3a1db;
+}
+[data-theme="saas"] .app-splash-bar {
+  background: #292886;
+}
+[data-theme="saas"] .app-splash-bar span {
+  background: #49ca96;
+}

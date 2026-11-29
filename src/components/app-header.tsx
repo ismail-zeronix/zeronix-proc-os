@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { logout } from "@/app/(auth)/login/actions";
 import { HeaderClock } from "@/components/attendance/header-clock";
 import type { PunchProps } from "@/components/attendance/punch-toggle";
+import { AppIcon } from "@/components/app-icon";
 import { ChangelogDot } from "@/components/changelog/seen";
 import { GlobalSearch } from "@/components/global-search";
 import { NewMenu } from "@/components/new-menu";
@@ -65,20 +66,20 @@ export function AppHeader({
   const pathname = usePathname();
   const title = pageTitle(pathname, orgName);
   return (
-    <header className="sticky top-0 z-10 flex h-(--header-h) items-center gap-1 border-b bg-background/95 px-2 pt-[env(safe-area-inset-top)] backdrop-blur sm:gap-2 sm:px-3">
+    <header data-app-header className="@container/header sticky top-0 z-10 flex h-(--header-h) items-center gap-1 border-b bg-background/95 px-2 pt-[env(safe-area-inset-top)] backdrop-blur sm:gap-2 sm:px-3">
       {withSidebar && <SidebarTrigger className="max-md:hidden" />}
       <Link href="/" data-punch-allow className="flex min-w-0 items-center gap-2 rounded-md px-1 font-semibold tracking-tight">
-        <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-primary text-xs text-primary-foreground">
+        <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-primary-solid text-xs text-primary-solid-foreground">
           {(orgName.trim()[0] ?? "Z").toUpperCase()}
         </span>
-        <span className="hidden max-w-48 truncate md:inline">{orgName}</span>
+        <span className="hidden max-w-28 truncate md:inline @4xl/header:max-w-48">{orgName}</span>
         <span className="truncate md:hidden">{title}</span>
       </Link>
 
       <Popover>
         <PopoverTrigger render={<Button variant="ghost" size="sm" aria-label="Switch app" className="max-md:hidden" />}>
           <LayoutGrid />
-          <span className="hidden lg:inline">Apps</span>
+          <span className="hidden @4xl/header:inline">Apps</span>
         </PopoverTrigger>
         <PopoverContent align="start" className="w-80 gap-1 p-2">
           <div className="grid grid-cols-3 gap-1">
@@ -89,12 +90,7 @@ export function AppHeader({
                   href={a.href}
                   className="grid justify-items-center gap-1 rounded-md px-1 py-2 text-xs hover:bg-muted"
                 >
-                  <span
-                    className="flex size-9 items-center justify-center rounded-lg text-white"
-                    style={{ background: a.color }}
-                  >
-                    <a.icon className="size-5" />
-                  </span>
+                  <AppIcon app={a} className="size-9 rounded-lg" iconClassName="size-5" />
                   {a.label}
                 </Link>
               ) : (
@@ -103,9 +99,7 @@ export function AppHeader({
                   title="Coming soon"
                   className="grid justify-items-center gap-1 rounded-md px-1 py-2 text-xs text-muted-foreground opacity-50"
                 >
-                  <span className="flex size-9 items-center justify-center rounded-lg bg-muted">
-                    <a.icon className="size-5" />
-                  </span>
+                  <AppIcon app={a} off className="size-9 rounded-lg" iconClassName="size-5" />
                   {a.label}
                 </span>
               ),
@@ -139,7 +133,7 @@ export function AppHeader({
             {user.name.slice(0, 1).toUpperCase()}
             <ChangelogDot className="absolute -top-0.5 -right-0.5 ring-2 ring-background" />
           </span>
-          <span className="hidden max-w-32 truncate lg:inline">{user.name.split(" ")[0]}</span>
+          <span className="hidden max-w-32 truncate @4xl/header:inline">{user.name.split(" ")[0]}</span>
           <ChevronDown className="size-3.5 text-muted-foreground max-md:hidden" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-60">

@@ -334,7 +334,7 @@ export function CampaignChat({
               </div>
             </div>
           ) : (
-            <div key={m.id} className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-primary px-3 py-1.5 text-sm text-primary-foreground">
+            <div key={m.id} className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-primary-solid px-3 py-1.5 text-sm text-primary-solid-foreground">
               {m.text}
             </div>
           ),

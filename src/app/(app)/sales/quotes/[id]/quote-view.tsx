@@ -181,9 +181,9 @@ export async function QuoteView({ access, base, id }: { access: Access; base: Sa
                 </div>
               )}
             </dl>
-            {pr.partial && <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">{pr.uncostedLines} line{pr.uncostedLines === 1 ? " has" : "s have"} no cost, so this profit covers only {money(pr.soldWithCost)} of the sale.</p>}
+            {pr.partial && <p className="mt-1 text-xs text-warning-fg">{pr.uncostedLines} line{pr.uncostedLines === 1 ? " has" : "s have"} no cost, so this profit covers only {money(pr.soldWithCost)} of the sale.</p>}
             {q.costTotal == null && <p className="mt-1 text-xs text-muted-foreground">No costs were entered on this quote, so there is no profit figure.</p>}
-            {q.shownStatus === "expired" && <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">This quote has passed its date. Change “Valid until” below to give the customer more time.</p>}
+            {q.shownStatus === "expired" && <p className="mt-2 text-xs text-warning-fg">This quote has passed its date. Change “Valid until” below to give the customer more time.</p>}
           </section>
           {project && (
             <section className="rounded-xl border bg-card p-3 text-sm">

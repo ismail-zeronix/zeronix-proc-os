@@ -44,5 +44,5 @@ export function MarkChangelogSeen() {
 export function ChangelogDot({ className = "" }: { className?: string }) {
   const unseen = useChangelogUnseen();
   if (!unseen) return null;
-  return <span aria-label="New updates" className={`size-2 shrink-0 rounded-full bg-primary ${className}`} />;
+  return <span aria-label="New updates" className={`size-2 shrink-0 rounded-full bg-primary-solid ${className}`} />;
 }

@@ -24,7 +24,7 @@ export function Delta({ cur, prev, goodWhenUp = true, label }: { cur: number; pr
   if (prev === 0 && cur === 0) return <span className="text-xs text-muted-foreground">No change {label}</span>;
   if (prev === 0) {
     return (
-      <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+      <span className="inline-flex items-center gap-1 text-xs font-medium text-success-fg">
         <ArrowUpRight className="size-3.5" /> New {label}
       </span>
     );
@@ -41,7 +41,7 @@ export function Delta({ cur, prev, goodWhenUp = true, label }: { cur: number; pr
   const good = up === goodWhenUp;
   const Icon = up ? ArrowUpRight : ArrowDownRight;
   return (
-    <span className={`inline-flex items-center gap-1 text-xs font-medium ${good ? "text-emerald-700 dark:text-emerald-400" : "text-red-700 dark:text-red-400"}`}>
+    <span className={`inline-flex items-center gap-1 text-xs font-medium ${good ? "text-success-fg" : "text-danger-fg"}`}>
       <Icon className="size-3.5" /> {up ? "+" : ""}
       {pct}% {label}
     </span>
@@ -73,13 +73,14 @@ export function KpiTile({
   tone?: "bad";
 }) {
   return (
-    <div className={`flex flex-col justify-between gap-2 rounded-xl border bg-card p-4 ${hero ? "lg:col-span-2" : ""}`}>
-      <div className="flex items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground [&_svg]:size-3.5">
+    <div className={`flex min-w-0 flex-col justify-between gap-2 rounded-xl border bg-card p-4 ${hero ? "lg:col-span-2" : ""}`}>
+      {/* a narrow tile shortens its label instead of pushing the row past the screen */}
+      <div className="flex min-w-0 items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground [&_svg]:size-3.5 [&_svg]:shrink-0" title={label}>
         {icon}
-        {label}
+        <span className="truncate">{label}</span>
       </div>
       <div className="flex items-end justify-between gap-2">
-        <div className={`font-semibold tracking-tight whitespace-nowrap ${hero ? "text-5xl" : "text-2xl"} ${tone === "bad" ? "text-red-700 dark:text-red-400" : ""}`}>{value}</div>
+        <div className={`font-semibold tracking-tight whitespace-nowrap ${hero ? "text-5xl" : "text-2xl"} ${tone === "bad" ? "text-danger-fg" : ""}`}>{value}</div>
         {spark && <Sparkline values={spark} width={hero ? 84 : 60} />}
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">

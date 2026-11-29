@@ -2,6 +2,7 @@ import "dotenv/config";
 import { createHash } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { PRODUCT } from "@/lib/product";
 import { adminQuery, createTestOrg } from "./helpers/orgs";
 
 vi.mock("server-only", () => ({}));
@@ -43,7 +44,7 @@ describe.skipIf(!live)("forgot password (needs the test database)", () => {
     expect(sent).toHaveLength(0);
     await R.requestPasswordReset(email.toUpperCase(), "10.0.0.1");
     expect(sent).toHaveLength(1);
-    expect(sent[0]).toMatchObject({ to: email, subject: "Reset your ZeronixOS password" });
+    expect(sent[0]).toMatchObject({ to: email, subject: `Reset your ${PRODUCT.name} password` });
     expect(sent[0].button!.url).toMatch(/^https:\/\/demo\.test\/reset-password\/[A-Za-z0-9_-]{40,}$/);
     // only the hash is kept
     const token = tokenOf(sent[0]);
