@@ -80,6 +80,7 @@ export function Footer({ brand, nav, services }: { brand: SiteBrand; nav: SiteNa
       links: [
         { href: "/about", label: "About us" },
         { href: "/wholesale", label: "Wholesale price list" },
+        { href: "/export", label: "Export to Africa & Middle East" },
         { href: "/guides", label: "Buying guides" },
         { href: "/blog", label: "Blog" },
         { href: "/quote", label: brand.ctaLabel },
@@ -158,10 +159,10 @@ export function Footer({ brand, nav, services }: { brand: SiteBrand; nav: SiteNa
           Our other brands:
           {SISTER_BRANDS.map((s, i) => (
             <span key={s.href}>
-              <a href={s.href} target="_blank" rel="noopener" className="font-medium text-ink hover:text-brand-900">
+              <a href={s.href} target="_blank" rel="noopener" title={s.kind} className="font-semibold text-ink hover:text-brand-900">
                 {s.name}
-              </a>{" "}
-              ({s.kind}){i < SISTER_BRANDS.length - 1 ? " ·" : ""}
+              </a>
+              {i < SISTER_BRANDS.length - 1 ? " ·" : ""}
             </span>
           ))}
           <Link href="/about#sister-brands" className="text-brand-900 hover:underline">
@@ -202,6 +203,10 @@ export function Footer({ brand, nav, services }: { brand: SiteBrand; nav: SiteNa
             <span>VAT invoices · Corporate pricing</span>
           </div>
         </div>
+        {/* the legal company behind the site (owner 2026-11-29) */}
+        <p className="border-t border-line py-3 text-center text-[0.6875rem] text-muted-ink">
+          Powered by <span className="font-semibold text-ink">Zeronix Technology LLC</span>
+        </p>
       </div>
     </footer>
   );

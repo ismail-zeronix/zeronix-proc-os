@@ -130,7 +130,20 @@ export function Faq({ items, title = "Questions we get asked" }: { items: SiteFa
   if (!items.length) return null;
   return (
     <section className="container-site grid gap-3 py-5 sm:gap-4 sm:py-10 lg:grid-cols-[1fr_2fr] lg:gap-8">
-      <h2 className="text-h2">{title}</h2>
+      {/* the left column (owner 2026-11-29): the heading, a large faded "FAQ" and where to ask anything else */}
+      <div className="relative grid content-start gap-3 lg:sticky lg:top-24 lg:self-start">
+        <h2 className="text-h2">{title}</h2>
+        <span aria-hidden className="pointer-events-none hidden font-heading text-[7.5rem] leading-[0.85] font-bold tracking-[-0.06em] text-brand-900/[0.07] select-none lg:block xl:text-[9rem]">
+          FAQ
+        </span>
+        <div className="hidden gap-2 rounded-card bg-surface-soft p-4 lg:grid">
+          <p className="text-sm font-semibold text-ink">Still have a question?</p>
+          <p className="text-xs text-muted-ink">Our team answers on chat, WhatsApp or the phone, usually within minutes in working hours.</p>
+          <Link href="/contact" className="inline-flex w-fit items-center gap-1 text-sm font-semibold text-brand-900 hover:underline">
+            Contact the team <ChevronRight className="size-4" />
+          </Link>
+        </div>
+      </div>
       <Accordion className="rounded-card border border-line/70 bg-panel px-4 sm:px-5">
         {items.map((f, i) => (
           <AccordionItem key={f.q} value={`q${i}`}>

@@ -507,6 +507,8 @@ export const siteCustomers = pgTable("site_customers", {
   company: text("company").notNull().default(""),
   trn: text("trn").notNull().default(""),
   address: jsonb("address").$type<{ emirate: string; area: string; street: string }>().notNull().default({ emirate: "", area: "", street: "" }),
+  /** The address book (2026-11-29): UAE addresses only, one marked default; `address` keeps a copy of the default. */
+  addresses: jsonb("addresses").$type<{ id: string; label: string; emirate: string; area: string; street: string; isDefault: boolean }[]>().notNull().default([]),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
 });
@@ -558,6 +560,8 @@ export const siteOrders = pgTable(
     /** Set by the Sales sync when something needs staff (the Sales order was cancelled). */
     syncNote: text("sync_note").notNull().default(""),
     notes: text("notes").notNull().default(""),
+    /** Where the customer was when ordering, if they shared it at checkout (browser location, for the driver). */
+    location: jsonb("location").$type<{ lat: number; lng: number; accuracy?: number; at: string }>(),
     internalNote: text("internal_note").notNull().default(""),
     status: text("status", { enum: ["new", "confirmed", "paid", "shipped", "delivered", "cancelled"] }).notNull().default("new"),
     site: text("site").notNull().default(""),

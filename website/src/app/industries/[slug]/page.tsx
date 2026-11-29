@@ -3,7 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Action, SectionHeading } from "@/components/brand/action";
 import { DarkCard } from "@/components/brand/cards";
-import { CtaStrip, Faq, JsonLd, PageHero, ProductGrid, quoteLink } from "@/components/catalog/page-parts";
+import { PagedProducts, pageParam } from "@/components/catalog/paged-products";
+import { CtaStrip, Faq, JsonLd, PageHero, quoteLink } from "@/components/catalog/page-parts";
 import { getIndustry, getSettings } from "@/lib/api";
 import { SITE_URL } from "@/lib/defaults";
 import { imageFor } from "@/lib/images";
@@ -22,8 +23,9 @@ export async function generateMetadata({ params }: PageProps<"/industries/[slug]
 }
 
 /** Industry hub: what the industry struggles with, setups per role, recommended models, FAQ, B2B action. */
-export default async function IndustryPage({ params }: PageProps<"/industries/[slug]">) {
+export default async function IndustryPage({ params, searchParams }: PageProps<"/industries/[slug]">) {
   const [x, { brand }] = await Promise.all([getIndustry((await params).slug), getSettings()]);
+  const page = pageParam((await searchParams).page);
   if (!x) notFound();
   const quote = quoteLink({ industry: x.slug });
   const labels = Object.fromEntries(x.products.filter((p) => p.label).map((p) => [p.slug, p.label]));
@@ -101,7 +103,7 @@ export default async function IndustryPage({ params }: PageProps<"/industries/[s
         <section id="models" className="container-site scroll-mt-24 py-8 sm:py-10">
           <SectionHeading tag="Recommended models" title={`Our picks for ${x.name.toLowerCase()}`} lead="UAE part numbers with local warranty. Prices on request for your quantity." />
           <div className="mt-5">
-            <ProductGrid products={x.products} labels={labels} />
+            <PagedProducts products={x.products} labels={labels} page={page} href={(n) => (n === 1 ? `/industries/${x.slug}#models` : `/industries/${x.slug}?page=${n}#models`)} />
           </div>
         </section>
       )}

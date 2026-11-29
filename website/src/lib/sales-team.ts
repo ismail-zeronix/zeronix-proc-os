@@ -28,7 +28,7 @@ export const SALES_TEAM: SalesPerson[] = [
     short: "Ismail",
     role: "Senior Sales, IT Networking & Technical Solutions",
     handles: ["Ubiquiti", "MikroTik", "Grandstream", "Ruijie", "Technical sales"],
-    email: "",
+    email: "ismail@zeronix.ae",
     phone: "+971 56 785 0662",
   },
   {
@@ -44,7 +44,7 @@ export const SALES_TEAM: SalesPerson[] = [
     short: "Eisa",
     role: "Sales Executive, Export & Overseas",
     handles: ["Regional sales", "Africa", "Overseas buyers"],
-    email: "eisa@zeronix.ae",
+    email: "eisakhan@zeronix.ae",
     phone: "+971 50 354 1669",
   },
 ];

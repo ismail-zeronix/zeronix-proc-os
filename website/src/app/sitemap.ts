@@ -7,6 +7,8 @@ import { GAMES, gamePath } from "@/lib/gaming";
 
 /** When the gaming pages' copy last changed (lib/gaming.ts); bump with the game data. */
 const GAMING_UPDATED = "2026-11-22";
+/** When the export page copy (lib/export-markets.ts) last changed. */
+const EXPORT_UPDATED = "2026-11-29";
 /** When the SEO landing copy (lib/seo-*.ts) last changed. */
 const SEO_UPDATED = "2026-11-25";
 
@@ -27,6 +29,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // when the brand has products in that category (the others are noindex)
   // the wholesale price list (its rows change every day with supplier stock)
   out.push({ url: `${SITE_URL}/wholesale`, lastModified: new Date().toISOString().slice(0, 10) });
+  // the export page (countries we ship to, lib/export-markets.ts)
+  out.push({ url: `${SITE_URL}/export`, lastModified: EXPORT_UPDATED });
   out.push(...EMIRATE_PAGES.map((e) => ({ url: `${SITE_URL}/video-conferencing/${e.slug}`, lastModified: SEO_UPDATED })));
   const brands = await Promise.all(Object.keys(BRAND_SEO).map((slug) => getBrand(slug).catch(() => null)));
   for (const b of brands) {

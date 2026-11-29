@@ -93,6 +93,14 @@ export default async function OrdersPage({ searchParams }: PageProps<"/website/o
                   ))}{" "}
                 ·{" "}
                 {o.delivery === "pickup" ? "Collect from our office" : [o.address.street, o.address.area, o.address.emirate].filter(Boolean).join(", ")}
+                {o.location && (
+                  <>
+                    {" · "}
+                    <a href={`https://www.google.com/maps?q=${o.location.lat},${o.location.lng}`} target="_blank" rel="noreferrer" className="font-medium text-primary hover:underline" title={o.location.accuracy ? `Accurate to about ${Math.round(o.location.accuracy)} m` : undefined}>
+                      Customer location on map
+                    </a>
+                  </>
+                )}
               </p>
               {o.notes && <p className="text-xs whitespace-pre-wrap">Customer note: {o.notes}</p>}
             </div>

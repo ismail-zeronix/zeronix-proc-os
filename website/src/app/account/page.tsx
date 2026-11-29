@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { AccountView } from "@/components/store/account-view";
+import { getSettings } from "@/lib/api";
 
 export const metadata: Metadata = { title: "My account", robots: { index: false, follow: false }, alternates: { canonical: "/account" } };
 
-export default function AccountPage() {
+export default async function AccountPage() {
+  const { brand } = await getSettings();
   return (
-    <section className="container-site py-6 sm:py-8">
+    <section className="container-site py-4 sm:py-8">
       <Suspense>
-        <AccountView />
+        <AccountView whatsapp={brand.whatsapp} />
       </Suspense>
     </section>
   );

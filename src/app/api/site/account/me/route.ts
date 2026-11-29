@@ -1,5 +1,5 @@
 import { guardSite, siteJson } from "@/lib/website/site-key";
-import { customerFromToken, customerOrders, getCustomer, updateCustomer } from "@/lib/website/store";
+import { addressBook, customerFromToken, customerOrders, getCustomer, updateCustomer } from "@/lib/website/store";
 import { profileSchema } from "@/lib/website/store-core";
 
 async function who(req: Request) {
@@ -15,7 +15,7 @@ export async function GET(req: Request) {
   if (!c) return siteJson({ error: "Not signed in" }, 401);
   const orders = await customerOrders(c.id);
   return siteJson({
-    customer: { email: c.email, name: c.name, phone: c.phone, company: c.company, trn: c.trn, address: c.address },
+    customer: { email: c.email, name: c.name, phone: c.phone, company: c.company, trn: c.trn, address: c.address, addresses: addressBook(c) },
     orders: orders.map((o) => ({ number: o.number, status: o.status, total: o.total, payment: o.payment, items: o.items.map((i) => ({ name: i.name, qty: i.qty })), createdAt: o.createdAt.toISOString() })),
   });
 }

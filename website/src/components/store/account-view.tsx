@@ -1,18 +1,36 @@
 "use client";
 
-import { LogOut, Package } from "lucide-react";
+import { Building2, Check, Globe2, Home, LogOut, Mail, MapPin, MessageCircle, Package, Pencil, Plus, ShieldCheck, Star, Trash2, Truck } from "lucide-react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { LogoMark } from "@/components/brand/logo";
 import { cn } from "@/lib/utils";
 import { aed, Field, input } from "./fields";
+import { OtpInput } from "./otp-input";
+
+/**
+ * My account (owner 2026-11-29): a branded sign-in (email, then a 6-box code), and once signed in a warm "Hello" header,
+ * the details with a pencil to edit, an address book (UAE emirates only, one default) and the orders.
+ */
+
+export const EMIRATES = ["Dubai", "Abu Dhabi", "Sharjah", "Ajman", "Umm Al Quwain", "Ras Al Khaimah", "Fujairah"] as const;
+
+export type Address = { id: string; label: string; emirate: string; area: string; street: string; isDefault: boolean };
 
 interface Account {
-  customer: { email: string; name: string; phone: string; company: string; trn: string; address: { emirate: string; area: string; street: string } };
+  customer: { email: string; name: string; phone: string; company: string; trn: string; addresses: Address[] };
   orders: { number: string; status: string; total: string; payment: string; items: { name: string; qty: number }[]; createdAt: string }[];
 }
 
-const EMIRATES = ["Dubai", "Abu Dhabi", "Sharjah", "Ajman", "Umm Al Quwain", "Ras Al Khaimah", "Fujairah"];
-const STATUS: Record<string, string> = { new: "Received", confirmed: "Confirmed", paid: "Paid", shipped: "On the way", delivered: "Delivered", cancelled: "Cancelled" };
+const STATUS: Record<string, { label: string; tone: string }> = {
+  new: { label: "Received", tone: "bg-surface text-brand-900" },
+  confirmed: { label: "Confirmed", tone: "bg-surface text-brand-900" },
+  paid: { label: "Paid", tone: "bg-emerald-50 text-emerald-700" },
+  shipped: { label: "On the way", tone: "bg-amber-50 text-amber-700" },
+  delivered: { label: "Delivered", tone: "bg-emerald-50 text-emerald-700" },
+  cancelled: { label: "Cancelled", tone: "bg-red-50 text-red-700" },
+};
 
 async function post(body: Record<string, unknown>) {
   const res = await fetch("/api/account", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
@@ -20,127 +38,459 @@ async function post(body: Record<string, unknown>) {
   return { ok: Boolean(res?.ok), error: (data?.error as string) ?? "Something went wrong. Please try again." };
 }
 
-/** Email → 6-digit code → signed in. No passwords. */
+async function saveProfile(c: Account["customer"]) {
+  const res = await fetch("/api/account", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: c.name, phone: c.phone, company: c.company, trn: c.trn, addresses: c.addresses }),
+  }).catch(() => null);
+  const data = await res?.json().catch(() => ({}));
+  return { ok: Boolean(res?.ok), error: (data?.error as string) ?? "Could not save. Please try again." };
+}
+
+const firstName = (name: string, email: string) => (name.trim().split(/\s+/)[0] || email.split("@")[0]).replace(/^\w/, (c) => c.toUpperCase());
+
+function dayGreeting() {
+  const h = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: "Asia/Dubai" }).format(new Date()));
+  return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+}
+
+// ---------- sign in ----------
+
+const PERKS = [
+  { icon: Truck, text: "Track every order and delivery" },
+  { icon: MapPin, text: "Save your office and home addresses" },
+  { icon: ShieldCheck, text: "No password: a code by email each time" },
+];
+
 function SignIn({ onDone }: { onDone: () => void }) {
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [step, setStep] = useState<"email" | "code">("email");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
+  const [wait, setWait] = useState(0);
+
+  useEffect(() => {
+    if (!wait) return;
+    const t = setTimeout(() => setWait((w) => w - 1), 1000);
+    return () => clearTimeout(t);
+  }, [wait]);
+
+  const sendCode = async () => {
+    setBusy(true);
+    setMsg("");
+    const res = await post({ action: "code", email });
+    setBusy(false);
+    if (!res.ok) return setMsg(res.error);
+    setStep("code");
+    setCode("");
+    setWait(30);
+  };
+  const verify = async (c = code) => {
+    if (c.length !== 6) return setMsg("Please enter the 6-digit code.");
+    setBusy(true);
+    setMsg("");
+    const res = await post({ action: "verify", email, code: c });
+    setBusy(false);
+    if (!res.ok) return setMsg(res.error);
+    onDone();
+  };
 
   return (
-    <div className="mx-auto grid w-full max-w-sm gap-4 rounded-card border border-line/70 bg-panel p-5">
-      <div>
-        <h1 className="text-xl font-semibold text-ink">Sign in</h1>
-        <p className="mt-1 text-sm text-muted-ink">{step === "email" ? "We email you a 6-digit code. No password needed." : `Enter the code we sent to ${email}.`}</p>
+    <div className="mx-auto grid w-full max-w-4xl overflow-hidden rounded-2xl bg-panel shadow-[0_20px_60px_-30px_rgb(27_7_92/0.45)] ring-1 ring-line md:grid-cols-[1fr_1.1fr]">
+      {/* brand side */}
+      <div className="relative overflow-hidden bg-band px-6 py-6 text-white sm:px-8 md:py-10">
+        <LogoMark inverse className="pointer-events-none absolute -right-10 -bottom-10 h-auto w-48 opacity-[0.07] md:w-72" />
+        <div className="relative grid gap-3 md:gap-5">
+          <span className="inline-flex w-fit items-center gap-1.5 rounded-md bg-white/10 px-2 py-1 text-[0.6875rem] font-semibold tracking-[0.08em] text-highlight uppercase">My account</span>
+          <h1 className="font-heading text-2xl font-semibold tracking-tight md:text-3xl">
+            Welcome to <span className="text-highlight">ZeronixTech</span>
+          </h1>
+          <p className="text-sm text-white/75">Sign in to see your orders and check out faster.</p>
+          <ul className="hidden gap-3 md:grid">
+            {PERKS.map((p) => (
+              <li key={p.text} className="flex items-center gap-3 text-sm text-white/85">
+                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-white/10 text-highlight">
+                  <p.icon className="size-4" />
+                </span>
+                {p.text}
+              </li>
+            ))}
+          </ul>
+        </div>
       </div>
-      <form
-        className="grid gap-3"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          setBusy(true);
-          setMsg("");
-          const res = step === "email" ? await post({ action: "code", email }) : await post({ action: "verify", email, code });
-          setBusy(false);
-          if (!res.ok) return setMsg(res.error);
-          if (step === "email") setStep("code");
-          else onDone();
-        }}
-      >
+
+      {/* form side */}
+      <div className="grid content-center gap-5 px-6 py-7 sm:px-8 md:py-10">
         {step === "email" ? (
-          <Field label="Email">
-            <input type="email" required autoComplete="email" className={input} value={email} onChange={(e) => setEmail(e.target.value)} />
-          </Field>
+          <>
+            <div>
+              <h2 className="font-heading text-xl font-semibold text-ink">Sign in or create an account</h2>
+              <p className="mt-1 text-sm text-muted-ink">Enter your email and we send you a 6-digit code.</p>
+            </div>
+            <form
+              className="grid gap-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void sendCode();
+              }}
+            >
+              <label className="relative">
+                <Mail aria-hidden className="absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-ink" />
+                <input type="email" required autoComplete="email" placeholder="you@company.com" aria-label="Email" className={cn(input, "h-12 pl-10 text-base")} value={email} onChange={(e) => setEmail(e.target.value)} />
+              </label>
+              {msg && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">{msg}</p>}
+              <button type="submit" disabled={busy} className="inline-flex h-12 items-center justify-center rounded-lg bg-brand-900 px-5 text-[0.9375rem] font-semibold text-on-brand transition-colors hover:bg-brand-800 disabled:opacity-60">
+                {busy ? "Sending the code…" : "Email me a code"}
+              </button>
+            </form>
+          </>
         ) : (
-          <Field label="Code">
-            <input required inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} className={cn(input, "text-center text-xl tracking-[0.4em]")} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} autoFocus />
-          </Field>
+          <>
+            <div>
+              <h2 className="font-heading text-xl font-semibold text-ink">Check your email</h2>
+              <p className="mt-1 text-sm text-muted-ink">
+                We sent a 6-digit code to <b className="font-semibold text-ink">{email}</b>. It works for 10 minutes.
+              </p>
+            </div>
+            <form
+              className="grid gap-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void verify();
+              }}
+            >
+              <OtpInput value={code} onChange={setCode} onComplete={(c) => void verify(c)} disabled={busy} invalid={Boolean(msg)} />
+              {msg && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">{msg}</p>}
+              <button type="submit" disabled={busy || code.length !== 6} className="inline-flex h-12 items-center justify-center rounded-lg bg-brand-900 px-5 text-[0.9375rem] font-semibold text-on-brand transition-colors hover:bg-brand-800 disabled:opacity-60">
+                {busy ? "Signing you in…" : "Sign in"}
+              </button>
+              <div className="flex items-center justify-between text-xs">
+                <button type="button" className="font-semibold text-brand-800 hover:text-brand-950" onClick={() => (setStep("email"), setCode(""), setMsg(""))}>
+                  Use another email
+                </button>
+                <button type="button" disabled={wait > 0 || busy} className="font-semibold text-brand-800 hover:text-brand-950 disabled:text-muted-ink" onClick={() => void sendCode()}>
+                  {wait > 0 ? `Send a new code in ${wait}s` : "Send a new code"}
+                </button>
+              </div>
+            </form>
+          </>
         )}
-        {msg && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">{msg}</p>}
-        <button type="submit" disabled={busy} className="inline-flex h-11 items-center justify-center rounded-lg bg-brand-900 px-5 text-sm font-semibold text-on-brand hover:bg-brand-800 disabled:opacity-60">
-          {busy ? "Please wait…" : step === "email" ? "Email me a code" : "Sign in"}
-        </button>
-        {step === "code" && (
-          <button type="button" className="text-xs font-semibold text-brand-800" onClick={() => (setStep("email"), setCode(""), setMsg(""))}>
-            Use another email or send a new code
-          </button>
-        )}
-      </form>
+        <p className="text-xs text-muted-ink">
+          By signing in you agree to our{" "}
+          <Link href="/terms" className="underline">
+            terms
+          </Link>{" "}
+          and{" "}
+          <Link href="/privacy" className="underline">
+            privacy policy
+          </Link>
+          .
+        </p>
+      </div>
     </div>
   );
 }
 
-function Profile({ account, onSaved }: { account: Account; onSaved: () => void }) {
+// ---------- signed in ----------
+
+function Card({ title, action, children, className }: { title: string; action?: React.ReactNode; children: React.ReactNode; className?: string }) {
+  return (
+    <section className={cn("grid content-start gap-3 rounded-2xl border border-line/70 bg-panel p-4 sm:p-5", className)}>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="font-heading text-base font-semibold text-ink">{title}</h2>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+const iconBtn = "inline-flex size-9 items-center justify-center rounded-full border border-line text-brand-900 transition-colors hover:border-brand-900 hover:bg-surface-soft";
+
+function Details({ account, onSaved }: { account: Account; onSaved: () => void }) {
   const c = account.customer;
-  const [f, setF] = useState({ name: c.name, phone: c.phone, company: c.company, trn: c.trn, emirate: c.address.emirate || "Dubai", area: c.address.area, street: c.address.street });
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const patch = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }));
+  const [editing, setEditing] = useState(false);
+  const [f, setF] = useState({ name: c.name, phone: c.phone, company: c.company, trn: c.trn });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const open = () => (setF({ name: c.name, phone: c.phone, company: c.company, trn: c.trn }), setError(""), setEditing(true));
+
+  const rows: [string, string][] = [
+    ["Name", c.name],
+    ["Mobile", c.phone],
+    ["Email", c.email],
+    ["Company", c.company],
+    ["TRN", c.trn],
+  ];
+
+  return (
+    <Card
+      title="Your details"
+      action={
+        !editing && (
+          <button type="button" onClick={open} aria-label="Edit your details" title="Edit" className={iconBtn}>
+            <Pencil className="size-4" />
+          </button>
+        )
+      }
+    >
+      {editing ? (
+        <form
+          className="grid gap-3"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setBusy(true);
+            const res = await saveProfile({ ...c, ...f });
+            setBusy(false);
+            if (!res.ok) return setError(res.error);
+            setEditing(false);
+            onSaved();
+          }}
+        >
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Full name">
+              <input className={input} autoComplete="name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+            </Field>
+            <Field label="Mobile">
+              <input type="tel" autoComplete="tel" placeholder="+971 5…" className={input} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
+            </Field>
+            <Field label="Company (optional)">
+              <input className={input} autoComplete="organization" value={f.company} onChange={(e) => setF({ ...f, company: e.target.value })} />
+            </Field>
+            <Field label="TRN (optional)" hint="15 digits, for a tax invoice">
+              <input inputMode="numeric" className={input} value={f.trn} onChange={(e) => setF({ ...f, trn: e.target.value })} />
+            </Field>
+          </div>
+          {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+          <div className="flex gap-2">
+            <button type="submit" disabled={busy} className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-brand-900 px-4 text-sm font-semibold text-on-brand hover:bg-brand-800 disabled:opacity-60">
+              <Check className="size-4" /> {busy ? "Saving…" : "Save"}
+            </button>
+            <button type="button" onClick={() => setEditing(false)} className="inline-flex h-10 items-center rounded-lg border border-line px-4 text-sm font-semibold text-ink hover:border-brand-900">
+              Cancel
+            </button>
+          </div>
+        </form>
+      ) : (
+        <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+          {rows.map(([k, v]) => (
+            <div key={k} className="grid gap-0.5">
+              <dt className="text-xs text-muted-ink">{k}</dt>
+              <dd className={cn("truncate text-sm font-medium", v ? "text-ink" : "text-muted-ink/70")}>{v || "Not added"}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </Card>
+  );
+}
+
+const LABELS = ["Office", "Home", "Warehouse"];
+const blankAddress = (): Address => ({ id: `a${Date.now().toString(36)}`, label: "Office", emirate: "Dubai", area: "", street: "", isDefault: false });
+
+function AddressForm({ value, onCancel, onSave, busy, error }: { value: Address; onCancel: () => void; onSave: (a: Address) => void; busy: boolean; error: string }) {
+  const [a, setA] = useState(value);
   return (
     <form
-      className="grid gap-3 rounded-card border border-line/70 bg-panel p-4"
-      onSubmit={async (e) => {
+      className="grid gap-3 rounded-xl border border-brand-900/30 bg-surface-soft/60 p-3.5"
+      onSubmit={(e) => {
         e.preventDefault();
-        const res = await fetch("/api/account", {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name: f.name, phone: f.phone, company: f.company, trn: f.trn, address: { emirate: f.emirate, area: f.area, street: f.street } }),
-        }).catch(() => null);
-        const data = await res?.json().catch(() => ({}));
-        setMsg(res?.ok ? { ok: true, text: "Saved" } : { ok: false, text: data?.error ?? "Could not save" });
-        if (res?.ok) onSaved();
+        onSave(a);
       }}
     >
-      <h2 className="text-base font-semibold text-ink">Your details</h2>
+      <div className="flex flex-wrap gap-1.5">
+        {LABELS.map((l) => (
+          <button key={l} type="button" onClick={() => setA({ ...a, label: l })} className={cn("h-8 rounded-full border px-3 text-xs font-medium", a.label === l ? "border-brand-900 bg-brand-900 text-on-brand" : "border-line bg-panel text-ink hover:border-brand-900")}>
+            {l}
+          </button>
+        ))}
+        <input aria-label="Other label" placeholder="Other…" maxLength={40} value={LABELS.includes(a.label) ? "" : a.label} onChange={(e) => setA({ ...a, label: e.target.value || "Office" })} className="h-8 w-28 rounded-full border border-line bg-panel px-3 text-xs outline-none focus:border-brand-700" />
+      </div>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Full name">
-          <input className={input} value={f.name} onChange={(e) => patch({ name: e.target.value })} />
-        </Field>
-        <Field label="Mobile">
-          <input type="tel" className={input} value={f.phone} onChange={(e) => patch({ phone: e.target.value })} />
-        </Field>
-        <Field label="Company">
-          <input className={input} value={f.company} onChange={(e) => patch({ company: e.target.value })} />
-        </Field>
-        <Field label="TRN">
-          <input inputMode="numeric" className={input} value={f.trn} onChange={(e) => patch({ trn: e.target.value })} />
-        </Field>
         <Field label="Emirate">
-          <select className={input} value={f.emirate} onChange={(e) => patch({ emirate: e.target.value })}>
+          <select className={input} value={a.emirate} onChange={(e) => setA({ ...a, emirate: e.target.value })}>
             {EMIRATES.map((x) => (
               <option key={x}>{x}</option>
             ))}
           </select>
         </Field>
         <Field label="Area">
-          <input className={input} value={f.area} onChange={(e) => patch({ area: e.target.value })} />
+          <input required minLength={2} placeholder="Business Bay" className={input} value={a.area} onChange={(e) => setA({ ...a, area: e.target.value })} />
         </Field>
         <Field label="Building, street, office or villa" className="sm:col-span-2">
-          <input className={input} value={f.street} onChange={(e) => patch({ street: e.target.value })} />
+          <input required minLength={3} autoComplete="street-address" className={input} value={a.street} onChange={(e) => setA({ ...a, street: e.target.value })} />
         </Field>
       </div>
-      <div className="flex items-center gap-3">
-        <button type="submit" className="inline-flex h-10 items-center rounded-lg bg-brand-900 px-5 text-sm font-semibold text-on-brand hover:bg-brand-800">
-          Save
+      <label className="flex items-center gap-2 text-sm text-ink">
+        <input type="checkbox" className="size-4 accent-brand-900" checked={a.isDefault} onChange={(e) => setA({ ...a, isDefault: e.target.checked })} /> Use as my default address
+      </label>
+      {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+      <div className="flex gap-2">
+        <button type="submit" disabled={busy} className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-brand-900 px-4 text-sm font-semibold text-on-brand hover:bg-brand-800 disabled:opacity-60">
+          <Check className="size-4" /> {busy ? "Saving…" : "Save address"}
         </button>
-        {msg && <span className={cn("text-sm", msg.ok ? "text-brand-700" : "text-red-700")}>{msg.text}</span>}
+        <button type="button" onClick={onCancel} className="inline-flex h-10 items-center rounded-lg border border-line px-4 text-sm font-semibold text-ink hover:border-brand-900">
+          Cancel
+        </button>
       </div>
     </form>
   );
 }
 
-export function AccountView() {
+function Addresses({ account, onSaved, whatsapp }: { account: Account; onSaved: () => void; whatsapp: string }) {
+  const c = account.customer;
+  const [editing, setEditing] = useState<Address | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const save = async (book: Address[]) => {
+    setBusy(true);
+    setError("");
+    const res = await saveProfile({ ...c, addresses: book });
+    setBusy(false);
+    if (!res.ok) return setError(res.error), false;
+    setEditing(null);
+    onSaved();
+    return true;
+  };
+  const upsert = (a: Address) => {
+    const others = c.addresses.filter((x) => x.id !== a.id).map((x) => (a.isDefault ? { ...x, isDefault: false } : x));
+    void save([...others, a].sort((x, y) => Number(y.isDefault) - Number(x.isDefault)));
+  };
+  const wa = whatsapp.replace(/\D/g, "");
+
+  return (
+    <Card
+      title="Delivery addresses"
+      action={
+        !editing &&
+        c.addresses.length < 10 && (
+          <button type="button" onClick={() => (setError(""), setEditing({ ...blankAddress(), isDefault: !c.addresses.length }))} className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line px-3 text-xs font-semibold text-brand-900 hover:border-brand-900">
+            <Plus className="size-3.5" /> Add address
+          </button>
+        )
+      }
+    >
+      {editing && !c.addresses.some((x) => x.id === editing.id) && <AddressForm value={editing} busy={busy} error={error} onCancel={() => setEditing(null)} onSave={upsert} />}
+      {c.addresses.length === 0 && !editing && <p className="text-sm text-muted-ink">No addresses yet. Add your office or home to check out in one tap.</p>}
+      <ul className="grid gap-2">
+        {c.addresses.map((a) =>
+          editing?.id === a.id ? (
+            <li key={a.id}>
+              <AddressForm value={editing} busy={busy} error={error} onCancel={() => setEditing(null)} onSave={upsert} />
+            </li>
+          ) : (
+            <li key={a.id} className={cn("flex gap-3 rounded-xl border p-3", a.isDefault ? "border-brand-900/40 bg-surface-soft" : "border-line")}>
+              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-surface text-brand-900">{/home/i.test(a.label) ? <Home className="size-4" /> : <Building2 className="size-4" />}</span>
+              <span className="grid min-w-0 flex-1 gap-0.5 text-sm">
+                <span className="flex flex-wrap items-center gap-1.5">
+                  <b className="font-semibold text-ink">{a.label || "Address"}</b>
+                  {a.isDefault && <span className="rounded-md bg-band px-1.5 py-px text-[0.625rem] font-semibold text-highlight uppercase">Default</span>}
+                </span>
+                <span className="text-muted-ink">{[a.street, a.area, a.emirate].filter(Boolean).join(", ")}</span>
+                {!a.isDefault && (
+                  <button type="button" disabled={busy} onClick={() => upsert({ ...a, isDefault: true })} className="inline-flex w-fit items-center gap-1 text-xs font-semibold text-brand-800 hover:text-brand-950">
+                    <Star className="size-3" /> Set as default
+                  </button>
+                )}
+              </span>
+              <span className="flex shrink-0 gap-1.5">
+                <button type="button" onClick={() => (setError(""), setEditing(a))} aria-label={`Edit ${a.label}`} title="Edit" className={iconBtn}>
+                  <Pencil className="size-4" />
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => confirm(`Remove the ${a.label || "address"} address?`) && void save(c.addresses.filter((x) => x.id !== a.id))}
+                  aria-label={`Remove ${a.label}`}
+                  title="Remove"
+                  className={cn(iconBtn, "text-red-700 hover:border-red-700 hover:bg-red-50")}
+                >
+                  <Trash2 className="size-4" />
+                </button>
+              </span>
+            </li>
+          ),
+        )}
+      </ul>
+      {error && !editing && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+      <p className="flex gap-2 rounded-xl bg-surface-soft px-3 py-2.5 text-xs text-ink">
+        <Globe2 className="mt-0.5 size-4 shrink-0 text-brand-700" />
+        <span>
+          We deliver within the UAE&apos;s seven emirates. <b className="font-semibold">Your country not listed?</b> Message us: we ship worldwide through your cargo agent in Dubai.{" "}
+          {wa && (
+            <a href={`https://wa.me/${wa}?text=${encodeURIComponent("Hi, I'd like to order from outside the UAE.")}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-brand-900 hover:underline">
+              <MessageCircle className="size-3.5" /> WhatsApp us
+            </a>
+          )}{" "}
+          ·{" "}
+          <Link href="/export" className="font-semibold text-brand-900 hover:underline">
+            How export works
+          </Link>
+        </span>
+      </p>
+    </Card>
+  );
+}
+
+function Orders({ account }: { account: Account }) {
+  return (
+    <Card title="My orders" className="lg:row-span-2">
+      {account.orders.length === 0 ? (
+        <div className="grid justify-items-center gap-2 rounded-xl border border-dashed border-line px-4 py-8 text-center">
+          <Package className="size-8 text-brand-700" />
+          <p className="text-sm text-muted-ink">No orders yet.</p>
+          <Link href="/products" className="text-sm font-semibold text-brand-900 hover:underline">
+            Start shopping
+          </Link>
+        </div>
+      ) : (
+        <ul className="grid gap-2">
+          {account.orders.map((o) => {
+            const st = STATUS[o.status] ?? { label: o.status, tone: "bg-surface text-brand-900" };
+            return (
+              <li key={o.number} className="grid gap-1.5 rounded-xl border border-line/70 p-3 text-sm">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Package className="size-4 text-brand-700" />
+                  <span className="font-semibold">{o.number}</span>
+                  <span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", st.tone)}>{st.label}</span>
+                  <span className="ml-auto font-semibold tabular-nums">{aed(o.total)}</span>
+                </div>
+                <p className="line-clamp-2 text-xs text-muted-ink">{o.items.map((i) => `${i.qty} × ${i.name}`).join(", ")}</p>
+                <p className="text-xs text-muted-ink">{new Date(o.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</p>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+export function AccountView({ whatsapp = "" }: { whatsapp?: string }) {
   const router = useRouter();
   const next = useSearchParams().get("next");
   const [account, setAccount] = useState<Account | null | "loading">("loading");
   const load = useCallback(() => {
     fetch("/api/account", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
-      .then((a) => setAccount(a?.customer ? a : null))
+      .then((a) => setAccount(a?.customer ? { ...a, customer: { ...a.customer, addresses: a.customer.addresses ?? [] } } : null))
       .catch(() => setAccount(null));
   }, []);
   useEffect(load, [load]);
 
-  if (account === "loading") return <p className="py-10 text-center text-sm text-muted-ink">Loading…</p>;
+  if (account === "loading")
+    return (
+      <div className="mx-auto grid w-full max-w-4xl gap-3" aria-hidden>
+        <div className="skeleton-shimmer h-36 rounded-2xl" />
+        <div className="grid gap-3 md:grid-cols-2">
+          <div className="skeleton-shimmer h-48 rounded-2xl" />
+          <div className="skeleton-shimmer h-48 rounded-2xl" />
+        </div>
+      </div>
+    );
   if (!account)
     return (
       <SignIn
@@ -151,38 +501,43 @@ export function AccountView() {
       />
     );
 
+  const c = account.customer;
+  const name = firstName(c.name, c.email);
+  const initials = (c.name || c.email).split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <div className="grid gap-3">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h1 className="text-xl font-semibold text-ink">My account</h1>
-            <p className="text-sm text-muted-ink">{account.customer.email}</p>
+    <div className="grid gap-3 sm:gap-4">
+      {/* greeting */}
+      <section className="relative overflow-hidden rounded-2xl bg-band px-5 py-5 text-white sm:px-7 sm:py-7">
+        <LogoMark inverse className="pointer-events-none absolute -right-8 -bottom-10 h-auto w-44 opacity-[0.07] sm:w-60" />
+        <div className="relative flex flex-wrap items-center gap-4">
+          <span aria-hidden className="relative grid size-14 shrink-0 place-items-center rounded-full bg-white/10 font-heading text-lg font-bold ring-2 ring-white/20 sm:size-16 sm:text-xl">
+            {initials}
+            <span className="absolute -right-0.5 -bottom-0.5 size-4 rounded-[5px] bg-highlight ring-2 ring-band" />
+          </span>
+          <div className="grid min-w-0 flex-1 gap-0.5">
+            <p className="text-sm text-white/70">{dayGreeting()}</p>
+            <h1 className="font-heading text-2xl font-semibold tracking-tight sm:text-3xl">
+              Hello, <span className="text-highlight">{name}</span> 👋
+            </h1>
+            <p className="truncate text-sm text-white/70">{c.email}</p>
           </div>
-          <button type="button" onClick={async () => (await post({ action: "logout" }), setAccount(null))} className="inline-flex h-10 items-center gap-2 rounded-lg border border-line px-4 text-sm font-semibold text-brand-900 hover:border-brand-900">
+          <button type="button" onClick={async () => (await post({ action: "logout" }), setAccount(null))} className="inline-flex h-10 items-center gap-2 rounded-lg border border-white/30 px-4 text-sm font-semibold text-white transition-colors hover:bg-white/10">
             <LogOut className="size-4" /> Sign out
           </button>
         </div>
-        <Profile account={account} onSaved={load} />
-      </div>
-      <section className="grid gap-2 rounded-card border border-line/70 bg-panel p-4">
-        <h2 className="text-base font-semibold text-ink">My orders</h2>
-        {account.orders.length === 0 && <p className="text-sm text-muted-ink">No orders yet.</p>}
-        <ul className="grid gap-2">
-          {account.orders.map((o) => (
-            <li key={o.number} className="grid gap-1 rounded-xl border border-line/70 p-3 text-sm">
-              <div className="flex flex-wrap items-center gap-2">
-                <Package className="size-4 text-brand-700" />
-                <span className="font-semibold">{o.number}</span>
-                <span className="rounded-full bg-surface px-2 py-0.5 text-xs font-semibold text-brand-900">{STATUS[o.status] ?? o.status}</span>
-                <span className="ml-auto font-semibold tabular-nums">{aed(o.total)}</span>
-              </div>
-              <p className="line-clamp-2 text-xs text-muted-ink">{o.items.map((i) => `${i.qty} × ${i.name}`).join(", ")}</p>
-              <p className="text-xs text-muted-ink">{new Date(o.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</p>
-            </li>
-          ))}
-        </ul>
       </section>
+
+      <div className="grid items-start gap-3 sm:gap-4 lg:grid-cols-2">
+        <Details account={account} onSaved={load} />
+        <Orders account={account} />
+        <Addresses account={account} onSaved={load} whatsapp={whatsapp} />
+      </div>
+      {next?.startsWith("/checkout") && (
+        <Link href="/checkout" className="inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-brand-900 px-6 text-[0.9375rem] font-semibold text-on-brand hover:bg-brand-800">
+          Continue to checkout
+        </Link>
+      )}
     </div>
   );
 }

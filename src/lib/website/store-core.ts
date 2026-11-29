@@ -159,6 +159,24 @@ export const addressSchema = z.object({
 });
 export type SiteAddress = z.infer<typeof addressSchema>;
 
+/** One address in the customer address book: UAE only (an emirate is required), one of them the default. */
+export const savedAddressSchema = z.object({
+  id: z.string().trim().regex(/^[a-z0-9-]{1,40}$/i, "Bad address id"),
+  label: text(40),
+  emirate: z.enum(EMIRATES, "Please choose an emirate"),
+  area: text(120).min(2, "Please enter the area"),
+  street: text(200).min(3, "Please enter the building and street"),
+  isDefault: z.boolean(),
+});
+export type SavedAddress = z.infer<typeof savedAddressSchema>;
+
+/** Where the shopper was at checkout, if they agreed to share it (browser location). */
+export const locationSchema = z.object({
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+  accuracy: z.number().min(0).max(1_000_000).optional(),
+});
+
 export const checkoutSchema = z
   .object({
     items: z.array(z.object({ slug: text(120).min(1), qty: z.number().int().min(1).max(100) })).min(1, "Your cart is empty").max(30),
@@ -171,6 +189,7 @@ export const checkoutSchema = z
     address: addressSchema,
     payment: z.enum(PAYMENT_METHODS),
     notes: text(1000),
+    location: locationSchema.nullable().optional(),
   })
   .refine((v) => v.delivery === "pickup" || (v.address.emirate && v.address.area && v.address.street), { message: "Please fill in the delivery address", path: ["address"] });
 export type CheckoutInput = z.infer<typeof checkoutSchema>;
@@ -183,5 +202,7 @@ export const profileSchema = z.object({
   phone: text(40).refine((v) => !v || /^[+\d][\d\s()-]{6,}$/.test(v), "Please enter a valid phone number"),
   company: text(160),
   trn: text(20).refine((v) => !v || /^\d{15}$/.test(v.replace(/\s/g, "")), "A UAE TRN has 15 digits"),
-  address: addressSchema,
+  address: addressSchema.optional(),
+  /** The whole address book; left out = unchanged. */
+  addresses: z.array(savedAddressSchema).max(10, "Up to 10 addresses").optional(),
 });
