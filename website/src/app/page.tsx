@@ -1,9 +1,9 @@
 import { CtaStrip, Faq, quoteLink } from "@/components/catalog/page-parts";
 import { Benefits, Hero, heroPicks } from "@/components/home/hero";
 import { LazyShelf } from "@/components/home/lazy-shelf";
-import { Brands, BundlesBand, CategoryShelf, CategoryTiles, Featured, HowItWorks, Industries, LatestGuides, WhyUs } from "@/components/home/sections";
+import { Brands, BundlesBand, CategoryShelf, CategoryTiles, Featured, HowItWorks, Industries, LatestGuides, WholesaleBand, WhyUs } from "@/components/home/sections";
 import type { CategoryCardData } from "@/components/home/category-icons";
-import { getCategories, getCategory, getIndustries, getNav, getPosts, getProducts, getSettings } from "@/lib/api";
+import { getCategories, getCategory, getIndustries, getNav, getPosts, getProducts, getSettings, getWholesale } from "@/lib/api";
 import type { SiteCategoriesResponse, SiteCategoryPage, SiteProductSummary } from "@/lib/contract";
 import { formatPrice } from "@/lib/price";
 import { BRAND_SEO } from "@/lib/seo-brands";
@@ -90,13 +90,14 @@ function featuredMix(pages: (SiteCategoryPage | null)[], skip: SiteProductSummar
 }
 
 export default async function HomePage() {
-  const [{ brand, home }, nav, { industries }, newest, guides, { categories }] = await Promise.all([
+  const [{ brand, home }, nav, { industries }, newest, guides, { categories }, wholesale] = await Promise.all([
     getSettings(),
     getNav(),
     getIndustries(),
     getProducts({ limit: 12 }),
     getPosts({ kind: "guides" }),
     getCategories(),
+    getWholesale({}),
   ]);
   // Every category with at least MIN_SHELF products gets its own rail (the live counts say which, so a short one never
   // flashes skeletons and then vanishes). The first is in the page HTML; the rest load as the visitor scrolls to them
@@ -128,6 +129,8 @@ export default async function HomePage() {
       <HowItWorks ctaLabel={brand.ctaLabel} />
       {shelf(2, 4)}
       <BundlesBand bundles={home.bundles} />
+      {/* bulk and export buyers (owner 2026-11-29: under the bundles band, not near the top) */}
+      <WholesaleBand count={wholesale.total} />
       {shelf(4)}
       <LatestGuides posts={guides.posts} />
       <WhyUs brand={brand} home={home} brandCount={nav.brands.length} />

@@ -1,7 +1,7 @@
 "use client";
 
 import { Minus, Plus, ShoppingCart, Trash2 } from "lucide-react";
-import Image from "next/image";
+import { SafeImage as Image } from "@/components/brand/safe-image";
 import Link from "next/link";
 import { Action } from "@/components/brand/action";
 import { cart, cartTotal, useCart } from "@/lib/cart";

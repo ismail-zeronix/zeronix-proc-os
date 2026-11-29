@@ -1,6 +1,6 @@
 import { ArrowRight, Check, Truck, Wrench } from "lucide-react";
 import type { Metadata } from "next";
-import Image from "next/image";
+import { SafeImage as Image } from "@/components/brand/safe-image";
 import Link from "next/link";
 import { CtaStrip, Faq, JsonLd, quoteLink } from "@/components/catalog/page-parts";
 import { GameFinder } from "@/components/gaming/game-finder";
@@ -83,7 +83,7 @@ export default async function GamingPage() {
             </div>
 
             <ul className="-mx-3 flex snap-x snap-mandatory gap-2.5 overflow-x-auto scroll-px-3 px-3 [scrollbar-width:none] sm:-mx-5 sm:scroll-px-5 sm:px-5 lg:mx-0 lg:grid lg:grid-cols-5 lg:gap-4 lg:overflow-visible lg:px-0 [&::-webkit-scrollbar]:hidden">
-              {SETUPS.map((s) => (
+              {SETUPS.map((s, i) => (
                 <li key={s.key} className="w-[46%] shrink-0 snap-start sm:w-[30%] lg:w-auto">
                   <Link
                     href={quoteLink({ category: "gaming-pcs" })}
@@ -92,7 +92,7 @@ export default async function GamingPage() {
                     className="group block overflow-hidden rounded-2xl bg-band-soft ring-1 ring-white/10 transition-[transform,box-shadow] duration-300 hover:-translate-y-1 hover:shadow-[0_18px_40px_-18px_rgb(200_255_0/0.45)] hover:ring-highlight/80"
                   >
                     <span className="relative block aspect-[360/479] overflow-hidden">
-                      <Image src={s.src} alt={s.name} fill priority sizes="(min-width: 1024px) 250px, (min-width: 640px) 30vw, 46vw" quality={75} className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]" />
+                      <Image src={s.src} alt={s.name} fill preload={i < 2} sizes="(min-width: 1024px) 250px, (min-width: 640px) 30vw, 46vw" quality={75} className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]" />
                     </span>
                     <span className="grid gap-0.5 px-3 py-2.5 sm:px-3.5 sm:py-3">
                       <span className="text-[0.6875rem] text-white/60 sm:text-xs">{s.hint}</span>

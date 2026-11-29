@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
-import Image from "next/image";
+import { SafeImage as Image } from "@/components/brand/safe-image";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Photo } from "@/components/brand/photo";
 import { cn } from "@/lib/utils";

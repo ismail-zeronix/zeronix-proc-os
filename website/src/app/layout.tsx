@@ -101,6 +101,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
             data-quick={`${brand.ctaLabel}|Which laptop suits my team?|Talk to a sales person`}
             data-popup-delay="45"
             data-popup-scroll="70"
+            data-mobile-dock="true"
           />
         )}
         {/* Google Tag Manager and Google Analytics 4 are ~360 KB of script: they load once the page has finished loading

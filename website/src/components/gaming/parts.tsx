@@ -1,7 +1,7 @@
 import type { Icon } from "@phosphor-icons/react";
 import { DesktopTower, GameController, GraphicsCard, Headset, Laptop, Monitor } from "@phosphor-icons/react/dist/ssr";
 import { ArrowRight } from "lucide-react";
-import Image from "next/image";
+import { SafeImage as Image } from "@/components/brand/safe-image";
 import Link from "next/link";
 import { AddToCart } from "@/components/store/cart-buttons";
 import type { SiteProductPage } from "@/lib/contract";

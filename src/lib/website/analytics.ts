@@ -93,6 +93,20 @@ export async function pruneEvents(): Promise<number> {
 
 // ---------- reading ----------
 
+/**
+ * All-time page views of each path (every source, from the daily rollups, so at most 15 minutes behind): the view
+ * count on blog and guide pages and in Website › Content. Paths without a view are left out (read them as 0).
+ */
+export async function viewsByPath(paths: string[]): Promise<Map<string, number>> {
+  if (!paths.length) return new Map();
+  const rows = await siteDb
+    .select({ path: D.path, views: sql<number>`sum(${D.value})::int` })
+    .from(D)
+    .where(and(inArray(D.path, [...new Set(paths)]), eq(D.source, "*"), eq(D.metric, "views")))
+    .groupBy(D.path);
+  return new Map(rows.map((r) => [r.path, r.views]));
+}
+
 export const RANGES = [7, 30, 90] as const;
 export type RangeDays = (typeof RANGES)[number];
 

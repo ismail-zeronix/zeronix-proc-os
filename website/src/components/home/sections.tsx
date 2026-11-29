@@ -82,17 +82,17 @@ export function Industries({ industries }: { industries: SiteIndustryCard[] }) {
   return (
     <Panel id="industries">
       <ShelfHeading title="Shop by industry" lead="IT matched to the way each kind of business works." href="/industries" linkLabel="View all" />
-      <ul className="-mx-3 grid auto-cols-[30%] grid-flow-col grid-rows-2 gap-2 overflow-x-auto px-3 [scrollbar-width:none] sm:mx-0 sm:grid-flow-row sm:grid-cols-4 sm:grid-rows-none sm:gap-3 sm:overflow-visible sm:px-0 lg:grid-cols-6 [&::-webkit-scrollbar]:hidden">
+      <ul className="-mx-3 grid auto-cols-[23%] grid-flow-col grid-rows-2 gap-1.5 overflow-x-auto px-3 [scrollbar-width:none] sm:mx-0 sm:grid-flow-row sm:grid-cols-4 sm:grid-rows-none sm:gap-3 sm:overflow-visible sm:px-0 lg:grid-cols-6 [&::-webkit-scrollbar]:hidden">
         {industries.slice(0, 12).map((x) => {
           const Glyph = INDUSTRY_ICONS[x.slug] ?? Briefcase;
           return (
             <li key={x.slug}>
               <Link
                 href={`/industries/${x.slug}`}
-                className="group flex aspect-[1/0.9] flex-col items-center justify-center gap-1.5 rounded-xl bg-brand-950 p-2 text-center text-white transition-[background-color,transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:bg-band-soft hover:shadow-lift sm:aspect-[1.1/1] sm:gap-2.5 sm:rounded-2xl sm:p-3 lg:aspect-[1.35/1]"
+                className="group flex aspect-square flex-col items-center justify-center gap-1 rounded-lg bg-brand-950 p-1.5 text-center text-white transition-[background-color,transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:bg-band-soft hover:shadow-lift sm:aspect-[1.1/1] sm:gap-2.5 sm:rounded-2xl sm:p-3 lg:aspect-[1.35/1]"
               >
-                <Glyph aria-hidden strokeWidth={1.5} className="size-7 text-white transition-transform duration-200 group-hover:scale-110 sm:size-9 lg:size-10 [&>*:last-child]:stroke-highlight" />
-                <span className="line-clamp-2 text-[0.6875rem] leading-tight font-bold sm:text-[0.8125rem] lg:text-sm">{x.name}</span>
+                <Glyph aria-hidden strokeWidth={1.5} className="size-5 text-white transition-transform duration-200 group-hover:scale-110 sm:size-9 lg:size-10 [&>*:last-child]:stroke-highlight" />
+                <span className="line-clamp-2 text-[0.625rem] leading-tight font-semibold sm:text-[0.8125rem] sm:font-bold lg:text-sm">{x.name}</span>
               </Link>
             </li>
           );
@@ -117,6 +117,30 @@ export function BundlesBand({ bundles }: { bundles: SiteHome["bundles"] }) {
             {bundles.cta}
           </Action>
         )}
+      </div>
+    </section>
+  );
+}
+
+/**
+ * The way in for bulk, reseller and export buyers: a deep purple band to /wholesale with the live size of the list
+ * (supplier stock of the last 14 days) when there is one.
+ */
+export function WholesaleBand({ count }: { count: number }) {
+  return (
+    <section className="container-site mt-1.5 sm:mt-3">
+      <div className="mark-corner grid gap-2 rounded-xl bg-band px-3.5 py-3 text-white sm:grid-cols-[1fr_auto] sm:items-center sm:gap-6 sm:px-7 sm:py-6">
+        <div className="min-w-0">
+          <p className="text-[0.625rem] font-semibold tracking-[0.08em] text-highlight uppercase sm:text-[0.6875rem]">Wholesale &amp; export</p>
+          <h2 className="mt-0.5 text-[0.9375rem] font-semibold sm:mt-1 sm:text-2xl">Buying 10, 100 or a container load?</h2>
+          <p className="mt-0.5 line-clamp-2 max-w-2xl text-xs text-white/85 sm:mt-1 sm:line-clamp-none sm:text-sm">
+            {count > 0 ? `${count} products on today's wholesale list` : "See today's wholesale list"}: laptops, desktops, monitors and networking from UAE stock, with
+            trade prices for resellers, companies and overseas buyers.
+          </p>
+        </div>
+        <Action href="/wholesale" variant="light" className="h-8 justify-self-start px-3 text-xs sm:h-11 sm:justify-self-auto sm:px-5 sm:text-sm" track="home-wholesale">
+          See the wholesale list
+        </Action>
       </div>
     </section>
   );

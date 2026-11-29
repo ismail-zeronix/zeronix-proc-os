@@ -1,7 +1,7 @@
 "use client";
 
 import { ReceiptText, ShieldCheck, ShoppingCart, Truck } from "lucide-react";
-import Image from "next/image";
+import { SafeImage as Image } from "@/components/brand/safe-image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";

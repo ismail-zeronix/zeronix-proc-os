@@ -84,26 +84,46 @@ export interface IdeaView {
   foundAt: Date;
 }
 
-/** Ideas for the Keyword ideas tab, most searched first; `status` "all" includes added and dismissed ones. */
-export async function listIdeas(opts: { market?: string; status?: "new" | "added" | "dismissed" | "all"; limit?: number }): Promise<{ rows: IdeaView[]; markets: { market: string; count: number }[] }> {
+/**
+ * One page of ideas for the Keyword ideas tab, most searched first, and how many there are; `status` "all" includes
+ * added and dismissed ones. `buyerOnly` (the buyer-words rule is in code, not SQL) reads up to 3000 and pages those.
+ */
+export async function listIdeas(opts: {
+  market?: string;
+  status?: "new" | "added" | "dismissed" | "all";
+  buyerOnly?: boolean;
+  limit?: number;
+  offset?: number;
+}): Promise<{ rows: IdeaView[]; total: number; markets: { market: string; count: number }[] }> {
   const where = [opts.market ? eq(I.market, opts.market) : undefined, opts.status && opts.status !== "all" ? eq(I.status, opts.status) : undefined].filter(Boolean);
-  const [rows, markets] = await Promise.all([
+  const limit = opts.limit ?? 50;
+  const offset = opts.offset ?? 0;
+  const [rows, markets, [{ total }]] = await Promise.all([
     siteDb
       .select()
       .from(I)
       .where(where.length ? and(...where) : undefined)
       .orderBy(desc(I.volume), I.keyword)
-      .limit(opts.limit ?? 300),
+      .limit(opts.buyerOnly ? 3000 : limit)
+      .offset(opts.buyerOnly ? 0 : offset),
     siteDb
       .select({ market: I.market, count: sql<number>`count(*)::int` })
       .from(I)
       .where(eq(I.status, "new"))
       .groupBy(I.market),
+    siteDb
+      .select({ total: sql<number>`count(*)::int` })
+      .from(I)
+      .where(where.length ? and(...where) : undefined),
   ]);
-  return {
-    rows: rows.map((r) => ({ ...r, change: trendChange(r.trend), signal: buyerSignal(r.keyword) })),
-    markets: markets.sort((a, b) => b.count - a.count),
-  };
+  let views: IdeaView[] = rows.map((r) => ({ ...r, change: trendChange(r.trend), signal: buyerSignal(r.keyword) }));
+  let count = total;
+  if (opts.buyerOnly) {
+    views = views.filter((r) => r.signal === "buyer");
+    count = views.length;
+    views = views.slice(offset, offset + limit);
+  }
+  return { rows: views, total: count, markets: markets.sort((a, b) => b.count - a.count) };
 }
 
 /** Adds ideas to the SEO plan (one keyword per country; ones already planned are linked, not duplicated). */
@@ -183,17 +203,21 @@ export async function findLinkGap(): Promise<{ prospects: number; competitors: n
 
 export type LinkStatus = "new" | "contacted" | "listed" | "skipped";
 
-export async function listLinkProspects(status?: LinkStatus | "all") {
+/** One page of link prospects (strongest first), the count per status, and the total for this status. */
+export async function listLinkProspects(status?: LinkStatus | "all", page: { limit?: number; offset?: number } = {}) {
   const [rows, counts] = await Promise.all([
     siteDb
       .select()
       .from(L)
       .where(status && status !== "all" ? eq(L.status, status) : undefined)
       .orderBy(desc(sql`jsonb_array_length(${L.competitors})`), desc(L.rank))
-      .limit(300),
+      .limit(page.limit ?? 50)
+      .offset(page.offset ?? 0),
     siteDb.select({ status: L.status, count: sql<number>`count(*)::int` }).from(L).groupBy(L.status),
   ]);
-  return { rows, counts: Object.fromEntries(counts.map((c) => [c.status, c.count])) as Partial<Record<LinkStatus, number>> };
+  const byStatus = Object.fromEntries(counts.map((c) => [c.status, c.count])) as Partial<Record<LinkStatus, number>>;
+  const total = status && status !== "all" ? (byStatus[status] ?? 0) : counts.reduce((n, c) => n + c.count, 0);
+  return { rows, counts: byStatus, total };
 }
 
 export async function updateLinkProspect(id: number, patch: { status?: LinkStatus; notes?: string }) {

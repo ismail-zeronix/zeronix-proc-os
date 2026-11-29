@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
+import { ChannelBand, SalesTeam } from "@/components/brand/sales-team";
+import { SisterBrands } from "@/components/brand/sister-brands";
+import { WHATSAPP_CHANNEL } from "@/lib/sales-team";
 import { Breadcrumbs, CtaStrip, quoteLink } from "@/components/catalog/page-parts";
 import { getPost, getSettings } from "@/lib/api";
 
@@ -23,7 +26,8 @@ export async function generateMetadata({ params }: PageProps<"/[page]">): Promis
 }
 
 export default async function CompanyPage({ params }: PageProps<"/[page]">) {
-  const [p, { brand }] = await Promise.all([getPost((await params).page), getSettings()]);
+  const slug = (await params).page;
+  const [p, { brand }] = await Promise.all([getPost(slug), getSettings()]);
   if (!p) notFound();
   if (p.type !== "page") permanentRedirect(p.path);
   return (
@@ -37,6 +41,16 @@ export default async function CompanyPage({ params }: PageProps<"/[page]">) {
         </div>
         <p className="text-sm text-muted-ink">Last updated {new Date(p.updatedAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}</p>
       </article>
+      {/* our sister brands under the About text (its body is written in the portal; this part is coded, with real links) */}
+      {slug === "about" && (
+        <>
+          <SisterBrands />
+          <section className="container-site grid gap-4 pb-6 sm:gap-6 lg:pb-10">
+            <SalesTeam title="Meet our sales team" lead="Talk directly to the person who handles your kind of order: bulk and regional, networking, corporate accounts or export." />
+            <ChannelBand href={brand.whatsappChannel ?? WHATSAPP_CHANNEL} />
+          </section>
+        </>
+      )}
       <CtaStrip title="Equipping a team?" text="Tell us your industry and how many people. We reply with a shortlist and B2B pricing, usually within a working day." quoteHref={quoteLink({})} label={brand.ctaLabel} />
     </>
   );

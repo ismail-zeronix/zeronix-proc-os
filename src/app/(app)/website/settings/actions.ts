@@ -26,6 +26,7 @@ const brandSchema = z.object({
   ctaLabel: text(40).min(2, "Enter the button text"),
   hours: text(120).optional(),
   mapUrl: z.union([z.literal(""), z.string().trim().regex(/^https:\/\/\S+$/, "The map link must start with https://")]).optional(),
+  whatsappChannel: z.union([z.literal(""), z.string().trim().regex(/^https:\/\/(www\.)?whatsapp\.com\/channel\/\S+$/, "The WhatsApp Channel link looks like https://whatsapp.com/channel/...")]).optional(),
   profiles: text(1500)
     .optional()
     .refine((v) => !v || v.split(/\s+/).every((u) => /^https:\/\/\S+$/.test(u)), "Each company profile link must start with https://"),

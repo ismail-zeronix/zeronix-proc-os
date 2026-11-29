@@ -1,13 +1,12 @@
-import Image from "next/image";
-import { LogoMark } from "./logo";
+import { ImagePlaceholder, SafeImage } from "./safe-image";
 import { cn } from "@/lib/utils";
 
 const RATIO = { "16:9": "aspect-video", "4:5": "aspect-[4/5]", "4:3": "aspect-[4/3]", "3:2": "aspect-[3/2]", "1:1": "aspect-square", "21:9": "aspect-[21/9]" } as const;
 export type PhotoRatio = keyof typeof RATIO;
 
 /**
- * A rounded photo. Until a real picture is uploaded it shows a quiet brand tile (logo mark and the subject), which looks
- * finished to visitors while still telling the owner what belongs there. `fill` lets the parent decide the size instead.
+ * A rounded photo. With no picture, or one that fails to load, it shows the brand placeholder (logo mark and the
+ * subject on a soft violet tint), which looks finished to visitors while still telling the owner what belongs there. `fill` lets the parent decide the size instead.
  */
 export function Photo({
   src,
@@ -32,29 +31,14 @@ export function Photo({
   className?: string;
 }) {
   const box = cn("relative overflow-hidden rounded-inner", !fill && RATIO[ratio], fill && "h-full w-full", className);
-  if (src) {
-    return (
-      <div className={box}>
-        <Image src={src} alt={subject} fill sizes={sizes} preload={priority} quality={60} className="object-cover" />
-      </div>
-    );
-  }
-  // No picture yet: a finished-looking brand tile (logo mark and the subject, quietly), never a striped "photo slot".
+  // a missing picture and one that fails to load look the same: the brand placeholder (safe-image.tsx)
   return (
-    <div
-      role="img"
-      aria-label={subject}
-      className={cn(
-        box,
-        "grid p-5 text-center",
-        slotAt === "end" ? "place-items-end" : "place-items-center",
-        tone === "dark" ? "bg-band-soft text-white/55" : "bg-canvas text-ink/40 ring-1 ring-line/60 ring-inset",
+    <div className={box}>
+      {src ? (
+        <SafeImage src={src} alt={subject} fill sizes={sizes} preload={priority} quality={60} tone={tone} className="object-cover" />
+      ) : (
+        <ImagePlaceholder label={subject} tone={tone} className={slotAt === "end" ? "place-items-end" : undefined} />
       )}
-    >
-      <span className="grid max-w-[16rem] justify-items-center gap-2.5">
-        <LogoMark inverse={tone === "dark"} className="h-8 w-auto opacity-80" />
-        <span className="line-clamp-2 text-xs leading-snug font-semibold">{subject}</span>
-      </span>
     </div>
   );
 }

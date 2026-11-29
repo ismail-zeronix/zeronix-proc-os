@@ -1,9 +1,15 @@
-import { ChevronDown, Clock, Mail, MapPin, MessageCircle, Phone } from "lucide-react";
+import { ChevronDown, Clock, Mail, MapPin, Megaphone, MessageCircle, Phone } from "lucide-react";
+import { WHATSAPP_CHANNEL } from "@/lib/sales-team";
 import Link from "next/link";
 import type { SiteBrand, SiteIconLink, SiteNavResponse } from "@/lib/contract";
 import { Logo } from "@/components/brand/logo";
 import { profileLinks, readableHours } from "@/lib/seo";
 import { SocialLinks } from "./social-links";
+
+const SISTER_BRANDS = [
+  { name: "EazyTime", href: "https://eazytime.app/", kind: "time and attendance software" },
+  { name: "biometricdevice.ae", href: "https://biometricdevice.ae/", kind: "biometric attendance and access control" },
+];
 
 const EMIRATES = ["Dubai", "Abu Dhabi", "Sharjah", "Ajman", "Ras Al Khaimah", "Fujairah", "Umm Al Quwain"];
 
@@ -64,6 +70,7 @@ const contact = "inline-flex h-10 items-center gap-2 rounded-lg border border-li
  */
 export function Footer({ brand, nav, services }: { brand: SiteBrand; nav: SiteNavResponse; services: SiteIconLink[] }) {
   const wa = brand.whatsapp.replace(/\D/g, "");
+  const channel = brand.whatsappChannel ?? WHATSAPP_CHANNEL;
   const groups = [
     { title: "Products", links: nav.categories.map((c) => ({ href: `/products/${c.slug}`, label: c.name })) },
     { title: "Services", links: services.map((x) => ({ href: x.href, label: x.label })) },
@@ -72,6 +79,7 @@ export function Footer({ brand, nav, services }: { brand: SiteBrand; nav: SiteNa
       title: "Company",
       links: [
         { href: "/about", label: "About us" },
+        { href: "/wholesale", label: "Wholesale price list" },
         { href: "/guides", label: "Buying guides" },
         { href: "/blog", label: "Blog" },
         { href: "/quote", label: brand.ctaLabel },
@@ -106,6 +114,13 @@ export function Footer({ brand, nav, services }: { brand: SiteBrand; nav: SiteNa
                 </a>
               </li>
             )}
+            {channel && (
+              <li>
+                <a href={channel} className={contact} target="_blank" rel="noreferrer" data-track="whatsapp-channel">
+                  <Megaphone className="size-4" /> Daily stock updates
+                </a>
+              </li>
+            )}
             {brand.email && (
               <li>
                 <a href={`mailto:${brand.email}`} className={contact}>
@@ -136,6 +151,22 @@ export function Footer({ brand, nav, services }: { brand: SiteBrand; nav: SiteNa
               {i < EMIRATES.length - 1 ? "," : ""}
             </span>
           ))}
+        </p>
+
+        {/* sister brands of Zeronix Technology LLC: followed links (backlinks), also shown with a brief on /about */}
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-line py-5 text-xs text-muted-ink">
+          Our other brands:
+          {SISTER_BRANDS.map((s, i) => (
+            <span key={s.href}>
+              <a href={s.href} target="_blank" rel="noopener" className="font-medium text-ink hover:text-brand-900">
+                {s.name}
+              </a>{" "}
+              ({s.kind}){i < SISTER_BRANDS.length - 1 ? " ·" : ""}
+            </span>
+          ))}
+          <Link href="/about#sister-brands" className="text-brand-900 hover:underline">
+            More
+          </Link>
         </p>
 
         <div className="flex flex-col gap-3 border-t border-line py-5 lg:flex-row lg:items-center lg:justify-between">
