@@ -21,38 +21,102 @@ const TABS = [
  * count. When the chat would have popped up, the tab rings a bell for a few seconds instead, without opening anything.
  * The cart stays in the header.
  */
+/** A soft two-note chime (Web Audio, no file to load); browsers allow it once the visitor has tapped the page. */
+function chime() {
+  try {
+    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctx) return;
+    const ctx = new Ctx();
+    [880, 1318.5].forEach((hz, i) => {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = "sine";
+      o.frequency.value = hz;
+      const t = ctx.currentTime + i * 0.16;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.18, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
+      o.connect(g).connect(ctx.destination);
+      o.start(t);
+      o.stop(t + 0.5);
+    });
+    setTimeout(() => void ctx.close(), 1200);
+  } catch {
+    /* no sound: fine */
+  }
+}
+
+const WAITING_KEY = "zx-chat-waiting";
+
 function useDockedChat() {
   const [ready, setReady] = useState(false);
   const [unread, setUnread] = useState(0);
   const [ringing, setRinging] = useState(false);
   useEffect(() => {
     let stop = 0;
-    const ring = () => {
+    let again = 0;
+    let rings = 0;
+    const ring = (sound: boolean) => {
       setRinging(true);
+      if (sound) chime();
       clearTimeout(stop);
-      stop = window.setTimeout(() => setRinging(false), 4500);
+      stop = window.setTimeout(() => setRinging(false), 3500);
+    };
+    // until the chat is opened, the bell swings again every 15 seconds, four times at most (quietly after the first)
+    const keepRinging = () => {
+      clearInterval(again);
+      rings = 0;
+      again = window.setInterval(() => {
+        if (++rings > 4) return clearInterval(again);
+        ring(false);
+      }, 15000);
     };
     const onUnread = (e: Event) => {
       const n = Number((e as CustomEvent).detail) || 0;
-      setUnread(n);
-      if (n > 0) ring();
+      setUnread((was) => Math.max(n, n === 0 ? 0 : was));
+      if (n > 0) {
+        ring(false); // the widget plays its own sound for a reply
+        keepRinging();
+      } else {
+        clearInterval(again);
+        sessionStorage.removeItem(WAITING_KEY);
+      }
+    };
+    // the chat would have popped up: a "1" (our welcome message is waiting), a chime and the bell
+    const onNudge = () => {
+      sessionStorage.setItem(WAITING_KEY, "1");
+      setUnread((n) => Math.max(n, 1));
+      ring(true);
+      keepRinging();
     };
     const poll = window.setInterval(() => {
       if (!window.ZeronixChat) return;
       setReady(true);
-      setUnread(window.ZeronixChat.unread?.() ?? 0);
+      const waiting = sessionStorage.getItem(WAITING_KEY) ? 1 : 0;
+      setUnread(Math.max(window.ZeronixChat.unread?.() ?? 0, waiting));
       clearInterval(poll);
     }, 1000);
     window.addEventListener("zeronix-chat:unread", onUnread);
-    window.addEventListener("zeronix-chat:nudge", ring);
+    window.addEventListener("zeronix-chat:nudge", onNudge);
     return () => {
       clearInterval(poll);
+      clearInterval(again);
       clearTimeout(stop);
       window.removeEventListener("zeronix-chat:unread", onUnread);
-      window.removeEventListener("zeronix-chat:nudge", ring);
+      window.removeEventListener("zeronix-chat:nudge", onNudge);
     };
   }, []);
-  return { ready, unread, ringing, open: () => (setRinging(false), window.ZeronixChat?.open({ context: { page: location.pathname, from: "tab-bar" } })) };
+  return {
+    ready,
+    unread,
+    ringing,
+    open: () => {
+      setRinging(false);
+      setUnread(0);
+      sessionStorage.removeItem(WAITING_KEY);
+      window.ZeronixChat?.open({ context: { page: location.pathname, from: "tab-bar" } });
+    },
+  };
 }
 
 /** Pages with their own bottom action or a form to finish: a product page (buy bar), checkout and the quote form. */
@@ -69,6 +133,8 @@ export function BottomBar() {
   const n = useCart().reduce((s, i) => s + i.qty, 0);
   const chat = useDockedChat();
   const [tucked, setTucked] = useState(false);
+  // the bar slides back into view while the chat bell rings
+  if (chat.ringing && tucked) setTucked(false);
 
   // a new page always starts with the bar showing (set during render, React's pattern for state that follows a prop)
   const [seenPath, setSeenPath] = useState(pathname);

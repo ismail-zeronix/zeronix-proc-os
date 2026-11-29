@@ -57,6 +57,13 @@
       "when": 1795951541420,
       "tag": "0007_seo_markets",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795967845977,
+      "tag": "0008_customer_addresses_order_location",
+      "breakpoints": true
     }
   ]
 }

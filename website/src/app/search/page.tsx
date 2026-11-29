@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { Search } from "lucide-react";
 import Link from "next/link";
-import { Breadcrumbs, ProductGrid } from "@/components/catalog/page-parts";
+import { PagedProducts, pageParam } from "@/components/catalog/paged-products";
+import { Breadcrumbs } from "@/components/catalog/page-parts";
 import { getSearch } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -50,7 +51,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
           ))}
         </nav>
       )}
-      {products.length > 0 && <ProductGrid products={products} />}
+      {products.length > 0 && <PagedProducts products={products} page={pageParam(sp.page)} href={(n) => `/search?${new URLSearchParams({ q: String(sp.q ?? ""), ...(n > 1 ? { page: String(n) } : {}) })}`} label="Search result pages" />}
       {posts.length > 0 && (
         <section className="grid gap-2">
           <h2 className="text-base font-semibold">Guides and services</h2>

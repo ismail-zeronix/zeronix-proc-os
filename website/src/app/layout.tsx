@@ -6,6 +6,7 @@ import { Tracker } from "@/components/analytics/tracker";
 import { Footer } from "@/components/layout/footer";
 import { BottomBar } from "@/components/layout/bottom-bar";
 import { Header } from "@/components/layout/header";
+import { SmoothAnchors } from "@/components/layout/smooth-anchors";
 import { SwRegister } from "@/components/layout/sw-register";
 import { getNav, getSettings } from "@/lib/api";
 import { SITE_URL } from "@/lib/defaults";
@@ -88,6 +89,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         <SwRegister />
         <JsonLd data={siteJsonLd(brand)} />
         <Tracker />
+        <SmoothAnchors />
         <WebMcp />
         {/* the portal's chat widget (the portal's widget/README.md), in the brand colours; chats are tagged with this site */}
         {process.env.PORTAL_PUBLIC_URL && (

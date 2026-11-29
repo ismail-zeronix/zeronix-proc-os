@@ -3,6 +3,7 @@ import { ClipboardText, Cpu, Desktop, GameController, HardDrives, Key, Keyboard,
 import Link from "next/link";
 import { isGamingCategory } from "@/lib/gaming";
 import { cn } from "@/lib/utils";
+import { IntroScroll } from "./intro-scroll";
 
 /** One category entry for the home page (a category, or a brand within a category, "Dell desktops"). */
 export interface CategoryCardData {
@@ -43,8 +44,8 @@ interface Tile {
 }
 
 /**
- * "Shop by category" as icon tiles (no photos). Phones: two rows of five, swipe for more. Desktop (owner 2026-11-29):
- * two even rows filled left to right, Soft Violet tiles with Royal Violet icons that fill violet on hover; Gaming is
+ * "Shop by category" as icon tiles (no photos). Phones: two rows of five, swipe for more. Desktop (owner 2026-11-29,
+ * second pass): one row that scrolls sideways and glides to the middle once (IntroScroll), Soft Violet tiles with Royal Violet icons that fill violet on hover; Gaming is
  * the Deep Purple tile with a lime icon. After the categories come "All products", "IT services" and "Bulk quote".
  */
 export function CategoryIcons({ cards, ctaLabel }: { cards: CategoryCardData[]; ctaLabel: string }) {
@@ -58,10 +59,9 @@ export function CategoryIcons({ cards, ctaLabel }: { cards: CategoryCardData[]; 
     { href: "/quote", label: ctaLabel.length > 14 ? "Bulk quote" : ctaLabel, Glyph: ClipboardText },
   ];
   return (
-    <ul
-      aria-label="Product categories"
-      style={{ "--cols": Math.ceil(tiles.length / 2) } as React.CSSProperties}
-      className="-mx-3 grid auto-cols-[calc((100%-4*0.25rem)/5)] grid-flow-col grid-rows-2 gap-x-1 gap-y-2.5 overflow-x-auto px-3 [scrollbar-width:none] sm:-mx-5 sm:auto-cols-[5.5rem] sm:px-5 lg:mx-0 lg:grid-flow-row lg:grid-cols-[repeat(var(--cols),minmax(0,1fr))] lg:grid-rows-none lg:gap-x-3 lg:gap-y-5 lg:overflow-visible lg:px-0 [&::-webkit-scrollbar]:hidden"
+    <IntroScroll
+      label="Product categories"
+      className="-mx-3 grid auto-cols-[calc((100%-4*0.25rem)/5)] grid-flow-col grid-rows-2 gap-x-1 gap-y-2.5 overflow-x-auto px-3 [scrollbar-width:none] sm:-mx-5 sm:auto-cols-[5.5rem] sm:px-5 lg:mx-0 lg:auto-cols-[6.5rem] lg:grid-rows-1 lg:gap-x-3 lg:px-1 lg:py-1 xl:auto-cols-[7rem] [&::-webkit-scrollbar]:hidden"
     >
       {tiles.map((t) => (
         <li key={t.href}>
@@ -73,6 +73,6 @@ export function CategoryIcons({ cards, ctaLabel }: { cards: CategoryCardData[]; 
           </Link>
         </li>
       ))}
-    </ul>
+    </IntroScroll>
   );
 }

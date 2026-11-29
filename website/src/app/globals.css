@@ -477,3 +477,40 @@
   60% { transform: rotate(-6deg); }
   75% { transform: rotate(3deg); }
 }
+
+
+/* the "placing your order" screen (components/store/placing-order.tsx): a light sweeping through the words, the
+   brand mark breathing, and three dots typing */
+.placing-text {
+  background: linear-gradient(90deg, rgb(255 255 255 / 0.55) 0%, #fff 40%, var(--zx-highlight) 50%, #fff 60%, rgb(255 255 255 / 0.55) 100%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: placing-sweep 1.8s linear infinite;
+}
+.placing-dots::after {
+  content: "";
+  animation: placing-dots 1.2s steps(4) infinite;
+}
+@keyframes placing-sweep {
+  from { background-position: 120% 0; }
+  to { background-position: -120% 0; }
+}
+@keyframes placing-dots {
+  0% { content: ""; }
+  25% { content: "."; }
+  50% { content: ".."; }
+  75%, 100% { content: "..."; }
+}
+@keyframes placing-breathe {
+  0%, 100% { transform: scale(1); opacity: 0.9; }
+  50% { transform: scale(1.08); opacity: 1; }
+}
+@keyframes placing-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .placing-text { animation: none; color: #fff; background: none; }
+}

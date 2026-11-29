@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Action } from "@/components/brand/action";
-import { CtaStrip, JsonLd, PageHero, ProductGrid, quoteLink } from "@/components/catalog/page-parts";
+import { PagedProducts, pageParam } from "@/components/catalog/paged-products";
+import { CtaStrip, JsonLd, PageHero, quoteLink } from "@/components/catalog/page-parts";
 import { BuyingLead, ChipLinks, CompareTable } from "@/components/catalog/seo-blocks";
 import { getBrand, getSettings } from "@/lib/api";
 import { SITE_URL } from "@/lib/defaults";
@@ -34,8 +35,9 @@ export async function generateMetadata({ params }: PageProps<"/brands/[slug]/[ca
 }
 
 /** "HP business laptops", "Dell workstations", "Lenovo servers": the brand's range in one category, with its own text. */
-export default async function BrandCategoryPage({ params }: PageProps<"/brands/[slug]/[category]">) {
+export default async function BrandCategoryPage({ params, searchParams }: PageProps<"/brands/[slug]/[category]">) {
   const { slug, category } = await params;
+  const page = pageParam((await searchParams).page);
   const [x, { brand }] = await Promise.all([load(slug, category), getSettings()]);
   if (!x) notFound();
   const { b, pair, products } = x;
@@ -62,7 +64,7 @@ export default async function BrandCategoryPage({ params }: PageProps<"/brands/[
       <BuyingLead paragraphs={[pair.text]} />
       <section className="container-site py-4 sm:py-6">
         {products.length ? (
-          <ProductGrid products={products} />
+          <PagedProducts products={products} page={page} href={(n) => (n === 1 ? `/brands/${slug}/${category}` : `/brands/${slug}/${category}?page=${n}`)} />
         ) : (
           <p className="rounded-card bg-panel p-6 text-muted-ink">
             {pair.heading} are being added to the site. We supply the full range: ask us for any model and we send B2B pricing.

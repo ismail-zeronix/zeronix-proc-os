@@ -1,7 +1,8 @@
 import { CtaStrip, Faq, quoteLink } from "@/components/catalog/page-parts";
 import { Benefits, Hero, heroPicks } from "@/components/home/hero";
+import { KeywordLinks } from "@/components/home/keyword-links";
 import { LazyShelf } from "@/components/home/lazy-shelf";
-import { Brands, BundlesBand, CategoryShelf, CategoryTiles, Featured, HowItWorks, Industries, LatestGuides, WholesaleBand, WhyUs } from "@/components/home/sections";
+import { Brands, CategoryShelf, CategoryTiles, Featured, HowItWorks, Industries, LatestGuides, WholesaleBand, WhyUs } from "@/components/home/sections";
 import type { CategoryCardData } from "@/components/home/category-icons";
 import { getCategories, getCategory, getIndustries, getNav, getPosts, getProducts, getSettings, getWholesale } from "@/lib/api";
 import type { SiteCategoriesResponse, SiteCategoryPage, SiteProductSummary } from "@/lib/contract";
@@ -128,14 +129,15 @@ export default async function HomePage() {
       {shelf(0, 2)}
       <HowItWorks ctaLabel={brand.ctaLabel} />
       {shelf(2, 4)}
-      <BundlesBand bundles={home.bundles} />
-      {/* bulk and export buyers (owner 2026-11-29: under the bundles band, not near the top) */}
+      {/* bulk and export buyers (owner 2026-11-29: replaces the bundles band, which sat right next to it) */}
       <WholesaleBand count={wholesale.total} />
       {shelf(4)}
       <LatestGuides posts={guides.posts} />
       <WhyUs brand={brand} home={home} brandCount={nav.brands.length} />
       <Faq items={homeFaq(brand.name)} />
       <CtaStrip title={home.ctaBand.title} text={home.ctaBand.text} quoteHref={quoteLink({})} label={brand.ctaLabel} />
+      {/* the searches we want to be found for, and every country we ship to (above the footer) */}
+      <KeywordLinks categories={nav.categories} />
     </div>
   );
 }

@@ -3,7 +3,7 @@ import { createHash, createHmac, randomInt, timingSafeEqual } from "node:crypto"
 import { and, desc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
 import { jwtVerify, SignJWT } from "jose";
 import { siteDb, siteSchema } from "@/db/site";
-import { DELIVERY_DEFAULTS, deliveryFee, orderNumber, orderTotals, STORE_DEFAULTS, type CheckoutInput, type OrderLine, type OrderStatus, type SiteAddress, type StoreSettings } from "./store-core";
+import { DELIVERY_DEFAULTS, deliveryFee, orderNumber, orderTotals, STORE_DEFAULTS, type CheckoutInput, type OrderLine, type OrderStatus, type SavedAddress, type SiteAddress, type StoreSettings } from "./store-core";
 import { nomodCheckoutBody, returnUrl } from "./nomod-core";
 import { createCheckout, getCheckout, NomodError, nomodConfigured } from "./nomod";
 import { loginCodeEmail, MAIL_STATUSES, orderPlacedEmail, orderStatusEmail, staffOrderEmail, type MailOrder, type MailStatus } from "./store-email-core";
@@ -125,8 +125,28 @@ export async function getCustomer(id: number) {
   return c ?? null;
 }
 
-export async function updateCustomer(id: number, v: { name: string; phone: string; company: string; trn: string; address: SiteAddress }) {
-  await siteDb.update(S.siteCustomers).set(v).where(eq(S.siteCustomers.id, id));
+/** The address book, or the one older address as a book of one (customers from before 2026-11-29). */
+/** An address as stored (the emirate was checked against the list when it was saved). */
+export type BookAddress = Omit<SavedAddress, "emirate"> & { emirate: string };
+
+export function addressBook(c: { address: { emirate: string; area: string; street: string }; addresses: BookAddress[] }): BookAddress[] {
+  if (c.addresses.length) return c.addresses;
+  const a = c.address;
+  return a.emirate ? [{ id: "a1", label: "Address", emirate: a.emirate, area: a.area, street: a.street, isDefault: true }] : [];
+}
+
+export async function updateCustomer(id: number, v: { name: string; phone: string; company: string; trn: string; address?: SiteAddress; addresses?: BookAddress[] }) {
+  const set: Partial<typeof S.siteCustomers.$inferInsert> = { name: v.name, phone: v.phone, company: v.company, trn: v.trn };
+  if (v.addresses) {
+    // exactly one default (the first when none is marked), and the old single address follows it
+    const book = v.addresses.map((a, i) => ({ ...a, isDefault: v.addresses!.some((x) => x.isDefault) ? a.isDefault : i === 0 }));
+    let seen = false;
+    for (const a of book) if (a.isDefault) a.isDefault = seen ? false : (seen = true);
+    const d = book.find((a) => a.isDefault);
+    set.addresses = book;
+    set.address = d ? { emirate: d.emirate, area: d.area, street: d.street } : { emirate: "", area: "", street: "" };
+  } else if (v.address) set.address = v.address;
+  await siteDb.update(S.siteCustomers).set(set).where(eq(S.siteCustomers.id, id));
 }
 
 export async function customerOrders(customerId: number) {
@@ -198,6 +218,7 @@ export async function placeOrder(
         deliveryFee: fee,
         ...totals,
         notes: input.notes,
+        location: input.location ? { ...input.location, at: new Date().toISOString() } : null,
         site,
       })
       .returning({ id: S.siteOrders.id });
@@ -205,6 +226,18 @@ export async function placeOrder(
     await tx.update(S.siteOrders).set({ number }).where(eq(S.siteOrders.id, row.id));
     return { id: row.id, number };
   });
+  if (customerId && input.delivery === "delivery" && input.address.emirate) {
+    // a new delivery address goes into the address book (the first one becomes the default)
+    const c = await getCustomer(customerId);
+    if (c) {
+      const book = addressBook(c);
+      const same = (a: BookAddress) => a.emirate === input.address.emirate && a.area.toLowerCase() === input.address.area.toLowerCase() && a.street.toLowerCase() === input.address.street.toLowerCase();
+      if (!book.some(same) && book.length < 10) {
+        const next: BookAddress[] = [...book, { id: `a${Date.now().toString(36)}`, label: book.length ? "Delivery" : "Address", emirate: input.address.emirate, area: input.address.area, street: input.address.street, isDefault: !book.length }];
+        await updateCustomer(customerId, { name: c.name, phone: c.phone, company: c.company, trn: c.trn, addresses: next });
+      }
+    }
+  }
   if (customerId) {
     // the profile fills in from the first order, so the next checkout is quicker
     await siteDb

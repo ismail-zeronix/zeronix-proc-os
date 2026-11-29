@@ -21,7 +21,7 @@ import { EMIRATE_PAGES } from "@/lib/seo-emirates";
 import { cn } from "@/lib/utils";
 
 /** Products per page: four rows of the desktop grid. */
-const PER_PAGE = 24;
+const PER_PAGE = 15; // owner 2026-11-29: never more than 15 cards at once (was 24)
 
 type Query = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : undefined);
@@ -156,13 +156,7 @@ export default async function CategoryPage({ params, searchParams }: PageProps<"
         photo={photo}
         mosaic={mosaic}
         photoSubject={mosaic?.length === 4 ? undefined : `${c.name}: product shot on a light background`}
-        actions={
-          <Action href={quoteLink({ category: c.slug })} size="lg">
-            {brand.ctaLabel}
-          </Action>
-        }
       />
-      {landing && seo && <BuyingLead paragraphs={seo.lead} title={`Choosing ${c.name.toLowerCase()} for your business`} />}
       {landing && isVc(c.slug) && (
         <nav aria-label="Meeting room hardware" className="container-site grid gap-2.5 pt-3 sm:pt-5">
           <ChipLinks
@@ -224,6 +218,8 @@ export default async function CategoryPage({ params, searchParams }: PageProps<"
         </div>
       </section>
 
+      {/* the buying advice comes after the products (owner 2026-11-29: products first, under the page header) */}
+      {landing && seo && <BuyingLead paragraphs={seo.lead} title={`Choosing ${c.name.toLowerCase()} for your business`} />}
       {landing && fromKinds.length > 0 && (
         <section className="container-site py-4 sm:py-6">
           <h2 className="text-h2">Featured meeting room products</h2>
