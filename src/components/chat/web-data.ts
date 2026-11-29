@@ -1,9 +1,10 @@
 "use client";
 
-import { useQuery, type QueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery, type QueryClient } from "@tanstack/react-query";
 import { create } from "zustand";
 import type { ChatEvent, ChatPrefsView } from "@/lib/chat/types";
-import type { WebChatSummary, WebMessage, WebVisitorInfo } from "@/lib/webchat/types";
+import type { WebAgentCard } from "@/lib/webchat/replies";
+import type { WebBlock, WebChatSummary, WebFacets, WebListFilter, WebMessage, WebVisitorInfo } from "@/lib/webchat/types";
 import { chime, prefsKey } from "./alerts";
 import { firstFromBoot } from "./boot";
 
@@ -13,17 +14,23 @@ export interface WebList {
   ring: "visitors" | "leads" | "off";
   /** I answer website chats (I have the CRM app). */
   agent: boolean;
+  /** My name and contact details, for "Share my contact". */
+  card: WebAgentCard | null;
 }
 
 export interface WebThread {
   messages: WebMessage[];
   info: WebVisitorInfo;
+  /** Its list row (for chats the live list no longer holds). */
+  summary: WebChatSummary | null;
 }
 
 // under ["chat"], so a reconnect's re-read covers these too
 export const webKeys = {
   list: ["chat", "web"] as const,
   thread: (id: number) => ["chat", "web", id] as const,
+  page: ["chat", "web", "page"] as const,
+  filters: ["chat", "web", "filters"] as const,
 };
 
 async function getJson<T>(url: string): Promise<T> {
@@ -44,6 +51,29 @@ export function useWebChats() {
 
 export function useWebThread(id: number) {
   return useQuery({ queryKey: webKeys.thread(id), queryFn: () => getJson<WebThread>(`/api/chat/web/${id}`), staleTime: Infinity });
+}
+
+/** The Chat app's full Website list: filtered on the server, 50 rows a page ("Show more"). */
+export function useWebPage(f: WebListFilter) {
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(f)) if (v !== undefined && v !== "" && v !== false) params.set(k, v === true ? "1" : String(v));
+  return useInfiniteQuery({
+    queryKey: [...webKeys.page, params.toString()],
+    queryFn: ({ pageParam }) => {
+      const p = new URLSearchParams(params);
+      p.set("offset", String(pageParam));
+      return getJson<{ chats: WebChatSummary[]; more: boolean }>(`/api/chat/web/page?${p}`);
+    },
+    initialPageParam: 0,
+    getNextPageParam: (last, all) => (last.more ? all.reduce((n, pg) => n + pg.chats.length, 0) : undefined),
+    placeholderData: keepPreviousData,
+    refetchInterval: 60_000,
+  });
+}
+
+/** The filter menus' choices and the block list. */
+export function useWebFilters(enabled = true) {
+  return useQuery({ queryKey: webKeys.filters, queryFn: () => getJson<{ facets: WebFacets; blocks: WebBlock[] }>("/api/chat/web/filters"), staleTime: 5 * 60_000, enabled });
 }
 
 /** Which website chat is on screen now (its lines do not chime). */
@@ -75,6 +105,7 @@ export function handleWebEvent(qc: QueryClient, evt: Extract<ChatEvent, { t: `we
   switch (evt.t) {
     case "web.update":
       void qc.invalidateQueries({ queryKey: webKeys.list, exact: true });
+      void qc.invalidateQueries({ queryKey: webKeys.page });
       // the visitor panel (location found, a click on the site, a partial lead): re-read if it is open
       void qc.invalidateQueries({ queryKey: webKeys.thread(evt.chatId), exact: true });
       break;
@@ -82,6 +113,7 @@ export function handleWebEvent(qc: QueryClient, evt: Extract<ChatEvent, { t: `we
       const m = evt.message;
       addWebMessage(qc, m);
       void qc.invalidateQueries({ queryKey: webKeys.list, exact: true });
+      void qc.invalidateQueries({ queryKey: webKeys.page });
       if (m.sender !== "visitor") break;
       useWebTyping.setState((s) => ({ until: { ...s.until, [m.chatId]: 0 }, text: { ...s.text, [m.chatId]: "" } }));
       // a line on my chat that I am not looking at

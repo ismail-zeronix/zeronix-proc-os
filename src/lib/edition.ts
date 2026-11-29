@@ -46,6 +46,8 @@ export const ZERONIX_ONLY_PATHS = [
   "/api/site/",
   // the live chat on Zeronix's websites: Chat › Website chats, the widget script and its public endpoints
   "/chat/website",
+  "/api/chat/web/page",
+  "/api/chat/web/filters",
   "/widget/",
   "/api/widget/",
 ];

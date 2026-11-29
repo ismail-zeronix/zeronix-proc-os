@@ -1825,9 +1825,32 @@ export const webChats = pgTable(
     draftAt: timestamp("draft_at", { withTimezone: true }),
     /** Phone, WhatsApp and email link clicks, downloads and copies on the site (last 100). */
     events: jsonb("events").$type<WebSiteEvent[]>().notNull().default([]),
+    /** An agent let this visitor chat without the lead form (they share their details later, when they are ready). */
+    formOff: boolean("form_off").notNull().default(false),
+    /** When the agent last asked for their details in the chat (the widget then shows an optional details card). */
+    detailsAskedAt: timestamp("details_asked_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("web_chats_status_idx").on(t.status, t.lastMessageAt), index("web_chats_agent_idx").on(t.agentId), index("web_chats_visitor_idx").on(t.visitorKey)],
+);
+
+/** IP addresses and browsers the website chat no longer opens for (visitors who are not genuine). */
+export const webBlocks = pgTable(
+  "web_blocks",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: orgId(),
+    /** "" when a browser is blocked instead. */
+    ip: text("ip").notNull().default(""),
+    /** The browser's own id (web_chats.visitor_key), when a browser is blocked. */
+    visitorKey: text("visitor_key"),
+    reason: text("reason").notNull().default(""),
+    /** The chat it was blocked from. */
+    chatId: integer("chat_id").references(() => webChats.id, { onDelete: "set null" }),
+    userId: integer("user_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("web_blocks_ip_idx").on(t.ip), index("web_blocks_visitor_idx").on(t.visitorKey), orgPolicy()],
 );
 
 /** A line in a website chat: from the visitor, from the agent, or written by the portal ("Ismail joined"). */

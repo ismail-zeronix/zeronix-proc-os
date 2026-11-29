@@ -163,7 +163,7 @@ function SiteActions({ events }: { events: WebSiteEvent[] }) {
 export function WebVisitorPanel({ id }: { id: number }) {
   const web = useWebChats();
   const thread = useWebThread(id);
-  const chat = web.data?.chats.find((c) => c.id === id);
+  const chat = web.data?.chats.find((c) => c.id === id) ?? thread.data?.summary ?? undefined;
   const info = thread.data?.info;
   if (!chat) return null;
   const client = info?.client ?? null;
@@ -244,6 +244,12 @@ export function WebVisitorPanel({ id }: { id: number }) {
             </ul>
           ) : (
             <p className="text-xs text-muted-foreground">Nothing yet: rises as they read pages, come back, click to call or leave their details.</p>
+          )}
+          {info?.record && info.record.chats > 1 && (
+            <p className={`text-xs ${info.record.engaged === 0 && info.record.chats >= 3 ? "font-medium text-amber-800 dark:text-amber-300" : "text-muted-foreground"}`}>
+              {info.record.chats} visits with the chat from this IP or browser;{" "}
+              {info.record.engaged === 0 ? "never wrote or left details. Not genuine? Block them from the chat header." : `wrote or left details in ${info.record.engaged}.`}
+            </p>
           )}
         </Section>
 
