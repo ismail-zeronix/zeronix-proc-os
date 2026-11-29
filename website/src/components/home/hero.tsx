@@ -1,5 +1,5 @@
 import { MessageCircle } from "lucide-react";
-import Image from "next/image";
+import { SafeImage as Image } from "@/components/brand/safe-image";
 import Link from "next/link";
 import type { SiteBrand, SiteHome, SiteProductSummary } from "@/lib/contract";
 import { SiteIconView } from "@/lib/icons";

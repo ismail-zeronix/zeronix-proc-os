@@ -16,6 +16,7 @@ const FIELDS: { key: keyof SiteBrand; label: string; hint?: string; type?: strin
   { key: "email", label: "Email", type: "email" },
   { key: "phone", label: "Phone", type: "tel" },
   { key: "whatsapp", label: "WhatsApp", type: "tel", hint: "Number with country code, e.g. 9715..." },
+  { key: "whatsappChannel", label: "WhatsApp Channel link", hint: "https://whatsapp.com/channel/... Shown as a Follow button in the wholesale price list popup" },
   { key: "address", label: "Address", hint: "Street, building and area exactly as on your Google Business Profile" },
   { key: "hours", label: "Opening hours", hint: "e.g. Mo-Sa 09:00-19:00 (this exact form is what Google reads). Shown in the footer and on Contact." },
   { key: "mapUrl", label: "Google Maps link", hint: "The share link of your Google Business Profile, starting with https://" },

@@ -10,6 +10,9 @@ export const TYPE_LABEL: Record<string, string> = { guide: "Buying guide", compa
 /** The uploaded cover, else a service's picture in public/images (service-<slug>.webp). */
 export const coverSrc = (post: Pick<SitePostSummary, "cover" | "type" | "slug">) => post.cover?.src ?? (post.type === "service" ? imageFor(`service-${post.slug}`) : undefined);
 
+/** "1,284 views" / "12.4k views"; nothing until a post has its first views. */
+export const viewsLabel = (n?: number) => (!n ? "" : `${n >= 10_000 ? `${(n / 1000).toFixed(1).replace(/.0$/, "")}k` : n.toLocaleString("en-US")} view${n === 1 ? "" : "s"}`);
+
 export const postDate =(iso: string) => new Date(iso).toLocaleDateString("en-AE", { day: "numeric", month: "short", year: "numeric" });
 
 /** Initials in a navy circle: the byline until authors have photos. */
@@ -26,7 +29,7 @@ export function AuthorAvatar({ name, className }: { name: string; className?: st
   );
 }
 
-export function Byline({ author, date, minutes }: { author: SiteAuthor | null; date: string; minutes: number }) {
+export function Byline({ author, date, minutes, views }: { author: SiteAuthor | null; date: string; minutes: number; views?: number }) {
   return (
     <div className="flex items-center gap-3 text-sm text-muted-ink">
       {author && <AuthorAvatar name={author.name} className="size-8 text-xs" />}
@@ -38,6 +41,7 @@ export function Byline({ author, date, minutes }: { author: SiteAuthor | null; d
         )}
         {author && " · "}
         <time dateTime={date}>{postDate(date)}</time> · {minutes} min read
+        {views ? <> · {viewsLabel(views)}</> : null}
       </span>
     </div>
   );
@@ -64,6 +68,7 @@ export function PostCard({ post, className }: { post: SitePostSummary; className
         <div className="mt-auto pt-0.5 text-[0.6875rem] text-muted-ink sm:pt-2 sm:text-xs">
           {post.author ? `${post.author.name} · ` : ""}
           {postDate(post.publishedAt)} · {post.readingMinutes} min read
+          {post.views ? ` · ${viewsLabel(post.views)}` : ""}
         </div>
       </div>
     </article>

@@ -1,5 +1,6 @@
 import { CircleAlert, ExternalLink } from "lucide-react";
 import Link from "next/link";
+import { Pager, PAGE_SIZE } from "@/components/pager";
 import { PhoneCards } from "@/components/phone-cards";
 import { cn } from "@/lib/utils";
 import { getDfs } from "@/lib/website/dataforseo";
@@ -47,12 +48,13 @@ const SIGNAL: Record<IdeaView["signal"], { label: string; tone: string } | null>
   "": null,
 };
 
-export async function IdeasTab({ admin, market, status, signal }: { admin: boolean; market: string; status: string; signal: string }) {
+type Params = Record<string, string | string[] | undefined>;
+
+export async function IdeasTab({ admin, market, status, signal, page, params }: { admin: boolean; market: string; status: string; signal: string; page: number; params: Params }) {
   const dfs = await getDfs();
   if (!dfs?.login) return <NeedsDfs what="Then Find keywords lists what people in each country search around our products, with monthly searches and what advertisers pay per click." />;
   const st = (["new", "added", "dismissed", "all"] as const).find((s) => s === status) ?? "new";
-  const { rows: all, markets } = await listIdeas({ market: market || undefined, status: st });
-  const rows = signal === "buyer" ? all.filter((r) => r.signal === "buyer") : all;
+  const { rows, total, markets } = await listIdeas({ market: market || undefined, status: st, buyerOnly: signal === "buyer", limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE });
   const buyerNew = rows.filter((r) => r.signal === "buyer" && r.status === "new");
   const href = (p: Record<string, string>) => {
     const q = new URLSearchParams({ tab: "ideas", ...(market ? { market } : {}), ...(st !== "new" ? { status: st } : {}), ...(signal ? { signal } : {}), ...p });
@@ -150,6 +152,7 @@ export async function IdeasTab({ admin, market, status, signal }: { admin: boole
           </p>
         )}
       </section>
+      <Pager path="/website/seo" params={params} page={page} total={total} />
     </div>
   );
 }
@@ -162,11 +165,11 @@ const LINK_TABS: { key: LinkStatus | "all"; label: string }[] = [
   { key: "all", label: "All" },
 ];
 
-export async function LinksTab({ admin, status }: { admin: boolean; status: string }) {
+export async function LinksTab({ admin, status, page, params }: { admin: boolean; status: string; page: number; params: Params }) {
   const dfs = await getDfs();
   if (!dfs?.login) return <NeedsDfs what="Then Find link gap lists the directories, trade portals and blogs that link to your competitors but not to zeronixtech.com." />;
   const st = LINK_TABS.find((t) => t.key === status)?.key ?? "new";
-  const { rows, counts } = await listLinkProspects(st);
+  const { rows, counts, total } = await listLinkProspects(st, { limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE });
   return (
     <div className="grid gap-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -234,6 +237,7 @@ export async function LinksTab({ admin, status }: { admin: boolean; status: stri
           <p className="px-3 py-3 text-sm text-muted-foreground">{st === "new" ? (admin ? "No prospects to contact. Press Find link gap." : "No prospects yet.") : "Nothing here."}</p>
         )}
       </section>
+      <Pager path="/website/seo" params={params} page={page} total={total} />
     </div>
   );
 }

@@ -123,3 +123,53 @@ export function HomeSkeleton() {
     </div>
   );
 }
+
+/** Rows of a table list (the wholesale list and any other table page): a filter row, then lines of cells. */
+export function TableSkeleton({ rows = 8 }: { rows?: number }) {
+  return (
+    <div aria-hidden className="grid gap-3">
+      <div className="flex gap-1.5">
+        {[16, 20, 20, 18].map((w, i) => (
+          <Skeleton key={i} className="h-9 rounded-full" style={{ width: `${w * 0.25}rem` }} />
+        ))}
+      </div>
+      <div className="divide-y divide-line overflow-hidden rounded-lg border border-line">
+        {Array.from({ length: rows }, (_, i) => (
+          <div key={i} className="flex items-center gap-4 px-3 py-3 sm:px-4">
+            <div className="grid flex-1 gap-1.5">
+              <Skeleton className="h-2.5 w-24 rounded-full" />
+              <Skeleton className="h-3.5 w-48 max-w-full rounded-full" />
+            </div>
+            <Skeleton className="hidden h-3 w-56 rounded-full lg:block" />
+            <Skeleton className="h-5 w-20 rounded-full" />
+            <Skeleton className="h-7 w-20 rounded-md" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** A page with a Deep Purple hero (wholesale, landing pages), then a white panel with a table. */
+export function BandPageSkeleton() {
+  return (
+    <div role="status" aria-label="Loading" className="pb-4">
+      <div aria-hidden className="frame mt-2 bg-band">
+        <div className="container-site grid gap-3 px-5 py-6 sm:gap-4 sm:px-8 sm:py-10 lg:px-12 lg:py-14">
+          <Skeleton className="h-3 w-32 rounded-full bg-white/15" />
+          <Skeleton className="h-7 w-3/4 max-w-lg rounded-full bg-white/15 sm:h-10" />
+          <Skeleton className="h-3.5 w-11/12 max-w-xl rounded-full bg-white/15" />
+          <div className="flex gap-2">
+            <Skeleton className="h-9 w-36 rounded-lg bg-white/20 sm:h-11" />
+            <Skeleton className="h-9 w-36 rounded-lg bg-white/10 sm:h-11" />
+          </div>
+        </div>
+      </div>
+      <div className="container-site mt-3">
+        <div className="-mx-3 bg-panel px-3 py-4 sm:mx-0 sm:rounded-xl sm:px-5 sm:py-5">
+          <TableSkeleton />
+        </div>
+      </div>
+    </div>
+  );
+}

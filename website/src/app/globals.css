@@ -467,3 +467,13 @@
   opacity: 0.16;
   pointer-events: none;
 }
+
+/* the phone tab bar's chat bell (bottom-bar.tsx): a gentle swing, three times, only when the chat wants attention */
+@keyframes bell-ring {
+  0%, 100% { transform: rotate(0); }
+  15% { transform: rotate(14deg); }
+  30% { transform: rotate(-12deg); }
+  45% { transform: rotate(9deg); }
+  60% { transform: rotate(-6deg); }
+  75% { transform: rotate(3deg); }
+}

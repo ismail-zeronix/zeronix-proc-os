@@ -6,7 +6,7 @@ import { firstTouch } from "@/lib/track";
 
 declare global {
   interface Window {
-    ZeronixChat?: { open: (o: { message?: string; context?: Record<string, string> }) => void; online: () => boolean };
+    ZeronixChat?: { open: (o: { message?: string; context?: Record<string, string> }) => void; online: () => boolean; unread?: () => number; isOpen?: () => boolean };
   }
 }
 

@@ -10,6 +10,7 @@ export const BRAND_FALLBACK: SiteBrand = {
   whatsapp: "",
   address: "Dubai, United Arab Emirates",
   ctaLabel: "Get B2B pricing",
+  whatsappChannel: "https://whatsapp.com/channel/0029Vb5QaPLKAwEiQHKehh1y",
   // Zeronix's own profiles (linked from zeronix.ae, checked 2026-11-04); Website › Settings › Brand can change them
   profiles: "https://www.linkedin.com/company/zeronixtechnology https://www.instagram.com/zeronixuae https://www.facebook.com/zeronixuae https://www.youtube.com/@ZeronixTech https://x.com/zeronixuae https://www.trustpilot.com/review/zeronix.ae",
 };

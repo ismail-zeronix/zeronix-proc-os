@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowRight, Building2, ChevronDown, Gamepad2, LayoutGrid, Wrench } from "lucide-react";
-import Image from "next/image";
+import { SafeImage as Image } from "@/components/brand/safe-image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";

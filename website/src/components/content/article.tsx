@@ -1,11 +1,13 @@
-import { Check, Minus } from "lucide-react";
+import { ArrowRight, Check, Minus } from "lucide-react";
 import Link from "next/link";
 import { Action, SectionHeading, Tag } from "@/components/brand/action";
 import { Photo } from "@/components/brand/photo";
+import { ImagePlaceholder, SafeImage } from "@/components/brand/safe-image";
 import { CompareTable } from "@/components/catalog/compare-table";
 import { Breadcrumbs, CtaStrip, Faq, JsonLd, ProductTile, quoteLink, type Crumb } from "@/components/catalog/page-parts";
 import type { SiteBrand, SitePostPage } from "@/lib/contract";
 import { SITE_URL } from "@/lib/defaults";
+import { cn } from "@/lib/utils";
 import { AuthorAvatar, Byline, coverSrc, PostGrid, TYPE_LABEL } from "./post-card";
 
 const PROSE = "article-prose prose max-w-none prose-headings:scroll-mt-28 prose-headings:font-heading prose-headings:font-semibold prose-a:text-brand-700 prose-strong:text-ink prose-img:rounded-card prose-th:text-left";
@@ -54,6 +56,54 @@ function Picks({ post }: { post: SitePostPage }) {
   );
 }
 
+/** A category, or a brand within one, that a guide's picks come from: a card to the shop page. */
+export interface ShopLink {
+  href: string;
+  title: string;
+  sub: string;
+  image?: string;
+  kind: "category" | "brand";
+}
+
+/** "Shop the range": the guide's categories and brands as picture cards to the shop, instead of single models. */
+function ShopRange({ links, compact = false }: { links: ShopLink[]; compact?: boolean }) {
+  return (
+    <section id="shop" className={cn("not-prose scroll-mt-28", compact ? "my-8" : "")}>
+      {compact ? (
+        <h3 className="font-heading text-lg font-semibold text-ink">Shop the range</h3>
+      ) : (
+        <>
+          <h2 className="font-heading text-h2 font-semibold">Shop the range</h2>
+          <p className="mt-1 text-sm text-muted-ink">The categories and brands this guide recommends, with every model we can supply today.</p>
+        </>
+      )}
+      <ul className={cn("grid grid-cols-2 gap-2 sm:gap-3", compact ? "mt-3 sm:grid-cols-3" : "mt-4 sm:mt-6 sm:grid-cols-3 lg:grid-cols-4")}>
+        {links.map((l) => (
+          <li key={l.href}>
+            <Link href={l.href} data-track="guide-shop" className="group flex h-full flex-col overflow-hidden rounded-card border border-line bg-panel transition-shadow hover:shadow-lift">
+              <span className="relative block aspect-4/3 bg-white">
+                {l.image ? (
+                  <SafeImage src={l.image} alt="" fill sizes="(min-width: 1024px) 220px, 45vw" quality={60} className="object-contain p-3 transition-transform duration-300 group-hover:scale-[1.03]" />
+                ) : (
+                  <ImagePlaceholder />
+                )}
+              </span>
+              <span className="flex flex-1 items-end justify-between gap-2 border-t border-line p-3">
+                <span className="grid min-w-0">
+                  <span className={cn("text-[0.625rem] font-semibold tracking-wide uppercase", l.kind === "category" ? "text-brand-700" : "text-muted-ink")}>{l.kind === "category" ? "Category" : "Brand"}</span>
+                  <span className="line-clamp-2 text-sm leading-snug font-semibold text-ink">{l.title}</span>
+                  <span className="text-xs text-muted-ink">{l.sub}</span>
+                </span>
+                <ArrowRight aria-hidden className="size-4 shrink-0 text-brand-900 transition-transform group-hover:translate-x-0.5" />
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function InlineCta({ text, href, label }: { text: string; href: string; label: string }) {
   return (
     <div className="mark-corner not-prose my-10 flex flex-col gap-5 rounded-card bg-band p-6 text-white sm:flex-row sm:items-center sm:justify-between">
@@ -74,7 +124,9 @@ export interface ArticleProducts {
   cta: { label: string; href: string };
 }
 
-export function Article({ post, brand, crumbs, products }: { post: SitePostPage; brand: SiteBrand; crumbs: Crumb[]; products?: ArticleProducts }) {
+export function Article({ post, brand, crumbs, products, shop = [] }: { post: SitePostPage; brand: SiteBrand; crumbs: Crumb[]; products?: ArticleProducts; shop?: ShopLink[] }) {
+  // a guide with picks shows its categories and brands to shop (ShopRange), not single models
+  const byRange = shop.length > 0;
   const quote = products?.cta.href ?? quoteLink({ industry: post.industry?.slug, product: post.picks[0]?.slug });
   const ctaLabel = products?.cta.label ?? brand.ctaLabel;
   const compareInline = post.blocks.some((b) => b.kind === "compare");
@@ -97,7 +149,7 @@ export function Article({ post, brand, crumbs, products }: { post: SitePostPage;
           </div>
           <h1 className="max-w-4xl text-h1 text-ink">{post.title}</h1>
           {post.excerpt && <p className="max-w-3xl text-lead text-muted-ink">{post.excerpt}</p>}
-          <Byline author={post.author} date={post.publishedAt} minutes={post.readingMinutes} />
+          <Byline author={post.author} date={post.publishedAt} minutes={post.readingMinutes} views={post.views} />
           {products && (
             <div>
               <Action href={products.cta.href} size="lg" track="service-product-pricing">
@@ -156,9 +208,13 @@ export function Article({ post, brand, crumbs, products }: { post: SitePostPage;
               b.kind === "html" ? (
                 <div key={i} dangerouslySetInnerHTML={{ __html: b.html }} />
               ) : b.kind === "product" ? (
-                <div key={i} className="not-prose my-8 max-w-sm">
-                  <ProductTile p={b.product} />
-                </div>
+                byRange ? null : (
+                  <div key={i} className="not-prose my-8 max-w-sm">
+                    <ProductTile p={b.product} />
+                  </div>
+                )
+              ) : b.kind === "compare" && byRange ? (
+                <ShopRange key={i} links={shop} compact />
               ) : b.kind === "compare" && post.picks.length >= 2 ? (
                 <div key={i} className="not-prose my-10">
                   <CompareTable products={post.picks} groups={post.compare} />
@@ -169,9 +225,9 @@ export function Article({ post, brand, crumbs, products }: { post: SitePostPage;
             )}
           </div>
 
-          {post.picks.length > 0 && <Picks post={post} />}
+          {byRange ? !compareInline && <ShopRange links={shop} /> : post.picks.length > 0 && <Picks post={post} />}
 
-          {post.picks.length >= 2 && !compareInline && (
+          {!byRange && post.picks.length >= 2 && !compareInline && (
             <section>
               <h2 className="font-heading text-h2 font-semibold">Side by side</h2>
               <div className="mt-8">

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { CtaStrip, PageHero, quoteLink, type Crumb } from "@/components/catalog/page-parts";
+import { Pagination } from "@/components/catalog/pagination";
 import type { SiteBrand, SitePostsResponse } from "@/lib/contract";
 import { cn } from "@/lib/utils";
 import { PostGrid } from "./post-card";
@@ -43,15 +44,7 @@ export function PostList({
           </div>
         )}
         {data.posts.length ? <PostGrid posts={data.posts} /> : <p className="rounded-card bg-panel p-10 text-center text-muted-ink">{empty}</p>}
-        {pages > 1 && (
-          <nav aria-label="Pages" className="flex justify-center gap-2">
-            {Array.from({ length: pages }, (_, i) => i + 1).map((n) => (
-              <Link key={n} href={n === 1 ? base : `${base}${base.includes("?") ? "&" : "?"}page=${n}`} aria-current={n === page ? "page" : undefined} className={cn("grid size-10 place-items-center rounded-full border text-sm", n === page ? "border-brand-900 bg-brand-900 text-on-brand" : "border-line bg-panel")}>
-                {n}
-              </Link>
-            ))}
-          </nav>
-        )}
+        <Pagination page={page} pages={pages} href={(n) => (n === 1 ? base : `${base}${base.includes("?") ? "&" : "?"}page=${n}`)} label="Article pages" />
       </section>
       <CtaStrip title="Prefer to just ask?" text="Tell us what your team does. We'll shortlist the right models and send B2B pricing." quoteHref={quoteLink({})} label={brand.ctaLabel} />
     </>

@@ -18,6 +18,7 @@ import {
   type SiteSettingsResponse,
   type SiteLlmsResponse,
   type SiteSitemapResponse,
+  type SiteWholesaleResponse,
 } from "./contract";
 import { BRAND_FALLBACK, HOME_FALLBACK } from "./defaults";
 
@@ -112,3 +113,9 @@ export const getPost = (slug: string) => getOne<SitePostPage>(`/posts/${enc(slug
 export const getAuthor = (slug: string) => getOne<SiteAuthorPage>(`/authors/${enc(slug)}`, ["posts"]);
 export const getSitemap = () => get<SiteSitemapResponse>("/sitemap", ["posts", "catalog"], { contract: CONTRACT_VERSION, entries: [] });
 export const getLlms = () => get<SiteLlmsResponse>("/llms", ["posts", "catalog"], { contract: CONTRACT_VERSION, industries: [], categories: [], brands: [], products: [], posts: [] });
+
+/** The /wholesale table (supplier stock of the last 14 days, no prices): refreshed every 10 minutes like the rest. */
+export const getWholesale = (q: { category?: string; brand?: string; q?: string; page?: number }) => {
+  const p = new URLSearchParams(Object.entries(q).flatMap(([k, v]) => (v ? [[k, String(v)]] : [])));
+  return get<SiteWholesaleResponse>(`/wholesale?${p}`, ["wholesale"], { contract: CONTRACT_VERSION, rows: [], total: 0, page: 1, pageSize: 30, categories: [], brands: [], updatedAt: null });
+};

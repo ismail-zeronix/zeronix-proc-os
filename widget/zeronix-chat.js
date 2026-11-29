@@ -16,6 +16,10 @@
  *   data-precise-location="true"  after the visitor starts a chat, ask the browser for their exact location (false = never;
  *                                 the city from their IP is always shown)
  *   data-position="right"         right or left
+ *   data-mobile-dock="true"       phones and tablets (under 1024px): no round button and no pop-up; the site shows the chat
+ *                                 in its own bottom bar. It hears "zeronix-chat:unread" (detail = count) and
+ *                                 "zeronix-chat:nudge" (when the chat would have popped up) and opens it with
+ *                                 ZeronixChat.open(). Desktop keeps the round button and the pop-up.
  *
  * Plain JavaScript, no dependencies; everything is drawn inside a Shadow DOM so the site's CSS cannot change it.
  */
@@ -59,7 +63,12 @@
     popupScroll: Number(attr("popup-scroll", 60)),
     preciseLocation: attr("precise-location", "true") !== "false",
     left: attr("position", "right") === "left",
+    mobileDock: attr("mobile-dock", "false") === "true",
   };
+  // the site docks the chat in its own phone tab bar (data-mobile-dock): no button or pop-up of ours below 1024px
+  function docked() {
+    return cfg.mobileDock && window.innerWidth < 1024;
+  }
   // the same lists as FEEDBACK_GOOD / FEEDBACK_BAD in src/lib/webchat/types.ts (the server only keeps these)
   var FEEDBACK_GOOD = ["Quick reply", "Friendly and helpful", "Got the information I needed", "Good prices"];
   var FEEDBACK_BAD = ["Slow to reply", "My question was not answered", "Prices too high", "I would prefer a call"];
@@ -321,6 +330,7 @@
         if (!open) {
           unread++;
           ding();
+          emit("unread", unread);
         }
       }
       render();
@@ -548,6 +558,7 @@
     open = value;
     set("sessionStorage", OPEN_KEY, open ? "1" : null);
     if (open) {
+      if (unread) emit("unread", 0);
       unread = 0;
       set("sessionStorage", POPPED_KEY, "1"); // they have seen the chat; no need to pop it up again
       set("sessionStorage", TEASER_KEY, null);
@@ -567,6 +578,8 @@
   function popup() {
     if (open || !state || state.status === "closed" || get("sessionStorage", POPPED_KEY)) return;
     set("sessionStorage", POPPED_KEY, "1");
+    // docked in the site tab bar: only tell the site, which rings its chat tab quietly
+    if (docked()) return emit("nudge");
     // on a phone a full-screen chat would cover the page: a small invitation instead
     if (window.innerWidth <= 520) {
       set("sessionStorage", TEASER_KEY, "show");
@@ -830,7 +843,7 @@
   function render() {
     if (!ui) build();
     ui.wrap.className = open ? "panel-open" : "";
-    ui.launcher.style.display = state ? "" : "none";
+    ui.launcher.style.display = state && !docked() ? "" : "none";
     if (!state) return;
 
     // the round button
@@ -844,7 +857,7 @@
     }
 
     // the small invitation (phones)
-    var showTeaser = !open && get("sessionStorage", TEASER_KEY) === "show";
+    var showTeaser = !open && !docked() && get("sessionStorage", TEASER_KEY) === "show";
     var tk = showTeaser ? JSON.stringify(state.team) : "";
     if (keys.teaser !== tk) {
       keys.teaser = tk;
@@ -1307,9 +1320,9 @@
   // The page hears "zeronix-chat:open" and "zeronix-chat:lead" on window (for its analytics).
   var pendingContext = null;
 
-  function emit(name) {
+  function emit(name, detail) {
     try {
-      window.dispatchEvent(new CustomEvent("zeronix-chat:" + name));
+      window.dispatchEvent(new CustomEvent("zeronix-chat:" + name, { detail: detail }));
     } catch {
       /* very old browsers: no events */
     }
@@ -1337,6 +1350,13 @@
     /** Someone from sales is online now. */
     online: function () {
       return online();
+    },
+    /** Agent messages the visitor has not seen yet (0 while the chat is open). */
+    unread: function () {
+      return unread;
+    },
+    isOpen: function () {
+      return open;
     },
   };
 

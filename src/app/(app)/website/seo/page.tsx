@@ -10,9 +10,13 @@ import { getDfs, rankOverview } from "@/lib/website/dataforseo";
 import { marketName } from "@/lib/website/dataforseo-core";
 import { AddGapIdea, DfsButtons, KeywordDelete, KeywordImport, KeywordState } from "./seo-controls";
 import { PhoneCards } from "@/components/phone-cards";
+import { Pager, pageParam } from "@/components/pager";
 import { AiTab, IdeasTab, LinksTab, MarketChips } from "./seo-tools-tabs";
 
 export const metadata = { title: "SEO · Zeronix Website" };
+
+/** Clusters are shown whole (a cluster's keywords never split across pages), a few clusters per page. */
+const CLUSTERS_PER_PAGE = 8;
 
 const TABS = [
   { key: "clusters", label: "Clusters" },
@@ -47,9 +51,11 @@ export default async function SeoPage({ searchParams }: { searchParams: Promise<
   const one = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : "");
   const market = /^[A-Z]{2}$/.test(one("market")) ? one("market") : "";
   const tab = TABS.find((t) => t.key === want)?.key ?? "clusters";
+  const page = pageParam(sp.page);
   const [list, gsc] = await Promise.all([listKeywords(), getGsc()]);
-  // real Google numbers for the last 28 days, once Search Console is connected
-  const queries = gsc?.credentials ? await queryStats() : [];
+  // real Google numbers for the last 28 days, once Search Console is connected: only the tabs that show them load
+  // them (every query of the month, aggregated), not Calendar, Rankings or the DataForSEO tabs
+  const queries = gsc?.credentials && (tab === "clusters" || tab === "opportunities") ? await queryStats() : [];
   const rank = new Map(queries.map((q) => [q.query.toLowerCase(), q]));
   const clusters = [...new Set(list.map((k) => k.cluster))];
   const live = list.filter((k) => k.status === "published").length;
@@ -77,9 +83,9 @@ export default async function SeoPage({ searchParams }: { searchParams: Promise<
       {tab === "rankings" ? (
         <Rankings admin={user.role === "admin"} market={market} />
       ) : tab === "ideas" ? (
-        <IdeasTab admin={user.role === "admin"} market={market} status={one("status")} signal={one("signal")} />
+        <IdeasTab admin={user.role === "admin"} market={market} status={one("status")} signal={one("signal")} page={page} params={sp} />
       ) : tab === "links" ? (
-        <LinksTab admin={user.role === "admin"} status={one("status")} />
+        <LinksTab admin={user.role === "admin"} status={one("status")} page={page} params={sp} />
       ) : tab === "ai" ? (
         <AiTab admin={user.role === "admin"} />
       ) : list.length === 0 ? (
@@ -90,7 +96,10 @@ export default async function SeoPage({ searchParams }: { searchParams: Promise<
           </p>
         </section>
       ) : tab === "clusters" ? (
-        <Clusters list={list} clusters={clusters} rank={rank} />
+        <>
+          <Clusters list={list} clusters={clusters.slice((page - 1) * CLUSTERS_PER_PAGE, page * CLUSTERS_PER_PAGE)} rank={rank} />
+          <Pager path="/website/seo" params={sp} page={page} total={clusters.length} pageSize={CLUSTERS_PER_PAGE} />
+        </>
       ) : tab === "calendar" ? (
         <Calendar list={list} thisWeek={thisWeek} />
       ) : gsc?.credentials ? (

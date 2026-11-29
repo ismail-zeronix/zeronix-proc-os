@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 import { getCategory, getPost, getSettings } from "@/lib/api";
-import { Article, type ArticleProducts } from "./article";
+import { Article, type ArticleProducts, type ShopLink } from "./article";
+import { BRAND_SEO } from "@/lib/seo-brands";
 import { quoteLink } from "@/components/catalog/page-parts";
 import { VC_NAMES, VC_PARENT, VC_SUBS } from "@/lib/seo-categories";
 
@@ -32,7 +33,37 @@ export async function PostPage({ slug, section }: { slug: string; section: "guid
     const ok = await Promise.all(products.links.map((l) => (l.href.startsWith("/products/") ? getCategory(l.href.split("/")[2]).then(Boolean).catch(() => false) : true)));
     products = { ...products, links: products.links.filter((_, i) => ok[i]) };
   }
-  return <Article post={p} brand={brand} crumbs={[crumb, { href: p.path, label: p.title }]} products={products} />;
+  return <Article post={p} brand={brand} crumbs={[crumb, { href: p.path, label: p.title }]} products={products} shop={await shopLinks(p)} />;
+}
+
+/**
+ * "Shop the range" for a guide (owner 2026-11-29: no single models, which go out of stock and date the guide): the
+ * categories its picks and product shortcodes come from, then each picked brand within its category, with the live
+ * product counts from Website › Products, each linking to the shop page.
+ */
+async function shopLinks(p: NonNullable<Awaited<ReturnType<typeof getPost>>>): Promise<ShopLink[]> {
+  const picked = [...p.picks, ...p.blocks.flatMap((b) => (b.kind === "product" ? [b.product] : []))];
+  const cats = [...new Set(picked.map((x) => x.categorySlug))];
+  const pages = await Promise.all(cats.map((c) => getCategory(c).catch(() => null)));
+  const out: ShopLink[] = [];
+  cats.forEach((slug, i) => {
+    const page = pages[i];
+    if (!page) return;
+    const count = page.brands.reduce((n, b) => n + b.count, 0) || page.products.length;
+    out.push({ href: `/products/${slug}`, title: `All ${page.name.toLowerCase()}`, sub: `${count} model${count === 1 ? "" : "s"}`, image: page.image?.src ?? page.products.find((x) => x.image)?.image?.src, kind: "category" });
+    for (const b of [...new Set(picked.filter((x) => x.categorySlug === slug).map((x) => x.brandSlug))]) {
+      const info = page.brands.find((x) => x.slug === b);
+      if (!info?.count) continue;
+      out.push({
+        href: BRAND_SEO[b]?.categories[slug] ? `/brands/${b}/${slug}` : `/products/${slug}?brand=${encodeURIComponent(b)}`,
+        title: `${info.name} ${page.name.toLowerCase()}`,
+        sub: `${info.count} model${info.count === 1 ? "" : "s"}`,
+        image: page.products.find((x) => x.brandSlug === b && x.image)?.image?.src,
+        kind: "brand",
+      });
+    }
+  });
+  return out;
 }
 
 const cut = (t: string, n: number) => (t.length <= n ? t : `${t.slice(0, n - 1).replace(/\s+\S*$/, "")}…`);

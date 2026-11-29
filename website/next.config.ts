@@ -17,6 +17,8 @@ const nextConfig: NextConfig = {
     deviceSizes: [390, 640, 828, 1080, 1280, 1920],
     imageSizes: [48, 96, 128, 256, 320],
     qualities: [60, 75],
+    // AVIF where the browser takes it (about a fifth smaller than WebP), else WebP; each size is encoded once and kept
+    formats: ["image/avif", "image/webp"],
     minimumCacheTTL: 604800,
   },
   experimental: {
@@ -28,6 +30,9 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       // the service worker must never be served stale, or an old one keeps running after a release
+      // pictures in public/images: browsers keep them a week (and may show the kept copy for a month while checking for
+      // a new one). Replacing a picture under the same name can take that long to reach returning visitors: use a new name.
+      { source: "/images/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=604800, stale-while-revalidate=2592000" }] },
       { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }, { key: "Service-Worker-Allowed", value: "/" }] },
       {
         source: "/:path*",

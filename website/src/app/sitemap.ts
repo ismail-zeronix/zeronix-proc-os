@@ -25,6 +25,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     out.push(...["/gaming", ...GAMES.map(gamePath)].map((path) => ({ url: `${SITE_URL}${path}`, lastModified: GAMING_UPDATED })));
   // SEO landing pages (lib/seo-emirates.ts, lib/seo-brands.ts): emirate pages always; a brand + category page only
   // when the brand has products in that category (the others are noindex)
+  // the wholesale price list (its rows change every day with supplier stock)
+  out.push({ url: `${SITE_URL}/wholesale`, lastModified: new Date().toISOString().slice(0, 10) });
   out.push(...EMIRATE_PAGES.map((e) => ({ url: `${SITE_URL}/video-conferencing/${e.slug}`, lastModified: SEO_UPDATED })));
   const brands = await Promise.all(Object.keys(BRAND_SEO).map((slug) => getBrand(slug).catch(() => null)));
   for (const b of brands) {

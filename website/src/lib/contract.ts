@@ -62,6 +62,8 @@ export interface SiteBrand {
   hours?: string;
   /** The office on Google Maps (the Business Profile link), for the footer, /contact and schema.org hasMap. */
   mapUrl?: string;
+  /** The company's WhatsApp Channel (whatsapp.com/channel/...): the /wholesale popup shows a Follow button when set. */
+  whatsappChannel?: string;
 }
 
 export interface SiteLink {
@@ -298,6 +300,8 @@ export interface SitePostSummary {
   author: SiteAuthor | null;
   publishedAt: string;
   readingMinutes: number;
+  /** All-time page views (the site's own tracker); 0 for a new post. */
+  views?: number;
 }
 
 /** The body, cut at its shortcodes: HTML pieces and live components between them. */
@@ -353,4 +357,37 @@ export interface SiteLlmsResponse {
   brands: { slug: string; name: string }[];
   products: (SiteProductSummary & { mpn: string; path: string; updatedAt: string })[];
   posts: { path: string; type: SitePostType; title: string; excerpt: string; updatedAt: string }[];
+}
+
+/**
+ * /wholesale: products from the last 14 days of supplier stock (Procurement offers), new condition only, each product
+ * once. Never carries a price, a supplier, or the supplier's own words: the site shows a blurred placeholder and asks
+ * for the buyer's details, and sales send the price.
+ */
+export interface SiteWholesaleRow {
+  /** Stable key for the row (the Procurement product id): no meaning outside the site. */
+  id: number;
+  category: string;
+  brand: string;
+  model: string;
+  partNumber: string;
+  /** "Core i7-1355U · 16 GB · 512 GB SSD · 15.6\" FHD". */
+  specs: string;
+  /** Last time a supplier offered it (ISO). */
+  updatedAt: string;
+  /** "ready" = offered as ready stock; "order" = on order / ETA. */
+  availability: "ready" | "order";
+}
+
+export interface SiteWholesaleResponse {
+  contract: number;
+  rows: SiteWholesaleRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+  /** Every category with rows, and its count, before the category filter. */
+  categories: { slug: string; name: string; count: number }[];
+  /** The biggest brands in the current category, for the brand filter. */
+  brands: { name: string; count: number }[];
+  updatedAt: string | null;
 }

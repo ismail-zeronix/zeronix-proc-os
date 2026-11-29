@@ -1,6 +1,8 @@
-import { Clock, Mail, MapPin, MessageCircle, Phone } from "lucide-react";
+import { Clock, Mail, MapPin, Megaphone, MessageCircle, Phone } from "lucide-react";
 import type { Metadata } from "next";
 import { Tag } from "@/components/brand/action";
+import { SalesTeam } from "@/components/brand/sales-team";
+import { SOFTWARE_EMAILS, WHATSAPP_CHANNEL } from "@/lib/sales-team";
 import { Breadcrumbs, JsonLd } from "@/components/catalog/page-parts";
 import { QuoteForm } from "@/components/quote/quote-form";
 import { getNav, getSettings } from "@/lib/api";
@@ -19,6 +21,7 @@ export const metadata: Metadata = {
 export default async function ContactPage() {
   const [{ brand }, nav] = await Promise.all([getSettings(), getNav()]);
   const wa = brand.whatsapp.replace(/[^\d]/g, "");
+  const channel = brand.whatsappChannel ?? WHATSAPP_CHANNEL;
   const lines = [
     brand.phone && { icon: Phone, label: "Call", value: brand.phone, href: `tel:${brand.phone.replace(/\s/g, "")}` },
     wa && { icon: MessageCircle, label: "WhatsApp", value: brand.whatsapp, href: `https://wa.me/${wa}` },
@@ -48,8 +51,26 @@ export default async function ContactPage() {
             </span>
           </a>
         ))}
+        <a href={channel} target="_blank" rel="noreferrer" data-track="whatsapp-channel" className="flex items-start gap-3 rounded-card bg-band p-5 text-white transition-colors hover:bg-band-soft">
+          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-white/10 text-highlight">
+            <Megaphone className="size-4" />
+          </span>
+          <span className="grid gap-0.5">
+            <span className="font-semibold">Join our WhatsApp Channel for daily stock updates</span>
+            <span className="text-sm text-white/75">New arrivals and wholesale offers</span>
+          </span>
+        </a>
+        <div className="grid gap-1 rounded-card bg-panel p-5 text-sm">
+          <span className="text-muted-ink">Software queries (EazyTime, attendance, access control)</span>
+          {SOFTWARE_EMAILS.map((e) => (
+            <a key={e} href={`mailto:${e}`} className="font-semibold text-ink hover:text-brand-900">
+              {e}
+            </a>
+          ))}
+        </div>
         <p className="px-1 text-sm text-muted-ink">Delivery across the Emirates, with a UAE VAT invoice.</p>
       </aside>
+      <SalesTeam title="Or message a specialist directly" className="mt-2 lg:col-span-2" />
       <JsonLd
         data={{
           "@context": "https://schema.org",

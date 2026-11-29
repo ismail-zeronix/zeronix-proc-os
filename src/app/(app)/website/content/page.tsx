@@ -3,6 +3,8 @@ import Link from "next/link";
 import { Pager, PAGE_SIZE, pageParam } from "@/components/pager";
 import { requireApp } from "@/lib/auth/session";
 import { ago } from "@/lib/format";
+import { viewsByPath } from "@/lib/website/analytics";
+import { postPath } from "@/lib/website/post-parse";
 import { listPosts, postCounts } from "@/lib/website/posts";
 import { cn } from "@/lib/utils";
 import { PostBulkActions } from "../bulk-actions";
@@ -29,6 +31,8 @@ export default async function ContentPage({ searchParams }: PageProps<"/website/
   const status = TABS.some((t) => t.key === tab) ? tab : "draft";
   const page = pageParam(sp.page);
   const [{ rows, total }, counts] = await Promise.all([listPosts(status, page, PAGE_SIZE), postCounts()]);
+  // all-time page views from the site tracker (rollups, at most 15 minutes behind), for this page of posts only
+  const views = await viewsByPath(rows.map((r) => postPath(r.type, r.slug)));
 
   return (
     <div className={LIST_PAGE}>
@@ -55,7 +59,7 @@ export default async function ContentPage({ searchParams }: PageProps<"/website/
         empty="Nothing here. Upload a post from your claude-seo research to start."
         actions={<PostBulkActions />}
         pager={<Pager path="/website/content" params={sp} page={page} total={total} showSingle />}
-        columns={[{ label: "Title", className: "max-w-md" }, { label: "Type" }, { label: "Author" }, { label: "Checklist" }, { label: "Status" }, { label: status === "scheduled" ? "Goes live" : status === "published" ? "Published" : "Updated" }]}
+        columns={[{ label: "Title", className: "max-w-md" }, { label: "Type" }, { label: "Author" }, { label: "Checklist" }, { label: "Views", className: "text-right" }, { label: "Status" }, { label: status === "scheduled" ? "Goes live" : status === "published" ? "Published" : "Updated" }]}
         rows={rows.map((r) => {
           const fail = r.checks.filter((c) => c.level === "fail").length;
           const warn = r.checks.filter((c) => c.level === "warn").length;
@@ -80,6 +84,7 @@ export default async function ContentPage({ searchParams }: PageProps<"/website/
                 )}
                 {!fail && !warn && <CircleCheck className="size-4 text-emerald-600" aria-label="All checks pass" />}
               </span>,
+              <span key="v" className="block text-right tabular-nums">{(views.get(postPath(r.type, r.slug)) ?? 0).toLocaleString("en-US")}</span>,
               <StatusBadge key="s" status={r.status} />,
               <span key="d" className="text-muted-foreground">
                 {status === "scheduled" && r.publishAt ? r.publishAt.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Dubai" }) : ago(status === "published" && r.publishedAt ? r.publishedAt : r.updatedAt)}

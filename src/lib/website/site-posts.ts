@@ -13,6 +13,7 @@ import {
 } from "./contract";
 import { slugify } from "./markdown";
 import { MARKER, postPath, readingMinutes, tocOf } from "./post-parse";
+import { viewsByPath } from "./analytics";
 import { imageRef, productCards, publicCompare } from "./site-catalog";
 import type { SiteImage } from "./types";
 
@@ -62,6 +63,12 @@ function toSummary(r: Row): SitePostSummary {
   };
 }
 
+/** The posts with their all-time page views (one query for the whole list). */
+async function withViews(list: SitePostSummary[]): Promise<SitePostSummary[]> {
+  const views = await viewsByPath(list.map((p) => p.path));
+  return list.map((p) => ({ ...p, views: views.get(p.path) ?? 0 }));
+}
+
 /** Published posts whose title or summary holds every word (company pages excluded). */
 export async function searchPosts(words: string[], limit = 8): Promise<SitePostSummary[]> {
   if (!words.length) return [];
@@ -92,7 +99,7 @@ export async function publicPosts(q: { kind?: string; industry?: string; categor
   if (q.category) list = list.filter((r) => slugify(r.category ?? "") === q.category);
   if (q.author) list = list.filter((r) => r.authorSlug === q.author);
   const page = Math.max(1, q.page ?? 1);
-  return { contract: CONTRACT_VERSION, total: list.length, posts: list.slice((page - 1) * 24, page * 24).map(toSummary) };
+  return { contract: CONTRACT_VERSION, total: list.length, posts: await withViews(list.slice((page - 1) * 24, page * 24).map(toSummary)) };
 }
 
 export async function publicPost(slug: string): Promise<SitePostPage | null> {
@@ -131,13 +138,12 @@ export async function publicPost(slug: string): Promise<SitePostPage | null> {
     return [{ ...summary, rank: p.rank, label: p.label, verdict: p.verdict, pros: p.pros, cons: p.cons }];
   });
   const compare = picks.length >= 2 ? ((await publicCompare(picks.slice(0, 4).map((p) => p.slug)))?.groups ?? []) : [];
-  const related = (
-    await rows(and(ne(S.id, r.id), r.industryId ? eq(S.industryId, r.industryId) : eq(S.type, r.type!)), 3)
-  ).map(toSummary);
+  const related = await withViews((await rows(and(ne(S.id, r.id), r.industryId ? eq(S.industryId, r.industryId) : eq(S.type, r.type!)), 3)).map(toSummary));
+  const [self] = await withViews([toSummary(r)]);
 
   return {
     contract: CONTRACT_VERSION,
-    ...toSummary(r),
+    ...self,
     updatedAt: r.updatedAt.toISOString(),
     blocks,
     toc: tocOf(r.bodyHtml),
@@ -155,7 +161,7 @@ export async function publicPost(slug: string): Promise<SitePostPage | null> {
 export async function publicAuthor(slug: string): Promise<SiteAuthorPage | null> {
   const list = await rows(eq(U.slug, slug), 500);
   if (!list.length) return null;
-  return { contract: CONTRACT_VERSION, author: author(list[0])!, posts: list.map(toSummary) };
+  return { contract: CONTRACT_VERSION, author: author(list[0])!, posts: await withViews(list.map(toSummary)) };
 }
 
 /**
