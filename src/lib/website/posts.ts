@@ -15,6 +15,10 @@ const S = siteSchema.sitePosts;
 /** Every path the site has right now (plus the fixed pages), for the internal-link check. */
 export async function knownPaths(): Promise<Set<string>> {
   const set = new Set(["/", "/industries", "/products", "/services", "/guides", "/blog", "/quote", "/about", "/contact", "/privacy", "/terms", "/delivery-warranty"]);
+  // pages the site builds in code, not from posts or the catalog (website/src/app): wholesale, export, gaming and the
+  // video conferencing pages per emirate (website/src/lib/seo-emirates.ts)
+  for (const p of ["/wholesale", "/export", "/gaming", "/search", "/compare"]) set.add(p);
+  for (const e of ["uae", "dubai", "abu-dhabi", "sharjah", "ajman", "ras-al-khaimah", "fujairah"]) set.add(`/video-conferencing/${e}`);
   const [ind, cats, prods, brands, posts] = await Promise.all([
     siteDb.select({ slug: siteSchema.siteIndustries.slug }).from(siteSchema.siteIndustries),
     siteDb.select({ slug: siteSchema.siteCategories.slug }).from(siteSchema.siteCategories),
