@@ -95,11 +95,22 @@ export async function publicPosts(q: { kind?: string; industry?: string; categor
     q.industry ? eq(I.slug, q.industry) : undefined,
   ];
   let list = await rows(and(...filters), 500);
+  // the category tabs: every category among these posts, before the category filter, most posts first
+  const tally = new Map<string, { slug: string; name: string; count: number }>();
+  for (const r of list) {
+    const name = (r.category ?? "").trim();
+    if (!name) continue;
+    const slug = slugify(name);
+    const t = tally.get(slug) ?? { slug, name, count: 0 };
+    t.count++;
+    tally.set(slug, t);
+  }
+  const categories = [...tally.values()].sort((x, y) => y.count - x.count || x.name.localeCompare(y.name));
   // category and author pages use the slug of the name, so compare slugs
   if (q.category) list = list.filter((r) => slugify(r.category ?? "") === q.category);
   if (q.author) list = list.filter((r) => r.authorSlug === q.author);
   const page = Math.max(1, q.page ?? 1);
-  return { contract: CONTRACT_VERSION, total: list.length, posts: await withViews(list.slice((page - 1) * 24, page * 24).map(toSummary)) };
+  return { contract: CONTRACT_VERSION, total: list.length, posts: await withViews(list.slice((page - 1) * 24, page * 24).map(toSummary)), categories };
 }
 
 export async function publicPost(slug: string): Promise<SitePostPage | null> {

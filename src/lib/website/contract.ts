@@ -335,6 +335,8 @@ export interface SitePostsResponse {
   contract: number;
   posts: SitePostSummary[];
   total: number;
+  /** Every category among the posts of this kind (before the category filter), for the blog category tabs. */
+  categories?: { slug: string; name: string; count: number }[];
 }
 
 export interface SiteAuthorPage {
