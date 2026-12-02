@@ -149,8 +149,8 @@ export default async function WebsiteOverviewPage({ searchParams }: PageProps<"/
           ) : (
             <p className="text-sm text-muted-foreground">
               Clicks, impressions, top queries and average position from Google Search Console appear here once it is connected in{" "}
-              <Link href="/website/settings" className="text-primary hover:underline">
-                Website › Settings
+              <Link href="/website/settings/search-console" className="text-primary hover:underline">
+                Website › Settings › Search Console
               </Link>
               .
             </p>

@@ -37,7 +37,7 @@ export async function saveDfsAction(input: z.infer<typeof saveSchema>): Promise<
     const me = await admin();
     const v = parseInput(saveSchema, input);
     const saved = await saveDfs({ ...v, competitors: parseDomains(v.competitors) }, me.id).catch(asProblem);
-    revalidatePath("/website/settings");
+    revalidatePath("/website/settings", "layout");
     return { competitors: saved.competitors.length };
   });
 }
