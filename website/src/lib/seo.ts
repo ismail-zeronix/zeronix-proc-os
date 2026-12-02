@@ -1,5 +1,6 @@
 import type { SiteBrand } from "./contract";
 import { SITE_URL } from "./defaults";
+import { LEGAL_NAME, SUPPORT_EMAIL } from "./company";
 
 /**
  * Search and AI-assistant settings shared by robots.txt, llms.txt, the layout and IndexNow (website/SEO-PLAN.md).
@@ -28,6 +29,19 @@ const DAYS: Record<string, string> = { Mo: "Mon", Tu: "Tue", We: "Wed", Th: "Thu
 export const readableHours = (hours: string) => hours.replace(/\b(Mo|Tu|We|Th|Fr|Sa|Su)\b/g, (d) => DAYS[d]).replace(/(\w)-(\w)/g, "$1–$2");
 
 /**
+ * The office address from Settings ("Office 19, Khurram Building, Al Fahidi, Bur Dubai, Dubai, United Arab Emirates") as
+ * a schema.org PostalAddress: the city and country at the end are split off, the rest is the street address.
+ */
+export function postalAddress(address: string) {
+  if (!address) return undefined;
+  const street = address
+    .replace(/,\s*(United Arab Emirates|UAE)\s*$/i, "")
+    .replace(/(^|,)\s*Dubai\s*$/i, "")
+    .trim();
+  return { "@type": "PostalAddress", streetAddress: street || address, addressLocality: "Dubai", addressRegion: "Dubai", addressCountry: "AE" };
+}
+
+/**
  * Organization + WebSite structured data for every page: who runs the site and how to search it. Once Settings has the
  * opening hours or the Google Maps link (a real office people can visit), the organisation is also a ComputerStore, the
  * local-business type Google Maps and AI assistants match to "computer shop in Dubai" (claude-seo seo-local).
@@ -46,10 +60,14 @@ export function siteJsonLd(brand: SiteBrand) {
     slogan: brand.tagline,
     email: brand.email || undefined,
     telephone: brand.phone || undefined,
-    address: brand.address ? { "@type": "PostalAddress", streetAddress: brand.address, addressLocality: "Dubai", addressCountry: "AE" } : undefined,
+    legalName: LEGAL_NAME,
+    address: postalAddress(brand.address),
     areaServed: { "@type": "Country", name: "United Arab Emirates" },
     currenciesAccepted: "AED",
-    contactPoint: brand.phone || brand.email ? [{ "@type": "ContactPoint", contactType: "sales", telephone: brand.phone || undefined, email: brand.email || undefined, areaServed: "AE", availableLanguage: ["English"] }] : undefined,
+    contactPoint: [
+      ...(brand.phone || brand.email ? [{ "@type": "ContactPoint", contactType: "sales", telephone: brand.phone || undefined, email: brand.email || undefined, areaServed: "AE", availableLanguage: ["English"] }] : []),
+      { "@type": "ContactPoint", contactType: "customer support", telephone: brand.phone || undefined, email: SUPPORT_EMAIL, areaServed: "AE", availableLanguage: ["English"] },
+    ],
     sameAs: sameAs.length ? sameAs : undefined,
     openingHours: brand.hours ? brand.hours.split(/\s*[,;]\s*/).filter(Boolean) : undefined,
     hasMap: brand.mapUrl || undefined,

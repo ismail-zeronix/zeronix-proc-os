@@ -317,6 +317,21 @@ export function CheckoutForm() {
         <button type="submit" disabled={sending} className="inline-flex h-12 items-center justify-center rounded-lg bg-brand-900 px-6 text-[0.9375rem] font-semibold text-on-brand transition-colors hover:bg-brand-800 disabled:opacity-60">
           {payment === "card" ? (sending ? "Opening secure payment…" : "Pay now") : sending ? "Placing your order…" : "Place order"}
         </button>
+        <p className="text-center text-xs text-muted-ink">
+          By placing your order you agree to our{" "}
+          <Link href="/terms" target="_blank" className="font-semibold text-brand-800 hover:underline">
+            terms
+          </Link>
+          ,{" "}
+          <Link href="/returns" target="_blank" className="font-semibold text-brand-800 hover:underline">
+            returns
+          </Link>{" "}
+          and{" "}
+          <Link href="/shipping" target="_blank" className="font-semibold text-brand-800 hover:underline">
+            delivery
+          </Link>{" "}
+          policies.
+        </p>
         <Link href="/cart" className="text-center text-xs font-semibold text-brand-800 hover:text-brand-950">
           Edit cart
         </Link>

@@ -1,5 +1,6 @@
 import { ChevronDown, Clock, Mail, MapPin, Megaphone, MessageCircle, Phone } from "lucide-react";
 import { WHATSAPP_CHANNEL } from "@/lib/sales-team";
+import { LEGAL_NAME, POLICY_LINKS, SUPPORT_EMAIL } from "@/lib/company";
 import { CookieSettingsLink } from "./consent-banner";
 import Link from "next/link";
 import type { SiteBrand, SiteIconLink, SiteNavResponse } from "@/lib/contract";
@@ -210,27 +211,28 @@ export function Footer({ brand, nav, services }: { brand: SiteBrand; nav: SiteNa
                 {readableHours(brand.hours)}
               </p>
             )}
+            <a href={`mailto:${SUPPORT_EMAIL}`} className="flex items-center gap-2 hover:text-brand-900">
+              <Mail className="size-3.5 text-brand-700" />
+              Orders and returns: {SUPPORT_EMAIL}
+            </a>
           </div>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-ink">
             <span>
               © {new Date().getFullYear()} {brand.name}
             </span>
-            <Link href="/privacy" className="hover:text-brand-900">
-              Privacy
-            </Link>
-            <Link href="/terms" className="hover:text-brand-900">
-              Terms
-            </Link>
-            <Link href="/cookies" className="hover:text-brand-900">
-              Cookies
-            </Link>
+            {/* the shop's policies on every page (Google Merchant Center, owner 2026-12-02) */}
+            {POLICY_LINKS.map((l) => (
+              <Link key={l.href} href={l.href} className="hover:text-brand-900">
+                {l.label}
+              </Link>
+            ))}
             <CookieSettingsLink className="hover:text-brand-900" />
             <span>VAT invoices · Corporate pricing</span>
           </div>
         </div>
         {/* the legal company behind the site (owner 2026-11-29) */}
         <p className="border-t border-line py-3 text-center text-[0.6875rem] text-muted-ink">
-          Powered by <span className="font-semibold text-ink">Zeronix Technology LLC</span>
+          Powered by <span className="font-semibold text-ink">{LEGAL_NAME}</span>
         </p>
       </div>
     </footer>

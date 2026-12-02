@@ -10,7 +10,7 @@ primary_keyword: "laptop warranty uae"
 ---
 ## Delivery
 
-We deliver across the Emirates. The delivery time for your order is confirmed on the quotation, because it depends on the models, the quantity and current UAE stock. For larger orders we can deliver in stages, and can set the machines up before delivery: named, imaged with your company's set-up, or registered for Windows Autopilot.
+We deliver across the Emirates. Orders placed on this website are delivered free in 2 to 4 working days when the products are in stock; see [shipping and delivery](/shipping). For orders on a quotation, the delivery time is confirmed on the quotation, because it depends on the models, the quantity and current UAE stock. For larger orders we can deliver in stages, and can set the machines up before delivery: named, imaged with your company's set-up, or registered for Windows Autopilot.
 
 Every delivery comes with a UAE tax invoice showing 5% VAT and your TRN, and the serial numbers of the machines for your asset register.
 
@@ -32,6 +32,6 @@ Damage from drops, liquids or power surges is usually not covered by the standar
 
 ## Returns
 
-Faulty-on-arrival products are handled with the manufacturer's process. Because business products are ordered by part number for your company, other returns are agreed case by case.
+Unused products in their original sealed packaging can be returned within 7 days of delivery, and faulty, damaged or wrong items are replaced or refunded. See our [returns and refunds](/returns) policy for the details and the products that cannot be returned.
 
-Questions? See our [contact page](/contact).
+Questions? Email [sales@zeronix.ae](mailto:sales@zeronix.ae), call +971 50 981 1669, or see our [contact page](/contact).

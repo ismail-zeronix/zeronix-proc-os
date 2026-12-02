@@ -4,6 +4,7 @@ import { SITE_URL } from "./defaults";
 import { flags } from "./flags";
 import { formatPrice } from "./price";
 import { profileLinks } from "./seo";
+import { SUPPORT_EMAIL } from "./company";
 
 /**
  * /llms.txt (the brief and the map) and /llms-full.txt (the same plus every product), following llmstxt.org: a title,
@@ -109,7 +110,7 @@ function brief(brand: SiteBrand, data: Data, full: boolean, today: string): stri
     "2. We check UAE stock and the right part numbers, then send a quote with volume pricing.",
     flags.commerce ? "3. Order online (cart and checkout) or accept the quote; pay online at checkout, by bank transfer, cash or card on delivery, or the link we send." : "3. Accept the quote; we confirm payment and delivery.",
     "4. We deliver across the Emirates with a UAE tax invoice and serial numbers, and can set machines up before delivery.",
-    "5. After purchase: warranty cases go through us (send the serial number and the fault) to the manufacturer's on-site engineer or authorised service centre. Faulty-on-arrival products follow the manufacturer's process; other returns are agreed case by case because business products are ordered by part number.",
+    `5. After purchase: warranty cases go through us (send the serial number and the fault) to the manufacturer's on-site engineer or authorised service centre. Online orders: unused products in sealed packaging can be returned within 7 days of delivery, faulty, damaged or wrong items are replaced or refunded, and refunds go back to the way you paid (${SITE_URL}/returns). Delivery is free across the UAE in 2 to 4 working days for in-stock products (${SITE_URL}/shipping). Orders and returns: ${SUPPORT_EMAIL}.`,
     "",
     "## Frequently asked questions",
     "",
