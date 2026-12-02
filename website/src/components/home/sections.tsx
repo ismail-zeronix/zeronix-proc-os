@@ -190,6 +190,17 @@ export function LatestGuides({ posts }: { posts: SitePostSummary[] }) {
   );
 }
 
+/** The newest blog posts (owner 2026-12-02): three cards and a "View more" link to /blog. */
+export function LatestPosts({ posts }: { posts: SitePostSummary[] }) {
+  if (!posts.length) return null;
+  return (
+    <Panel>
+      <ShelfHeading title="From the blog" lead="Practical notes on buying, running and exporting business IT from Dubai." href="/blog" linkLabel="View more" />
+      <PostGrid posts={posts.slice(0, 3)} />
+    </Panel>
+  );
+}
+
 /**
  * Why buy here: the reasons as icon rows and the key numbers in green. A number about brands is the real count of
  * published brands, so it never disagrees with the brand list.
