@@ -349,12 +349,13 @@ export default async function ProductPage({ params }: PageProps<"/products/[cate
                   priceSpecification: { "@type": "UnitPriceSpecification", price: Number(p.price).toFixed(2), priceCurrency: p.currency || "AED", valueAddedTaxIncluded: true },
                   eligibleRegion: { "@type": "Country", name: "AE" },
                   seller: { "@id": `${SITE_URL}/#organization` },
-                  // from Website › Settings › Store; nothing is published that the store settings do not state
+                  // from Website › Settings › Store; nothing is published that the store settings do not state. With charges by emirate
+                  // the portal sends the most this product alone costs to deliver anywhere in the UAE
                   shippingDetails: store
                     ? {
                         "@type": "OfferShippingDetails",
                         shippingDestination: { "@type": "DefinedRegion", addressCountry: "AE" },
-                        shippingRate: { "@type": "MonetaryAmount", value: (store.freeAbove > 0 && Number(p.price) >= store.freeAbove ? 0 : store.deliveryFee).toFixed(2), currency: p.currency || "AED" },
+                        shippingRate: { "@type": "MonetaryAmount", value: (store.zones ? store.deliveryFee : store.freeAbove > 0 && Number(p.price) >= store.freeAbove ? 0 : store.deliveryFee).toFixed(2), currency: p.currency || "AED" },
                       }
                     : undefined,
                   hasMerchantReturnPolicy:

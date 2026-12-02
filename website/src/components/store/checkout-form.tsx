@@ -6,7 +6,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { cart, cartTotal, useCart } from "@/lib/cart";
-import { deliveryFee, toFreeDelivery, useStoreInfo, type Payment } from "@/lib/store-info";
+import { deliveryFee, freeDeliveryProgress } from "@/lib/delivery";
+import { useStoreInfo, type Payment } from "@/lib/store-info";
 import { cn } from "@/lib/utils";
 import { CartView } from "./cart-view";
 import { aed, Field, FreeDeliveryBar, input, priceText, Totals, TrustNotes } from "./fields";
@@ -98,7 +99,7 @@ export function CheckoutForm() {
   const payment: Payment = store && !store.payments.includes(f.payment) ? (store.payments[0] ?? "request") : f.payment;
   const rules = store?.delivery;
   const fee = deliveryFee(rules, total, f.delivery, f.emirate);
-  const left = f.delivery === "delivery" ? toFreeDelivery(rules, total) : null;
+  const progress = f.delivery === "delivery" ? freeDeliveryProgress(rules, total, f.emirate) : null;
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -311,7 +312,7 @@ export function CheckoutForm() {
             </li>
           ))}
         </ul>
-        {left !== null && rules && <FreeDeliveryBar left={left} threshold={rules.freeAbove} />}
+        {progress && <FreeDeliveryBar {...progress} />}
         <Totals goods={total} delivery={f.delivery === "pickup" ? "pickup" : rules ? fee : undefined} />
         {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
         <button type="submit" disabled={sending} className="inline-flex h-12 items-center justify-center rounded-lg bg-brand-900 px-6 text-[0.9375rem] font-semibold text-on-brand transition-colors hover:bg-brand-800 disabled:opacity-60">

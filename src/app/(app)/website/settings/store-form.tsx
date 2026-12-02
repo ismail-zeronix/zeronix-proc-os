@@ -9,8 +9,29 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import { EMIRATES, markedUp, PAYMENT_LABEL, PAYMENT_METHODS, type StoreSettings } from "@/lib/website/store-core";
+import { deliveryFee, EMIRATES, markedUp, PAYMENT_LABEL, PAYMENT_METHODS, type DeliveryRules, type StoreSettings } from "@/lib/website/store-core";
 import { saveStoreAction } from "./actions";
+
+/**
+ * Suggested charges (owner asked 2026-12-02, from what UAE shops charge: Noon free from AED 100, Virgin Megastore AED 20
+ * under AED 200, Microless AED 14 under about AED 500, Sharaf DG free from AED 500, Jumbo AED 20 under AED 2,000): AED 20
+ * in Dubai, Sharjah and Ajman, free from AED 500; further emirates cost more to reach, so AED 30 to Abu Dhabi and AED 35
+ * to the northern emirates, free from AED 1,000.
+ */
+const SUGGESTED_DELIVERY: DeliveryRules = {
+  fee: 20,
+  freeAbove: 500,
+  emirateFees: { "Abu Dhabi": 30, "Umm Al Quwain": 35, "Ras Al Khaimah": 35, Fujairah: 35 },
+  emirateFreeAbove: { "Abu Dhabi": 1000, "Umm Al Quwain": 1000, "Ras Al Khaimah": 1000, Fujairah: 1000 },
+};
+
+/** One emirate's own amount: empty = the normal one. */
+function setOwn(own: Partial<Record<string, number>>, emirate: string, value: string): Partial<Record<string, number>> {
+  const next = { ...own };
+  if (value === "") delete next[emirate];
+  else next[emirate] = Math.max(0, Number(value) || 0);
+  return next;
+}
 
 /** The shop: markup on imported prices, how customers pay, and which mailbox sends sign-in codes and order emails. */
 export function StoreForm({
@@ -81,48 +102,57 @@ export function StoreForm({
         <Input id="returns" type="number" min={0} max={365} step={1} value={f.returnDays} disabled={!canEdit} onChange={(e) => patch({ returnDays: Math.max(0, Math.floor(Number(e.target.value) || 0)) })} />
         <span className="text-xs text-muted-foreground">As your Delivery and warranty page says. Google shows it with your products. 0 = not shown.</span>
       </div>
-      <div className="grid gap-2 rounded-md border p-3">
-        <span className="font-medium">Delivery charge (AED, VAT included)</span>
+      <div className="grid gap-3 rounded-md border p-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <span className="font-medium">Delivery charge (AED, VAT included)</span>
+          {canEdit && (
+            <button type="button" className="text-xs font-medium text-primary hover:underline" onClick={() => patchDelivery(SUGGESTED_DELIVERY)} title="AED 20 in Dubai, Sharjah and Ajman (free from AED 500), AED 30 to Abu Dhabi and AED 35 to the northern emirates (free from AED 1,000)">
+              Fill in suggested charges
+            </button>
+          )}
+        </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="grid gap-1.5">
-            <Label htmlFor="fee">Charge per order</Label>
+            <Label htmlFor="fee">Normal charge per order</Label>
             <Input id="fee" type="number" min={0} step={1} value={f.delivery.fee} disabled={!canEdit} onChange={(e) => patchDelivery({ fee: Number(e.target.value) || 0 })} />
-            <span className="text-xs text-muted-foreground">0 = free delivery everywhere.</span>
+            <span className="text-xs text-muted-foreground">0 = free delivery (unless an emirate below has its own charge).</span>
           </div>
           <div className="grid gap-1.5">
-            <Label htmlFor="free">Free delivery from</Label>
+            <Label htmlFor="free">Normal free delivery from</Label>
             <Input id="free" type="number" min={0} step={50} value={f.delivery.freeAbove} disabled={!canEdit} onChange={(e) => patchDelivery({ freeAbove: Number(e.target.value) || 0 })} />
             <span className="text-xs text-muted-foreground">Orders at or above this total deliver free. 0 = no free-delivery amount.</span>
           </div>
         </div>
-        <details className="text-sm">
-          <summary className="cursor-pointer text-xs font-medium text-muted-foreground">A different charge for some emirates</summary>
-          <div className="mt-2 grid gap-2 sm:grid-cols-4">
-            {EMIRATES.map((em) => (
-              <div key={em} className="grid gap-1">
-                <Label htmlFor={`fee-${em}`} className="text-xs">
-                  {em}
-                </Label>
-                <Input
-                  id={`fee-${em}`}
-                  type="number"
-                  min={0}
-                  step={1}
-                  placeholder={String(f.delivery.fee)}
-                  value={f.delivery.emirateFees[em] ?? ""}
-                  disabled={!canEdit}
-                  onChange={(e) => {
-                    const fees = { ...f.delivery.emirateFees };
-                    if (e.target.value === "") delete fees[em];
-                    else fees[em] = Math.max(0, Number(e.target.value) || 0);
-                    patchDelivery({ emirateFees: fees });
-                  }}
-                />
-              </div>
-            ))}
+        <div className="grid gap-1.5">
+          <span className="text-xs font-medium text-muted-foreground">By emirate (empty = the normal amount)</span>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[22rem] text-sm">
+              <thead>
+                <tr className="text-left text-xs text-muted-foreground">
+                  <th className="py-1 pr-3 font-medium">Emirate</th>
+                  <th className="py-1 pr-3 font-medium">Charge</th>
+                  <th className="py-1 pr-3 font-medium">Free from</th>
+                  <th className="py-1 font-medium">A AED 300 order pays</th>
+                </tr>
+              </thead>
+              <tbody>
+                {EMIRATES.map((em) => (
+                  <tr key={em} className="border-t">
+                    <td className="py-1.5 pr-3 whitespace-nowrap">{em}</td>
+                    <td className="py-1.5 pr-3">
+                      <Input aria-label={`Delivery charge to ${em}`} type="number" min={0} step={1} className="h-8 w-24" placeholder={String(f.delivery.fee)} value={f.delivery.emirateFees[em] ?? ""} disabled={!canEdit} onChange={(e) => patchDelivery({ emirateFees: setOwn(f.delivery.emirateFees, em, e.target.value) })} />
+                    </td>
+                    <td className="py-1.5 pr-3">
+                      <Input aria-label={`Free delivery to ${em} from`} type="number" min={0} step={50} className="h-8 w-28" placeholder={String(f.delivery.freeAbove)} value={f.delivery.emirateFreeAbove?.[em] ?? ""} disabled={!canEdit} onChange={(e) => patchDelivery({ emirateFreeAbove: setOwn(f.delivery.emirateFreeAbove ?? {}, em, e.target.value) })} />
+                    </td>
+                    <td className="py-1.5 text-xs whitespace-nowrap text-muted-foreground tabular-nums">{Number(deliveryFee(f.delivery, 300, "delivery", em)) ? `AED ${Number(deliveryFee(f.delivery, 300, "delivery", em))}` : "Free"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-          <p className="mt-1 text-xs text-muted-foreground">Empty = the normal charge. The free-delivery amount still applies. Collecting from the office is always free.</p>
-        </details>
+          <p className="text-xs text-muted-foreground">An emirate&apos;s free-delivery amount of 0 means it never delivers free there. Collecting from the office is always free. The site&apos;s Shipping page, product pages and the Google feed follow this table by themselves.</p>
+        </div>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="grid gap-1.5">
@@ -163,7 +193,7 @@ export function StoreForm({
             start(async () => {
               const res = await saveStoreAction(f);
               if (res.error !== undefined) return void toast.error(res.error);
-              toast.success("Store settings saved");
+              toast.success(res.value.siteRefreshed ? "Store settings saved. The site shows them now." : "Store settings saved. The site picks them up within 10 minutes.");
               router.refresh();
             })
           }

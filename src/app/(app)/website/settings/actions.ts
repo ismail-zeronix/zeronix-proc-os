@@ -101,12 +101,15 @@ const storeSchema = z.object({
   delivery: z.object({
     fee: z.number().min(0, "The delivery charge cannot be negative").max(5000),
     freeAbove: z.number().min(0).max(1_000_000),
-    emirateFees: z.record(z.enum(EMIRATES), z.number().min(0).max(5000)),
+    // partialRecord: zod 4's record over an enum needs every key, which made every save fail (2026-12-02)
+    emirateFees: z.partialRecord(z.enum(EMIRATES), z.number().min(0, "A delivery charge cannot be negative").max(5000)),
+    emirateFreeAbove: z.partialRecord(z.enum(EMIRATES), z.number().min(0, "A free-delivery amount cannot be negative").max(1_000_000)).default({}),
   }),
 });
 
-/** Markup, ways to pay, bank details and the store mailbox. Admins only; checkout picks it up straight away. */
-export async function saveStoreAction(input: StoreSettings): Promise<Result<null>> {
+/** Markup, ways to pay, bank details and the store mailbox. Admins only; checkout picks it up straight away, and the site's
+ * delivery charges (/shipping, product pages, the Google feed) are refreshed. */
+export async function saveStoreAction(input: StoreSettings): Promise<Result<{ siteRefreshed: boolean }>> {
   return attempt(async () => {
     const me = await assertApp("website");
     if (me.role !== "admin") throw new Problem("Only an admin can change the store settings.");
@@ -114,7 +117,7 @@ export async function saveStoreAction(input: StoreSettings): Promise<Result<null
     if (v.payments.includes("bank") && !v.bankDetails.trim()) throw new Problem("Add the bank details, or switch Bank transfer off.");
     await saveStore(v, me.id);
     revalidatePath("/website/settings", "layout");
-    return null;
+    return { siteRefreshed: await revalidateSite(["store", "catalog", "merchant"]) };
   });
 }
 

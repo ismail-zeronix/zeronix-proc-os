@@ -22,7 +22,7 @@ We take specifications from the manufacturers' published information and check t
 ## Prices
 
 - Prices on the site are in **UAE dirhams (AED) and include 5% VAT**.
-- Any delivery charge is shown in the cart and at checkout before you order. Delivery in the UAE is currently free.
+- Any delivery charge is shown in the cart and at checkout before you order. The charges and free-delivery amounts for each emirate are on our [shipping and delivery](/shipping) page.
 - Prices and stock can change until your order is confirmed. If a price on the site is clearly wrong, we tell you before your order is dispatched, and you can go ahead at the correct price or cancel for a full refund.
 - Business customers can also ask for a written quotation. Its prices and terms apply for the period stated on it.
 

@@ -41,7 +41,10 @@ export interface StoreSettings {
   returnDays: number;
 }
 
-/** Delivery charge, AED incl. VAT. Collecting from the office is always free. */
+/**
+ * Delivery charge, AED incl. VAT. Collecting from the office is always free. Each emirate may have its own charge and its
+ * own free-delivery amount (owner 2026-12-02: further emirates pay more and need a bigger order to deliver free).
+ */
 export interface DeliveryRules {
   /** The charge when no emirate fee applies; 0 = free delivery. */
   fee: number;
@@ -49,9 +52,11 @@ export interface DeliveryRules {
   freeAbove: number;
   /** A different charge for some emirates (e.g. further away); left out = the normal fee. */
   emirateFees: Partial<Record<string, number>>;
+  /** A different free-delivery amount for some emirates; left out = the normal amount, 0 = never free there. */
+  emirateFreeAbove?: Partial<Record<string, number>>;
 }
 
-export const DELIVERY_DEFAULTS: DeliveryRules = { fee: 0, freeAbove: 0, emirateFees: {} };
+export const DELIVERY_DEFAULTS: DeliveryRules = { fee: 0, freeAbove: 0, emirateFees: {}, emirateFreeAbove: {} };
 
 export const STORE_DEFAULTS: StoreSettings = {
   markupPercent: 0,
@@ -66,14 +71,47 @@ export const STORE_DEFAULTS: StoreSettings = {
   returnDays: 0,
 };
 
+const isSet = (v: number | undefined): v is number => typeof v === "number" && v >= 0;
+
+/** One emirate's charge and free-delivery amount ("" = an emirate not chosen yet: the normal ones). */
+export function emirateDelivery(rules: DeliveryRules | undefined, emirate = ""): { fee: number; freeAbove: number } {
+  const r = { ...DELIVERY_DEFAULTS, ...rules };
+  const fee = r.emirateFees?.[emirate];
+  const free = r.emirateFreeAbove?.[emirate];
+  return { fee: Math.max(0, isSet(fee) ? fee : r.fee), freeAbove: Math.max(0, isSet(free) ? free : r.freeAbove) };
+}
+
 /** The delivery charge for an order, "25.00" (incl. VAT). `goods` is the cart total incl. VAT. */
 export function deliveryFee(rules: DeliveryRules | undefined, goods: number | string, delivery: "delivery" | "pickup", emirate = ""): string {
-  const r = { ...DELIVERY_DEFAULTS, ...rules };
   if (delivery === "pickup") return "0.00";
-  if (r.freeAbove > 0 && Number(goods) >= r.freeAbove) return "0.00";
-  const own = r.emirateFees?.[emirate];
-  const fee = typeof own === "number" && own >= 0 ? own : r.fee;
-  return Math.max(0, fee).toFixed(2);
+  const e = emirateDelivery(rules, emirate);
+  if (e.freeAbove > 0 && Number(goods) >= e.freeAbove) return "0.00";
+  return e.fee.toFixed(2);
+}
+
+/** Emirates that share a charge and free-delivery amount, in the order of EMIRATES: what the shop pages show. */
+export interface DeliveryZone {
+  emirates: string[];
+  fee: number;
+  /** 0 = no free-delivery amount (or delivery is free anyway). */
+  freeAbove: number;
+}
+
+export function deliveryZones(rules: DeliveryRules | undefined): DeliveryZone[] {
+  const zones: DeliveryZone[] = [];
+  for (const em of EMIRATES) {
+    const e = emirateDelivery(rules, em);
+    const freeAbove = e.fee === 0 ? 0 : e.freeAbove;
+    const z = zones.find((x) => x.fee === e.fee && x.freeAbove === freeAbove);
+    if (z) z.emirates.push(em);
+    else zones.push({ emirates: [em], fee: e.fee, freeAbove });
+  }
+  return zones;
+}
+
+/** The most delivery can cost for an order of this size anywhere in the UAE (the product page and the Google feed). */
+export function highestDeliveryFee(rules: DeliveryRules | undefined, goods: number): number {
+  return Math.max(0, ...EMIRATES.map((em) => Number(deliveryFee(rules, goods, "delivery", em))));
 }
 
 /** A quote line as Sales takes it: price per unit before VAT. */

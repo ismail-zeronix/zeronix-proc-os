@@ -1,4 +1,5 @@
 import type { SiteFaqItem, SiteProductPage } from "./contract";
+import { freeDeliverySentence } from "./delivery";
 import { formatPrice } from "./price";
 
 /**
@@ -159,8 +160,13 @@ export function aboutModel(p: Product): CopyBlock[] {
   const price = p.priceMode === "public" ? formatPrice(p.price, p.currency) : null;
   const fee = p.store?.deliveryFee ?? null;
   const free = p.store?.freeAbove ?? 0;
-  const delivery =
-    fee === 0 ? "Delivery is free to all seven emirates" : free > 0 ? `Delivery is free on orders from ${formatPrice(String(free), p.currency)}` : "We deliver to all seven emirates";
+  const delivery = p.store?.zones
+    ? freeDeliverySentence(p.store.zones, (n) => formatPrice(String(n), p.currency) ?? `AED ${n}`)
+    : fee === 0
+      ? "Delivery is free to all seven emirates"
+      : free > 0
+        ? `Delivery is free on orders from ${formatPrice(String(free), p.currency)}`
+        : "We deliver to all seven emirates";
   blocks.push({
     heading: "Price, delivery and invoice",
     text: `${price ? `The price is ${price} including 5% VAT.` : "Pricing depends on quantity, so we quote it for your order."} ${STOCK_TEXT[p.availability] ?? STOCK_TEXT.in_stock}. ${delivery}, and every order comes with a UAE tax invoice.`,

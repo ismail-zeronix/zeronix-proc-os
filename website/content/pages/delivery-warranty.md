@@ -10,7 +10,7 @@ primary_keyword: "laptop warranty uae"
 ---
 ## Delivery
 
-We deliver across the Emirates. Orders placed on this website are delivered free in 2 to 4 working days when the products are in stock; see [shipping and delivery](/shipping). For orders on a quotation, the delivery time is confirmed on the quotation, because it depends on the models, the quantity and current UAE stock. For larger orders we can deliver in stages, and can set the machines up before delivery: named, imaged with your company's set-up, or registered for Windows Autopilot.
+We deliver across the Emirates. Orders placed on this website are delivered in 2 to 4 working days when the products are in stock, free above the free-delivery amount for your emirate; see [shipping and delivery](/shipping) for the charges. For orders on a quotation, the delivery time is confirmed on the quotation, because it depends on the models, the quantity and current UAE stock. For larger orders we can deliver in stages, and can set the machines up before delivery: named, imaged with your company's set-up, or registered for Windows Autopilot.
 
 Every delivery comes with a UAE tax invoice showing 5% VAT and your TRN, and the serial numbers of the machines for your asset register.
 

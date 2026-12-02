@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { totals } from "@/lib/quotation";
-import { checkoutSchema, deliveryFee, markedUp, orderNumber, orderTotals, profileSchema, salesLinesForWebOrder } from "@/lib/website/store-core";
+import { checkoutSchema, deliveryFee, deliveryZones, highestDeliveryFee, markedUp, orderNumber, orderTotals, profileSchema, salesLinesForWebOrder } from "@/lib/website/store-core";
 
 const checkout = {
   items: [{ slug: "lenovo-thinkpad-e14", qty: 2 }],
@@ -69,6 +69,33 @@ describe("delivery charge", () => {
   it("is free with no rules saved yet (old settings rows), and a flat fee needs no free amount", () => {
     expect(deliveryFee(undefined, 10, "delivery", "Dubai")).toBe("0.00");
     expect(deliveryFee({ fee: 25, freeAbove: 0, emirateFees: {} }, 99999, "delivery")).toBe("25.00");
+  });
+  // owner 2026-12-02: further emirates pay more and need a bigger order to deliver free
+  const byEmirate = {
+    fee: 20,
+    freeAbove: 500,
+    emirateFees: { "Abu Dhabi": 30, "Umm Al Quwain": 35, "Ras Al Khaimah": 35, Fujairah: 35 },
+    emirateFreeAbove: { "Abu Dhabi": 1000, "Umm Al Quwain": 1000, "Ras Al Khaimah": 1000, Fujairah: 1000 },
+  };
+  it("uses each emirate's own free-delivery amount", () => {
+    expect(deliveryFee(byEmirate, 499, "delivery", "Dubai")).toBe("20.00");
+    expect(deliveryFee(byEmirate, 500, "delivery", "Sharjah")).toBe("0.00");
+    expect(deliveryFee(byEmirate, 600, "delivery", "Abu Dhabi")).toBe("30.00");
+    expect(deliveryFee(byEmirate, 600, "delivery", "Fujairah")).toBe("35.00");
+    expect(deliveryFee(byEmirate, 1000, "delivery", "Ras Al Khaimah")).toBe("0.00");
+    // an emirate with 0 as its own amount never delivers free
+    expect(deliveryFee({ ...byEmirate, emirateFreeAbove: { Fujairah: 0 } }, 99999, "delivery", "Fujairah")).toBe("35.00");
+  });
+  it("groups emirates that pay the same into zones, and finds the most an order pays anywhere", () => {
+    expect(deliveryZones(byEmirate)).toEqual([
+      { emirates: ["Dubai", "Sharjah", "Ajman"], fee: 20, freeAbove: 500 },
+      { emirates: ["Abu Dhabi"], fee: 30, freeAbove: 1000 },
+      { emirates: ["Umm Al Quwain", "Ras Al Khaimah", "Fujairah"], fee: 35, freeAbove: 1000 },
+    ]);
+    expect(deliveryZones(undefined)).toEqual([{ emirates: ["Dubai", "Abu Dhabi", "Sharjah", "Ajman", "Umm Al Quwain", "Ras Al Khaimah", "Fujairah"], fee: 0, freeAbove: 0 }]);
+    expect(highestDeliveryFee(byEmirate, 300)).toBe(35);
+    expect(highestDeliveryFee(byEmirate, 700)).toBe(35);
+    expect(highestDeliveryFee(byEmirate, 1000)).toBe(0);
   });
   it("adds the charge into the order total, VAT included", () => {
     const t = orderTotals([

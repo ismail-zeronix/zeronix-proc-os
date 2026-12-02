@@ -1,6 +1,6 @@
 import type { SiteMerchantItem } from "./contract";
 import type { SiteImage, SiteSpecTemplate } from "./types";
-import { deliveryFee, type DeliveryRules } from "./store-core";
+import { highestDeliveryFee, type DeliveryRules } from "./store-core";
 
 /**
  * Google Merchant Center feed (owner 2026-12-02): which published products go to Google, and how each item is filled
@@ -156,7 +156,8 @@ export function dubaiDate(d: Date): string {
 
 /**
  * The feed: items for Google, the products left out (with the reason) and what to improve on the items that go in.
- * `delivery` is the store's delivery rules; the item shipping price is the highest charge any emirate pays.
+ * `delivery` is the store's delivery rules; the item shipping price is the highest charge any emirate pays
+ * for that one item (its own charge and free-delivery amount).
  */
 export function buildMerchantFeed(rows: MerchantRow[], s: MerchantSettings, delivery: DeliveryRules | undefined, now = new Date()) {
   const items: (SiteMerchantItem & { productId: number; imageFileId: number })[] = [];
@@ -190,9 +191,7 @@ export function buildMerchantFeed(rows: MerchantRow[], s: MerchantSettings, deli
     const description = feedDescription(r);
     const brand = r.brand.trim();
     const mpn = r.mpn.trim();
-    const fee = delivery
-      ? Math.max(Number(deliveryFee(delivery, price, "delivery", "")), ...Object.keys(delivery.emirateFees ?? {}).map((e) => Number(deliveryFee(delivery, price, "delivery", e))))
-      : 0;
+    const fee = delivery ? highestDeliveryFee(delivery, price) : 0;
     items.push({
       productId: r.id,
       imageFileId: r.images[0].fileId,
