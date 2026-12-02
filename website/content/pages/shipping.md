@@ -1,12 +1,13 @@
 ---
 # Company page (owner 2026-12-02, for Google Merchant Center). Keep it in step with Website › Settings › Store
-# (delivery note and charges) and the shipping settings in Merchant Center.
+# (delivery note and charges) and the shipping settings in Merchant Center. The charges table at the end of the page
+# is not in this file: the site draws it from the store settings (src/app/[page]/page.tsx), so it is always current.
 type: page
 title: "Shipping and delivery"
 slug: shipping
 meta_title: "Shipping and Delivery Policy · Zeronix Tech"
-meta_description: "Free delivery across all seven emirates in 2 to 4 working days, or collect from our Bur Dubai office. How Zeronix Tech delivers orders from zeronixtech.com."
-excerpt: "Free delivery across the UAE in 2 to 4 working days, or collect from our office in Bur Dubai."
+meta_description: "Delivery to all seven emirates in 2 to 4 working days, free above a set order value, or free collection in Bur Dubai. Charges by emirate and how we deliver."
+excerpt: "Delivery across the UAE in 2 to 4 working days, free above a set order value for your emirate, or free collection from our office in Bur Dubai."
 primary_keyword: "shipping policy"
 ---
 This policy covers orders placed on zeronixtech.com. Orders placed on a written quotation follow the delivery terms on that quotation.
@@ -17,7 +18,7 @@ We deliver to all seven emirates: Dubai, Abu Dhabi, Sharjah, Ajman, Ras Al Khaim
 
 ## Delivery charges
 
-Delivery is currently **free** across the UAE. If a delivery charge ever applies, it is shown in your cart and at checkout before you place the order.
+The delivery charge depends on the emirate, and orders at or above the free-delivery amount for your emirate are delivered **free**. The charges and free-delivery amounts are listed under [Delivery charges by emirate](#charges) at the end of this page. Your cart and checkout show the exact charge before you place the order, and collecting from our office is always free.
 
 ## Delivery times
 

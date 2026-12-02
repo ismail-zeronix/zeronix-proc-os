@@ -20,6 +20,7 @@ import {
 } from "./contract";
 import { postPath } from "./post-parse";
 import { getStore } from "./store";
+import { deliveryZones, highestDeliveryFee } from "./store-core";
 import type { SiteImage, SiteSpecTemplate } from "./types";
 
 /**
@@ -272,7 +273,7 @@ export async function publicProduct(slug: string): Promise<SiteProductPage | nul
     seo: { title: row.seo.title, description: row.seo.description },
     brandWarrantyNote: row.brandWarrantyNote ?? "",
     guides,
-    store: { deliveryFee: store.delivery.fee, freeAbove: store.delivery.freeAbove, returnDays: store.returnDays ?? 0 },
+    store: { deliveryFee: highestDeliveryFee(store.delivery, Number(row.listPrice) || 0), freeAbove: store.delivery.freeAbove, returnDays: store.returnDays ?? 0, zones: deliveryZones(store.delivery) },
   };
 }
 

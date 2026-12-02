@@ -5,7 +5,8 @@ import { SafeImage as Image } from "@/components/brand/safe-image";
 import Link from "next/link";
 import { Action } from "@/components/brand/action";
 import { cart, cartTotal, useCart } from "@/lib/cart";
-import { deliveryFee, toFreeDelivery, useStoreInfo, type DeliveryRules } from "@/lib/store-info";
+import { deliveryFee, deliveryZones, freeDeliveryProgress, type DeliveryRules } from "@/lib/delivery";
+import { useStoreInfo } from "@/lib/store-info";
 import { FreeDeliveryBar, priceText, Totals, TrustNotes } from "./fields";
 
 /** Quantity stepper used by the cart and the product buy box. */
@@ -29,12 +30,11 @@ export function QtyStepper({ value, onChange, label }: { value: number; onChange
   );
 }
 
-/** The charge before the address is known: exact when every emirate pays the same, otherwise "at checkout". */
+/** The charge before the address is known: exact when every emirate pays the same for this cart, otherwise "at checkout". */
 function cartDelivery(rules: DeliveryRules | undefined, goods: number): number | undefined {
   if (!rules) return undefined;
-  const free = deliveryFee(rules, goods, "delivery");
-  if (free === 0 && rules.freeAbove > 0 && goods >= rules.freeAbove) return 0;
-  return Object.keys(rules.emirateFees ?? {}).length ? undefined : free;
+  const fees = new Set(deliveryZones(rules).flatMap((z) => z.emirates.map((em) => deliveryFee(rules, goods, "delivery", em))));
+  return fees.size === 1 ? [...fees][0] : undefined;
 }
 
 export function CartView() {
@@ -58,7 +58,7 @@ export function CartView() {
   const total = cartTotal(items);
   const count = items.reduce((n, i) => n + i.qty, 0);
   const rules = store?.delivery;
-  const left = toFreeDelivery(rules, total);
+  const progress = freeDeliveryProgress(rules, total);
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <ul className="grid gap-2.5">
@@ -86,7 +86,7 @@ export function CartView() {
         <h2 className="flex items-baseline justify-between text-base font-semibold text-ink">
           Order summary <span className="text-xs font-normal text-muted-ink">{count === 1 ? "1 item" : `${count} items`}</span>
         </h2>
-        {left !== null && rules && <FreeDeliveryBar left={left} threshold={rules.freeAbove} />}
+        {progress && <FreeDeliveryBar {...progress} />}
         <Totals goods={total} delivery={cartDelivery(rules, total)} note="Final prices are confirmed at checkout." />
         <Action href="/checkout" className="justify-center">
           Checkout

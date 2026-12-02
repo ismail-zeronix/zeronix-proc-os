@@ -53,8 +53,8 @@ export function Totals({ goods, delivery, note }: { goods: number; delivery?: nu
   );
 }
 
-/** "Add AED 140 more for free delivery" with a bar; a tick once the cart is there. */
-export function FreeDeliveryBar({ left, threshold }: { left: number; threshold: number }) {
+/** "Add AED 140 more for free delivery (to Abu Dhabi)" with a bar; a tick once the cart is there. */
+export function FreeDeliveryBar({ left, threshold, where = "", freeTo = "" }: { left: number; threshold: number; where?: string; freeTo?: string }) {
   const done = left <= 0;
   return (
     <div className="grid gap-1.5 rounded-xl bg-surface-soft p-3">
@@ -64,7 +64,8 @@ export function FreeDeliveryBar({ left, threshold }: { left: number; threshold: 
           <span className="font-semibold">Your order delivers free</span>
         ) : (
           <span>
-            Add <span className="font-semibold tabular-nums">{aed(left)}</span> more for free delivery
+            {freeTo && <span className="block font-semibold">Free delivery to {freeTo}.</span>}
+            Add <span className="font-semibold tabular-nums">{aed(left)}</span> more for free delivery{where && ` to ${where}`}
           </span>
         )}
       </p>

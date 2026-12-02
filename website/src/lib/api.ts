@@ -22,6 +22,7 @@ import {
   type SiteWholesaleResponse,
 } from "./contract";
 import { BRAND_FALLBACK, HOME_FALLBACK } from "./defaults";
+import type { DeliveryRules } from "./delivery";
 
 /**
  * The only place the site talks to the portal: GET /api/site/* over the internal network (PORTAL_INTERNAL_URL) with the
@@ -122,6 +123,12 @@ export const getLlms = () => get<SiteLlmsResponse>("/llms", ["posts", "catalog"]
 export async function getMerchantFeed(): Promise<SiteMerchantFeedResponse | null> {
   const got = await fetchPortal<SiteMerchantFeedResponse>("/merchant-feed", ["merchant", "catalog", "settings"]);
   return got.ok ? got.data : null;
+}
+
+/** Delivery charges by emirate (Website › Settings › Store) for the /shipping page; null while the portal is away. */
+export async function getDeliveryRules(): Promise<DeliveryRules | null> {
+  const got = await fetchPortal<{ contract: number; delivery?: DeliveryRules }>("/store", ["store"]);
+  return got.ok ? (got.data.delivery ?? null) : null;
 }
 
 /** The /wholesale table (supplier stock of the last 14 days, no prices): refreshed every 10 minutes like the rest. */

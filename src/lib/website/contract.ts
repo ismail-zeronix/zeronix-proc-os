@@ -212,11 +212,22 @@ export interface SitePostLink {
   title: string;
 }
 
-/** Delivery charge (AED incl. VAT, 0 = free), free-delivery threshold (0 = none) and return window in days (0 = not stated). */
+/**
+ * Delivery and returns for one product: the most delivery costs for it alone anywhere in the UAE (AED incl. VAT, 0 = free),
+ * the normal free-delivery amount (0 = none), the return window in days (0 = not stated), and the charges by emirate
+ * (emirates that share a charge and free-delivery amount; older portals leave it out).
+ */
 export interface SiteStoreTerms {
   deliveryFee: number;
   freeAbove: number;
   returnDays: number;
+  zones?: SiteDeliveryZone[];
+}
+
+export interface SiteDeliveryZone {
+  emirates: string[];
+  fee: number;
+  freeAbove: number;
 }
 
 export interface SiteIndustryCard extends SiteNavLink {

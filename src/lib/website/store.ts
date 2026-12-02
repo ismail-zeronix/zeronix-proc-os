@@ -3,6 +3,7 @@ import { createHash, createHmac, randomInt, timingSafeEqual } from "node:crypto"
 import { and, desc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
 import { jwtVerify, SignJWT } from "jose";
 import { siteDb, siteSchema } from "@/db/site";
+import { CONTRACT_VERSION } from "./contract";
 import { DELIVERY_DEFAULTS, deliveryFee, orderNumber, orderTotals, STORE_DEFAULTS, type CheckoutInput, type OrderLine, type OrderStatus, type SavedAddress, type SiteAddress, type StoreSettings } from "./store-core";
 import { nomodCheckoutBody, returnUrl } from "./nomod-core";
 import { createCheckout, getCheckout, NomodError, nomodConfigured } from "./nomod";
@@ -32,12 +33,12 @@ export async function saveStore(value: StoreSettings, userId: number) {
     .onConflictDoUpdate({ target: S.siteSettings.key, set: { value: v, updatedBy: userId, updatedAt: new Date() } });
 }
 
-/** What the site may show: payment options, bank details, the delivery note and charges (never the mailbox). */
+/** What the site may show: payment options, bank details, the delivery note and charges (never the mailbox). The /shipping page reads the charges too. */
 export async function publicStore() {
   const s = await getStore();
   // online payment is only offered while Nomod is connected (NOMOD_API_KEY)
   const payments = s.payments.filter((p) => p !== "card" || nomodConfigured());
-  return { payments: payments.length ? payments : ["request" as const], bankDetails: s.bankDetails, deliveryNote: s.deliveryNote, delivery: s.delivery, signIn: Boolean(s.mailUserId) };
+  return { contract: CONTRACT_VERSION, payments: payments.length ? payments : ["request" as const], bankDetails: s.bankDetails, deliveryNote: s.deliveryNote, delivery: s.delivery, signIn: Boolean(s.mailUserId) };
 }
 
 // ---------- customer tokens (the site's cookie) ----------

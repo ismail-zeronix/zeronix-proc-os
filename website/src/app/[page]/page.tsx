@@ -4,7 +4,9 @@ import { ChannelBand, SalesTeam } from "@/components/brand/sales-team";
 import { SisterBrands } from "@/components/brand/sister-brands";
 import { WHATSAPP_CHANNEL } from "@/lib/sales-team";
 import { Breadcrumbs, CtaStrip, quoteLink } from "@/components/catalog/page-parts";
-import { getPost, getSettings } from "@/lib/api";
+import { getDeliveryRules, getPost, getSettings } from "@/lib/api";
+import { deliveryZones, emirateList, type DeliveryRules } from "@/lib/delivery";
+import { formatPrice } from "@/lib/price";
 
 export const revalidate = 600;
 
@@ -27,7 +29,7 @@ export async function generateMetadata({ params }: PageProps<"/[page]">): Promis
 
 export default async function CompanyPage({ params }: PageProps<"/[page]">) {
   const slug = (await params).page;
-  const [p, { brand }] = await Promise.all([getPost(slug), getSettings()]);
+  const [p, { brand }, rules] = await Promise.all([getPost(slug), getSettings(), slug === "shipping" ? getDeliveryRules() : null]);
   if (!p) notFound();
   if (p.type !== "page") permanentRedirect(p.path);
   return (
@@ -38,6 +40,8 @@ export default async function CompanyPage({ params }: PageProps<"/[page]">) {
         {p.excerpt && <p className="max-w-3xl text-lead text-muted-ink">{p.excerpt}</p>}
         <div className={`${prose} max-w-3xl`}>
           {p.blocks.map((b, i) => (b.kind === "html" ? <div key={i} dangerouslySetInnerHTML={{ __html: b.html }} /> : null))}
+          {/* the charges come from Website › Settings › Store, so this page always says what checkout charges */}
+          {rules && <DeliveryCharges rules={rules} />}
         </div>
         <p className="text-sm text-muted-ink">Last updated {new Date(p.updatedAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}</p>
       </article>
@@ -53,5 +57,40 @@ export default async function CompanyPage({ params }: PageProps<"/[page]">) {
       )}
       <CtaStrip title="Equipping a team?" text="Tell us your industry and how many people. We reply with a shortlist and B2B pricing, usually within a working day." quoteHref={quoteLink({})} label={brand.ctaLabel} />
     </>
+  );
+}
+
+const money = (n: number) => formatPrice(n.toFixed(2)) ?? `AED ${n}`;
+
+/** "Delivery charges by emirate" on /shipping: the store's live charges and free-delivery amounts. */
+function DeliveryCharges({ rules }: { rules: DeliveryRules }) {
+  const zones = deliveryZones(rules);
+  return (
+    <section id="charges">
+      <h2>Delivery charges by emirate</h2>
+      {zones.every((z) => z.fee === 0) ? (
+        <p>Delivery is free to every emirate.</p>
+      ) : (
+        <table>
+          <thead>
+            <tr>
+              <th>Delivering to</th>
+              <th>Delivery charge</th>
+              <th>Free delivery on orders from</th>
+            </tr>
+          </thead>
+          <tbody>
+            {zones.map((z) => (
+              <tr key={z.emirates.join()}>
+                <td>{emirateList(z.emirates)}</td>
+                <td>{z.fee === 0 ? "Free" : money(z.fee)}</td>
+                <td>{z.fee === 0 ? "Every order" : z.freeAbove > 0 ? money(z.freeAbove) : "Not offered"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <p>Charges include 5% VAT and are per order, however many items it has. The order total that counts for free delivery is the value of the products including VAT. Collecting your order from our office in Bur Dubai is always free.</p>
+    </section>
   );
 }

@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { cart, type CartItem } from "@/lib/cart";
+import { deliveryZones, emirateList, type DeliveryRules } from "@/lib/delivery";
 import { useStoreInfo } from "@/lib/store-info";
 import { StockLabel, type Stock } from "./stock";
 import { AddToCart } from "./cart-buttons";
@@ -86,19 +87,7 @@ export function BuyBox({ item, quoteHref, stock }: { item: Omit<CartItem, "qty">
             </li>
           ))}
         </ul>
-        {rules && (rules.fee > 0 || Object.keys(rules.emirateFees ?? {}).length > 0) && (
-          <p className="-mt-1 text-xs text-muted-ink">
-            {rules.freeAbove > 0 ? (
-              price * qty >= rules.freeAbove ? (
-                <span className="font-semibold text-brand-700">This order delivers free.</span>
-              ) : (
-                <>Free delivery on orders from {priceText(rules.freeAbove.toFixed(2))}. </>
-              )
-            ) : null}
-            {!(rules.freeAbove > 0 && price * qty >= rules.freeAbove) && rules.fee > 0 && <>Otherwise {priceText(rules.fee.toFixed(2))} delivery.</>}
-          </p>
-        )}
-        {rules && rules.fee === 0 && !Object.keys(rules.emirateFees ?? {}).length && <p className="-mt-1 text-xs font-semibold text-brand-700">Free delivery across the UAE</p>}
+        {rules && <DeliveryNote rules={rules} goods={price * qty} />}
         <Link href={quoteHref} className="text-xs font-semibold text-brand-700 hover:text-brand-950">
           Buying 10 or more for your company? Get a B2B quote →
         </Link>
@@ -145,5 +134,46 @@ export function BuyBox({ item, quoteHref, stock }: { item: Omit<CartItem, "qty">
         </div>
       </div>
     </>
+  );
+}
+
+/**
+ * Delivery under the buy buttons, for this quantity. One line when every emirate pays the same; when they differ, what is
+ * free already (or the lowest free-delivery amount) and the charges by emirate behind a toggle.
+ */
+function DeliveryNote({ rules, goods }: { rules: DeliveryRules; goods: number }) {
+  const zones = deliveryZones(rules);
+  const freeNow = (z: (typeof zones)[number]) => z.fee === 0 || (z.freeAbove > 0 && goods >= z.freeAbove);
+  if (zones.every(freeNow)) return <p className="-mt-1 text-xs font-semibold text-brand-700">{zones.every((z) => z.fee === 0) ? "Free delivery across the UAE" : "This order delivers free across the UAE."}</p>;
+  if (zones.length === 1) {
+    const z = zones[0];
+    return (
+      <p className="-mt-1 text-xs text-muted-ink">
+        {z.freeAbove > 0 ? <>Free delivery on orders from {priceText(z.freeAbove.toFixed(2))}, otherwise {priceText(z.fee.toFixed(2))}.</> : <>Delivery {priceText(z.fee.toFixed(2))}.</>}
+      </p>
+    );
+  }
+  const free = zones.filter(freeNow).flatMap((z) => z.emirates);
+  const amounts = zones.filter((z) => !freeNow(z) && z.freeAbove > 0).map((z) => z.freeAbove);
+  return (
+    <details className="group -mt-1 text-xs text-muted-ink">
+      <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+        {free.length ? (
+          <span className="font-semibold text-brand-700">Delivers free to {emirateList(free)}. </span>
+        ) : amounts.length ? (
+          <>Free delivery from {priceText(Math.min(...amounts).toFixed(2))}. </>
+        ) : null}
+        <span className="font-semibold text-brand-700 underline-offset-2 group-open:underline hover:underline">Charges by emirate</span>
+      </summary>
+      <ul className="mt-1.5 grid gap-1">
+        {zones.map((z) => (
+          <li key={z.emirates.join()}>
+            <span className="text-ink">{emirateList(z.emirates)}:</span>{" "}
+            {freeNow(z) ? "free" : <>{priceText(z.fee.toFixed(2))}{z.freeAbove > 0 && <>, free from {priceText(z.freeAbove.toFixed(2))}</>}</>}
+          </li>
+        ))}
+        <li>Collecting from our office in Bur Dubai is always free.</li>
+      </ul>
+    </details>
   );
 }
