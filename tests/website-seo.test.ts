@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { addSpend, budgetAllows, cleanKeyword, gapRows, hostOf, ideasBody, MARKETS, mondayOf, parseDomains, parseRanked, parseSerp, parseVolumes, serpBody, shareOfTop, taskResult, volumeBody, where, type DfsResponse } from "@/lib/website/dataforseo-core";
 import { aiBody, aiSourceShare, buyerSignal, intentOf, linkGapRows, parseAi, parseIdeas, parseReferring, parseSeeds, pickModel, trendChange } from "@/lib/website/dataforseo-extra";
-import type { SiteLlmsResponse, SiteProductPage } from "../website/src/lib/contract";
-import { feedId, feedItems, merchantFeed } from "../website/src/lib/merchant-feed";
+import type { SiteMerchantItem, SiteProductPage } from "../website/src/lib/contract";
+import { merchantFeed } from "../website/src/lib/merchant-feed";
 import { aboutModel, categoryTitle, partRegion, productDescription, productFaq, productTitle, shortName } from "../website/src/lib/product-copy";
 import { readableHours, siteJsonLd } from "../website/src/lib/seo";
 
@@ -111,36 +111,54 @@ describe("product copy", () => {
   });
 });
 
-describe("Merchant Center feed", () => {
-  const p = (over: Partial<SiteLlmsResponse["products"][number]> = {}): SiteLlmsResponse["products"][number] => ({
-    ...product(),
-    path: "/products/laptops/x",
-    updatedAt: "2026-11-01T00:00:00Z",
+describe("Merchant Center feed XML", () => {
+  const item = (over: Partial<SiteMerchantItem> = {}): SiteMerchantItem => ({
+    id: "hp-x",
+    title: "HP EliteBook 840 G11",
+    description: "Processor: Intel Core Ultra 7.",
+    link: "/products/laptops/hp-x",
+    imageLink: "/media/1",
+    additionalImageLinks: ["/media/2"],
+    availability: "in_stock",
+    availabilityDate: "",
+    price: "8689.00",
+    currency: "AED",
+    brand: "HP",
+    mpn: "A1B2",
+    identifierExists: true,
+    productType: "Business laptops > HP",
+    googleProductCategory: "328",
+    color: "Silver",
+    shipping: { country: "AE", price: "0.00", minHandlingDays: 0, maxHandlingDays: 1, minTransitDays: 2, maxTransitDays: 3 },
     ...over,
   });
+  const site = { url: "https://zeronixtech.com", name: "Zeronix Tech", tagline: "x" };
 
-  it("lists only priced, pictured products we can promise", () => {
-    const list = [p(), p({ slug: "a", priceMode: "on_request", price: null }), p({ slug: "b", image: null }), p({ slug: "c", availability: "on_order" })];
-    expect(feedItems(list).map((x) => x.slug)).toEqual([product().slug]);
-  });
-
-  it("writes valid item fields and escapes text", () => {
-    const xml = merchantFeed([p({ name: 'HP 14" & more' })], { url: "https://zeronixtech.com", name: "Zeronix Tech", tagline: "x" });
+  it("writes valid item fields with absolute links and escapes text", () => {
+    const xml = merchantFeed([item({ title: 'HP 14" & more' })], site);
     expect(xml).toContain('xmlns:g="http://base.google.com/ns/1.0"');
     expect(xml).toContain("<g:price>8689.00 AED</g:price>");
     expect(xml).toContain("<g:availability>in_stock</g:availability>");
-    expect(xml).toContain("<g:google_product_category>Electronics &gt; Computers &gt; Laptops</g:google_product_category>");
+    expect(xml).toContain("<g:google_product_category>328</g:google_product_category>");
+    expect(xml).toContain("<g:link>https://zeronixtech.com/products/laptops/hp-x</g:link>");
+    expect(xml).toContain("<g:additional_image_link>https://zeronixtech.com/media/2</g:additional_image_link>");
+    expect(xml).toContain("<g:shipping><g:country>AE</g:country><g:price>0.00 AED</g:price><g:min_handling_time>0</g:min_handling_time>");
     expect(xml).toContain("HP 14&quot; &amp; more");
     expect(xml).not.toContain("identifier_exists");
-    expect(merchantFeed([p({ mpn: "" })], { url: "u", name: "n", tagline: "t" })).toContain("<g:identifier_exists>no</g:identifier_exists>");
+    expect(xml).not.toContain("availability_date");
   });
 
-  it("keeps ids at 50 characters, stable and distinct", () => {
-    const long = "lenovo-thinkpad-x1-carbon-gen-14-aura-edition-21v7006fus";
-    expect(feedId(long).length).toBeLessThanOrEqual(50);
-    expect(feedId(long)).toBe(feedId(long));
-    expect(feedId(long)).not.toBe(feedId(`${long}-2`));
-    expect(feedId("short")).toBe("short");
+  it("says when there is no identifier, and leaves out empty fields", () => {
+    const xml = merchantFeed([item({ identifierExists: false, mpn: "", color: "", shipping: null, googleProductCategory: "" })], site);
+    expect(xml).toContain("<g:identifier_exists>no</g:identifier_exists>");
+    expect(xml).not.toContain("<g:mpn>");
+    expect(xml).not.toContain("<g:color>");
+    expect(xml).not.toContain("<g:shipping>");
+    expect(xml).not.toContain("google_product_category");
+  });
+
+  it("drops control characters XML cannot carry", () => {
+    expect(merchantFeed([item({ description: "ab" })], site)).toContain("<g:description>ab</g:description>");
   });
 });
 

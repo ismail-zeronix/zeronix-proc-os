@@ -393,3 +393,38 @@ export interface SiteWholesaleResponse {
   brands: { name: string; count: number }[];
   updatedAt: string | null;
 }
+
+/**
+ * Google Merchant Center feed (/feed/google.xml): the items, already filtered and filled in by the portal from
+ * Website › Settings › Google Merchant Center. Links are site paths; the site adds its address and writes the XML.
+ */
+export interface SiteMerchantItem {
+  id: string;
+  title: string;
+  description: string;
+  link: string;
+  imageLink: string;
+  additionalImageLinks: string[];
+  availability: "in_stock" | "backorder";
+  /** ISO 8601 ("2026-12-09T00:00+0400"), backorder only. */
+  availabilityDate: string;
+  /** "8689.00", incl. 5% VAT. */
+  price: string;
+  currency: string;
+  brand: string;
+  mpn: string;
+  /** False when the product has no brand + part number to identify it. */
+  identifierExists: boolean;
+  productType: string;
+  /** Google product taxonomy id ("328"), or "" to let Google decide. */
+  googleProductCategory: string;
+  color: string;
+  shipping: { country: string; price: string; minHandlingDays: number; maxHandlingDays: number; minTransitDays: number; maxTransitDays: number } | null;
+}
+
+export interface SiteMerchantFeedResponse {
+  contract: number;
+  /** Switched off in the portal: the site answers 404 so Google stops fetching. */
+  enabled: boolean;
+  items: SiteMerchantItem[];
+}

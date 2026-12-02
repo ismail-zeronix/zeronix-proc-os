@@ -12,6 +12,8 @@ import { saveStore } from "@/lib/website/store";
 import { EMIRATES, PAYMENT_METHODS, type StoreSettings } from "@/lib/website/store-core";
 import { dubaiDay } from "@/lib/website/traffic";
 import { parseInput } from "@/lib/user-error";
+import { checkMerchantFeed, saveMerchant } from "@/lib/website/merchant";
+import { GOOGLE_CATEGORIES, type MerchantSettings } from "@/lib/website/merchant-core";
 
 const text = (max: number) => z.string().trim().max(max);
 
@@ -113,5 +115,41 @@ export async function saveStoreAction(input: StoreSettings): Promise<Result<null
     await saveStore(v, me.id);
     revalidatePath("/website/settings");
     return null;
+  });
+}
+
+// ---------- Google Merchant Center (owner 2026-12-02) ----------
+
+const days = z.number().int().min(0).max(30);
+const merchantSchema = z
+  .object({
+    enabled: z.boolean(),
+    categories: z.record(z.string().regex(/^[a-z0-9-]{1,80}$/), z.object({ include: z.boolean(), googleCategory: z.union([z.literal(""), z.enum(GOOGLE_CATEGORIES.map((c) => c.id) as [string, ...string[]])]) })),
+    excluded: z.array(text(120)).max(2000),
+    backorderDays: z.number().int().min(0).max(365, "Backorder dates can be at most a year ahead"),
+    shipping: z.object({ enabled: z.boolean(), minHandlingDays: days, maxHandlingDays: days, minTransitDays: days, maxTransitDays: days }),
+  })
+  .refine((v) => v.shipping.minHandlingDays <= v.shipping.maxHandlingDays && v.shipping.minTransitDays <= v.shipping.maxTransitDays, "The fewest days cannot be more than the most days");
+
+/** What goes into /feed/google.xml. Admins only; the site's feed refreshes straight away. */
+export async function saveMerchantAction(input: MerchantSettings): Promise<Result<{ siteRefreshed: boolean }>> {
+  return attempt(async () => {
+    const me = await assertApp("website");
+    if (me.role !== "admin") throw new Problem("Only an admin can change the Google Merchant Center settings.");
+    const v = parseInput(merchantSchema, { ...input, excluded: input.excluded.map((x) => x.trim()).filter(Boolean) });
+    await saveMerchant(v, me.id);
+    revalidatePath("/website/settings");
+    return { siteRefreshed: await revalidateSite(["merchant"]) };
+  });
+}
+
+/** Rebuilds the feed on the site now (Google reads it on its next fetch) and checks every item, pictures included. */
+export async function regenerateMerchantAction(): Promise<Result<{ siteRefreshed: boolean; included: number; skipped: number; warnings: number }>> {
+  return attempt(async () => {
+    const me = await assertApp("website");
+    const siteRefreshed = await revalidateSite(["merchant"]);
+    const check = await checkMerchantFeed(me.id);
+    revalidatePath("/website/settings");
+    return { siteRefreshed, included: check.included, skipped: check.skipped.length, warnings: check.warnings.length };
   });
 }
