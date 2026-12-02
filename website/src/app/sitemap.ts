@@ -29,6 +29,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // when the brand has products in that category (the others are noindex)
   // the wholesale price list (its rows change every day with supplier stock)
   out.push({ url: `${SITE_URL}/wholesale`, lastModified: new Date().toISOString().slice(0, 10) });
+  out.push({ url: `${SITE_URL}/cookies`, lastModified: "2026-12-02" });
   // the export page (countries we ship to, lib/export-markets.ts)
   out.push({ url: `${SITE_URL}/export`, lastModified: EXPORT_UPDATED });
   out.push(...EMIRATE_PAGES.map((e) => ({ url: `${SITE_URL}/video-conferencing/${e.slug}`, lastModified: SEO_UPDATED })));

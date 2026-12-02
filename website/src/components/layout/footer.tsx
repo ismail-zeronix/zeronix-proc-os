@@ -221,6 +221,9 @@ export function Footer({ brand, nav, services }: { brand: SiteBrand; nav: SiteNa
             <Link href="/terms" className="hover:text-brand-900">
               Terms
             </Link>
+            <Link href="/cookies" className="hover:text-brand-900">
+              Cookies
+            </Link>
             <CookieSettingsLink className="hover:text-brand-900" />
             <span>VAT invoices · Corporate pricing</span>
           </div>

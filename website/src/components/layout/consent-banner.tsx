@@ -102,8 +102,8 @@ export function ConsentBanner({ clarityId = "" }: { clarityId?: string }) {
           </h2>
           <p className="text-[0.8125rem] leading-relaxed text-muted-ink">
             We use cookies to understand how the site is used and to measure our ads. You choose; the site works either way.{" "}
-            <Link href="/privacy" className="font-semibold text-brand-900 underline-offset-2 hover:underline">
-              Privacy policy
+            <Link href="/cookies" className="font-semibold text-brand-900 underline-offset-2 hover:underline">
+              Cookie policy
             </Link>
           </p>
         </div>
