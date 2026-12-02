@@ -6,7 +6,9 @@ import { Tracker } from "@/components/analytics/tracker";
 import { Footer } from "@/components/layout/footer";
 import { BottomBar } from "@/components/layout/bottom-bar";
 import { Header } from "@/components/layout/header";
+import { ConsentBanner } from "@/components/layout/consent-banner";
 import { SmoothAnchors } from "@/components/layout/smooth-anchors";
+import { CONSENT_DEFAULT_SCRIPT } from "@/lib/consent";
 import { SwRegister } from "@/components/layout/sw-register";
 import { getNav, getSettings } from "@/lib/api";
 import { SITE_URL } from "@/lib/defaults";
@@ -106,6 +108,13 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
             data-mobile-dock="true"
           />
         )}
+        {/* Google Consent Mode v2 (lib/consent.ts): everything "denied" until the visitor chooses in the banner; must run
+            before Tag Manager and gtag, so it is the only script here that runs before the page is interactive */}
+        {flags.indexing && (GTM_ID || GA_ID) && (
+          <Script id="consent-default" strategy="beforeInteractive">
+            {CONSENT_DEFAULT_SCRIPT}
+          </Script>
+        )}
         {/* Google Tag Manager and Google Analytics 4 are ~360 KB of script: they load once the page has finished loading
             (lazyOnload), never in the way of the first screen. Same ids and tags as before. */}
         {flags.indexing && GTM_ID && (
@@ -121,11 +130,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
             <Script src={`https://www.googletagmanager.com/gtag/js?id=${GA_ID}`} strategy="lazyOnload" />
           </>
         )}
-        {flags.indexing && CLARITY_ID && (
-          <Script id="clarity" strategy="lazyOnload">
-            {`(function(c,l,a,r,i,t,y){c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i+"?ref=bwt";y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);})(window,document,"clarity","script","${CLARITY_ID}");`}
-          </Script>
-        )}
+        {/* the cookie banner; Microsoft Clarity (session recordings) loads from it only after analytics consent */}
+        {flags.indexing && (GTM_ID || GA_ID || CLARITY_ID) && <ConsentBanner clarityId={CLARITY_ID ?? ""} />}
       </body>
     </html>
   );
