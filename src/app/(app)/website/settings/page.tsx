@@ -12,12 +12,25 @@ import { salesPeople } from "@/lib/website/web-to-sales";
 import { BrandForm } from "./brand-form";
 import { GscForm } from "./gsc-form";
 import { StoreForm } from "./store-form";
+import { MerchantForm } from "./merchant-form";
+import { getMerchant, lastMerchantCheck, merchantCategories } from "@/lib/website/merchant";
 
 export const metadata = { title: "Settings · Zeronix Website" };
 
 export default async function WebsiteSettingsPage() {
   const { user } = await requireApp("website");
-  const [brand, gsc, store, mailboxes, owners, dfs] = await Promise.all([getBrand(), getGsc(), getStore(), storeMailboxes(), salesPeople(), getDfs()]);
+  const [brand, gsc, store, mailboxes, owners, dfs, merchant, merchantCats, merchantCheck] = await Promise.all([
+    getBrand(),
+    getGsc(),
+    getStore(),
+    storeMailboxes(),
+    salesPeople(),
+    getDfs(),
+    getMerchant(),
+    merchantCategories(),
+    lastMerchantCheck(),
+  ]);
+  const feedUrl = `${(process.env.SITE_PUBLIC_URL || "https://zeronixtech.com").replace(/\/+$/, "")}/feed/google.xml`;
 
   return (
     <div className="grid max-w-3xl gap-3">
@@ -31,6 +44,10 @@ export default async function WebsiteSettingsPage() {
       <section className="grid gap-2 rounded-lg border bg-card p-3">
         <h2 className="text-sm font-semibold">Store</h2>
         <StoreForm store={store} mailboxes={mailboxes} owners={owners} canEdit={user.role === "admin"} online={nomodConfigured() ? (nomodTestMode() ? "test" : "live") : null} />
+      </section>
+      <section className="grid gap-2 rounded-lg border bg-card p-3">
+        <h2 className="text-sm font-semibold">Google Merchant Center</h2>
+        <MerchantForm merchant={merchant} categories={merchantCats} check={merchantCheck} feedUrl={feedUrl} canEdit={user.role === "admin"} />
       </section>
       <section className="grid gap-2 rounded-lg border bg-card p-3">
         <h2 className="text-sm font-semibold">Google Search Console</h2>

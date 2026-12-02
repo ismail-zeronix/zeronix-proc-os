@@ -17,6 +17,7 @@ import {
   type SiteSearchResponse,
   type SiteSettingsResponse,
   type SiteLlmsResponse,
+  type SiteMerchantFeedResponse,
   type SiteSitemapResponse,
   type SiteWholesaleResponse,
 } from "./contract";
@@ -113,6 +114,15 @@ export const getPost = (slug: string) => getOne<SitePostPage>(`/posts/${enc(slug
 export const getAuthor = (slug: string) => getOne<SiteAuthorPage>(`/authors/${enc(slug)}`, ["posts"]);
 export const getSitemap = () => get<SiteSitemapResponse>("/sitemap", ["posts", "catalog"], { contract: CONTRACT_VERSION, entries: [] });
 export const getLlms = () => get<SiteLlmsResponse>("/llms", ["posts", "catalog"], { contract: CONTRACT_VERSION, industries: [], categories: [], brands: [], products: [], posts: [] });
+
+/**
+ * The Google Merchant Center items (/feed/google.xml). No fallback: while the portal is away the feed route answers 503,
+ * so Google keeps the products it has instead of reading an empty feed and dropping them all.
+ */
+export async function getMerchantFeed(): Promise<SiteMerchantFeedResponse | null> {
+  const got = await fetchPortal<SiteMerchantFeedResponse>("/merchant-feed", ["merchant", "catalog", "settings"]);
+  return got.ok ? got.data : null;
+}
 
 /** The /wholesale table (supplier stock of the last 14 days, no prices): refreshed every 10 minutes like the rest. */
 export const getWholesale = (q: { category?: string; brand?: string; q?: string; page?: number }) => {

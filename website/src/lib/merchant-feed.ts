@@ -1,59 +1,45 @@
-import type { SiteLlmsResponse } from "./contract";
+import type { SiteMerchantItem } from "./contract";
 
 /**
- * Google Merchant Center product feed (RSS 2.0 with the g: namespace) for free listings in Google Shopping, where
- * Microless, Sharaf DG and Noon show today (website/SEO-STRATEGY.md). Only products with a public price, a picture and
- * stock we can promise; "price on request" products have nothing to list. Shipping and returns are set once in Merchant
- * Center, not per item. Pure, so tests/website-seo.test.ts can check it.
+ * Google Merchant Center product feed (RSS 2.0 with the g: namespace) for free listings and Shopping ads. The portal
+ * chooses the products and fills in every field (src/lib/website/merchant-core.ts, Website › Settings › Google Merchant
+ * Center); this only writes the XML with the site's own address. Pure, so tests/website-seo.test.ts can check it.
  */
 
-type FeedProduct = SiteLlmsResponse["products"][number];
-
 const ENTITIES: Record<string, string> = { "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&apos;" };
-const esc = (s: string) => s.replace(/[<>&"']/g, (c) => ENTITIES[c]);
+// characters XML 1.0 does not allow (control codes pasted in with specs) are dropped
+const esc = (s: string) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").replace(/[<>&"']/g, (c) => ENTITIES[c]);
 
-/** Google's taxonomy, only where the match is certain; Google classifies the rest itself. */
-const GOOGLE_CATEGORY: Record<string, string> = {
-  laptops: "Electronics > Computers > Laptops",
-  gaming: "Electronics > Computers > Laptops",
-  desktops: "Electronics > Computers > Desktop Computers",
-  workstations: "Electronics > Computers > Desktop Computers",
-};
+const tag = (k: string, v: string | number) => (v === "" ? "" : `<g:${k}>${esc(String(v))}</g:${k}>`);
 
-/** Item ids may be 50 characters at most: long slugs keep their start plus a short stable hash. */
-export function feedId(slug: string): string {
-  if (slug.length <= 50) return slug;
-  let h = 5381;
-  for (const c of slug) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0;
-  return `${slug.slice(0, 41)}-${h.toString(36).slice(0, 8)}`;
+function itemXml(p: SiteMerchantItem, url: string): string {
+  const ship = p.shipping;
+  return [
+    "<item>",
+    tag("id", p.id),
+    tag("title", p.title),
+    tag("description", p.description),
+    tag("link", `${url}${p.link}`),
+    tag("image_link", `${url}${p.imageLink}`),
+    ...p.additionalImageLinks.map((src) => tag("additional_image_link", `${url}${src}`)),
+    tag("availability", p.availability),
+    tag("availability_date", p.availabilityDate),
+    tag("price", `${p.price} ${p.currency}`),
+    tag("condition", "new"),
+    tag("brand", p.brand),
+    tag("mpn", p.mpn),
+    // no GTINs in our data: brand + part number identify the item; without them say so
+    p.identifierExists ? "" : tag("identifier_exists", "no"),
+    tag("product_type", p.productType),
+    tag("google_product_category", p.googleProductCategory),
+    tag("color", p.color),
+    ship
+      ? `<g:shipping>${tag("country", ship.country)}${tag("price", `${ship.price} ${p.currency}`)}${tag("min_handling_time", ship.minHandlingDays)}${tag("max_handling_time", ship.maxHandlingDays)}${tag("min_transit_time", ship.minTransitDays)}${tag("max_transit_time", ship.maxTransitDays)}</g:shipping>`
+      : "",
+    "</item>",
+  ].join("");
 }
 
-export function feedItems(products: FeedProduct[]): FeedProduct[] {
-  return products.filter((p) => p.priceMode === "public" && Number(p.price) > 0 && p.image?.src && p.availability !== "on_order");
-}
-
-export function merchantFeed(products: FeedProduct[], site: { url: string; name: string; tagline: string }): string {
-  const items = feedItems(products)
-    .map((p) => {
-      const description = [...p.highlights, ...p.keySpecs].filter(Boolean).join(". ") || p.name;
-      const fields = [
-        ["g:id", feedId(p.slug)],
-        ["g:title", p.name.slice(0, 150)],
-        ["g:description", description.slice(0, 5000)],
-        ["g:link", `${site.url}${p.path}`],
-        ["g:image_link", `${site.url}${p.image!.src}`],
-        ["g:availability", "in_stock"],
-        ["g:price", `${Number(p.price).toFixed(2)} ${p.currency || "AED"}`],
-        ["g:condition", "new"],
-        ["g:brand", p.brand],
-        ["g:mpn", p.mpn],
-        // no GTINs in our data: brand + part number identify the item; without a part number say so
-        ["g:identifier_exists", p.brand && p.mpn ? "" : "no"],
-        ["g:product_type", p.category],
-        ["g:google_product_category", GOOGLE_CATEGORY[p.categorySlug] ?? ""],
-      ].filter(([, v]) => v);
-      return `<item>${fields.map(([k, v]) => `<${k}>${esc(String(v))}</${k}>`).join("")}</item>`;
-    })
-    .join("\n");
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0"><channel><title>${esc(site.name)}</title><link>${site.url}</link><description>${esc(site.tagline)}</description>\n${items}\n</channel></rss>`;
+export function merchantFeed(items: SiteMerchantItem[], site: { url: string; name: string; tagline: string }): string {
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0"><channel><title>${esc(site.name)}</title><link>${site.url}</link><description>${esc(site.tagline)}</description>\n${items.map((p) => itemXml(p, site.url)).join("\n")}\n</channel></rss>`;
 }
