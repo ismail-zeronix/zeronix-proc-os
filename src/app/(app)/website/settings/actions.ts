@@ -58,7 +58,7 @@ export async function saveGscAction(input: z.infer<typeof gscSchema>): Promise<R
     const saved = await saveGsc(v.property, v.key, me.id).catch((e: Error) => {
       throw new Problem(e.message);
     });
-    revalidatePath("/website/settings");
+    revalidatePath("/website/settings", "layout");
     return { clientEmail: saved.clientEmail };
   });
 }
@@ -113,7 +113,7 @@ export async function saveStoreAction(input: StoreSettings): Promise<Result<null
     const v = parseInput(storeSchema, input);
     if (v.payments.includes("bank") && !v.bankDetails.trim()) throw new Problem("Add the bank details, or switch Bank transfer off.");
     await saveStore(v, me.id);
-    revalidatePath("/website/settings");
+    revalidatePath("/website/settings", "layout");
     return null;
   });
 }
@@ -138,7 +138,7 @@ export async function saveMerchantAction(input: MerchantSettings): Promise<Resul
     if (me.role !== "admin") throw new Problem("Only an admin can change the Google Merchant Center settings.");
     const v = parseInput(merchantSchema, { ...input, excluded: input.excluded.map((x) => x.trim()).filter(Boolean) });
     await saveMerchant(v, me.id);
-    revalidatePath("/website/settings");
+    revalidatePath("/website/settings", "layout");
     return { siteRefreshed: await revalidateSite(["merchant"]) };
   });
 }
@@ -149,7 +149,7 @@ export async function regenerateMerchantAction(): Promise<Result<{ siteRefreshed
     const me = await assertApp("website");
     const siteRefreshed = await revalidateSite(["merchant"]);
     const check = await checkMerchantFeed(me.id);
-    revalidatePath("/website/settings");
+    revalidatePath("/website/settings", "layout");
     return { siteRefreshed, included: check.included, skipped: check.skipped.length, warnings: check.warnings.length };
   });
 }

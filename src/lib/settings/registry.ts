@@ -72,7 +72,13 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
 
   // Zeronix's own apps that keep their settings on one page
   { key: "prospecting", home: "prospecting", group: "Prospecting", label: "Prospecting settings", hint: "Sources, segments and the do-not-contact list", href: "/prospecting/settings", editBy: "admin" },
-  { key: "website", home: "website", group: "Website", label: "Website settings", hint: "zeronixtech.com: shop, contact details and search", href: "/website/settings", editBy: "admin" },
+
+  // Website (zeronixtech.com): one page per part since 2026-12-02 (owner: a submenu instead of one long page)
+  { key: "website-brand", home: "website", group: "Site", label: "Brand and contact", hint: "Name, tagline, phone, WhatsApp, address and profiles", href: "/website/settings/brand", editBy: "admin" },
+  { key: "website-store", home: "website", group: "Shop", label: "Store and checkout", hint: "Markup, ways to pay, delivery charges, returns and order emails", href: "/website/settings/store", editBy: "admin" },
+  { key: "website-merchant", home: "website", group: "Shop", label: "Google Merchant Center", hint: "The product feed for Google Shopping, and its check", href: "/website/settings/merchant", editBy: "admin" },
+  { key: "website-gsc", home: "website", group: "Search", label: "Search Console", hint: "Clicks, impressions and queries from Google", href: "/website/settings/search-console", editBy: "admin" },
+  { key: "website-dataforseo", home: "website", group: "Search", label: "DataForSEO", hint: "Search volumes, rankings, competitors and the monthly budget", href: "/website/settings/dataforseo", editBy: "admin" },
 ];
 
 /** Who is looking: the company's apps as this person has them, and what they may do. */
