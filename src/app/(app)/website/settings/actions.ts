@@ -131,6 +131,7 @@ const merchantSchema = z
     excluded: z.array(text(120)).max(2000),
     backorderDays: z.number().int().min(0).max(365, "Backorder dates can be at most a year ahead"),
     shipping: z.object({ enabled: z.boolean(), minHandlingDays: days, maxHandlingDays: days, minTransitDays: days, maxTransitDays: days }),
+    maxItems: z.number().int().min(0, "The item limit cannot be negative").max(150_000, "Google's own limit is 150,000 products").default(0),
   })
   .refine((v) => v.shipping.minHandlingDays <= v.shipping.maxHandlingDays && v.shipping.minTransitDays <= v.shipping.maxTransitDays, "The fewest days cannot be more than the most days");
 

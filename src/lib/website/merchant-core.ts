@@ -61,6 +61,12 @@ export interface MerchantSettings {
   backorderDays: number;
   /** Delivery on each item (price from Website › Settings › Store), so Google shows it even before Merchant Center shipping is set. */
   shipping: { enabled: boolean; minHandlingDays: number; maxHandlingDays: number; minTransitDays: number; maxTransitDays: number };
+  /**
+   * The most products sent to Google; 0 = no limit. For an account whose product limit (quota) is smaller than the
+   * catalogue (owner 2026-12-02: "Over capacity, items rejected"). The best items go first: in stock, fewest warnings,
+   * most pictures. Raise it when Google grants more.
+   */
+  maxItems?: number;
 }
 
 /** 2–4 working days in all: handling 0–1, transit 2–3 (Website › Settings › Store says "2–4 working days"). */
@@ -70,6 +76,7 @@ export const MERCHANT_DEFAULTS: MerchantSettings = {
   excluded: [],
   backorderDays: 0,
   shipping: { enabled: true, minHandlingDays: 0, maxHandlingDays: 1, minTransitDays: 2, maxTransitDays: 3 },
+  maxItems: 0,
 };
 
 export function categorySetting(s: MerchantSettings, slug: string): MerchantCategory {
@@ -96,7 +103,7 @@ export interface MerchantRow {
   template: SiteSpecTemplate | null;
 }
 
-export type SkipReason = "Price on request" | "No picture" | "No price" | "Category left out" | "Left out by you" | "On order" | "Ships soon (left out)";
+export type SkipReason = "Price on request" | "No picture" | "No price" | "Category left out" | "Left out by you" | "On order" | "Ships soon (left out)" | "Over your item limit";
 
 export interface MerchantIssue {
   productId: number;
@@ -232,6 +239,23 @@ export function buildMerchantFeed(rows: MerchantRow[], s: MerchantSettings, deli
     if (r.name.length > 150) warnings.push({ ...issue, text: "Title over 150 characters: Google sees the first 150" });
     if (r.images.length < 2) warnings.push({ ...issue, text: "Only one picture: add more angles (up to 10 extra)" });
     if (!cat.googleCategory) warnings.push({ ...issue, text: `No Google category for "${r.category}": Google guesses one` });
+  }
+  const max = Math.max(0, Math.floor(s.maxItems ?? 0));
+  if (max > 0 && items.length > max) {
+    // the best items first: in stock, then fewest warnings, then most pictures; ties keep the catalogue order
+    const flaws = new Map<number, number>();
+    for (const w of warnings) flaws.set(w.productId, (flaws.get(w.productId) ?? 0) + 1);
+    const ranked = items
+      .map((it, i) => ({ it, i }))
+      .sort((a, b) => Number(a.it.availability !== "in_stock") - Number(b.it.availability !== "in_stock") || (flaws.get(a.it.productId) ?? 0) - (flaws.get(b.it.productId) ?? 0) || b.it.additionalImageLinks.length - a.it.additionalImageLinks.length || a.i - b.i);
+    const keep = new Set(ranked.slice(0, max).map((x) => x.it.productId));
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    for (const it of items) {
+      if (keep.has(it.productId)) continue;
+      const r = byId.get(it.productId)!;
+      skipped.push({ productId: r.id, slug: r.slug, name: r.name, categorySlug: r.categorySlug, reason: "Over your item limit", text: "Over your item limit" });
+    }
+    return { items: items.filter((it) => keep.has(it.productId)), skipped, warnings: warnings.filter((w) => keep.has(w.productId)) };
   }
   return { items, skipped, warnings };
 }
