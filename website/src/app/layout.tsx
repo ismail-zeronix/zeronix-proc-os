@@ -34,6 +34,9 @@ const arabic = localFont({
 const body = localFont({ src: "./fonts/Manrope-latin-wght.woff2", variable: "--font-body", weight: "200 800", display: "swap" });
 const display = localFont({ src: "./fonts/Manrope-latin-wght.woff2", variable: "--font-display", weight: "200 800", display: "swap" });
 
+/** Google Merchant Center ownership check (the google-site-verification meta tag on every page). Public by design. */
+const MERCHANT_CENTER_VERIFICATION = "Hfqs6l1HEK06Ijmzc4K1RJO9UBqee60nxLC0Xu2Oyik";
+
 export async function generateMetadata(): Promise<Metadata> {
   const { brand } = await getSettings();
   return {
@@ -52,7 +55,8 @@ export async function generateMetadata(): Promise<Metadata> {
     robots: flags.indexing ? { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1, "max-video-preview": -1 } : { index: false, follow: false },
     // Search Console and Bing Webmaster Tools ownership checks (website/SEO-PLAN.md, owner steps)
     verification: {
-      google: process.env.GOOGLE_SITE_VERIFICATION || undefined,
+      // Google Merchant Center's tag (owner 2026-12-02), plus any Search Console token(s) in the env, comma-separated
+      google: [MERCHANT_CENTER_VERIFICATION, ...(process.env.GOOGLE_SITE_VERIFICATION ?? "").split(",").map((t) => t.trim()).filter(Boolean)],
       other: process.env.BING_SITE_VERIFICATION ? { "msvalidate.01": process.env.BING_SITE_VERIFICATION } : undefined,
     },
   };
