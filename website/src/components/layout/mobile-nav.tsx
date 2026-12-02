@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import type { SiteIconLink, SiteNavLink, SiteNavResponse } from "@/lib/contract";
 import { isGamingCategory } from "@/lib/gaming";
+import { POLICY_LINKS } from "@/lib/company";
 import { SiteIconView } from "@/lib/icons";
 
 export function MobileNav({ nav, services, ctaLabel }: { nav: SiteNavResponse; services: SiteIconLink[]; ctaLabel: string }) {
@@ -96,12 +97,11 @@ export function MobileNav({ nav, services, ctaLabel }: { nav: SiteNavResponse; s
             <Link href="/delivery-warranty" onClick={close} className="hover:text-brand-900">
               Delivery and warranty
             </Link>
-            <Link href="/privacy" onClick={close} className="hover:text-brand-900">
-              Privacy
-            </Link>
-            <Link href="/terms" onClick={close} className="hover:text-brand-900">
-              Terms
-            </Link>
+            {POLICY_LINKS.map((l) => (
+              <Link key={l.href} href={l.href} onClick={close} className="hover:text-brand-900">
+                {l.label}
+              </Link>
+            ))}
           </p>
         </nav>
       </SheetContent>

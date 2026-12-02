@@ -364,7 +364,10 @@ export default async function ProductPage({ params }: PageProps<"/products/[cate
                           applicableCountry: "AE",
                           returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow",
                           merchantReturnDays: store.returnDays,
-                          returnMethod: "https://schema.org/ReturnByMail",
+                          // the /returns page: brought back to the Bur Dubai office, no restocking fee
+                          returnMethod: "https://schema.org/ReturnInStore",
+                          returnFees: "https://schema.org/FreeReturn",
+                          merchantReturnLink: `${SITE_URL}/returns`,
                         }
                       : undefined,
                 }

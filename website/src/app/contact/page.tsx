@@ -7,7 +7,9 @@ import { Breadcrumbs, JsonLd } from "@/components/catalog/page-parts";
 import { QuoteForm } from "@/components/quote/quote-form";
 import { getNav, getSettings } from "@/lib/api";
 import { SITE_URL } from "@/lib/defaults";
-import { readableHours } from "@/lib/seo";
+import { postalAddress, readableHours } from "@/lib/seo";
+import { LEGAL_NAME, SUPPORT_EMAIL } from "@/lib/company";
+import Link from "next/link";
 
 export const revalidate = 600;
 
@@ -60,6 +62,24 @@ export default async function ContactPage() {
             <span className="text-sm text-white/75">New arrivals and wholesale offers</span>
           </span>
         </a>
+        {/* customer support for online orders (Google Merchant Center, owner 2026-12-02) */}
+        <div className="grid gap-1 rounded-card bg-panel p-5 text-sm">
+          <span className="text-muted-ink">Orders, delivery, returns and refunds</span>
+          <a href={`mailto:${SUPPORT_EMAIL}`} className="font-semibold text-ink hover:text-brand-900">
+            {SUPPORT_EMAIL}
+          </a>
+          <span className="mt-1 text-xs text-muted-ink">
+            See our{" "}
+            <Link href="/shipping" className="font-semibold text-brand-800 hover:underline">
+              shipping
+            </Link>{" "}
+            and{" "}
+            <Link href="/returns" className="font-semibold text-brand-800 hover:underline">
+              returns
+            </Link>{" "}
+            policies.
+          </span>
+        </div>
         <div className="grid gap-1 rounded-card bg-panel p-5 text-sm">
           <span className="text-muted-ink">Software queries (EazyTime, attendance, access control)</span>
           {SOFTWARE_EMAILS.map((e) => (
@@ -68,7 +88,9 @@ export default async function ContactPage() {
             </a>
           ))}
         </div>
-        <p className="px-1 text-sm text-muted-ink">Delivery across the Emirates, with a UAE VAT invoice.</p>
+        <p className="px-1 text-sm text-muted-ink">
+          Delivery across the Emirates, with a UAE VAT invoice. {brand.name} is a trading name of {LEGAL_NAME}.
+        </p>
       </aside>
       <SalesTeam title="Or message a specialist directly" className="mt-2 lg:col-span-2" />
       <JsonLd
@@ -76,7 +98,7 @@ export default async function ContactPage() {
           "@context": "https://schema.org",
           "@type": "ContactPage",
           url: `${SITE_URL}/contact`,
-          mainEntity: { "@type": "Organization", name: brand.name, url: SITE_URL, email: brand.email || undefined, telephone: brand.phone || undefined, address: brand.address || undefined },
+          mainEntity: { "@id": `${SITE_URL}/#organization`, "@type": "Organization", name: brand.name, legalName: LEGAL_NAME, url: SITE_URL, email: brand.email || undefined, telephone: brand.phone || undefined, address: postalAddress(brand.address) },
         }}
       />
     </section>
