@@ -1,5 +1,6 @@
-import { arrive, isBlocked, visitorState } from "@/lib/webchat/chats";
+import { arrive, refusingBlock, visitorState } from "@/lib/webchat/chats";
 import { cleanClient } from "@/lib/webchat/client-info";
+import { describeDevice } from "@/lib/webchat/device";
 import { allow, cleanString, clientIp, originOf, preflight, readJson, reply, siteOf } from "@/lib/webchat/public";
 import { isBot } from "@/lib/webchat/qualify";
 
@@ -16,11 +17,23 @@ export async function POST(req: Request) {
   if (isBot(req.headers.get("user-agent"))) return reply(origin, { skip: true });
   const ip = clientIp(req);
   const token = cleanString(body.token, 64);
-  // page views of a known visitor are cheap; new chats are limited per IP
-  if (!allow(`widget-session:${ip}`, token ? 120 : 20, 60 * 60_000)) return reply(origin, { error: "Too many requests." }, 429);
   const visitorKey = /^[A-Za-z0-9_-]{16,64}$/.test(cleanString(body.visitorKey, 64)) ? cleanString(body.visitorKey, 64) : "";
-  // an IP or browser the sales team blocked: the widget stays hidden, as for a bot
-  if (await isBlocked(ip, visitorKey)) return reply(origin, { skip: true });
+  // a refused widget asks again every few minutes (`retry`), so an admin's Unblock opens their chat without a reload.
+  // Those checks have their own allowance and are not counted as new tries.
+  const retry = body.retry === true;
+  if (!allow(retry ? `widget-retry:${ip}:${visitorKey}` : `widget-session:${ip}`, retry ? 30 : token ? 120 : 20, 60 * 60_000)) return reply(origin, { error: "Too many requests." }, 429);
+  // an IP or browser the sales team blocked: the widget stays hidden, as for a bot. Each refused visit is counted on
+  // the block, so the admin sees who keeps trying (Chat › Website › Blocked) and can let them in.
+  const ua = req.headers.get("user-agent") ?? "";
+  const d = describeDevice(ua, cleanClient(body.client));
+  const device = [d.model || d.type, d.os, d.browser].filter(Boolean).join(" · ");
+  let page = "";
+  try {
+    page = new URL(cleanString(body.pageUrl, 1000)).pathname;
+  } catch {
+    /* no page */
+  }
+  if (await refusingBlock(ip, visitorKey, retry ? null : { device, page })) return reply(origin, { skip: true, retry: true });
   const chat = await arrive({
     token: token || undefined,
     pageUrl: cleanString(body.pageUrl, 1000),

@@ -110,3 +110,10 @@ export async function setWebRing(mode: "visitors" | "leads"): Promise<void> {
   if (user.role !== "admin") throw new UserError("Only an admin can change this.");
   await setSetting("webchat_ring", z.enum(["visitors", "leads"]).parse(mode));
 }
+
+/** Admin: the website chat asks for the visitor's details one question at a time, or as one form. */
+export async function setWebFormStyle(style: "steps" | "form"): Promise<void> {
+  const { user } = await assertAgent();
+  if (user.role !== "admin") throw new UserError("Only an admin can change this.");
+  await setSetting("webchat_form_style", z.enum(["steps", "form"]).parse(style));
+}

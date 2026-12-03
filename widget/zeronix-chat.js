@@ -98,6 +98,9 @@
   // ---------- state ----------
   var token = get("localStorage", TOKEN_KEY);
   var state = null; // { status, leadDone, agent, messages, team, rated }
+  var skipped = false; // the portal will not chat with this browser (bot or blocked)
+  var retries = 0; // checks since a block refused them
+  var wantOpen = false; // they asked to chat while refused: open it once they are let in
   var open = get("sessionStorage", OPEN_KEY) === "1";
   var unread = 0;
   var source = null;
@@ -277,14 +280,30 @@
     });
   }
 
-  function start() {
+  function start(retry) {
     return clientInfo()
       .then(function (client) {
-        return post("session", { token: token, pageUrl: location.href, pageTitle: document.title, referrer: document.referrer, visitorKey: visitorKey, client: client });
+        return post("session", { token: token, pageUrl: location.href, pageTitle: document.title, referrer: document.referrer, visitorKey: visitorKey, client: client, retry: !!retry });
       })
       .then(function (data) {
-        // the portal took this browser for a bot: stay hidden
-        if (data.skip || !data.token) return;
+        // the portal took this browser for a bot, or the sales team blocked it: stay hidden, and tell the site so a
+        // chat button of its own (the phone tab bar) does not sit there doing nothing
+        if (data.skip || !data.token) {
+          var first = !skipped;
+          skipped = true;
+          open = false;
+          set("sessionStorage", OPEN_KEY, null);
+          render();
+          if (first) emit("unavailable");
+          // blocked by the sales team (not a bot): ask again now and then, so an admin's Unblock lets them in without a reload
+          if (data.retry && retries++ < 15) setTimeout(function () { start(true); }, 180000);
+          return;
+        }
+        if (skipped) {
+          // let back in: the site shows its chat button again, and a chat they asked for opens
+          skipped = false;
+          emit("available");
+        }
         token = data.token;
         set("localStorage", TOKEN_KEY, token);
         sendContext();
@@ -293,6 +312,10 @@
         ratingDone = !!state.rated;
         render();
         listen();
+        if (wantOpen) {
+          wantOpen = false;
+          setOpen(true);
+        }
       })
       .catch(function () {
         // the portal is unreachable: stay hidden and try again later
@@ -462,6 +485,11 @@
     ".row-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}" +
     ".link{border:0;background:none;color:var(--c);font-size:13px;font-weight:600;cursor:pointer;padding:8px 0 0;text-decoration:underline}" +
     ".err{color:#dc2626;font-size:12px;margin:0}" +
+    ".steps-top{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:#6b7280;margin:0 0 8px}" +
+    ".steps-top .count{font-weight:700;color:var(--d)}" +
+    ".answers{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 10px}" +
+    ".ans{background:#f1f5f4;border-radius:999px;padding:3px 9px;font-size:12px;color:#374151;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}" +
+    ".card.step .link{justify-self:center;padding-top:2px}" +
     ".note{font-size:12px;color:#4b5563;text-align:center;margin:8px 0}" +
     ".wait{display:flex;gap:10px;align-items:center;background:#fff;border:1px dashed #b8c7c4;border-radius:12px;padding:10px 12px;font-size:13px;color:#475569;margin:10px 0}" +
     ".dots span{display:inline-block;width:6px;height:6px;margin:0 1px;border-radius:50%;background:var(--c);animation:b 1.2s infinite}" +
@@ -701,7 +729,14 @@
       .catch(function (e) {
         sending = false;
         formError = e.message;
+        // the one-question form: go back to the question the refusal is about
+        if (!fromCard && state.formStyle !== "form") {
+          var names = STEPS.map(function (o) { return o.name; });
+          var at = names.filter(function (n) { return e.message.toLowerCase().indexOf(n) >= 0; })[0];
+          if (at) leadStep = names.indexOf(at);
+        }
         render();
+        if (!fromCard && state.formStyle !== "form") focusInput('[name="' + STEPS[leadStep].name + '"]');
       });
   }
 
@@ -738,7 +773,7 @@
       formOpen = true;
       render();
     }
-    focusInput('[name="name"]');
+    focusInput('[name="' + (state && state.formStyle !== "form" ? STEPS[leadStep].name : "name") + '"]');
   }
 
   function callBack() {
@@ -941,6 +976,8 @@
       (state.team || []).map(function (p) { return p.name; }),
       formOpen,
       formError,
+      leadStep,
+      state.formStyle,
       state.formOff,
       detailsOffered(),
       // "Connecting…" / "Ending…" / "Sending…" on the form, the end card and the rating; a plain message send redraws nothing
@@ -1139,7 +1176,117 @@
     return el("label", null, [label + (required ? " *" : ""), input]);
   }
 
+  // ---------- the lead form one question at a time (admin setting webchat_form_style = "steps") ----------
+  var STEPS = [
+    { name: "name", type: "text", ask: "What's your name?", hint: "So we know who we are talking to.", required: true, max: "120" },
+    { name: "email", type: "email", ask: "Your email address?", hint: "We send the quote and our reply here.", required: true, max: "200" },
+    { name: "phone", type: "tel", ask: "A phone or WhatsApp number?", hint: "Optional. Quicker for urgent orders.", required: false, max: "40" },
+    { name: "company", type: "text", ask: "Your company?", hint: "Optional. Helps us with business pricing.", required: false, max: "160" },
+  ];
+  var leadStep = 0;
+
+  function stepError(s, value) {
+    var v = (value || "").trim();
+    if (s.name === "name" && v.length < 2) return "Please enter your name.";
+    if (s.name === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)) return "Please enter a valid email address.";
+    if (s.name === "phone" && v && !/^[+\d][\d\s()-]{5,}$/.test(v)) return "Please enter a valid phone number.";
+    return "";
+  }
+
+  // forward to the next question, or send the form after the last one
+  function nextStep(skip) {
+    var s = STEPS[leadStep];
+    var input = root.querySelector('form.lead [name="' + s.name + '"]');
+    if (input) leadDraft[s.name] = skip ? "" : input.value;
+    var err = skip ? "" : stepError(s, leadDraft[s.name]);
+    if (err) {
+      formError = err;
+      render();
+      return focusInput('[name="' + s.name + '"]');
+    }
+    formError = "";
+    sendPartial(true);
+    if (leadStep < STEPS.length - 1) {
+      leadStep++;
+      render();
+      return focusInput('[name="' + STEPS[leadStep].name + '"]');
+    }
+    sendLead();
+  }
+
+  function stepCard() {
+    var s = STEPS[leadStep];
+    var last = leadStep === STEPS.length - 1;
+    var form = el("form", {
+      class: "lead",
+      novalidate: "",
+      onsubmit: function (e) {
+        e.preventDefault();
+        nextStep(false);
+      },
+    });
+    // the answers so far ride along as hidden fields, so sendLead reads one form either way
+    STEPS.forEach(function (o, i) {
+      if (i !== leadStep) form.appendChild(el("input", { type: "hidden", name: o.name, value: leadDraft[o.name] || "" }));
+    });
+    var input = el("input", { name: s.name, type: s.type, maxlength: s.max, "data-focus": "", autocomplete: s.name === "company" ? "organization" : s.name === "phone" ? "tel" : s.name, "aria-label": s.ask });
+    input.value = leadDraft[s.name] || "";
+    input.addEventListener("input", function () {
+      leadDraft[s.name] = input.value;
+      sendPartial();
+    });
+    input.addEventListener("keydown", function (e) {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      nextStep(false);
+    });
+    form.appendChild(input);
+    form.appendChild(el("div", { class: "hp", "aria-hidden": "true" }, [el("input", { name: "website", tabindex: "-1", autocomplete: "off" })]));
+    if (formError) form.appendChild(el("p", { class: "err", role: "alert", text: formError }));
+    var go = el("button", { class: "btn", type: "submit", text: sending ? "Connecting…" : last ? "Start chat" : "Next" });
+    if (sending) go.disabled = true;
+    var back =
+      leadStep > 0
+        ? el("button", {
+            class: "btn ghost",
+            type: "button",
+            text: "Back",
+            onclick: function () {
+              leadDraft[s.name] = input.value;
+              formError = "";
+              leadStep--;
+              render();
+              focusInput('[name="' + STEPS[leadStep].name + '"]');
+            },
+          })
+        : null;
+    form.appendChild(el("div", { class: back ? "row-btns" : "" }, [back, go]));
+    if (!s.required)
+      form.appendChild(
+        el("button", {
+          class: "link",
+          type: "button",
+          text: "Skip",
+          onclick: function () {
+            nextStep(true);
+          },
+        }),
+      );
+    // what they already answered, as short lines they can glance at
+    var done = STEPS.slice(0, leadStep)
+      .filter(function (o) { return (leadDraft[o.name] || "").trim(); })
+      .map(function (o) { return el("span", { class: "ans", text: leadDraft[o.name].trim() }); });
+    return el("div", { class: "card step" }, [
+      el("div", { class: "steps-top" }, [el("span", { text: leadStep === 0 ? (online() ? state.team[0].name + " will be right with you" : "Before we connect you") : "" }), el("span", { class: "count", text: leadStep + 1 + " of " + STEPS.length })]),
+      done.length ? el("div", { class: "answers" }, done) : null,
+      el("h4", { text: s.ask }),
+      el("p", { text: s.hint }),
+      form,
+    ]);
+  }
+
   function leadCard() {
+    if (state.formStyle !== "form") return stepCard();
     var form = el("form", {
       class: "lead",
       novalidate: "",
@@ -1338,6 +1485,10 @@
   window.ZeronixChat = {
     open: function (opts) {
       opts = opts || {};
+      if (skipped) {
+        wantOpen = true;
+        return emit("unavailable");
+      }
       if (opts.context && typeof opts.context === "object") {
         pendingContext = opts.context;
         sendContext();
@@ -1357,6 +1508,10 @@
     },
     isOpen: function () {
       return open;
+    },
+    /** False once the portal declined to chat with this browser (a bot, or blocked by the sales team). */
+    available: function () {
+      return !skipped;
     },
   };
 

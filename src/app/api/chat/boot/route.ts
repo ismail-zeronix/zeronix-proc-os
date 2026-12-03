@@ -22,8 +22,8 @@ export async function GET() {
     presenceMap(),
     prefsOf(me),
     agent
-      ? Promise.all([listChats(me), getSetting("webchat_ring"), agentCard(me)]).then(([chats, ring, card]) => ({ chats, ring, agent: true, card }))
-      : { chats: [], ring: "off", agent: false, card: null },
+      ? Promise.all([listChats(me), getSetting("webchat_ring"), getSetting("webchat_form_style"), agentCard(me)]).then(([chats, ring, formStyle, card]) => ({ chats, ring, formStyle, agent: true, card }))
+      : { chats: [], ring: "off", formStyle: "steps", agent: false, card: null },
   ]);
   return Response.json({ channels, users: { users, presence }, me: prefs, web });
 }

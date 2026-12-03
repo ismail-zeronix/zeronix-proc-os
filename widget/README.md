@@ -112,3 +112,5 @@ window.ZeronixChat?.online(); // true while someone from sales is online
 - **Context:** sent to `/api/widget/context` and shown under "Asked from" in the visitor panel. When the chat is saved to leads, it goes into the lead's requirement.
 - **Site:** every chat records the site it came from, by the page's allowed origin (`web_chats.site`). Chats from sites other than zeronix.ae get a badge in the list.
 - **Events:** the widget fires `zeronix-chat:open` and `zeronix-chat:lead` on `window`, for the site's analytics.
+- **Not available:** when the portal declines to chat with this browser (a bot, or an IP or browser the sales team blocked), the widget stays hidden, `ZeronixChat.available()` turns false, `open()` does nothing, and it fires `zeronix-chat:unavailable`. A site with its own chat button (the zeronixtech.com phone tab bar) hides it then.
+- **Lead form style:** Chat › Website › "Ask details" (admin) shows the form one question at a time (the default) or as one form (`webchat_form_style`, sent to the widget as `state.formStyle`).

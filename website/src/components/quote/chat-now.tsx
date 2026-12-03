@@ -6,7 +6,7 @@ import { firstTouch } from "@/lib/track";
 
 declare global {
   interface Window {
-    ZeronixChat?: { open: (o: { message?: string; context?: Record<string, string> }) => void; online: () => boolean; unread?: () => number; isOpen?: () => boolean };
+    ZeronixChat?: { open: (o: { message?: string; context?: Record<string, string> }) => void; online: () => boolean; unread?: () => number; isOpen?: () => boolean; available?: () => boolean };
   }
 }
 
@@ -20,13 +20,23 @@ export function ChatNowButton({ message, context, className }: { message: string
   useEffect(() => {
     const check = () => {
       if (!window.ZeronixChat) return false;
+      // the portal declined to chat with this browser (bot, or blocked by sales): no button that does nothing
+      if (window.ZeronixChat.available?.() === false) return true;
       setReady(true);
       setOnline(window.ZeronixChat.online());
       return true;
     };
-    if (check()) return;
-    const t = setInterval(() => check() && clearInterval(t), 1000);
-    return () => clearInterval(t);
+    const off = () => setReady(false);
+    const on = () => setReady(true);
+    window.addEventListener("zeronix-chat:unavailable", off);
+    window.addEventListener("zeronix-chat:available", on);
+    let t = 0;
+    if (!check()) t = window.setInterval(() => check() && clearInterval(t), 1000);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener("zeronix-chat:unavailable", off);
+      window.removeEventListener("zeronix-chat:available", on);
+    };
   }, []);
   if (!ready) return null;
   return (
