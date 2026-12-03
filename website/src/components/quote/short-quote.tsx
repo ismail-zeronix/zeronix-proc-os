@@ -3,9 +3,12 @@
 import { ArrowRight, CheckCircle2 } from "lucide-react";
 import { useState } from "react";
 import { gaEvent } from "@/lib/ga";
+import { ErrorText } from "@/components/forms/error-text";
+import { UAE } from "@/lib/countries";
 import { firstTouch, sessionUtm } from "@/lib/track";
+import { focusFirst, fullPhone, hasErrors, invalidProps, rules, validate, type Errors } from "@/lib/validate";
 
-const input = "h-11 w-full rounded-lg border border-line bg-panel px-3.5 text-sm outline-none transition-colors placeholder:text-muted-ink/60 focus:border-brand-700";
+const input = "h-11 w-full rounded-lg border border-line bg-panel px-3.5 text-sm outline-none transition-colors placeholder:text-muted-ink/60 focus:border-brand-700 data-[invalid]:border-red-500 data-[invalid]:bg-red-50/40";
 
 /**
  * The short quote form on category and landing pages (SEO audit task 3): name, company, email, phone and what they
@@ -15,11 +18,15 @@ export function ShortQuote({ title, text, cta, topic, placeholder }: { title: st
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState(false);
+  const [errors, setErrors] = useState<Errors>({});
 
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const get = (k: string) => String(f.get(k) ?? "").trim();
+    const found = validate({ name: get("name"), company: get("company"), email: get("email"), phone: get("phone"), notes: get("notes") }, { name: rules.name, company: rules.text("the company name", 0, 160), email: rules.email, phone: rules.phone(UAE, true), notes: rules.text("what you need", 0, 3000) });
+    setErrors(found);
+    if (hasErrors(found)) return focusFirst(e.currentTarget, found);
     const first = firstTouch();
     const now = sessionUtm();
     setSending(true);
@@ -31,7 +38,7 @@ export function ShortQuote({ title, text, cta, topic, placeholder }: { title: st
         name: get("name"),
         company: get("company"),
         email: get("email"),
-        phone: get("phone"),
+        phone: fullPhone(UAE, get("phone")),
         users: null,
         budget: "",
         timeline: "",
@@ -68,11 +75,23 @@ export function ShortQuote({ title, text, cta, topic, placeholder }: { title: st
             <p>Thank you, we have your request. Our team replies with pricing, usually within a working day.</p>
           </div>
         ) : (
-          <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
-            <input name="name" required minLength={2} autoComplete="name" placeholder="Name" aria-label="Name" className={input} />
-            <input name="company" autoComplete="organization" placeholder="Company" aria-label="Company" className={input} />
-            <input name="email" type="email" required autoComplete="email" placeholder="Work email" aria-label="Work email" className={input} />
-            <input name="phone" type="tel" autoComplete="tel" placeholder="Phone or WhatsApp" aria-label="Phone or WhatsApp" className={input} />
+          <form onSubmit={submit} noValidate className="grid gap-3 sm:grid-cols-2">
+            <span className="grid gap-1">
+              <input name="name" maxLength={120} autoComplete="name" placeholder="Name" aria-label="Name" className={input} {...invalidProps("name", errors.name)} />
+              <ErrorText name="name" error={errors.name} />
+            </span>
+            <span className="grid gap-1">
+              <input name="company" maxLength={160} autoComplete="organization" placeholder="Company" aria-label="Company" className={input} {...invalidProps("company", errors.company)} />
+              <ErrorText name="company" error={errors.company} />
+            </span>
+            <span className="grid gap-1">
+              <input name="email" type="email" inputMode="email" maxLength={200} autoComplete="email" placeholder="Work email" aria-label="Work email" className={input} {...invalidProps("email", errors.email)} />
+              <ErrorText name="email" error={errors.email} />
+            </span>
+            <span className="grid gap-1">
+              <input name="phone" type="tel" maxLength={24} autoComplete="tel" placeholder="Phone or WhatsApp" aria-label="Phone or WhatsApp" className={input} {...invalidProps("phone", errors.phone)} />
+              <ErrorText name="phone" error={errors.phone} />
+            </span>
             <textarea name="notes" rows={3} maxLength={3000} placeholder={placeholder} aria-label="What you need" className={`${input} h-auto py-3 sm:col-span-2`} />
             <label className="flex items-start gap-3 text-sm sm:col-span-2">
               <input name="newsletter" type="checkbox" className="mt-0.5 size-4 shrink-0 accent-brand-700" />

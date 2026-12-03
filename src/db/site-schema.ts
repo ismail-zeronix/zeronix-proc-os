@@ -570,3 +570,72 @@ export const siteOrders = pgTable(
   },
   (t) => [index("site_orders_status_idx").on(t.status, t.createdAt), index("site_orders_customer_idx").on(t.customerId, t.createdAt)],
 );
+
+// ---------- Shop carts (2026-12-03): what each browser has in its cart, for Website › Abandoned carts ----------
+
+/** One line as the browser had it (its own copy of the product's name, link, picture and the price it was shown). */
+export interface SiteCartItem {
+  slug: string;
+  name: string;
+  href: string;
+  image: string | null;
+  price: string;
+  qty: number;
+}
+
+/** A reminder email sent from Website › Abandoned carts. */
+export interface SiteCartReminder {
+  at: string;
+  /** The ZeronixOS user who sent it (no foreign key: another database). */
+  by: number;
+  to: string;
+  offer: string;
+  subject: string;
+}
+
+/**
+ * A browser's cart, copied here as it changes (the cart itself lives in the visitor's browser). `key` is the browser's
+ * own random cart id, renewed after each order. Contact details come from the signed-in customer or from what the
+ * visitor typed at checkout. Guests without details are known only by their session, device, place and source.
+ */
+export const siteCarts = pgTable(
+  "site_carts",
+  {
+    id: serial("id").primaryKey(),
+    key: text("key").notNull().unique(),
+    customerId: integer("customer_id").references(() => siteCustomers.id, { onDelete: "set null" }),
+    email: text("email").notNull().default(""),
+    name: text("name").notNull().default(""),
+    phone: text("phone").notNull().default(""),
+    items: jsonb("items").$type<SiteCartItem[]>().notNull().default([]),
+    itemCount: integer("item_count").notNull().default(0),
+    /** As the browser showed it, AED with VAT. */
+    total: numeric("total", { precision: 12, scale: 2 }).notNull().default("0"),
+    /** How far they got: "cart" (added something) or "checkout" (opened the checkout). */
+    stage: text("stage", { enum: ["cart", "checkout"] }).notNull().default("cart"),
+    /** The tab's session id (site tracker) and the chat widget's browser id, to find their visit and chat. */
+    sessionKey: text("session_key").notNull().default(""),
+    chatVisitor: text("chat_visitor").notNull().default(""),
+    device: text("device").notNull().default(""),
+    country: text("country").notNull().default(""),
+    city: text("city").notNull().default(""),
+    landing: text("landing").notNull().default(""),
+    referrer: text("referrer").notNull().default(""),
+    utm: jsonb("utm").$type<SiteUtm>(),
+    lastPage: text("last_page").notNull().default(""),
+    /** The order it became (from the checkout, or the reminder's link). */
+    orderNumber: text("order_number").notNull().default(""),
+    orderedAt: timestamp("ordered_at", { withTimezone: true }),
+    /** The offer in the latest reminder ("free-delivery", "5", "10" percent, "" none), and when an order used it. */
+    offer: text("offer").notNull().default(""),
+    offerUsedAt: timestamp("offer_used_at", { withTimezone: true }),
+    reminders: jsonb("reminders").$type<SiteCartReminder[]>().notNull().default([]),
+    /** They said no to cart reminders (at checkout, or the link in a reminder): no reminder goes to this email again. */
+    noReminders: boolean("no_reminders").notNull().default(false),
+    dismissedAt: timestamp("dismissed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    /** The last time the cart or the visitor's details changed. */
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("site_carts_updated_idx").on(t.updatedAt), index("site_carts_customer_idx").on(t.customerId), index("site_carts_email_idx").on(t.email)],
+);

@@ -3,7 +3,7 @@ import { formatPrice } from "@/lib/price";
 import { cn } from "@/lib/utils";
 
 /** Form styles for cart, checkout and account: compact, large enough to tap on phones. */
-export const input = "h-11 w-full rounded-lg border border-line bg-panel px-3.5 text-sm outline-none transition-colors placeholder:text-muted-ink/60 focus:border-brand-700 disabled:bg-surface-soft";
+export const input = "h-11 w-full rounded-lg border border-line bg-panel px-3.5 text-sm outline-none transition-colors placeholder:text-muted-ink/60 focus:border-brand-700 disabled:bg-surface-soft data-[invalid]:border-red-500 data-[invalid]:bg-red-50/40";
 
 export function Field({ label, hint, className, children }: { label: string; hint?: string; className?: string; children: React.ReactNode }) {
   return (
@@ -25,8 +25,8 @@ export const priceText = (p: string) => formatPrice(p) ?? "";
  * Totals with the 5% VAT split out of the VAT-inclusive total. `delivery`: a charge (0 = free), "pickup" (no line), or
  * undefined while it is not known yet ("Worked out at checkout").
  */
-export function Totals({ goods, delivery, note }: { goods: number; delivery?: number | "pickup"; note?: string }) {
-  const total = goods + (typeof delivery === "number" ? delivery : 0);
+export function Totals({ goods, delivery, note, discount }: { goods: number; delivery?: number | "pickup"; note?: string; discount?: { label: string; amount: number } }) {
+  const total = goods - (discount?.amount ?? 0) + (typeof delivery === "number" ? delivery : 0);
   const vat = total - total / 1.05;
   return (
     <dl className="grid gap-1.5 text-sm">
@@ -34,6 +34,12 @@ export function Totals({ goods, delivery, note }: { goods: number; delivery?: nu
         <dt>Items</dt>
         <dd className="tabular-nums">{aed(goods)}</dd>
       </div>
+      {discount && (
+        <div className="flex justify-between font-semibold text-brand-700">
+          <dt>{discount.label}</dt>
+          <dd className="tabular-nums">−{aed(discount.amount)}</dd>
+        </div>
+      )}
       {delivery !== "pickup" && (
         <div className="flex justify-between text-ink">
           <dt>Delivery</dt>

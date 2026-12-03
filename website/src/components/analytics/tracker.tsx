@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
+import { activity } from "@/lib/activity";
 import { gaEvent, productOnPage } from "@/lib/ga";
 import { keepUtm, rememberLanding, send, session, track, utmFromUrl } from "@/lib/track";
 
@@ -72,7 +73,10 @@ export function Tracker() {
       track("chat_lead");
       gaEvent("generate_lead", { form_name: "chat", product: productOnPage() });
     };
-    const onQuote = () => track("quote_submit");
+    const onQuote = () => {
+      track("quote_submit");
+      activity("quote", "Sent a quote request");
+    };
     window.addEventListener("scroll", onScroll, { passive: true });
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("pagehide", engaged);

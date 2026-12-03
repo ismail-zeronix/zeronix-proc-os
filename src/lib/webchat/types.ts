@@ -113,8 +113,12 @@ export interface WebHeat {
 export type WebNetworkKind = "business" | "isp" | "hosting";
 
 /** Something the visitor did on the site outside the chat: clicked a phone, WhatsApp or email link, downloaded, copied. */
+/** Steps in zeronixtech.com's own shop, sent by the site through the widget (ZeronixChat.track, 2026-12-03). */
+export const WEB_SHOP_KINDS = ["cart_add", "cart_remove", "checkout", "order", "pay", "login", "register", "logout", "email_typed", "otp_sent", "otp_ok", "otp_fail", "quote", "cart_recovered"] as const;
+export type WebShopKind = (typeof WEB_SHOP_KINDS)[number];
+
 export interface WebSiteEvent {
-  kind: "call" | "whatsapp" | "email" | "download" | "copy";
+  kind: "call" | "whatsapp" | "email" | "download" | "copy" | WebShopKind;
   /** The link's text or the copied text. */
   label: string;
   /** The link, or the page they were on. */
@@ -122,7 +126,7 @@ export interface WebSiteEvent {
   at: string;
 }
 
-export const WEB_EVENT_KINDS: readonly WebSiteEvent["kind"][] = ["call", "whatsapp", "email", "download", "copy"];
+export const WEB_EVENT_KINDS: readonly WebSiteEvent["kind"][] = ["call", "whatsapp", "email", "download", "copy", ...WEB_SHOP_KINDS];
 
 /** One page the visitor opened: when, how long they stayed and how far down they scrolled (sent when they leave it). */
 export interface WebPageVisit {

@@ -5,6 +5,11 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { LogoMark } from "@/components/brand/logo";
+import { ErrorText } from "@/components/forms/error-text";
+import { PhoneInput } from "@/components/forms/phone-input";
+import { activity } from "@/lib/activity";
+import { splitPhone, type Country } from "@/lib/countries";
+import { focusFirst, fullPhone, hasErrors, invalidProps, rules, validate, type Errors } from "@/lib/validate";
 import { cn } from "@/lib/utils";
 import { aed, Field, input } from "./fields";
 import { OtpInput } from "./otp-input";
@@ -35,7 +40,7 @@ const STATUS: Record<string, { label: string; tone: string }> = {
 async function post(body: Record<string, unknown>) {
   const res = await fetch("/api/account", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
   const data = await res?.json().catch(() => ({}));
-  return { ok: Boolean(res?.ok), error: (data?.error as string) ?? "Something went wrong. Please try again." };
+  return { ok: Boolean(res?.ok), error: (data?.error as string) ?? "Something went wrong. Please try again.", isNew: data?.isNew === true };
 }
 
 async function saveProfile(c: Account["customer"]) {
@@ -80,9 +85,11 @@ function SignIn({ onDone }: { onDone: () => void }) {
   const sendCode = async () => {
     setBusy(true);
     setMsg("");
+    activity("email_typed", email);
     const res = await post({ action: "code", email });
     setBusy(false);
     if (!res.ok) return setMsg(res.error);
+    activity("otp_sent", email);
     setStep("code");
     setCode("");
     setWait(30);
@@ -93,7 +100,12 @@ function SignIn({ onDone }: { onDone: () => void }) {
     setMsg("");
     const res = await post({ action: "verify", email, code: c });
     setBusy(false);
-    if (!res.ok) return setMsg(res.error);
+    if (!res.ok) {
+      activity("otp_fail", res.error);
+      return setMsg(res.error);
+    }
+    activity("otp_ok", email);
+    activity(res.isNew ? "register" : "login", email);
     onDone();
   };
 
@@ -131,16 +143,23 @@ function SignIn({ onDone }: { onDone: () => void }) {
             </div>
             <form
               className="grid gap-3"
+              noValidate
               onSubmit={(e) => {
                 e.preventDefault();
+                const bad = rules.email(email);
+                if (bad) return setMsg(bad);
                 void sendCode();
               }}
             >
               <label className="relative">
                 <Mail aria-hidden className="absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-ink" />
-                <input type="email" required autoComplete="email" placeholder="you@company.com" aria-label="Email" className={cn(input, "h-12 pl-10 text-base")} value={email} onChange={(e) => setEmail(e.target.value)} />
+                <input name="email" type="email" inputMode="email" autoComplete="email" maxLength={200} placeholder="you@company.com" aria-label="Email" className={cn(input, "h-12 pl-10 text-base")} value={email} onChange={(e) => (setEmail(e.target.value), msg && setMsg(""))} {...invalidProps("email", msg || undefined)} />
               </label>
-              {msg && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">{msg}</p>}
+              {msg && (
+                <p id="email-error" role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">
+                  {msg}
+                </p>
+              )}
               <button type="submit" disabled={busy} className="inline-flex h-12 items-center justify-center rounded-lg bg-brand-900 px-5 text-[0.9375rem] font-semibold text-on-brand transition-colors hover:bg-brand-800 disabled:opacity-60">
                 {busy ? "Sending the code…" : "Email me a code"}
               </button>
@@ -212,10 +231,26 @@ const iconBtn = "inline-flex size-9 items-center justify-center rounded-full bor
 function Details({ account, onSaved }: { account: Account; onSaved: () => void }) {
   const c = account.customer;
   const [editing, setEditing] = useState(false);
-  const [f, setF] = useState({ name: c.name, phone: c.phone, company: c.company, trn: c.trn });
+  const start = () => {
+    const p = splitPhone(c.phone);
+    return { form: { name: c.name, phone: c.phone ? p.national : "", company: c.company, trn: c.trn }, country: p.country };
+  };
+  const [f, setF] = useState(start().form);
+  const [country, setCountry] = useState<Country>(start().country);
+  const [errors, setErrors] = useState<Errors<"name" | "phone" | "company" | "trn">>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const open = () => (setF({ name: c.name, phone: c.phone, company: c.company, trn: c.trn }), setError(""), setEditing(true));
+  const open = () => {
+    const s = start();
+    setF(s.form);
+    setCountry(s.country);
+    setErrors({});
+    setError("");
+    setEditing(true);
+  };
+  // typing in a field takes its message away (it comes back on leaving the field if still wrong)
+  const edit = (p: Partial<typeof f>) => (setF({ ...f, ...p }), setErrors((x) => ({ ...x, ...Object.fromEntries(Object.keys(p).map((k) => [k, undefined])) })));
+  const check = () => validate(f, { name: (v) => (v.trim() ? rules.name(v) : undefined), phone: rules.phone(country, true), company: rules.text("the company name", 0, 160), trn: rules.trn });
 
   const rows: [string, string][] = [
     ["Name", c.name],
@@ -239,10 +274,15 @@ function Details({ account, onSaved }: { account: Account; onSaved: () => void }
       {editing ? (
         <form
           className="grid gap-3"
+          noValidate
           onSubmit={async (e) => {
             e.preventDefault();
+            const form = e.currentTarget;
+            const found = check();
+            setErrors(found);
+            if (hasErrors(found)) return focusFirst(form, found);
             setBusy(true);
-            const res = await saveProfile({ ...c, ...f });
+            const res = await saveProfile({ ...c, name: f.name.trim(), phone: fullPhone(country, f.phone), company: f.company.trim(), trn: f.trn.replace(/[\s-]/g, "") });
             setBusy(false);
             if (!res.ok) return setError(res.error);
             setEditing(false);
@@ -251,16 +291,21 @@ function Details({ account, onSaved }: { account: Account; onSaved: () => void }
         >
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Full name">
-              <input className={input} autoComplete="name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+              <input name="name" className={input} autoComplete="name" maxLength={120} value={f.name} onChange={(e) => edit({ name: e.target.value })} onBlur={() => setErrors((x) => ({ ...x, name: check().name }))} {...invalidProps("name", errors.name)} />
+              <ErrorText name="name" error={errors.name} />
             </Field>
-            <Field label="Mobile">
-              <input type="tel" autoComplete="tel" placeholder="+971 5…" className={input} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
-            </Field>
+            <div className="grid content-start gap-1.5 text-sm">
+              <span className="font-semibold text-ink">Mobile</span>
+              <PhoneInput name="phone" country={country} onCountry={(x) => (setCountry(x), setErrors((e) => ({ ...e, phone: undefined })))} value={f.phone} onChange={(v) => edit({ phone: v })} onBlur={() => setErrors((x) => ({ ...x, phone: check().phone }))} error={errors.phone} inputClass={input} />
+              <ErrorText name="phone" error={errors.phone} />
+            </div>
             <Field label="Company (optional)">
-              <input className={input} autoComplete="organization" value={f.company} onChange={(e) => setF({ ...f, company: e.target.value })} />
+              <input name="company" className={input} autoComplete="organization" maxLength={160} value={f.company} onChange={(e) => edit({ company: e.target.value })} {...invalidProps("company", errors.company)} />
+              <ErrorText name="company" error={errors.company} />
             </Field>
-            <Field label="TRN (optional)" hint="15 digits, for a tax invoice">
-              <input inputMode="numeric" className={input} value={f.trn} onChange={(e) => setF({ ...f, trn: e.target.value })} />
+            <Field label="TRN (optional)" hint={errors.trn ? undefined : "15 digits starting 100, for a tax invoice"}>
+              <input name="trn" inputMode="numeric" maxLength={20} className={input} value={f.trn} onChange={(e) => edit({ trn: e.target.value })} onBlur={() => setErrors((x) => ({ ...x, trn: check().trn }))} {...invalidProps("trn", errors.trn)} />
+              <ErrorText name="trn" error={errors.trn} />
             </Field>
           </div>
           {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
@@ -292,12 +337,18 @@ const blankAddress = (): Address => ({ id: `a${Date.now().toString(36)}`, label:
 
 function AddressForm({ value, onCancel, onSave, busy, error }: { value: Address; onCancel: () => void; onSave: (a: Address) => void; busy: boolean; error: string }) {
   const [a, setA] = useState(value);
+  const [errors, setErrors] = useState<Errors<"area" | "street">>({});
+  const check = () => validate({ area: a.area, street: a.street }, { area: rules.text("the area", 2, 120), street: rules.text("the building and street", 3, 200) });
   return (
     <form
       className="grid gap-3 rounded-xl border border-brand-900/30 bg-surface-soft/60 p-3.5"
+      noValidate
       onSubmit={(e) => {
         e.preventDefault();
-        onSave(a);
+        const found = check();
+        setErrors(found);
+        if (hasErrors(found)) return focusFirst(e.currentTarget, found);
+        onSave({ ...a, area: a.area.trim(), street: a.street.trim(), label: a.label.trim() || "Office" });
       }}
     >
       <div className="flex flex-wrap gap-1.5">
@@ -317,10 +368,12 @@ function AddressForm({ value, onCancel, onSave, busy, error }: { value: Address;
           </select>
         </Field>
         <Field label="Area">
-          <input required minLength={2} placeholder="Business Bay" className={input} value={a.area} onChange={(e) => setA({ ...a, area: e.target.value })} />
+          <input name="area" maxLength={120} placeholder="Business Bay" className={input} value={a.area} onChange={(e) => (setA({ ...a, area: e.target.value }), setErrors((x) => ({ ...x, area: undefined })))} onBlur={() => a.area && setErrors((x) => ({ ...x, area: check().area }))} {...invalidProps("area", errors.area)} />
+          <ErrorText name="area" error={errors.area} />
         </Field>
         <Field label="Building, street, office or villa" className="sm:col-span-2">
-          <input required minLength={3} autoComplete="street-address" className={input} value={a.street} onChange={(e) => setA({ ...a, street: e.target.value })} />
+          <input name="street" maxLength={200} autoComplete="street-address" className={input} value={a.street} onChange={(e) => (setA({ ...a, street: e.target.value }), setErrors((x) => ({ ...x, street: undefined })))} onBlur={() => a.street && setErrors((x) => ({ ...x, street: check().street }))} {...invalidProps("street", errors.street)} />
+          <ErrorText name="street" error={errors.street} />
         </Field>
       </div>
       <label className="flex items-center gap-2 text-sm text-ink">
@@ -522,7 +575,7 @@ export function AccountView({ whatsapp = "" }: { whatsapp?: string }) {
             </h1>
             <p className="truncate text-sm text-white/70">{c.email}</p>
           </div>
-          <button type="button" onClick={async () => (await post({ action: "logout" }), setAccount(null))} className="inline-flex h-10 items-center gap-2 rounded-lg border border-white/30 px-4 text-sm font-semibold text-white transition-colors hover:bg-white/10">
+          <button type="button" onClick={async () => (activity("logout"), await post({ action: "logout" }), setAccount(null))} className="inline-flex h-10 items-center gap-2 rounded-lg border border-white/30 px-4 text-sm font-semibold text-white transition-colors hover:bg-white/10">
             <LogOut className="size-4" /> Sign out
           </button>
         </div>

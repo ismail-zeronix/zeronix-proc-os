@@ -119,6 +119,10 @@ export function visitorHeat(i: HeatInput): WebHeat {
   if (kinds.has("call") || kinds.has("whatsapp") || kinds.has("email")) add(20, "Clicked to call, WhatsApp or email");
   if (kinds.has("download")) add(10, "Downloaded a file");
   if (kinds.has("copy")) add(10, "Copied our contact details");
+  if (kinds.has("order")) add(30, "Placed an order on the site");
+  else if (kinds.has("checkout")) add(20, "Opened the checkout");
+  else if (kinds.has("cart_add")) add(15, "Added to cart");
+  if (kinds.has("login") || kinds.has("register")) add(10, kinds.has("register") ? "Created an account" : "Signed in to their account");
   if (i.asked) add(15, "Asked about a product");
 
   const visits = i.client?.visits ?? 1;

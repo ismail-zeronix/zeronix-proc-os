@@ -38,7 +38,7 @@ describe("store", () => {
     expect(checkoutSchema.safeParse({ ...checkout, items: [] }).error?.issues[0].message).toBe("Your cart is empty");
     expect(checkoutSchema.safeParse({ ...checkout, address: { emirate: "", area: "", street: "" } }).error?.issues[0].message).toBe("Please fill in the delivery address");
     expect(checkoutSchema.safeParse({ ...checkout, delivery: "pickup", address: { emirate: "", area: "", street: "" } }).success).toBe(true);
-    expect(checkoutSchema.safeParse({ ...checkout, trn: "12345" }).error?.issues[0].message).toBe("A UAE TRN has 15 digits");
+    expect(checkoutSchema.safeParse({ ...checkout, trn: "12345" }).error?.issues[0].message).toBe("A UAE TRN has 15 digits and starts with 100");
     expect(checkoutSchema.safeParse({ ...checkout, trn: "100 2345 6789 0003" }).success).toBe(true);
     expect(checkoutSchema.safeParse({ ...checkout, payment: "crypto" }).success).toBe(false);
     expect(checkoutSchema.safeParse({ ...checkout, items: [{ slug: "x", qty: 101 }] }).success).toBe(false);

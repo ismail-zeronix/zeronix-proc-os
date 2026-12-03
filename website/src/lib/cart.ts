@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { activity, scheduleSync } from "./activity";
 
 /**
  * The visitor's cart: products sold online, kept in their own browser like the quote list. The price here is only what
@@ -50,6 +51,8 @@ function write(items: CartItem[]) {
     /* private window: the cart lives only on this page */
   }
   window.dispatchEvent(new Event(EVENT));
+  // copied to the shop a moment later (Website › Abandoned carts)
+  scheduleSync();
 }
 
 function subscribe(cb: () => void) {
@@ -72,15 +75,24 @@ export const cart = {
     const items = read();
     const found = items.find((i) => i.slug === item.slug);
     write(found ? items.map((i) => (i.slug === item.slug ? { ...i, ...item, qty: clampQty(i.qty + qty) } : i)) : [...items, { ...item, qty: clampQty(qty) }]);
+    activity("cart_add", `${qty} × ${item.name} · AED ${item.price}`);
   },
   setQty(slug: string, qty: number) {
     write(read().map((i) => (i.slug === slug ? { ...i, qty: clampQty(qty) } : i)));
   },
   remove(slug: string) {
+    const gone = read().find((i) => i.slug === slug);
     write(read().filter((i) => i.slug !== slug));
+    if (gone) activity("cart_remove", gone.name);
   },
   clear() {
     write([]);
+  },
+  /** Puts a saved cart back (the link in a reminder email): its lines join what is already here. */
+  restore(lines: CartItem[]) {
+    let items = read();
+    for (const l of lines) if (!items.some((i) => i.slug === l.slug)) items = [...items, { ...l, qty: clampQty(l.qty) }];
+    write(items);
   },
 };
 

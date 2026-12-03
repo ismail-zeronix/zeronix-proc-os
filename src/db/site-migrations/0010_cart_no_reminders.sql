@@ -1,0 +1,1 @@
+ALTER TABLE "site_carts" ADD COLUMN "no_reminders" boolean DEFAULT false NOT NULL;
