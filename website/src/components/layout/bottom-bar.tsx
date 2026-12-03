@@ -89,8 +89,21 @@ function useDockedChat() {
       ring(true);
       keepRinging();
     };
+    // the portal declined to chat with this browser (bot, or blocked by sales): the tab goes back to Cart
+    const onUnavailable = () => {
+      setReady(false);
+      setUnread(0);
+      setRinging(false);
+      clearInterval(again);
+      sessionStorage.removeItem(WAITING_KEY);
+    };
+    window.addEventListener("zeronix-chat:unavailable", onUnavailable);
+    // an admin let them back in (Chat › Website › Blocked): the Chat tab returns
+    const onAvailable = () => setReady(true);
+    window.addEventListener("zeronix-chat:available", onAvailable);
     const poll = window.setInterval(() => {
       if (!window.ZeronixChat) return;
+      if (window.ZeronixChat.available?.() === false) return clearInterval(poll);
       setReady(true);
       const waiting = sessionStorage.getItem(WAITING_KEY) ? 1 : 0;
       setUnread(Math.max(window.ZeronixChat.unread?.() ?? 0, waiting));
@@ -104,6 +117,8 @@ function useDockedChat() {
       clearTimeout(stop);
       window.removeEventListener("zeronix-chat:unread", onUnread);
       window.removeEventListener("zeronix-chat:nudge", onNudge);
+      window.removeEventListener("zeronix-chat:unavailable", onUnavailable);
+      window.removeEventListener("zeronix-chat:available", onAvailable);
     };
   }, []);
   return {

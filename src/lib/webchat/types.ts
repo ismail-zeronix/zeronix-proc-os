@@ -87,6 +87,11 @@ export interface WebBlock {
   chatId: number | null;
   by: string;
   at: string;
+  /** Visits refused because of this block, and the last one: when, on what device, which page. */
+  hits: number;
+  lastHitAt: string | null;
+  lastDevice: string;
+  lastPage: string;
 }
 
 /** Contact details a visitor typed but did not send (any of them may be empty). */
@@ -231,7 +236,12 @@ export interface VisitorState {
   formOff: boolean;
   /** When the agent last asked for their details (the widget shows an optional card), or null. */
   askDetails: string | null;
+  /** The lead form one question at a time, or all fields at once (admin setting webchat_form_style). */
+  formStyle: WebFormStyle;
 }
+
+export const WEB_FORM_STYLES = ["steps", "form"] as const;
+export type WebFormStyle = (typeof WEB_FORM_STYLES)[number];
 
 /** Feedback chips the widget offers after a chat: the first set for 4-5 stars, the second for 1-3. */
 export const FEEDBACK_GOOD = ["Quick reply", "Friendly and helpful", "Got the information I needed", "Good prices"] as const;

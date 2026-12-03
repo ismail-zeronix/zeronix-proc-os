@@ -44,6 +44,8 @@ export const SETTING_DEFAULTS = {
   doc_style: "",
   /** Website chat: ring the sales team for every visitor who lands on the site ("visitors"), or only once they send the lead form ("leads"). */
   webchat_ring: "visitors",
+  /** Website chat: the lead form one question at a time ("steps") or all fields at once ("form"). */
+  webchat_form_style: "steps",
   /** Notification rules (lib/notifications/rules.ts): JSON {ruleKey: {enabled, limit, warn, escalate}}; "{}" = the defaults. */
   notify_rules: "{}",
   /** Id of the connected mailbox (mail_accounts) that sends the morning digests; empty = no digest emails. */

@@ -11,6 +11,7 @@ const page = (href: string) => path.join(process.cwd(), "src/app/(app)", ...href
 /** Settings kept elsewhere on purpose: changed where they are used, or written by the system. */
 const IN_PLACE: Partial<Record<SettingKey, string>> = {
   webchat_ring: "Chat › Website chats (Zeronix)",
+  webchat_form_style: "Chat › Website chats (Zeronix)",
   newsletter_cooloff_days: "Outreach › Newsletters (Zeronix)",
   notify_digest_day: "written by the worker: the day the morning digest last went",
   notify_team_day: "written by the worker: the day the team email last went",

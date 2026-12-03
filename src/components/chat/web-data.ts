@@ -12,6 +12,8 @@ export interface WebList {
   chats: WebChatSummary[];
   /** visitors = ring for everyone who lands on the site; leads = only once they send the form; off = not on the sales team. */
   ring: "visitors" | "leads" | "off";
+  /** The lead form one question at a time ("steps") or as one form (admin setting). */
+  formStyle?: "steps" | "form";
   /** I answer website chats (I have the CRM app). */
   agent: boolean;
   /** My name and contact details, for "Share my contact". */
@@ -73,7 +75,8 @@ export function useWebPage(f: WebListFilter) {
 
 /** The filter menus' choices and the block list. */
 export function useWebFilters(enabled = true) {
-  return useQuery({ queryKey: webKeys.filters, queryFn: () => getJson<{ facets: WebFacets; blocks: WebBlock[] }>("/api/chat/web/filters"), staleTime: 5 * 60_000, enabled });
+  // refetched every 2 minutes: a blocked visitor trying to chat shows up under Blocked ("tried today")
+  return useQuery({ queryKey: webKeys.filters, queryFn: () => getJson<{ facets: WebFacets; blocks: WebBlock[] }>("/api/chat/web/filters"), staleTime: 60_000, refetchInterval: 2 * 60_000, enabled });
 }
 
 /** Which website chat is on screen now (its lines do not chime). */

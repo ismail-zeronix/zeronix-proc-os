@@ -7,7 +7,7 @@ import { agentCard, listChats } from "@/lib/webchat/chats";
 export async function GET() {
   const access = await loadAccess();
   if (!access) return Response.json({ error: "Unauthorized" }, { status: 401 });
-  if (!access.apps.includes("crm")) return Response.json({ chats: [], ring: "off", agent: false, card: null });
-  const [chats, ring, card] = await Promise.all([listChats(access.user.id), getSetting("webchat_ring"), agentCard(access.user.id)]);
-  return Response.json({ chats, ring, agent: true, card });
+  if (!access.apps.includes("crm")) return Response.json({ chats: [], ring: "off", formStyle: "steps", agent: false, card: null });
+  const [chats, ring, formStyle, card] = await Promise.all([listChats(access.user.id), getSetting("webchat_ring"), getSetting("webchat_form_style"), agentCard(access.user.id)]);
+  return Response.json({ chats, ring, formStyle, agent: true, card });
 }

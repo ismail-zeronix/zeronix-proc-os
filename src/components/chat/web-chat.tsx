@@ -13,6 +13,7 @@ import {
   saveWebLead,
   sendWebMessage,
   setWebFormOff,
+  setWebFormStyle,
   setWebRing,
   unblockWebVisitor,
 } from "@/app/(app)/chat/web-actions";
@@ -275,6 +276,27 @@ function WebChatPageList({ me, onOpen, selectedId }: { me: Me; onOpen: (id: numb
             </select>
           </label>
         )}
+        {me.isAdmin && web.data && (
+          <label className="flex items-center gap-2" title="How the website chat asks for name, email, phone and company before connecting">
+            Ask details
+            <select
+              value={web.data.formStyle ?? "steps"}
+              onChange={async (e) => {
+                try {
+                  await setWebFormStyle(e.target.value as "steps" | "form");
+                  await qc.invalidateQueries({ queryKey: webKeys.list, exact: true });
+                  toast.success("Saved. New visitors see it on their next page.");
+                } catch (err) {
+                  toast.error(errorText(err));
+                }
+              }}
+              className="h-7 rounded-md border border-input bg-transparent px-1.5 text-xs text-foreground"
+            >
+              <option value="steps">one question at a time</option>
+              <option value="form">as one form</option>
+            </select>
+          </label>
+        )}
         {blocks.length > 0 && <BlockList blocks={blocks} />}
       </div>
     </div>
@@ -284,10 +306,19 @@ function WebChatPageList({ me, onOpen, selectedId }: { me: Me; onOpen: (id: numb
 /** "Blocked (3)": the IPs and browsers the chat no longer opens for, each with Unblock. */
 function BlockList({ blocks }: { blocks: NonNullable<ReturnType<typeof useWebFilters>["data"]>["blocks"] }) {
   const qc = useQueryClient();
+  // a refused visitor still on the site re-checks every 3 minutes for 45 minutes: Unblock then opens their chat
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(t);
+  }, []);
+  const recent = (b: (typeof blocks)[number]) => !!b.lastHitAt && now - new Date(b.lastHitAt).getTime() < 45 * 60_000;
+  const today = blocks.filter((b) => b.lastHitAt && now -new Date(b.lastHitAt).getTime() < 24 * 3600_000).length;
   return (
     <Popover>
       <PopoverTrigger render={<button type="button" className="flex items-center gap-1 hover:text-foreground hover:underline" />}>
         <Ban className="size-3.5" /> Blocked ({blocks.length})
+        {today > 0 && <span className="rounded-full bg-amber-500/15 px-1.5 text-amber-700 dark:text-amber-400">{today} tried today</span>}
       </PopoverTrigger>
       <PopoverContent align="start" side="top" className="max-h-80 w-80 overflow-y-auto text-xs">
         <p className="text-sm font-semibold">Blocked visitors</p>
@@ -299,6 +330,13 @@ function BlockList({ blocks }: { blocks: NonNullable<ReturnType<typeof useWebFil
                 <p className="text-muted-foreground">
                   {[b.reason, b.by && `by ${b.by.split(" ")[0]}`, shortTime(b.at)].filter(Boolean).join(" · ")}
                 </p>
+                {b.hits > 0 && b.lastHitAt && (
+                  <p className={recent(b) ? "font-medium text-amber-700 dark:text-amber-400" : "text-muted-foreground"} title="Visits where the chat stayed hidden because of this block">
+                    Tried {b.hits}× · last {shortTime(b.lastHitAt)}
+                    {b.lastDevice && ` · ${b.lastDevice}`}
+                    {b.lastPage && ` · ${b.lastPage}`}
+                  </p>
+                )}
               </div>
               <Button
                 size="xs"
@@ -307,13 +345,14 @@ function BlockList({ blocks }: { blocks: NonNullable<ReturnType<typeof useWebFil
                   try {
                     await unblockWebVisitor(b.id);
                     await Promise.all([qc.invalidateQueries({ queryKey: webKeys.filters }), qc.invalidateQueries({ queryKey: webKeys.page }), qc.invalidateQueries({ queryKey: webKeys.list, exact: true })]);
-                    toast.success("Unblocked.");
+                    toast.success(recent(b) ? "Unblocked. If they are still on the site, their chat comes back within 3 minutes, and opens if they tapped Chat." : "Unblocked.");
                   } catch (e) {
                     toast.error(errorText(e));
                   }
                 }}
+                title={recent(b) ? "They tried in the last 45 minutes: their page re-checks every 3 minutes and the chat opens for them" : undefined}
               >
-                Unblock
+                {recent(b) ? "Unblock & let in" : "Unblock"}
               </Button>
             </li>
           ))}

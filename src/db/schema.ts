@@ -1851,6 +1851,12 @@ export const webBlocks = pgTable(
     chatId: integer("chat_id").references(() => webChats.id, { onDelete: "set null" }),
     userId: integer("user_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Times the chat was refused because of this block since it was made, and the last one (Chat › Website › Blocked). */
+    hits: integer("hits").notNull().default(0),
+    lastHitAt: timestamp("last_hit_at", { withTimezone: true }),
+    /** The device and page of that last refused visit ("iPhone · Safari", /products/laptops). */
+    lastDevice: text("last_device").notNull().default(""),
+    lastPage: text("last_page").notNull().default(""),
   },
   (t) => [index("web_blocks_ip_idx").on(t.ip), index("web_blocks_visitor_idx").on(t.visitorKey), orgPolicy()],
 );

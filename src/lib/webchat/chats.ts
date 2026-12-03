@@ -23,6 +23,7 @@ import {
   type WebVisitorInfo,
 } from "./types";
 import { UserError } from "@/lib/user-error";
+import { getSetting } from "@/lib/settings";
 import { getBrandRow } from "@/lib/brand";
 import type { WebAgentCard } from "./replies";
 
@@ -118,6 +119,7 @@ export async function visitorState(c: Chat): Promise<VisitorState> {
     team: await onlineTeam(),
     rated: c.rating != null,
     ...formState(c),
+    formStyle: (await getSetting("webchat_form_style")) === "form" ? "form" : "steps",
   };
 }
 
@@ -814,6 +816,23 @@ export async function blockVisitor(chatId: number, by: "ip" | "browser", reason:
   await notifyAgents(c.id);
 }
 
+/**
+ * The block that keeps this visitor out, counted as one more refused visit (the admin sees "tried 3×, iPhone, /cart"),
+ * or null when they may chat.
+ */
+export async function refusingBlock(ip: string, visitorKey: string, seen: { device: string; page: string } | null): Promise<number | null> {
+  const b = schema.webBlocks;
+  const conds = [ip ? eq(b.ip, ip) : undefined, visitorKey ? eq(b.visitorKey, visitorKey) : undefined].filter((x): x is SQL => !!x);
+  if (!conds.length) return null;
+  const [row] = await db.select({ id: b.id }).from(b).where(or(...conds)).limit(1);
+  if (!row || !seen) return row?.id ?? null;
+  await db
+    .update(b)
+    .set({ hits: sql`${b.hits} + 1`, lastHitAt: new Date(), lastDevice: seen.device.slice(0, 120), lastPage: seen.page.slice(0, 300) })
+    .where(eq(b.id, row.id));
+  return row.id;
+}
+
 export async function unblock(blockId: number): Promise<void> {
   await db.delete(schema.webBlocks).where(eq(schema.webBlocks.id, blockId));
 }
@@ -821,11 +840,23 @@ export async function unblock(blockId: number): Promise<void> {
 export async function listBlocks(): Promise<WebBlock[]> {
   const b = schema.webBlocks;
   const rows = await db
-    .select({ id: b.id, ip: b.ip, visitorKey: b.visitorKey, reason: b.reason, chatId: b.chatId, by: schema.users.name, at: b.createdAt })
+    .select({ id: b.id, ip: b.ip, visitorKey: b.visitorKey, reason: b.reason, chatId: b.chatId, by: schema.users.name, at: b.createdAt, hits: b.hits, lastHitAt: b.lastHitAt, lastDevice: b.lastDevice, lastPage: b.lastPage })
     .from(b)
     .leftJoin(schema.users, eq(schema.users.id, b.userId))
     .orderBy(desc(b.createdAt));
-  return rows.map((r) => ({ id: r.id, ip: r.ip, browser: !!r.visitorKey, reason: r.reason, chatId: r.chatId, by: r.by ?? "", at: r.at.toISOString() }));
+  return rows.map((r) => ({
+    id: r.id,
+    ip: r.ip,
+    browser: !!r.visitorKey,
+    reason: r.reason,
+    chatId: r.chatId,
+    by: r.by ?? "",
+    at: r.at.toISOString(),
+    hits: r.hits,
+    lastHitAt: r.lastHitAt?.toISOString() ?? null,
+    lastDevice: r.lastDevice,
+    lastPage: r.lastPage,
+  }));
 }
 
 /** How the visitor's IP and browser have behaved: chats opened, and in how many they wrote or left their details. */
