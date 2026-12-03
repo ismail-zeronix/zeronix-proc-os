@@ -247,6 +247,8 @@ export interface SiteIndustryPage extends SiteIndustryCard {
   roles: { role: string; needs: string; categories: { slug: string; name: string }[] }[];
   faq: SiteFaqItem[];
   products: (SiteProductSummary & { label: string; role: string })[];
+  /** The categories the roles use, with their published product counts (older portals leave it out). */
+  categories?: { slug: string; name: string; count: number }[];
   seo: { title?: string; description?: string };
 }
 
