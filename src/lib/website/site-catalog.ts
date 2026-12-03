@@ -175,6 +175,35 @@ export async function publicIndustry(slug: string): Promise<SiteIndustryPage | n
   const links = await siteDb.select().from(siteSchema.siteProductLinks).where(eq(siteSchema.siteProductLinks.industryId, r.id)).orderBy(asc(siteSchema.siteProductLinks.rank));
   const rows = links.length ? await products(inArray(P.id, links.map((l) => l.productId))) : [];
   const byId = new Map(rows.map((p) => [p.id, p]));
+  const picked = links.flatMap((l) => {
+    const p = byId.get(l.productId);
+    return p ? [{ ...toSummary(p), label: l.label, role: l.role }] : [];
+  });
+  // the categories the roles use, with how many published products each has (for "View more" links)
+  const roleCats = [...new Set(r.roles.flatMap((x) => x.categories))].flatMap((s) => cats.filter((c) => c.slug === s));
+  const counts = roleCats.length
+    ? await siteDb
+        .select({ slug: C.slug, count: sql<number>`count(*)::int` })
+        .from(P)
+        .innerJoin(C, eq(C.id, P.categoryId))
+        .where(and(eq(P.status, "published"), inArray(C.slug, roleCats.map((c) => c.slug))))
+        .groupBy(C.slug)
+    : [];
+  // fewer than 8 picks: fill the related grid from those categories in the roles' order, taking turns, pictured and
+  // priced models first within each
+  const fill: typeof picked = [];
+  if (picked.length < 8 && roleCats.length) {
+    const exclude = links.length ? sql`${P.id} not in (${sql.join(links.map((l) => sql`${l.productId}`), sql`, `)})` : undefined;
+    const pools = await Promise.all(
+      roleCats.map(async (c) =>
+        (await products(and(eq(C.slug, c.slug), exclude), 24, true))
+          .map((p) => ({ ...toSummary(p), label: "", role: "" }))
+          .sort((a, b) => Number(Boolean(b.image)) - Number(Boolean(a.image)) || Number(Boolean(b.price)) - Number(Boolean(a.price))),
+      ),
+    );
+    for (let i = 0; picked.length + fill.length < 8 && pools.some((p) => p.length > i); i++)
+      for (const pool of pools) if (pool[i] && picked.length + fill.length < 8) fill.push(pool[i]);
+  }
   return {
     contract: CONTRACT_VERSION,
     slug: r.slug,
@@ -187,10 +216,8 @@ export async function publicIndustry(slug: string): Promise<SiteIndustryPage | n
     painPoints: r.painPoints,
     roles: r.roles.map((x) => ({ role: x.role, needs: x.needs, categories: cats.filter((c) => x.categories.includes(c.slug)) })),
     faq: r.faq,
-    products: links.flatMap((l) => {
-      const p = byId.get(l.productId);
-      return p ? [{ ...toSummary(p), label: l.label, role: l.role }] : [];
-    }),
+    products: [...picked, ...fill],
+    categories: roleCats.map((c) => ({ ...c, count: counts.find((x) => x.slug === c.slug)?.count ?? 0 })),
     seo: { title: r.seo.title, description: r.seo.description },
   };
 }
