@@ -15,7 +15,6 @@ import {
   saveCategory,
   saveIndustry,
   saveProduct,
-  saveSiteImage,
   searchPortalProducts,
   type BrandInput,
   type BulkStatusList,
@@ -166,17 +165,7 @@ export async function saveProductAction(input: ProductInput, id?: number): Promi
   });
 }
 
-/** One picture for the site (FormData: file, alt). */
-export async function uploadSiteImageAction(form: FormData): Promise<Result<SiteImage>> {
-  return attempt(async () => {
-    const me = await assertApp("website");
-    const file = form.get("file");
-    if (!(file instanceof File) || !file.size) throw new Problem("Choose a picture");
-    return saveSiteImage(file, String(form.get("alt") ?? ""), me.id).catch((e: Error) => {
-      throw new Problem(e.message);
-    });
-  });
-}
+// Pictures upload through /api/website-media (made smaller in the browser first): server actions stop at 1 MB.
 
 /** Product .md upload (FormData: file). New = draft; an existing part number or slug is updated in place. */
 export async function importProductAction(form: FormData): Promise<Result<{ id: number; created: boolean; warnings: string[] }>> {

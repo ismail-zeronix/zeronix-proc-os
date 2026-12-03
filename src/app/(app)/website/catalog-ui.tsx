@@ -1,6 +1,6 @@
 "use client";
 
-import { ImagePlus, Plus, Trash2, X } from "lucide-react";
+import { ImagePlus, Images, Plus, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -11,7 +11,9 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea";
 import { SITE_ICONS } from "@/lib/website/contract";
 import type { SiteImage } from "@/lib/website/types";
-import { uploadSiteImageAction } from "./catalog-actions";
+import { MediaPicker } from "@/components/media-library";
+import { savingLabel } from "@/lib/image-compress";
+import { PICTURE_ACCEPT, uploadSitePicture } from "@/lib/website/picture-upload";
 
 /** Shared pieces of the catalog editors (industries, categories, brands, products). */
 
@@ -107,22 +109,30 @@ const preview = (img: SiteImage) => `/api/website-media/${img.fileId}`;
 export function ImagesField({ value, onChange, multiple = false, altDefault }: { value: SiteImage[]; onChange: (v: SiteImage[]) => void; multiple?: boolean; altDefault: string }) {
   const input = useRef<HTMLInputElement>(null);
   const [pending, start] = useTransition();
+  const [picking, setPicking] = useState(false);
+  const add = (added: SiteImage[]) => {
+    // a picture from the library may have no description yet: start it from the title
+    const withAlt = added.map((img) => ({ ...img, alt: img.alt || altDefault }));
+    if (withAlt.length) onChange(multiple ? [...value, ...withAlt.filter((a) => !value.some((v) => v.fileId === a.fileId))] : withAlt.slice(0, 1));
+  };
+  // made smaller in the browser first (same width and height, WebP), then sent to /api/website-media
   const upload = (files: FileList | null) => {
     if (!files?.length) return;
+    const list = [...files].slice(0, multiple ? 12 : 1);
     start(async () => {
       const added: SiteImage[] = [];
-      for (const file of [...files].slice(0, multiple ? 12 : 1)) {
-        const form = new FormData();
-        form.set("file", file);
-        form.set("alt", altDefault);
-        const res = await uploadSiteImageAction(form);
-        if (res.error !== undefined) {
-          toast.error(res.error);
+      for (const file of list) {
+        try {
+          const up = await uploadSitePicture(file, altDefault);
+          added.push(up.image);
+          toast.success(`${up.name}: ${savingLabel(up.saving)}`);
+        } catch (e) {
+          toast.error((e as Error).message);
           break;
         }
-        added.push(res.value);
       }
-      if (added.length) onChange(multiple ? [...value, ...added] : added.slice(0, 1));
+      if (input.current) input.current.value = "";
+      add(added);
     });
   };
   return (
@@ -144,10 +154,16 @@ export function ImagesField({ value, onChange, multiple = false, altDefault }: {
           ))}
         </ul>
       )}
-      <input ref={input} type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple={multiple} hidden onChange={(e) => upload(e.target.files)} />
-      <Button type="button" variant="outline" size="sm" className="w-fit" pending={pending} onClick={() => input.current?.click()}>
-        <ImagePlus /> {value.length && !multiple ? "Replace picture" : "Upload picture"}
-      </Button>
+      <input ref={input} type="file" accept={PICTURE_ACCEPT} multiple={multiple} hidden onChange={(e) => upload(e.target.files)} />
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" variant="outline" size="sm" className="w-fit" pending={pending} onClick={() => input.current?.click()}>
+          <ImagePlus /> {value.length && !multiple ? "Replace picture" : "Upload picture"}
+        </Button>
+        <Button type="button" variant="outline" size="sm" className="w-fit" disabled={pending} onClick={() => setPicking(true)}>
+          <Images /> Choose from library
+        </Button>
+      </div>
+      <MediaPicker open={picking} onOpenChange={setPicking} multiple={multiple} onPick={add} />
     </div>
   );
 }
