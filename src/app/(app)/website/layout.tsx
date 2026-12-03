@@ -3,6 +3,7 @@ import { AppShell } from "@/components/app-shell";
 import { siteDbReachable } from "@/db/site";
 import { requireApp } from "@/lib/auth/session";
 import { quoteCounts } from "@/lib/website/quotes";
+import { remindableCount } from "@/lib/website/carts";
 import { orderCounts } from "@/lib/website/store";
 
 export default async function WebsiteLayout({ children }: LayoutProps<"/website">) {
@@ -35,12 +36,16 @@ export default async function WebsiteLayout({ children }: LayoutProps<"/website"
   }
   // new B2B pricing requests wait on the Leads item until someone converts them or marks them as spam, and new web
   // orders wait on Orders until someone confirms them
-  const orders = await orderCounts().then(
-    (c) => c.new ?? 0,
-    () => 0,
-  );
+  // abandoned carts with an email that nobody has reminded yet (0 until the carts migration has run)
+  const [orders, carts] = await Promise.all([
+    orderCounts().then(
+      (c) => c.new ?? 0,
+      () => 0,
+    ),
+    remindableCount().catch(() => 0),
+  ]);
   return (
-    <AppShell app="website" badges={{ leads, orders }}>
+    <AppShell app="website" badges={{ leads, orders, carts }}>
       {children}
     </AppShell>
   );

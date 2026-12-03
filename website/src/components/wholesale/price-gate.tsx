@@ -4,7 +4,9 @@ import { CheckCircle2, Lock, Megaphone, MessageCircle, MessagesSquare, X } from 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { gaEvent } from "@/lib/ga";
 import { firstTouch, sessionUtm } from "@/lib/track";
+import { UAE } from "@/lib/countries";
 import { cn } from "@/lib/utils";
+import { focusFirst, fullPhone, rules, validate, type Errors as GateErrors } from "@/lib/validate";
 
 /**
  * The wholesale price popup. Any element with `data-gate` on /wholesale (a row, its "Get price" button, the hero button)
@@ -18,16 +20,11 @@ const SENT_KEY = "zx-wholesale-sent";
 const REOPEN_AFTER_MS = 4000;
 const REOPENS = 3;
 
-type Errors = Partial<Record<"name" | "email" | "phone", string>>;
+type Errors = GateErrors<"name" | "email" | "phone" | "company">;
 
-function validate(v: { name: string; email: string; phone: string }): Errors {
-  const e: Errors = {};
-  if (v.name.length < 2) e.name = "Please enter your name";
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.email)) e.email = "Please enter a valid email";
-  const digits = v.phone.replace(/\D/g, "");
-  if (!/^[+\d][\d\s()-]{5,}$/.test(v.phone) || digits.length < 7 || digits.length > 15) e.phone = "Please enter a WhatsApp number with country code";
-  return e;
-}
+/** The site's form rules (lib/validate.ts): a WhatsApp number is required here, with its country code or a UAE number. */
+const check = (v: { name: string; email: string; phone: string; company: string }): Errors =>
+  validate(v, { name: rules.name, phone: rules.phone(UAE), email: rules.email, company: rules.text("the company name", 0, 160) });
 
 const field =
   "h-11 w-full rounded-lg border bg-white px-3.5 text-sm text-ink outline-none transition-colors placeholder:text-muted-ink/70 focus:border-brand-700 focus:ring-2 focus:ring-brand-700/15";
@@ -86,9 +83,9 @@ export function PriceGate({ whatsapp, channel }: { whatsapp: string; channel?: s
     const f = new FormData(e.currentTarget);
     const get = (k: string) => String(f.get(k) ?? "").trim();
     const v = { name: get("name"), email: get("email"), phone: get("phone"), company: get("company") };
-    const bad = validate(v);
+    const bad = check(v);
     setErrors(bad);
-    if (Object.keys(bad).length) return;
+    if (Object.keys(bad).length) return focusFirst(e.currentTarget, bad);
     const first = firstTouch();
     const now = sessionUtm();
     setSending(true);
@@ -98,6 +95,7 @@ export function PriceGate({ whatsapp, channel }: { whatsapp: string; channel?: s
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         ...v,
+        phone: fullPhone(UAE, v.phone),
         users: null,
         budget: "",
         timeline: "",
@@ -166,7 +164,7 @@ export function PriceGate({ whatsapp, channel }: { whatsapp: string; channel?: s
             <Field name="name" label="Your name" autoComplete="name" error={errors.name} />
             <Field name="phone" label="WhatsApp number" type="tel" autoComplete="tel" placeholder="+971 50 123 4567" error={errors.phone} />
             <Field name="email" label="Email" type="email" autoComplete="email" error={errors.email} />
-            <Field name="company" label="Company (optional)" autoComplete="organization" />
+            <Field name="company" label="Company (optional)" autoComplete="organization" error={errors.company} />
             {/* bots fill this; people never see it */}
             <input name="website" tabIndex={-1} autoComplete="off" aria-hidden className="hidden" />
             {error && (

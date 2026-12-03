@@ -7,9 +7,12 @@ import type { SiteBrand } from "@/lib/contract";
 import { quoteList, useQuoteList } from "@/lib/quote-list";
 import { gaEvent } from "@/lib/ga";
 import { firstTouch, sessionUtm } from "@/lib/track";
+import { ErrorText } from "@/components/forms/error-text";
+import { UAE } from "@/lib/countries";
+import { focusFirst, fullPhone, hasErrors, invalidProps, rules, validate, type Errors } from "@/lib/validate";
 import { ChatNowButton } from "./chat-now";
 
-const input = "h-11 w-full rounded-lg border border-line bg-panel px-3.5 text-sm outline-none transition-colors placeholder:text-muted-ink/60 focus:border-brand-700";
+const input = "h-11 w-full rounded-lg border border-line bg-panel px-3.5 text-sm outline-none transition-colors placeholder:text-muted-ink/60 focus:border-brand-700 data-[invalid]:border-red-500 data-[invalid]:bg-red-50/40";
 const label = "grid gap-2 text-sm font-semibold";
 const panel = "grid gap-4 rounded-card border border-line/80 bg-panel p-4 sm:p-6";
 
@@ -50,6 +53,7 @@ export function QuoteForm({
   const [error, setError] = useState("");
   const [done, setDone] = useState(false);
   const [deliver, setDeliver] = useState<(typeof DELIVERY)[number]["value"]>("mainland");
+  const [errors, setErrors] = useState<Errors>({});
 
   // the product whose "Get B2B price" opened this page joins the list once
   useEffect(() => {
@@ -62,6 +66,22 @@ export function QuoteForm({
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const get = (k: string) => String(f.get(k) ?? "").trim();
+    // the site's form rules (lib/validate.ts), each message under its field
+    const found = validate(
+      { notes: get("notes"), users: get("users"), budget: get("budget"), country: get("country"), name: get("name"), company: get("company"), email: get("email"), phone: get("phone") },
+      {
+        notes: rules.text("your requirements", items.length ? 0 : 5, 2500),
+        users: rules.count("the quantity", 1, 100_000),
+        budget: rules.text("the budget", 0, 80),
+        ...(deliver === "overseas" ? { country: rules.text("the destination country", 2, 80) } : {}),
+        name: rules.name,
+        company: rules.text("the company name", 0, 160),
+        email: rules.email,
+        phone: rules.phone(UAE, true),
+      },
+    );
+    setErrors(found);
+    if (hasErrors(found)) return focusFirst(e.currentTarget, found);
     // what brought this visitor in (their first visit), so the lead shows the guide and the search behind it
     const first = firstTouch();
     const now = sessionUtm();
@@ -76,7 +96,7 @@ export function QuoteForm({
         name: get("name"),
         company: get("company"),
         email: get("email"),
-        phone: get("phone"),
+        phone: fullPhone(UAE, get("phone")),
         users: Number(get("users")) || null,
         budget: get("budget"),
         timeline: get("timeline"),
@@ -129,7 +149,7 @@ export function QuoteForm({
     );
 
   return (
-    <form onSubmit={submit} className="grid gap-4 sm:gap-5">
+    <form onSubmit={submit} noValidate className="grid gap-4 sm:gap-5">
       {/* requirements first (owner 2026-11-29): people write what they need; no catalog step */}
       <section className={panel}>
         <div>
@@ -164,16 +184,17 @@ export function QuoteForm({
             name="notes"
             rows={5}
             maxLength={2500}
-            required={!items.length}
-            minLength={items.length ? undefined : 5}
             placeholder={"e.g. 25 business laptops, Core i5 or Ryzen 5, 16GB RAM, 512GB SSD, Windows 11 Pro, Arabic keyboard.\nOr: a new office for 40 people with laptops, screens, Wi-Fi and CCTV."}
             className={`${input} h-auto py-3 leading-relaxed`}
+            {...invalidProps("notes", errors.notes)}
           />
+          <ErrorText name="notes" error={errors.notes} />
         </label>
         <div className="grid gap-4 sm:grid-cols-3">
           <label className={label}>
             Quantity / users
-            <input name="users" type="number" min={1} max={100000} inputMode="numeric" placeholder="e.g. 25" className={input} />
+            <input name="users" inputMode="numeric" maxLength={6} placeholder="e.g. 25" className={input} {...invalidProps("users", errors.users)} />
+            <ErrorText name="users" error={errors.users} />
           </label>
           <label className={label}>
             When do you need it?
@@ -187,7 +208,8 @@ export function QuoteForm({
           </label>
           <label className={label}>
             Budget (optional)
-            <input name="budget" placeholder="e.g. AED 3,500 each" className={input} />
+            <input name="budget" maxLength={80} placeholder="e.g. AED 3,500 each" className={input} {...invalidProps("budget", errors.budget)} />
+            <ErrorText name="budget" error={errors.budget} />
           </label>
         </div>
       </section>
@@ -211,7 +233,8 @@ export function QuoteForm({
         {deliver === "overseas" && (
           <label className={label}>
             Destination country
-            <input name="country" required maxLength={80} placeholder="e.g. Oman, Kenya, Iraq" className={input} />
+            <input name="country" maxLength={80} placeholder="e.g. Oman, Kenya, Iraq" className={input} {...invalidProps("country", errors.country)} />
+            <ErrorText name="country" error={errors.country} />
           </label>
         )}
       </section>
@@ -220,19 +243,23 @@ export function QuoteForm({
         <h2 className="text-base font-semibold sm:col-span-2 sm:text-lg">Your details</h2>
         <label className={label}>
           Name
-          <input name="name" required minLength={2} autoComplete="name" defaultValue={who?.name} className={input} />
+          <input name="name" maxLength={120} autoComplete="name" defaultValue={who?.name} className={input} {...invalidProps("name", errors.name)} />
+          <ErrorText name="name" error={errors.name} />
         </label>
         <label className={label}>
           Company
-          <input name="company" autoComplete="organization" defaultValue={who?.company} className={input} />
+          <input name="company" maxLength={160} autoComplete="organization" defaultValue={who?.company} className={input} {...invalidProps("company", errors.company)} />
+          <ErrorText name="company" error={errors.company} />
         </label>
         <label className={label}>
           Work email
-          <input name="email" type="email" required autoComplete="email" defaultValue={who?.email} className={input} />
+          <input name="email" type="email" inputMode="email" maxLength={200} autoComplete="email" defaultValue={who?.email} className={input} {...invalidProps("email", errors.email)} />
+          <ErrorText name="email" error={errors.email} />
         </label>
         <label className={label}>
           Phone or WhatsApp
-          <input name="phone" type="tel" autoComplete="tel" placeholder="+971" defaultValue={who?.phone} className={input} />
+          <input name="phone" type="tel" maxLength={24} autoComplete="tel" placeholder="+971 50 123 4567" defaultValue={who?.phone} className={input} {...invalidProps("phone", errors.phone)} />
+          <ErrorText name="phone" error={errors.phone} />
         </label>
         <label className={`${label} sm:col-span-2`}>
           Industry (optional)
@@ -256,7 +283,16 @@ export function QuoteForm({
         <input name="website" tabIndex={-1} autoComplete="off" aria-hidden className="absolute -left-[9999px] h-0 w-0 opacity-0" />
       </section>
 
-      {error && <p className="rounded-lg bg-red-50 p-4 text-sm text-red-800">{error}</p>}
+      {hasErrors(errors) && !error && (
+        <p role="alert" className="rounded-lg bg-red-50 p-4 text-sm text-red-800">
+          Please check the fields marked in red.
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="rounded-lg bg-red-50 p-4 text-sm text-red-800">
+          {error}
+        </p>
+      )}
 
       <div className="flex flex-wrap items-center gap-3">
         <button type="submit" disabled={sending} className="group inline-flex h-12 items-center gap-3 rounded-lg bg-brand-900 pr-2 pl-6 font-semibold text-on-brand transition-colors hover:bg-brand-800 disabled:opacity-60">

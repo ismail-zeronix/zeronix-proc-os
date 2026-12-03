@@ -1513,7 +1513,15 @@
     available: function () {
       return !skipped;
     },
+    /**
+     * A step in the site's own shop (zeronixtech.com): added to cart, checkout, order, signed in, sign-in code sent...
+     * Shown to sales with the pages they opened. Kinds outside SHOP_KINDS are ignored.
+     */
+    track: function (kind, label, url) {
+      if (SHOP_KINDS.indexOf(kind) >= 0) track(kind, label, url || location.href);
+    },
   };
+  var SHOP_KINDS = ["cart_add", "cart_remove", "checkout", "order", "pay", "login", "register", "logout", "email_typed", "otp_sent", "otp_ok", "otp_fail", "quote", "cart_recovered"];
 
   // ---------- what they do on the site: phone, WhatsApp and email links, downloads, copying our details ----------
   var pendingEvents = [];
@@ -1535,6 +1543,12 @@
       fetch(BASE + "/api/widget/event", { method: "POST", body: body, headers: { "Content-Type": "text/plain;charset=UTF-8" }, keepalive: true, credentials: "omit" }).catch(function () {});
     }
   }
+  // steps the site took before this script loaded (website/src/lib/activity.ts queues them on window.__zxActivity)
+  (function () {
+    var q = window.__zxActivity;
+    window.__zxActivity = [];
+    if (q && q.length) for (var k = 0; k < q.length; k++) window.ZeronixChat.track(q[k][0], q[k][1], q[k][2]);
+  })();
   document.addEventListener(
     "click",
     function (e) {

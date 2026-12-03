@@ -37,6 +37,8 @@ export interface EmailParts {
   button?: { label: string; href: string };
   /** The small line above the footer. */
   closing?: string;
+  /** A small link under the closing line (stop cart reminders). */
+  unsubscribe?: { label: string; href: string };
 }
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -95,6 +97,7 @@ export function renderStoreEmail(p: EmailParts, siteUrl: string): { html: string
   <h1 style="margin:0 0 14px;font:700 21px/1.3 ${FONT};color:${C.ink}">${esc(p.title)}</h1>
   ${p.paragraphs.map(para).join("")}${code}${items}${totals}${facts}${note}${button}
   ${p.closing ? `<p style="margin:0 0 18px;font:14px/1.6 ${FONT};color:${C.muted}">${lines(p.closing)}</p>` : ""}
+  ${p.unsubscribe ? `<p style="margin:0 0 18px;font:12px/1.6 ${FONT};color:${C.muted}"><a href="${esc(p.unsubscribe.href)}" style="color:${C.muted};text-decoration:underline">${esc(p.unsubscribe.label)}</a></p>` : ""}
 </td></tr>
 <tr><td style="padding:18px 8px;text-align:center;font:12px/1.6 ${FONT};color:${C.muted}">
   Zeronix Tech · Business IT for UAE companies<br><a href="${esc(site)}" style="color:${C.button};text-decoration:none">${esc(host)}</a>
@@ -113,6 +116,7 @@ export function renderStoreEmail(p: EmailParts, siteUrl: string): { html: string
     ...(p.note ? [p.note.title, p.note.body, ""] : []),
     ...(p.button ? [`${p.button.label}: ${p.button.href}`, ""] : []),
     ...(p.closing ? [p.closing, ""] : []),
+    ...(p.unsubscribe ? [`${p.unsubscribe.label}: ${p.unsubscribe.href}`, ""] : []),
     "Zeronix Tech · Business IT for UAE companies",
     host,
   ].join("\n");

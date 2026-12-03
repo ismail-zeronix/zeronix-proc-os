@@ -27,6 +27,8 @@ const GROUPS: { title: string; text: string; rows: Row[] }[] = [
     rows: [
       { name: "zx_customer", by: "ZeronixTech", purpose: "Keeps you signed in to your account (cookie)", kept: "30 days" },
       { name: "zx-cart, zx-quote-list", by: "ZeronixTech", purpose: "Your cart and quote list (browser storage)", kept: "Until you clear them" },
+      { name: "zx-cart-id", by: "ZeronixTech", purpose: "A random code for your cart, so we can keep a copy of it and help you finish your order (browser storage; see the privacy policy, Shopping)", kept: "Until you order; then a new code" },
+      { name: "zx-offer", by: "ZeronixTech", purpose: "An offer from a cart reminder email, so the checkout can apply it (browser storage)", kept: "Until you order or it ends (7 days)" },
       { name: "zx-consent", by: "ZeronixTech", purpose: "Remembers your cookie choice (browser storage)", kept: "Until you change it" },
       { name: "zx-chat-*", by: "ZeronixTech", purpose: "Keeps your live chat with our team open between pages (browser storage)", kept: "Until the chat ends or you clear it" },
       { name: "Visit counter", by: "ZeronixTech", purpose: "Counts page views and which page brought you here, without cookies and without identifying you", kept: "This browser tab; the first visit is remembered for later enquiries" },

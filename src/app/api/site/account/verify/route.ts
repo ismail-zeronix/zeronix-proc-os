@@ -12,8 +12,8 @@ export async function POST(req: Request) {
   const body = z.object({ email: z.email().max(200), code: z.string().trim().regex(/^\d{6}$/, "The code has 6 digits") }).safeParse(await req.json().catch(() => null));
   if (!body.success) return siteJson({ error: body.error.issues[0]?.message ?? "Please check the code" }, 400);
   try {
-    const { token } = await verifyLoginCode(body.data.email, body.data.code);
-    return siteJson({ token });
+    const { token, isNew } = await verifyLoginCode(body.data.email, body.data.code);
+    return siteJson({ token, isNew });
   } catch (e) {
     if (e instanceof StoreProblem) return siteJson({ error: e.message }, e.status);
     throw e;

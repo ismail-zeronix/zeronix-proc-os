@@ -9,6 +9,8 @@ import { nomodCheckoutBody, returnUrl } from "./nomod-core";
 import { createCheckout, getCheckout, NomodError, nomodConfigured } from "./nomod";
 import { loginCodeEmail, MAIL_STATUSES, orderPlacedEmail, orderStatusEmail, staffOrderEmail, type MailOrder, type MailStatus } from "./store-email-core";
 import { sendStoreMail } from "./store-mail";
+import { applyCartOffer, OFFER_LABEL, type CartOffer } from "./carts-core";
+import { markCartOrdered, offerFromToken } from "./carts";
 
 /**
  * The shop (S.3): store settings, orders priced from the database, customers who sign in with an email code, and the
@@ -96,7 +98,7 @@ export async function sendLoginCode(rawEmail: string): Promise<void> {
 }
 
 /** Checks the newest unused code (5 tries); on success the customer exists and a token is returned. */
-export async function verifyLoginCode(rawEmail: string, code: string): Promise<{ token: string; customerId: number }> {
+export async function verifyLoginCode(rawEmail: string, code: string): Promise<{ token: string; customerId: number; isNew: boolean }> {
   const email = rawEmail.trim().toLowerCase();
   const [row] = await siteDb
     .select()
@@ -115,8 +117,9 @@ export async function verifyLoginCode(rawEmail: string, code: string): Promise<{
     .insert(S.siteCustomers)
     .values({ email, lastLoginAt: new Date() })
     .onConflictDoUpdate({ target: S.siteCustomers.email, set: { lastLoginAt: new Date() } })
-    .returning({ id: S.siteCustomers.id });
-  return { token: await customerToken(customer.id, email), customerId: customer.id };
+    // xmax = 0 on the returned row: it was inserted, not updated (their first sign-in, so a new account)
+    .returning({ id: S.siteCustomers.id, isNew: sql<boolean>`(xmax = 0)` });
+  return { token: await customerToken(customer.id, email), customerId: customer.id, isNew: Boolean(customer.isNew) };
 }
 
 // ---------- customers ----------
@@ -196,10 +199,12 @@ export async function placeOrder(
 ): Promise<{ number: string; total: string; payment: CheckoutInput["payment"]; token?: string; payUrl?: string; payError?: string }> {
   const store = await getStore();
   if (!store.payments.includes(input.payment) || (input.payment === "card" && !nomodConfigured())) throw new StoreProblem("That way of paying is not offered. Please pick another.");
-  const { lines, problems } = await priceCart(input.items);
-  if (problems.length) throw new StoreProblem(`Please update your cart: ${problems.join("; ")}.`, 409);
+  const priced = await priceCart(input.items);
+  if (priced.problems.length) throw new StoreProblem(`Please update your cart: ${priced.problems.join("; ")}.`, 409);
+  // an offer from a cart reminder (Website › Abandoned carts), read from the cart row, never from the browser
+  const offer: { cartId: number; offer: CartOffer } | null = input.offer ? await offerFromToken(input.offer) : null;
   // the delivery charge is worked out here from the store settings, never taken from the browser
-  const fee = deliveryFee(store.delivery, orderTotals(lines).total, input.delivery, input.address.emirate);
+  const { lines, fee } = applyCartOffer(priced.lines, deliveryFee(store.delivery, orderTotals(priced.lines).total, input.delivery, input.address.emirate), offer?.offer ?? "");
   const totals = orderTotals([...lines, { qty: 1, unitPrice: fee }]);
   const order = await siteDb.transaction(async (tx) => {
     const [row] = await tx
@@ -221,12 +226,14 @@ export async function placeOrder(
         notes: input.notes,
         location: input.location ? { ...input.location, at: new Date().toISOString() } : null,
         site,
+        internalNote: offer ? `Cart reminder offer: ${OFFER_LABEL[offer.offer]}` : "",
       })
       .returning({ id: S.siteOrders.id });
     const number = orderNumber(row.id);
     await tx.update(S.siteOrders).set({ number }).where(eq(S.siteOrders.id, row.id));
     return { id: row.id, number };
   });
+  await markCartOrdered(input.cartKey, offer?.cartId ?? null, order.number).catch((e) => console.error("[store] cart not marked ordered:", (e as Error).message));
   if (customerId && input.delivery === "delivery" && input.address.emirate) {
     // a new delivery address goes into the address book (the first one becomes the default)
     const c = await getCustomer(customerId);

@@ -1,6 +1,7 @@
 "use client";
 
-import { Building2, Copy, Download, Flame, Globe, Mail, MapPin, MessageCircle, Phone, UserCheck } from "lucide-react";
+import { AtSign, Building2, Copy, CreditCard, Download, FileText, Flame, Gift, Globe, KeyRound, LogIn, LogOut, Mail, MapPin, MessageCircle, PackageCheck, Phone, ShieldAlert, ShieldCheck, ShoppingCart, Trash2, UserCheck, UserPlus } from "lucide-react";
+import { useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/user-avatar";
@@ -74,36 +75,6 @@ function Facts({ rows }: { rows: [string, React.ReactNode][] }) {
   );
 }
 
-function PagesVisited({ pages }: { pages: WebPageVisit[] }) {
-  const total = pages.reduce((n, p) => n + (p.seconds ?? 0), 0);
-  return (
-    <Section title={`Pages visited · ${pages.length}`}>
-      {total > 0 && <p className="text-xs text-muted-foreground">{duration(total)} on the site in this visit</p>}
-      <ol className="grid gap-1.5">
-        {pages
-          .map((p, i) => ({ p, i }))
-          .reverse()
-          .map(({ p, i }) => (
-            <li key={`${p.at}-${i}`} className="grid grid-cols-[2.75rem_minmax(0,1fr)] gap-x-2 text-xs">
-              <span className="pt-px text-muted-foreground tabular-nums">{timeOf(p.at)}</span>
-              <span className="min-w-0">
-                <a href={p.url} target="_blank" rel="noreferrer" className="block truncate font-medium hover:underline" title={p.url}>
-                  {p.title || pathOf(p.url)}
-                </a>
-                <span className="block truncate text-muted-foreground" title={p.url}>
-                  {pathOf(p.url)}
-                  {p.seconds ? ` · ${duration(p.seconds)}` : ""}
-                  {p.scroll ? ` · read ${p.scroll}%` : ""}
-                  {i === 0 ? " · landed here" : ""}
-                </span>
-              </span>
-            </li>
-          ))}
-      </ol>
-    </Section>
-  );
-}
-
 const NETWORK_LABEL: Record<WebNetworkKind, string> = {
   business: "A company's own network",
   isp: "Home or mobile internet",
@@ -128,31 +99,92 @@ const EVENT_VIEW: Record<WebSiteEvent["kind"], { icon: React.ReactNode; text: st
   email: { icon: <Mail className="size-3.5" />, text: "Clicked to email" },
   download: { icon: <Download className="size-3.5" />, text: "Downloaded" },
   copy: { icon: <Copy className="size-3.5" />, text: "Copied" },
+  cart_add: { icon: <ShoppingCart className="size-3.5" />, text: "Added to cart" },
+  cart_remove: { icon: <Trash2 className="size-3.5" />, text: "Removed from cart" },
+  checkout: { icon: <CreditCard className="size-3.5" />, text: "Opened the checkout" },
+  order: { icon: <PackageCheck className="size-3.5" />, text: "Placed an order" },
+  pay: { icon: <CreditCard className="size-3.5" />, text: "Went to pay online" },
+  login: { icon: <LogIn className="size-3.5" />, text: "Signed in" },
+  register: { icon: <UserPlus className="size-3.5" />, text: "Created an account" },
+  logout: { icon: <LogOut className="size-3.5" />, text: "Signed out" },
+  email_typed: { icon: <AtSign className="size-3.5" />, text: "Entered their email" },
+  otp_sent: { icon: <KeyRound className="size-3.5" />, text: "Sign-in code emailed" },
+  otp_ok: { icon: <ShieldCheck className="size-3.5" />, text: "Entered the code: correct" },
+  otp_fail: { icon: <ShieldAlert className="size-3.5" />, text: "Entered the code: refused" },
+  quote: { icon: <FileText className="size-3.5" />, text: "Sent a quote request" },
+  cart_recovered: { icon: <Gift className="size-3.5" />, text: "Came back from a cart reminder" },
 };
 
-/** Phone, WhatsApp and email clicks, downloads and copies on the site: the strongest signs they want to talk. */
-function SiteActions({ events }: { events: WebSiteEvent[] }) {
+/** "14:05", or "3 Dec 14:05" for another day. */
+function stamp(iso: string): React.ReactNode {
+  const d = new Date(iso);
+  if (dubaiToday(d) === dubaiToday()) return timeOf(iso);
   return (
-    <Section title={`On the site · ${events.length}`}>
+    <>
+      <span className="block text-[10px]">{d.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: TZ })}</span>
+      {timeOf(iso)}
+    </>
+  );
+}
+
+type Step = { at: string; page?: WebPageVisit; first?: boolean; event?: WebSiteEvent };
+
+/**
+ * Everything they did, newest first: the pages they opened (with time spent and how far they read) and, in between, the
+ * key steps: calls, WhatsApp, downloads, and the shop (cart, checkout, order, sign-in, the sign-in code).
+ * "Key steps" hides the pages.
+ */
+function Activity({ pages, events }: { pages: WebPageVisit[]; events: WebSiteEvent[] }) {
+  const [keyOnly, setKeyOnly] = useState(false);
+  const total = pages.reduce((n, p) => n + (p.seconds ?? 0), 0);
+  const steps: Step[] = [...(keyOnly ? [] : pages.map((p, i) => ({ at: p.at, page: p, first: i === 0 }))), ...events.map((e) => ({ at: e.at, event: e }))].sort((a, b) => b.at.localeCompare(a.at));
+  return (
+    <section className="grid gap-2 border-t px-3 pt-3 pb-1">
+      <h3 className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+        Activity · {pages.length} {pages.length === 1 ? "page" : "pages"}
+        {events.length > 0 && ` · ${events.length} ${events.length === 1 ? "step" : "steps"}`}
+        {events.length > 0 && pages.length > 0 && (
+          <button type="button" onClick={() => setKeyOnly((v) => !v)} className={`ml-auto rounded px-1.5 py-0.5 text-[10px] tracking-normal normal-case ${keyOnly ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`} aria-pressed={keyOnly}>
+            Key steps only
+          </button>
+        )}
+      </h3>
+      {total > 0 && <p className="text-xs text-muted-foreground">{duration(total)} on the site in this visit</p>}
       <ol className="grid gap-1.5">
-        {[...events].reverse().map((e, i) => (
-          <li key={`${e.at}-${i}`} className="grid grid-cols-[2.75rem_minmax(0,1fr)] gap-x-2 text-xs">
-            <span className="pt-px text-muted-foreground tabular-nums">{timeOf(e.at)}</span>
-            <span className="min-w-0">
-              <span className="flex items-center gap-1 font-medium">
-                {EVENT_VIEW[e.kind].icon}
-                {EVENT_VIEW[e.kind].text}
-              </span>
-              {e.label && (
-                <span className="block truncate text-muted-foreground" title={e.label}>
-                  {e.label}
+        {steps.map((s, i) => (
+          <li key={`${s.at}-${i}`} className="grid grid-cols-[2.75rem_minmax(0,1fr)] gap-x-2 text-xs">
+            <span className="pt-px text-muted-foreground tabular-nums">{stamp(s.at)}</span>
+            {s.event ? (
+              <span className="min-w-0 rounded-md bg-muted/60 px-1.5 py-1">
+                <span className="flex items-center gap-1 font-semibold">
+                  {EVENT_VIEW[s.event.kind]?.icon}
+                  {EVENT_VIEW[s.event.kind]?.text ?? s.event.kind}
                 </span>
-              )}
-            </span>
+                {s.event.label && (
+                  <span className="block truncate text-muted-foreground" title={s.event.label}>
+                    {s.event.label}
+                  </span>
+                )}
+              </span>
+            ) : (
+              s.page && (
+                <span className="min-w-0">
+                  <a href={s.page.url} target="_blank" rel="noreferrer" className="block truncate font-medium hover:underline" title={s.page.url}>
+                    {s.page.title || pathOf(s.page.url)}
+                  </a>
+                  <span className="block truncate text-muted-foreground" title={s.page.url}>
+                    {pathOf(s.page.url)}
+                    {s.page.seconds ? ` · ${duration(s.page.seconds)}` : ""}
+                    {s.page.scroll ? ` · read ${s.page.scroll}%` : ""}
+                    {s.first ? " · landed here" : ""}
+                  </span>
+                </span>
+              )
+            )}
           </li>
         ))}
       </ol>
-    </Section>
+    </section>
   );
 }
 
@@ -409,9 +441,7 @@ export function WebVisitorPanel({ id }: { id: number }) {
           />
         </Section>
 
-        {!!info?.events.length && <SiteActions events={info.events} />}
-
-        {!!info?.pages.length && <PagesVisited pages={info.pages} />}
+        {!!(info?.events.length || info?.pages.length) && <Activity pages={info.pages} events={info.events} />}
 
         <Section title="Chat">
           <Facts

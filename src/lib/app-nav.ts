@@ -1,4 +1,4 @@
-import { Activity, CircleHelp, ListChecks, LayoutTemplate, Megaphone, Percent, ShoppingCart, BadgeCheck, Boxes, FileMinus, Factory, Newspaper, Tags, Ban, BarChart3, ClipboardCheck, ListOrdered, Send, Database, Target, Upload, Globe, Inbox, MessagesSquare, Landmark, ListTree, NotebookPen, TriangleAlert, FolderKanban, Bot, Building2, ClipboardList, FileText, HandCoins, Banknote, History, Kanban, LayoutDashboard, Receipt, ReceiptText, Search, SlidersHorizontal, Sparkles, Truck, Users, UsersRound, SearchCheck, Wallet, type LucideIcon, PhoneCall, Package, ScanBarcode, Images } from "lucide-react";
+import { Activity, CircleHelp, ListChecks, LayoutTemplate, Megaphone, Percent, ShoppingCart, BadgeCheck, Boxes, FileMinus, Factory, Newspaper, Tags, Ban, BarChart3, ClipboardCheck, ListOrdered, Send, Database, Target, Upload, Globe, Inbox, MessagesSquare, Landmark, ListTree, NotebookPen, TriangleAlert, FolderKanban, Bot, Building2, ClipboardList, FileText, HandCoins, Banknote, History, Kanban, LayoutDashboard, Receipt, ReceiptText, Search, SlidersHorizontal, Sparkles, Truck, Users, UsersRound, SearchCheck, Wallet, type LucideIcon, PhoneCall, Package, ScanBarcode, Images, ShoppingBasket } from "lucide-react";
 import type { AppKey } from "./apps";
 
 export interface NavItem {
@@ -80,6 +80,7 @@ export const APP_NAV: Partial<Record<AppKey, NavGroup[]>> = {
         { href: "/website/seo", label: "SEO plan", icon: SearchCheck },
         { href: "/website/leads", label: "Leads", icon: Inbox, badge: "leads" },
         { href: "/website/orders", label: "Orders", icon: ShoppingCart, badge: "orders" },
+        { href: "/website/carts", label: "Abandoned carts", icon: ShoppingBasket, badge: "carts" },
         { href: "/website/pages", label: "Pages", icon: FileText },
       ],
     },
@@ -266,6 +267,7 @@ export function navFor(app: AppKey, perms: NavPerms = {}): NavGroup[] {
 
 /** Hover text for a sidebar badge. */
 export const BADGE_LABELS: Record<string, string> = {
+  carts: "abandoned carts with an email, not reminded yet",
   review: "waiting for review",
   replies: "replies waiting for someone",
   alerts: "new this week",

@@ -64,6 +64,20 @@
       "when": 1795967845977,
       "tag": "0008_customer_addresses_order_location",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796269641648,
+      "tag": "0009_shop_carts",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796271892957,
+      "tag": "0010_cart_no_reminders",
+      "breakpoints": true
     }
   ]
 }

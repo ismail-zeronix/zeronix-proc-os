@@ -215,21 +215,44 @@ export const locationSchema = z.object({
   accuracy: z.number().min(0).max(1_000_000).optional(),
 });
 
+/**
+ * A phone number we can call (the site's lib/validate.ts says the same to the shopper first): 8 to 15 digits with the
+ * country code; a UAE number (+971, or typed without a code) is a 9-digit mobile 5X XXX XXXX or an 8-digit landline.
+ */
+export function phoneOk(v: string): boolean {
+  const t = v.trim();
+  if (!/^[+\d][\d\s().-]*$/.test(t)) return false;
+  let digits = t.replace(/^00/, "+").replace(/\D/g, "");
+  if (!t.startsWith("+") && !t.startsWith("00")) digits = `971${digits.replace(/^0+/, "")}`;
+  if (digits.length < 8 || digits.length > 15) return false;
+  return !digits.startsWith("971") || /^971(5\d{8}|[234679]\d{7})$/.test(digits);
+}
+
+/** A UAE TRN: 15 digits starting 100 (spaces allowed). */
+export const trnOk = (v: string) => !v || /^100\d{12}$/.test(v.replace(/[\s-]/g, ""));
+
+/** A name with at least two letters and no links. */
+const nameOk = (v: string) => /\p{L}.*\p{L}/u.test(v) && !/https?:|www\.|@|<|>/i.test(v);
+
 export const checkoutSchema = z
   .object({
     items: z.array(z.object({ slug: text(120).min(1), qty: z.number().int().min(1).max(100) })).min(1, "Your cart is empty").max(30),
-    name: text(120).min(2, "Please enter your name"),
+    name: text(120).min(2, "Please enter your name").refine(nameOk, "Please enter your full name"),
     email: z.email("Please enter a valid email address").max(200),
-    phone: text(40).refine((v) => /^[+\d][\d\s()-]{6,}$/.test(v), "Please enter a phone number we can call"),
+    phone: text(40).refine(phoneOk, "Please enter a phone number we can call"),
     company: text(160),
-    trn: text(20).refine((v) => !v || /^\d{15}$/.test(v.replace(/\s/g, "")), "A UAE TRN has 15 digits"),
+    trn: text(20).refine(trnOk, "A UAE TRN has 15 digits and starts with 100"),
     delivery: z.enum(["delivery", "pickup"]),
     address: addressSchema,
     payment: z.enum(PAYMENT_METHODS),
     notes: text(1000),
+    /** Kept for older pages still open: the checkout no longer asks for the shopper's location (2026-12-03). */
     location: locationSchema.nullable().optional(),
+    /** The browser's cart id (abandoned carts), and the signed link of a reminder whose offer they are using. */
+    cartKey: z.string().regex(/^[a-z0-9-]{8,40}$/i).optional(),
+    offer: z.string().max(80).optional(),
   })
-  .refine((v) => v.delivery === "pickup" || (v.address.emirate && v.address.area && v.address.street), { message: "Please fill in the delivery address", path: ["address"] });
+  .refine((v) => v.delivery === "pickup" || (v.address.emirate && v.address.area.length >= 2 && v.address.street.length >= 3), { message: "Please fill in the delivery address", path: ["address"] });
 export type CheckoutInput = z.infer<typeof checkoutSchema>;
 
 /** "WEB-00012". */
@@ -237,9 +260,9 @@ export const orderNumber = (id: number) => `WEB-${String(id).padStart(5, "0")}`;
 
 export const profileSchema = z.object({
   name: text(120),
-  phone: text(40).refine((v) => !v || /^[+\d][\d\s()-]{6,}$/.test(v), "Please enter a valid phone number"),
+  phone: text(40).refine((v) => !v || phoneOk(v), "Please enter a valid phone number"),
   company: text(160),
-  trn: text(20).refine((v) => !v || /^\d{15}$/.test(v.replace(/\s/g, "")), "A UAE TRN has 15 digits"),
+  trn: text(20).refine(trnOk, "A UAE TRN has 15 digits and starts with 100"),
   address: addressSchema.optional(),
   /** The whole address book; left out = unchanged. */
   addresses: z.array(savedAddressSchema).max(10, "Up to 10 addresses").optional(),
