@@ -13,9 +13,11 @@ import {
   Receipt,
   Settings,
   ShoppingCart,
+  Target,
   Warehouse,
   type LucideIcon,
 } from "lucide-react";
+import { zeronixFeatures } from "@/lib/edition";
 
 export type Role = "admin" | "sales";
 
@@ -44,6 +46,10 @@ export interface AppDef {
   always?: boolean;
   /** Lives inside another app (no tile, not in the switcher) but is still switched on per user, e.g. Newsletter in Outreach. */
   inside?: string;
+  /** Admins only: never offered per user, never opened by anyone else whatever their saved list says (Admin, Strategy). */
+  adminOnly?: boolean;
+  /** Zeronix's own app: not there at all in the SaaS install (lib/edition.ts). */
+  zeronixOnly?: boolean;
 }
 
 /** Single source of truth for the portal's apps. Add an app = add a row here + a folder under src/app/(app)/. */
@@ -199,6 +205,19 @@ export const APPS = [
     color: "var(--series-3)",
   },
   {
+    // the founders' workspace: the Vision 2027 plan, its owners and progress (STRATEGY.md); admins only, never shown to staff
+    key: "strategy",
+    label: "Strategy",
+    href: "/strategy",
+    icon: Target,
+    blurb: "Plan, owners and progress",
+    defaultFor: ["admin"],
+    status: "live",
+    color: "var(--series-7)",
+    adminOnly: true,
+    zeronixOnly: true,
+  },
+  {
     key: "admin",
     label: "Admin",
     href: "/admin",
@@ -213,7 +232,13 @@ export const APPS = [
 export type AppKey = (typeof APPS)[number]["key"];
 
 /** Apps whose access an admin can switch per user (admin-only apps are not offered to sales users). */
-export const GRANTABLE_APPS = APPS.filter((a) => a.key !== "admin" && !("always" in a));
+export const GRANTABLE_APPS = APPS.filter((a) => a.key !== "admin" && !("always" in a) && !("adminOnly" in a));
+
+/** Admin-only apps: a sales user never gets them, even if their saved list names one. */
+const ADMIN_ONLY = new Set<string>(["admin", ...APPS.filter((a) => "adminOnly" in a).map((a) => a.key)]);
+
+/** Apps that exist on this install: Zeronix's own apps are not there in the SaaS. */
+const onThisInstall = (a: AppDef) => !a.zeronixOnly || zeronixFeatures();
 
 const KEYS = new Set<string>(APPS.map((a) => a.key));
 export const isAppKey = (k: string): k is AppKey => KEYS.has(k);
@@ -222,13 +247,17 @@ export interface AccessUser {
   role: Role;
   /** null/undefined = use the role defaults; otherwise the admin's explicit list. */
   apps?: readonly string[] | null;
+  /** A founder (users.is_founder) also opens Strategy, whatever their role and app list. */
+  founder?: boolean | null;
 }
 
-/** Which apps the user may open. Admins always get everything. */
+/** Which apps the user may open. Admins always get everything; a founder also gets Strategy (Zeronix only). */
 export function allowedApps(user: AccessUser): AppKey[] {
-  if (user.role === "admin") return APPS.map((a) => a.key);
-  if (user.apps) return APPS.filter((a) => a.key !== "admin" && ("always" in a || user.apps!.includes(a.key))).map((a) => a.key);
-  return APPS.filter((a) => (a.defaultFor as readonly Role[]).includes(user.role)).map((a) => a.key);
+  const here = APPS.filter(onThisInstall);
+  if (user.role === "admin") return here.map((a) => a.key);
+  const founderApp = (a: AppDef) => !!user.founder && a.key === "strategy";
+  if (user.apps) return here.filter((a) => founderApp(a) || (!ADMIN_ONLY.has(a.key) && ("always" in a || user.apps!.includes(a.key)))).map((a) => a.key);
+  return here.filter((a) => founderApp(a) || (!ADMIN_ONLY.has(a.key) && (a.defaultFor as readonly Role[]).includes(user.role))).map((a) => a.key);
 }
 
 /** Stock is for traders: a service provider (or a company that has not said yet) has no Inventory app. */

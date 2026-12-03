@@ -219,6 +219,7 @@ export async function verifyAccess(authorization: string | null): Promise<McpAut
       isActive: schema.users.isActive,
       apps: schema.users.apps,
       dataScope: schema.users.dataScope,
+      isFounder: schema.users.isFounder,
       sv: schema.users.sessionVersion,
       orgId: schema.users.organizationId,
     })
@@ -233,7 +234,7 @@ export async function verifyAccess(authorization: string | null): Promise<McpAut
     await db.update(schema.mcpGrants).set({ lastUsedAt: new Date() }).where(eq(schema.mcpGrants.id, row.grantId));
   }
   // the same access the portal works out for this person (lib/auth/session.ts loadAccess)
-  const apps = allowedApps({ role: row.role, apps: row.apps });
+  const apps = allowedApps({ role: row.role, apps: row.apps, founder: row.isFounder });
   return {
     grantId: row.grantId,
     userId: row.userId,

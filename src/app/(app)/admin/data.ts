@@ -13,6 +13,7 @@ export function listUsers() {
       apps: schema.users.apps,
       dataScope: schema.users.dataScope,
       isAccountant: schema.users.isAccountant,
+      isFounder: schema.users.isFounder,
       jobTitle: schema.users.jobTitle,
       createdAt: schema.users.createdAt,
     })

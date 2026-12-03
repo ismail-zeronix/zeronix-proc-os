@@ -45,6 +45,8 @@ export interface Access {
   finance: boolean;
   /** Accountant work on top of Accounts: journals, chart of accounts, reconciliation, VAT filing, lock date. Admins always. */
   accountant: boolean;
+  /** A founder: opens Strategy (Zeronix only). Admins always. */
+  founder: boolean;
   /** What the company does (organizations.business_type); null until it is set. Only a trader has stock and the Inventory app. */
   businessType: BusinessType | null;
   trader: boolean;
@@ -63,6 +65,7 @@ export const loadAccess = cache(async (): Promise<Access | null> => {
       apps: schema.users.apps,
       dataScope: schema.users.dataScope,
       isAccountant: schema.users.isAccountant,
+      isFounder: schema.users.isFounder,
       sessionVersion: schema.users.sessionVersion,
       businessType: schema.organizations.businessType,
     })
@@ -74,13 +77,14 @@ export const loadAccess = cache(async (): Promise<Access | null> => {
   // the password changed, or "Sign out everywhere": this cookie is from before, so it no longer opens anything
   if (row.sessionVersion !== session.sv) return null;
   const user: SessionUser = { id: session.id, name: row.name, email: row.email, role: row.role, sv: session.sv };
-  const apps = appsForBusiness(allowedApps({ role: row.role, apps: row.apps }), row.businessType);
+  const apps = appsForBusiness(allowedApps({ role: row.role, apps: row.apps, founder: row.isFounder }), row.businessType);
   return {
     user,
     apps,
     seesAll: row.role === "admin" || row.dataScope === "all",
     finance: apps.includes("accounts"),
     accountant: row.role === "admin" || (apps.includes("accounts") && row.isAccountant),
+    founder: row.role === "admin" || row.isFounder,
     businessType: row.businessType ?? null,
     trader: row.businessType === "trader",
   };

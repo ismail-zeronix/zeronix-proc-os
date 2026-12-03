@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db, schema } from "@/db";
 import { GRANTABLE_APPS } from "@/lib/apps";
+import { zeronixFeatures } from "@/lib/edition";
 import { audit } from "@/lib/audit";
 import { revokeSessions, setSessionCookie } from "@/lib/auth/session-cookie";
 import { clearFailures } from "@/lib/auth/lockout";
@@ -27,6 +28,8 @@ const userSchema = z.object({
   role: z.enum(["admin", "sales"]),
   /** Monthly salary in AED (Accounts › Payroll). Optional: 0 means not set yet. */
   salary: z.number().min(0, "Salary cannot be below zero").max(1e9).default(0),
+  /** Founder: also opens Strategy (Zeronix install only). */
+  isFounder: z.boolean().default(false),
 });
 
 export async function createUser(input: z.input<typeof userSchema>) {
@@ -41,6 +44,7 @@ export async function createUser(input: z.input<typeof userSchema>) {
       email: d.email,
       role: d.role,
       passwordHash: await bcrypt.hash(d.password, 10),
+      isFounder: zeronixFeatures() && d.isFounder,
     })
     .returning({ id: schema.users.id });
   if (d.salary > 0) await setSalary(created.id, Math.round(d.salary * 100) / 100, me.id);
@@ -51,7 +55,7 @@ export async function createUser(input: z.input<typeof userSchema>) {
 /** `apps: null` = use the role's defaults; an array = exactly these apps. */
 export async function updateUser(
   id: number,
-  patch: { role?: "admin" | "sales"; isActive?: boolean; password?: string; apps?: string[] | null; dataScope?: "own" | "all"; isAccountant?: boolean },
+  patch: { role?: "admin" | "sales"; isActive?: boolean; password?: string; apps?: string[] | null; dataScope?: "own" | "all"; isAccountant?: boolean; isFounder?: boolean },
 ) {
   const me = await requireAdmin();
   if (id === me.id && (patch.role === "sales" || patch.isActive === false)) {
@@ -62,6 +66,10 @@ export async function updateUser(
   if (patch.isActive !== undefined) set.isActive = patch.isActive;
   if (patch.dataScope) set.dataScope = z.enum(["own", "all"]).parse(patch.dataScope);
   if (patch.isAccountant !== undefined) set.isAccountant = z.boolean().parse(patch.isAccountant);
+  if (patch.isFounder !== undefined) {
+    if (!zeronixFeatures()) throw new UserError("This feature is not available on this account.");
+    set.isFounder = z.boolean().parse(patch.isFounder);
+  }
   if (patch.apps !== undefined) {
     const valid = new Set<string>(GRANTABLE_APPS.map((a) => a.key));
     set.apps = patch.apps === null ? null : [...new Set(patch.apps)].filter((k) => valid.has(k));
@@ -70,7 +78,7 @@ export async function updateUser(
     if (patch.password.length < 8) throw new UserError("Password must be at least 8 characters");
     set.passwordHash = await bcrypt.hash(patch.password, 10);
   }
-  const [before] = await db.select({ role: schema.users.role, isActive: schema.users.isActive, apps: schema.users.apps, dataScope: schema.users.dataScope, isAccountant: schema.users.isAccountant }).from(schema.users).where(eq(schema.users.id, id));
+  const [before] = await db.select({ role: schema.users.role, isActive: schema.users.isActive, apps: schema.users.apps, dataScope: schema.users.dataScope, isAccountant: schema.users.isAccountant, isFounder: schema.users.isFounder }).from(schema.users).where(eq(schema.users.id, id));
   const [u] = await db.update(schema.users).set(set).where(eq(schema.users.id, id)).returning({ email: schema.users.email });
   // a new password from the admin also lifts a lock from too many wrong tries
   if (patch.password && u) await clearFailures(u.email);

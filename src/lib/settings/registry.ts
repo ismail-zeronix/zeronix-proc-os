@@ -67,6 +67,9 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { key: "bank", home: "accounts", group: "Bank and cash", label: "Bank and cash accounts", hint: "Add accounts, pick the default for each method", href: "/accounts/settings/bank", editBy: "accountant" },
   { key: "default-accounts", home: "accounts", group: "Default accounts", label: "Posting accounts", hint: "Where each sales type and expense category posts", href: "/accounts/settings/default-accounts", editBy: "accountant" },
 
+  // Strategy (the founders' workspace, Zeronix only)
+  { key: "strategy", home: "strategy", group: "Strategy", label: "Strategy settings", hint: "Sales target, Eazytime match, templates and KPIs", href: "/strategy/settings", editBy: "admin", need: { zeronix: true }, keys: ["strategy_focus_limit", "strategy_roles", "strategy_sales_target", "strategy_eazytime_match"] },
+
   // Inventory (traders)
   { key: "stock", home: "inventory", group: "Stock", label: "Stock policy", hint: "Selling more than you have, and when stock starts", href: "/inventory/settings", editBy: "accountant", need: { trader: true } },
 

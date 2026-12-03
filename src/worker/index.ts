@@ -6,11 +6,12 @@ import { startNewsletterScheduler } from "./newsletter";
 import { startOutreachScheduler } from "./outreach";
 import { startResearchScheduler } from "./prospecting";
 import { startWebsiteScheduler } from "./website";
+import { startStrategyScheduler } from "./strategy";
 import { becomeLeader } from "./leader";
 
 const g = globalThis as unknown as { __workerStarted?: boolean };
 
-/** Starts the background schedulers in this process: live feeds, mailboxes, prospect research, prospecting email, scheduled website posts, the notification rules and background downloads. */
+/** Starts the background schedulers in this process: live feeds, mailboxes, prospect research, prospecting email, scheduled website posts, the notification rules, background downloads and the Strategy pulse snapshots. */
 export async function startWorker() {
   if (g.__workerStarted) return;
   g.__workerStarted = true;
@@ -24,4 +25,5 @@ export async function startWorker() {
   startWebsiteScheduler();
   startNotifyScheduler();
   startExportScheduler();
+  startStrategyScheduler();
 }
