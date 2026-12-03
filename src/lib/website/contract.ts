@@ -340,6 +340,8 @@ export interface SitePostPage extends SitePostSummary {
   schema: Record<string, unknown> | null;
   seo: { title?: string; description?: string };
   related: SitePostSummary[];
+  /** Where the cover picture came from (Admin › Media library › Source), shown under it: "AI generated", a press kit. */
+  coverSource?: string;
 }
 
 export interface SitePostsResponse {

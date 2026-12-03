@@ -180,9 +180,17 @@ export function Article({ post, brand, crumbs, products, shop = [] }: { post: Si
 
       {cover && (
         <div className="container-site pt-4 sm:pt-8">
-          <div className={post.type === "service" ? "tint-brand" : undefined}>
-            <Photo src={cover} subject={post.cover?.alt ?? post.title} ratio="21:9" priority sizes="(min-width: 1280px) 1240px, 95vw" className="rounded-frame" />
-          </div>
+          {post.type === "service" ? (
+            <div className="tint-brand">
+              <Photo src={cover} subject={post.cover?.alt ?? post.title} ratio="21:9" priority sizes="(min-width: 1280px) 1240px, 95vw" className="rounded-frame" />
+            </div>
+          ) : (
+            // uploaded covers are made 16:9 (the post cards' shape): show the whole picture, not a 21:9 crop of it
+            <figure className="mx-auto grid max-w-5xl gap-1.5">
+              <Photo src={cover} subject={post.cover?.alt ?? post.title} ratio="16:9" priority sizes="(min-width: 1100px) 1024px, 95vw" className="rounded-frame" />
+              {post.coverSource && <figcaption className="text-right text-xs text-muted-ink">Image: {post.coverSource}</figcaption>}
+            </figure>
+          )}
         </div>
       )}
 
@@ -272,7 +280,7 @@ export function Article({ post, brand, crumbs, products, shop = [] }: { post: Si
           "@type": post.type === "article" ? "BlogPosting" : "Article",
           headline: post.title,
           description: post.seo.description || post.excerpt,
-          image: cover ? [`${SITE_URL}${cover}`] : undefined,
+          image: cover ? [post.coverSource ? { "@type": "ImageObject", url: `${SITE_URL}${cover}`, creditText: post.coverSource } : `${SITE_URL}${cover}`] : undefined,
           datePublished: post.publishedAt,
           dateModified: post.updatedAt,
           mainEntityOfPage: url,

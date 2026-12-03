@@ -151,6 +151,9 @@ export async function publicPost(slug: string): Promise<SitePostPage | null> {
   const compare = picks.length >= 2 ? ((await publicCompare(picks.slice(0, 4).map((p) => p.slug)))?.groups ?? []) : [];
   const related = await withViews((await rows(and(ne(S.id, r.id), r.industryId ? eq(S.industryId, r.industryId) : eq(S.type, r.type!)), 3)).map(toSummary));
   const [self] = await withViews([toSummary(r)]);
+  // the cover's credit lives on the picture (Admin › Media library), so one edit there shows on every post using it
+  const coverId = r.cover?.fileId;
+  const [media] = coverId ? await siteDb.select({ source: siteSchema.siteMedia.source }).from(siteSchema.siteMedia).where(eq(siteSchema.siteMedia.id, coverId)) : [];
 
   return {
     contract: CONTRACT_VERSION,
@@ -166,6 +169,7 @@ export async function publicPost(slug: string): Promise<SitePostPage | null> {
     schema: r.schema,
     seo: { title: r.metaTitle || undefined, description: r.metaDescription || undefined },
     related,
+    coverSource: media?.source.trim() || undefined,
   };
 }
 
