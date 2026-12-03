@@ -27,6 +27,9 @@ export function assertZeronixFeatures(): void {
  * Addresses of Zeronix-only features. A prefix ends in "/" or is matched as the whole path or the start of a deeper one.
  */
 export const ZERONIX_ONLY_PATHS = [
+  // the founders' Strategy app (founders only) and its attachments
+  "/strategy",
+  "/api/strategy/",
   // Accounts › Payroll and its printed payslip
   "/accounts/payroll",
   "/print/payslip",

@@ -29,8 +29,8 @@ import {
 export const metadata = { title: "Home · Zeronix" };
 
 export default async function HomePage({ searchParams }: PageProps<"/">) {
-  const { user, apps, seesAll, finance } = await requireAccess();
-  const tiles = visibleApps({ role: user.role, apps });
+  const { user, apps, seesAll, finance, founder } = await requireAccess();
+  const tiles = visibleApps({ role: user.role, apps, founder });
   const hasProcurement = apps.includes("procurement");
   const hasSales = apps.includes("crm");
   const hasTasks = apps.includes("tasks");

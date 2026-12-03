@@ -149,17 +149,21 @@ interface UserRow {
   dataScope: "own" | "all";
   /** Journals, chart of accounts, reconciliation, VAT filing and the lock date in Accounts. */
   isAccountant: boolean;
+  /** Founder: also opens the Strategy app (Zeronix install only). */
+  isFounder: boolean;
   jobTitle: string;
 }
 
 /** Which apps one user can open: the role's defaults, or a list the admin picks. Admins always see every app. */
-function UserApps({ user, disabled, run }: { user: UserRow; disabled: boolean; run: ReturnType<typeof useAction>[1] }) {
+function UserApps({ user, disabled, run, founderSwitch }: { user: UserRow; disabled: boolean; run: ReturnType<typeof useAction>[1]; founderSwitch: boolean }) {
   const [open, setOpen] = useState(false);
   const [custom, setCustom] = useState(user.apps !== null);
   const [picked, setPicked] = useState<string[]>(user.apps ?? allowedApps({ role: user.role }));
   const [accountant, setAccountant] = useState(user.isAccountant);
+  const [founder, setFounder] = useState(user.isFounder);
   if (user.role === "admin") return <span className="text-sm text-muted-foreground">All apps</span>;
-  const count = (user.apps === null ? "Role defaults" : `${user.apps.length} app${user.apps.length === 1 ? "" : "s"}`) + (user.isAccountant ? " · Accountant" : "");
+  const count =
+    (user.apps === null ? "Role defaults" : `${user.apps.length} app${user.apps.length === 1 ? "" : "s"}`) + (user.isAccountant ? " · Accountant" : "") + (founderSwitch && user.isFounder ? " · Founder" : "");
   const toggle = (key: string, on: boolean) => setPicked(on ? [...picked, key] : picked.filter((k) => k !== key));
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -199,11 +203,20 @@ function UserApps({ user, disabled, run }: { user: UserRow; disabled: boolean; r
             </label>
           );
         })()}
+        {founderSwitch && (
+          <label className="flex items-start gap-2 border-t pt-2 text-sm" title="Opens the Strategy app: the founders' plan, owners, progress and the business pulse. Nothing else changes.">
+            <Checkbox className="mt-0.5" checked={founder} onCheckedChange={(v) => setFounder(!!v)} />
+            <span className="grid leading-tight">
+              Founder
+              <span className="text-xs text-muted-foreground">Opens Strategy: the plan and how the business is doing</span>
+            </span>
+          </label>
+        )}
         <Button
           size="sm"
           onClick={() => {
             const hasAccounts = custom ? picked.includes("accounts") : allowedApps({ role: user.role }).includes("accounts");
-            run(() => updateUser(user.id, { apps: custom ? picked : null, isAccountant: hasAccounts && accountant }), "Apps saved");
+            run(() => updateUser(user.id, { apps: custom ? picked : null, isAccountant: hasAccounts && accountant, ...(founderSwitch ? { isFounder: founder } : {}) }), "Apps saved");
             setOpen(false);
           }}
         >
@@ -220,13 +233,13 @@ export interface TodayInfo {
   label: string;
 }
 
-export function AdminUsers({ users, meId, today }: { users: UserRow[]; meId: number; today: Record<number, TodayInfo> }) {
+export function AdminUsers({ users, meId, today, founderSwitch }: { users: UserRow[]; meId: number; today: Record<number, TodayInfo>; founderSwitch: boolean }) {
   const [pending, run] = useAction();
 
   return (
     <div className="grid gap-3">
       <PageToolbar title="Users" meta={`${users.filter((u) => u.isActive).length} active · ${users.length} in total`}>
-        <AddUserDialog run={run} pending={pending} />
+        <AddUserDialog run={run} pending={pending} founderSwitch={founderSwitch} />
       </PageToolbar>
       <div className="overflow-x-auto rounded-lg border bg-card">
         <Table cards>
@@ -284,7 +297,7 @@ export function AdminUsers({ users, meId, today }: { users: UserRow[]; meId: num
                     </NativeSelect>
                   </TableCell>
                   <TableCell className="hidden py-1.5 md:table-cell">
-                    <UserApps key={`${u.id}-${u.role}-${u.apps?.join(",") ?? "-"}-${u.isAccountant}`} user={u} disabled={pending} run={run} />
+                    <UserApps key={`${u.id}-${u.role}-${u.apps?.join(",") ?? "-"}-${u.isAccountant}-${u.isFounder}`} user={u} disabled={pending} run={run} founderSwitch={founderSwitch} />
                   </TableCell>
                   <TableCell className="hidden py-1.5 md:table-cell">
                     {u.role === "admin" ? (
@@ -349,9 +362,9 @@ export function AdminUsers({ users, meId, today }: { users: UserRow[]; meId: num
   );
 }
 
-function AddUserDialog({ run, pending }: { run: ReturnType<typeof useAction>[1]; pending: boolean }) {
+function AddUserDialog({ run, pending, founderSwitch }: { run: ReturnType<typeof useAction>[1]; pending: boolean; founderSwitch: boolean }) {
   const [open, setOpen] = useState(false);
-  const blank = { name: "", email: "", password: "", role: "sales" as "admin" | "sales", salary: "" };
+  const blank = { name: "", email: "", password: "", role: "sales" as "admin" | "sales", salary: "", isFounder: false };
   const [form, setForm] = useState(blank);
   const valid = !!form.name && !!form.email && form.password.length >= 8;
   return (
@@ -370,7 +383,7 @@ function AddUserDialog({ run, pending }: { run: ReturnType<typeof useAction>[1];
             e.preventDefault();
             if (!valid) return;
             run(async () => {
-              await createUser({ ...form, salary: Number(form.salary) || 0 });
+              await createUser({ ...form, salary: Number(form.salary) || 0, isFounder: founderSwitch && form.role === "sales" && form.isFounder });
               setForm(blank);
               setOpen(false);
             }, "User created");
@@ -413,6 +426,15 @@ function AddUserDialog({ run, pending }: { run: ReturnType<typeof useAction>[1];
               placeholder="Used for payslips in Accounts › Payroll. Leave empty if not paid by the company."
             />
           </div>
+          {founderSwitch && form.role === "sales" && (
+            <label className="flex items-start gap-2 text-sm">
+              <Checkbox className="mt-0.5" checked={form.isFounder} onCheckedChange={(v) => setForm({ ...form, isFounder: !!v })} />
+              <span className="grid leading-tight">
+                Founder
+                <span className="text-xs text-muted-foreground">Also opens Strategy: the founders&apos; plan and how the business is doing. Admins always have it.</span>
+              </span>
+            </label>
+          )}
           <DialogFooter>
             <Button type="submit" pending={pending} disabled={!valid}>
               <UserPlus /> Add user

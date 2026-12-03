@@ -85,6 +85,8 @@ export const users = pgTable("users", {
   dataScope: text("data_scope", { enum: ["own", "all"] }).notNull().default("own"),
   /** Accountant work in the Accounts app: journals, chart of accounts, reconciliation, VAT filing, lock date. Admins always. */
   isAccountant: boolean("is_accountant").notNull().default(false),
+  /** A founder: opens the Strategy app (Zeronix only) on top of their role. Admins always. Nothing else changes. */
+  isFounder: boolean("is_founder").notNull().default(false),
   /** Shown in the email signature. */
   jobTitle: text("job_title").notNull().default(""),
   phone: text("phone").notNull().default(""),
@@ -2935,4 +2937,294 @@ export const checkIns = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("check_ins_user_due_uq").on(t.organizationId, t.userId, t.dueAt), index("check_ins_day_idx").on(t.day), orgPolicy()],
+);
+
+/* ---------- Strategy (Zeronix's founders' workspace, founders only: lib/strategy, STRATEGY.md) ---------- */
+
+/** The container of a year's plans (Vision 2027), never shown as such. Its plans, tasks and subtasks are strategy_items. */
+export const strategyPlans = pgTable(
+  "strategy_plans",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: orgId(),
+    /** Stable key (e.g. "vision-2027"): the import matches plans on it. */
+    key: text("key").notNull(),
+    name: text("name").notNull(),
+    description: text("description").notNull().default(""),
+    period: text("period", { enum: ["year", "quarter", "custom"] }).notNull().default("year"),
+    startOn: date("start_on").notNull(),
+    endOn: date("end_on").notNull(),
+    /** draft: being written, nothing counts yet; active: being worked; archived: kept for reference. */
+    state: text("state", { enum: ["draft", "active", "archived"] }).notNull().default("draft"),
+    createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("strategy_plans_key_uq").on(t.organizationId, t.key), orgPolicy()],
+);
+
+/**
+ * The plan tree, one table for every level: pillar > objective > initiative > task > subtask. A parent is always exactly
+ * one level up (lib/strategy/rules.ts), so the tree can never loop. Leaves (initiatives, tasks, subtasks with no live
+ * children) are what execution is counted on (lib/strategy/progress.ts).
+ */
+export const strategyItems = pgTable(
+  "strategy_items",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: orgId(),
+    planId: integer("plan_id")
+      .notNull()
+      .references(() => strategyPlans.id, { onDelete: "cascade" }),
+    parentId: integer("parent_id").references((): AnyPgColumn => strategyItems.id, { onDelete: "cascade" }),
+    /** plan › task › subtask (since 2026-12-03). pillar, objective and initiative are the old levels, only on archived rows. */
+    kind: text("kind", { enum: ["plan", "task", "subtask", "pillar", "objective", "initiative"] }).notNull(),
+    /** The id the item has in an imported file: a re-import updates it instead of adding a copy. */
+    externalId: text("external_id"),
+    title: text("title").notNull(),
+    description: text("description").notNull().default(""),
+    /** The template type (strategy_templates.key), e.g. hiring or marketing; "" = none. */
+    category: text("category").notNull().default(""),
+    tags: text("tags").array().notNull().default(sql`'{}'::text[]`),
+    priority: text("priority", { enum: ["low", "normal", "high"] }).notNull().default("normal"),
+    /** What "done" means for this item. */
+    acceptance: text("acceptance").notNull().default(""),
+    budgetAed: numeric("budget_aed", { precision: 14, scale: 2, mode: "number" }),
+    /** The template's own fields, by field key. */
+    fields: jsonb("fields").$type<Record<string, unknown>>().notNull().default({}),
+    /** The one founder accountable for it; null = vacant. */
+    ownerId: integer("owner_id").references(() => users.id, { onDelete: "set null" }),
+    /** The role the file gave it (e.g. "ceo"), kept while the role is not mapped to a person. */
+    ownerRoleKey: text("owner_role_key").notNull().default(""),
+    contributors: integer("contributors").array().notNull().default(sql`'{}'::integer[]`),
+    /** The month it is planned for (first day of the month); the due date stays empty until someone sets it. */
+    plannedMonth: date("planned_month"),
+    startDate: date("start_date"),
+    /** The deadline (on a plan: its target completion date). */
+    dueDate: date("due_date"),
+    /** Others also responsible (the owner is the main one); contributors only help. */
+    coOwners: integer("co_owners").array().notNull().default(sql`'{}'::integer[]`),
+    /** Confirms "done": until then the item waits in review and does not count. */
+    reviewerId: integer("reviewer_id").references(() => users.id, { onDelete: "set null" }),
+    notes: text("notes").notNull().default(""),
+    /** Old levels and items a re-import dropped: out of every page and count, kept for the history. */
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    /** Its share of its plan's execution; a whole number above 0. */
+    weight: integer("weight").notNull().default(1),
+    /** "2027-Q1": a focus initiative of that quarter (a few per founder, lib/strategy/focus.ts). */
+    focusQuarter: text("focus_quarter"),
+    /** draft until the plan is started; cancelled and deferred leave the count; blocked stays in it. */
+    status: text("status", { enum: ["draft", "not_started", "in_progress", "blocked", "review", "done", "cancelled", "deferred"] }).notNull().default("not_started"),
+    /** Why it is blocked, cancelled or deferred. */
+    statusReason: text("status_reason").notNull().default(""),
+    doneAt: timestamp("done_at", { withTimezone: true }),
+    doneBy: integer("done_by").references(() => users.id, { onDelete: "set null" }),
+    /** The inbox entry it was made from. */
+    sourceEntryId: integer("source_entry_id"),
+    /** Last change made in the app (null = as imported): a re-import never overwrites an item changed here. */
+    editedAt: timestamp("edited_at", { withTimezone: true }),
+    position: integer("position").notNull().default(0),
+    createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("strategy_items_tree_idx").on(t.planId, t.parentId, t.position),
+    index("strategy_items_owner_idx").on(t.ownerId),
+    uniqueIndex("strategy_items_external_uq").on(t.planId, t.externalId).where(sql`external_id IS NOT NULL`),
+    check("strategy_items_weight_ck", sql`weight > 0`),
+    orgPolicy(),
+  ],
+);
+
+/** The ideas and improvements inbox: weaknesses, suggestions, decisions, notes. Accepted ones can become plan items. */
+export const strategyEntries = pgTable(
+  "strategy_entries",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: orgId(),
+    planId: integer("plan_id").references(() => strategyPlans.id, { onDelete: "set null" }),
+    /** strategy_templates.key */
+    type: text("type").notNull(),
+    externalId: text("external_id"),
+    title: text("title").notNull(),
+    body: text("body").notNull().default(""),
+    fields: jsonb("fields").$type<Record<string, unknown>>().notNull().default({}),
+    impact: text("impact", { enum: ["low", "medium", "high"] }),
+    confidence: text("confidence", { enum: ["low", "medium", "high"] }),
+    /** Where it came from: a meeting, a customer, a founder's own observation. */
+    source: text("source").notNull().default(""),
+    /** Seen only by its author: not in anyone else's lists, counts or exports. */
+    private: boolean("private").notNull().default(false),
+    status: text("status", { enum: ["new", "accepted", "rejected", "converted"] }).notNull().default("new"),
+    /** Why it was accepted or rejected. */
+    decisionNote: text("decision_note").notNull().default(""),
+    convertedItemId: integer("converted_item_id").references(() => strategyItems.id, { onDelete: "set null" }),
+    authorId: integer("author_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("strategy_entries_status_idx").on(t.status, t.createdAt), uniqueIndex("strategy_entries_external_uq").on(t.organizationId, t.externalId).where(sql`external_id IS NOT NULL`), orgPolicy()],
+);
+
+/** A field of a strategy template (shown on items and inbox entries of that type). */
+export interface StrategyField {
+  key: string;
+  label: string;
+  type: "text" | "longtext" | "number" | "amount" | "date" | "choice" | "checkbox";
+  options?: string[];
+  required?: boolean;
+}
+
+/** Types of item and inbox entry (Weakness, Hiring, Marketing...): starter ones from lib/strategy/templates.ts, then the founders' own. */
+export const strategyTemplates = pgTable(
+  "strategy_templates",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: orgId(),
+    key: text("key").notNull(),
+    group: text("group").notNull().default("custom"),
+    label: text("label").notNull(),
+    description: text("description").notNull().default(""),
+    fields: jsonb("fields").$type<StrategyField[]>().notNull().default([]),
+    /** Sub-tasks added to a new item of this type. */
+    defaultTasks: text("default_tasks").array().notNull().default(sql`'{}'::text[]`),
+    /** Notes are not work: entries of an unscored type never turn into counted items by themselves. */
+    scored: boolean("scored").notNull().default(true),
+    enabled: boolean("enabled").notNull().default(true),
+    /** Raised on every change to its fields or tasks. */
+    version: integer("version").notNull().default(1),
+    position: integer("position").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("strategy_templates_key_uq").on(t.organizationId, t.key), orgPolicy()],
+);
+
+/** The weekly check-in: on track or off track for each focus initiative, with one line. */
+export const strategyCheckIns = pgTable(
+  "strategy_check_ins",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: orgId(),
+    itemId: integer("item_id")
+      .notNull()
+      .references(() => strategyItems.id, { onDelete: "cascade" }),
+    /** The Monday of the week. */
+    week: date("week").notNull(),
+    state: text("state", { enum: ["on_track", "off_track", "done"] }).notNull(),
+    note: text("note").notNull().default(""),
+    userId: integer("user_id").references(() => users.id, { onDelete: "set null" }),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("strategy_check_ins_item_week_uq").on(t.itemId, t.week), index("strategy_check_ins_week_idx").on(t.week), orgPolicy()],
+);
+
+/** History of items, entries and plans: comments, status changes (with the reason), edits, imports. Never edited. */
+export const strategyEvents = pgTable(
+  "strategy_events",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: orgId(),
+    planId: integer("plan_id").references(() => strategyPlans.id, { onDelete: "cascade" }),
+    itemId: integer("item_id").references(() => strategyItems.id, { onDelete: "cascade" }),
+    entryId: integer("entry_id").references(() => strategyEntries.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: ["create", "comment", "status", "edit", "focus", "check_in", "convert", "import", "plan", "file", "review"] }).notNull(),
+    body: text("body").notNull().default(""),
+    before: jsonb("before"),
+    after: jsonb("after"),
+    userId: integer("user_id").references(() => users.id, { onDelete: "set null" }),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("strategy_events_item_idx").on(t.itemId, t.at), index("strategy_events_entry_idx").on(t.entryId, t.at), index("strategy_events_plan_idx").on(t.planId, t.at), orgPolicy()],
+);
+
+/** Attachments and completion evidence of plans and tasks. Kept apart from the Files app, so staff never see them. */
+export const strategyFiles = pgTable(
+  "strategy_files",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: orgId(),
+    itemId: integer("item_id")
+      .notNull()
+      .references(() => strategyItems.id, { onDelete: "cascade" }),
+    /** evidence = proof that the work is done */
+    kind: text("kind", { enum: ["file", "evidence"] }).notNull().default("file"),
+    name: text("name").notNull(),
+    storedName: text("stored_name").notNull().unique(),
+    mime: text("mime").notNull(),
+    size: integer("size").notNull(),
+    uploadedBy: integer("uploaded_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("strategy_files_item_idx").on(t.itemId, t.createdAt), orgPolicy()],
+);
+
+/** KPI definitions: what is measured, lead or lag, where the number comes from, baseline and target. Values come later. */
+export const strategyMetrics = pgTable(
+  "strategy_metrics",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: orgId(),
+    planId: integer("plan_id").references(() => strategyPlans.id, { onDelete: "set null" }),
+    /** The objective or initiative it measures. */
+    itemId: integer("item_id").references(() => strategyItems.id, { onDelete: "set null" }),
+    key: text("key").notNull(),
+    name: text("name").notNull(),
+    unit: text("unit").notNull().default(""),
+    /** lead: an action that drives the result (calls, quotes); lag: the result itself (net profit). */
+    kind: text("kind", { enum: ["lead", "lag"] }).notNull().default("lag"),
+    /** "manual" until it is linked to Accounts, CRM or Sales (Phase 3). */
+    source: text("source").notNull().default("manual"),
+    period: text("period", { enum: ["week", "month", "quarter", "year"] }).notNull().default("month"),
+    baseline: numeric("baseline", { precision: 16, scale: 2, mode: "number" }),
+    target: numeric("target", { precision: 16, scale: 2, mode: "number" }),
+    /** up: more is better; down: less is better. */
+    direction: text("direction", { enum: ["up", "down"] }).notNull().default("up"),
+    ownerId: integer("owner_id").references(() => users.id, { onDelete: "set null" }),
+    notes: text("notes").notNull().default(""),
+    position: integer("position").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("strategy_metrics_key_uq").on(t.organizationId, t.key), orgPolicy()],
+);
+
+/** Each import of a plan file: who, when, which file (hash) and what it changed. */
+export const strategyImports = pgTable(
+  "strategy_imports",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: orgId(),
+    planKey: text("plan_key").notNull(),
+    fileHash: text("file_hash").notNull(),
+    summary: jsonb("summary").$type<Record<string, unknown>>().notNull().default({}),
+    userId: integer("user_id").references(() => users.id, { onDelete: "set null" }),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [orgPolicy()],
+);
+
+/**
+ * Business pulse, saved once a day for the running month and frozen when the month ends: past months never change
+ * afterwards, and the forecast made in a month can be compared with what the next month really brought.
+ */
+export const strategySnapshots = pgTable(
+  "strategy_snapshots",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: orgId(),
+    /** YYYY-MM */
+    month: text("month").notNull(),
+    /** The month's own figures (sales, profit, cash in and out, the sales engine), final once closed. */
+    figures: jsonb("figures").$type<Record<string, unknown>>().notNull().default({}),
+    /** The forecast for the NEXT month, as it stood at the end of this one. */
+    forecast: jsonb("forecast").$type<Record<string, unknown>>().notNull().default({}),
+    /** Live KPI values at the time, by KPI key. */
+    kpis: jsonb("kpis").$type<Record<string, unknown>>().notNull().default({}),
+    /** The month has ended: the row is final. */
+    closed: boolean("closed").notNull().default(false),
+    savedAt: timestamp("saved_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("strategy_snapshots_month_uq").on(t.organizationId, t.month), orgPolicy()],
 );

@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
  * The search box of a list: filters as you type (after a short pause), kept in the URL as `q` so a link or the back
  * button gives the same rows. Typing starts again from page 1; sort and view stay.
  */
-export function ListSearch({ placeholder }: { placeholder: string }) {
+export function ListSearch({ placeholder, className = "w-full sm:w-64" }: { placeholder: string; className?: string }) {
   const router = useRouter();
   const path = usePathname();
   const params = useSearchParams();
@@ -36,7 +36,7 @@ export function ListSearch({ placeholder }: { placeholder: string }) {
     timer.current = setTimeout(() => go(v), 350);
   };
   return (
-    <div className="relative w-full sm:w-64">
+    <div className={`relative ${className}`}>
       <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input
         type="search"

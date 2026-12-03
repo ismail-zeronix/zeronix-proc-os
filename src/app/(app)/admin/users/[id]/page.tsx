@@ -9,6 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { UserAvatar } from "@/components/user-avatar";
 import { db, schema } from "@/db";
 import { allowedApps, APPS } from "@/lib/apps";
+import { zeronixFeatures } from "@/lib/edition";
 import { dubaiMinutes, formatDuration, formatHm } from "@/lib/attendance";
 import { monthAttendance, punchState } from "@/lib/attendance-data";
 import Link from "next/link";
@@ -35,6 +36,7 @@ export default async function AdminUserPage({ params, searchParams }: PageProps<
       apps: schema.users.apps,
       dataScope: schema.users.dataScope,
       isAccountant: schema.users.isAccountant,
+      isFounder: schema.users.isFounder,
       jobTitle: schema.users.jobTitle,
       phone: schema.users.phone,
       mobile: schema.users.mobile,
@@ -53,7 +55,7 @@ export default async function AdminUserPage({ params, searchParams }: PageProps<
     db.select().from(schema.dailyReports).where(eq(schema.dailyReports.userId, userId)).orderBy(desc(schema.dailyReports.day)).limit(14),
     db.select().from(schema.checkIns).where(eq(schema.checkIns.userId, userId)).orderBy(desc(schema.checkIns.dueAt)).limit(20),
   ]);
-  const apps = allowedApps({ role: u.role, apps: u.apps });
+  const apps = allowedApps({ role: u.role, apps: u.apps, founder: u.isFounder });
   // the sales routine applies to sales users with the CRM app (lib/routine-data.ts isOnRoutine, before the off switch)
   const routineEligible = u.role === "sales" && apps.includes("crm");
   const { counts } = data;
@@ -124,6 +126,7 @@ export default async function AdminUserPage({ params, searchParams }: PageProps<
             <Field label="Sales data" value={u.role === "admin" || u.dataScope === "all" ? "All data" : "Own deals only"} />
             <Field label="Monthly salary" value={<Link href="/accounts/payroll" className="hover:underline">{pay?.base ? money(pay.base) : "Not set"}</Link>} />
             <Field label="Accountant" value={u.role === "admin" || u.isAccountant ? "Yes" : "No"} />
+            {zeronixFeatures() && <Field label="Founder" value={u.role === "admin" || u.isFounder ? "Yes (Strategy)" : "No"} />}
             <Field
               label="Joined"
               value={u.createdAt.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Dubai" })}

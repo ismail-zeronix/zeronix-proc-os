@@ -16,6 +16,8 @@ import { listTasks } from "@/lib/tasks";
 import { teamOpen } from "@/lib/notifications/digest";
 import { webOrderCounts, webOrdersSnapshot } from "@/lib/website/web-orders-snapshot";
 import { ORDER_STATUSES } from "@/lib/website/store-core";
+import { businessPulse } from "@/lib/strategy/pulse";
+import { currentOrgId } from "@/lib/org";
 import { UserError } from "@/lib/user-error";
 import type { AppKey } from "@/lib/apps";
 import { app, defineTool, finance, type McpCtx, type McpTool } from "./tool";
@@ -466,6 +468,25 @@ const products = defineTool({
   },
 });
 
+const businessPulseTool = defineTool({
+  name: "business_pulse",
+  title: "Business pulse (founders)",
+  description:
+    "For founders only: how Zeronix is doing and what to push next month. Monthly sales, gross and net profit for the last 12 months, cash, money owed both ways, the sales engine (leads, quotes, quote win rate, calls, lead sources), next month's forecast (low / likely / high, each part with how it was worked out), the gap to the monthly target turned into quotes and calls, things to chase, and Eazytime (billed yearly: paying customers, MRR, renewals, churn). Read only. Explain the forecast with its parts and notes; never present assumed rates as measured.",
+  needs: app("strategy"),
+  input: z.object({}),
+  async run(_a, c) {
+    const p = await businessPulse(await currentOrgId());
+    return {
+      ...p,
+      owedToUs: { ...p.owedToUs, chase: p.owedToUs.chase.map((i) => ({ ...i, link: link.invoice(c, i.id) })) },
+      waiting: { ...p.waiting, expiring: p.waiting.expiring.map((q) => ({ ...q, link: link.quote(c, q.id) })) },
+      activity: { ...p.activity, stale: p.activity.stale.map((d) => ({ ...d, link: link.deal(c, d.id) })) },
+      page: `${c.base}/strategy/pulse`,
+    };
+  },
+});
+
 const team = defineTool({
   name: "team",
   title: "Team members",
@@ -488,4 +509,4 @@ const stockStatusTool = defineTool({
   },
 });
 
-export const readTools: McpTool[] = [businessOverview, find, listDealsTool, getDealTool, getCustomer, listQuotesTool, listOrdersTool, webOrders, moneyOwed, billsDue, runReport, listTasksTool, products, stockStatusTool, team];
+export const readTools: McpTool[] = [businessOverview, find, listDealsTool, getDealTool, getCustomer, listQuotesTool, listOrdersTool, webOrders, moneyOwed, billsDue, runReport, listTasksTool, products, stockStatusTool, team, businessPulseTool];

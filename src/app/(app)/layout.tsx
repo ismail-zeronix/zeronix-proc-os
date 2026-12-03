@@ -15,11 +15,11 @@ import { mySettingsApps } from "@/lib/settings/access";
  * (Home, Chat, Tasks, Alerts, Menu) takes its place.
  */
 export default async function AppLayout({ children }: LayoutProps<"/">) {
-  const { user, apps, accountant, seesAll } = await requireAccess();
+  const { user, apps, accountant, seesAll, founder } = await requireAccess();
   const { punchedIn } = await punchState(user.id);
   // the sales routine check-in rings only for people on it, while punched in
   const routine = punchedIn ? await routineFor(user.id) : null;
-  const visible = visibleApps({ role: user.role, apps }).map((a) => a.key);
+  const visible = visibleApps({ role: user.role, apps, founder }).map((a) => a.key);
   return (
     <>
       <PunchGate locked={!punchedIn} />

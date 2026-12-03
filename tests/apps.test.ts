@@ -42,3 +42,34 @@ describe("allowedApps", () => {
     expect(GRANTABLE_APPS.map((a) => a.key)).not.toContain("admin");
   });
 });
+
+describe("Strategy (founders only)", () => {
+  it("is for admins only: never offered per user, never given to sales even if their list names it", () => {
+    expect(allowedApps({ role: "admin" })).toContain("strategy");
+    expect(GRANTABLE_APPS.map((a) => a.key)).not.toContain("strategy");
+    expect(allowedApps({ role: "sales", apps: ["strategy", "tasks"] })).toEqual(["tasks", "chat"]);
+    expect(allowedApps({ role: "sales" })).not.toContain("strategy");
+  });
+
+  it("a founder keeps their own apps and gets Strategy on top, nothing else", () => {
+    const plain = allowedApps({ role: "sales" });
+    const founder = allowedApps({ role: "sales", founder: true });
+    expect(founder).toContain("strategy");
+    expect(founder.filter((a) => a !== "strategy")).toEqual(plain);
+    expect(founder).not.toContain("admin");
+    expect(new Set(allowedApps({ role: "sales", apps: ["tasks"], founder: true }))).toEqual(new Set(["tasks", "chat", "strategy"]));
+  });
+
+  it("does not exist in the SaaS install, not even for its admins", () => {
+    const before = process.env.MULTI_TENANT;
+    process.env.MULTI_TENANT = "true";
+    try {
+      expect(allowedApps({ role: "sales", founder: true })).not.toContain("strategy");
+      expect(allowedApps({ role: "admin" })).not.toContain("strategy");
+      expect(allowedApps({ role: "admin" })).toContain("crm");
+    } finally {
+      if (before === undefined) delete process.env.MULTI_TENANT;
+      else process.env.MULTI_TENANT = before;
+    }
+  });
+});

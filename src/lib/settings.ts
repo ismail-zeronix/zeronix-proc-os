@@ -54,6 +54,14 @@ export const SETTING_DEFAULTS = {
   notify_team_day: "",
   /** Newsletter: the same address is not mailed a newsletter again within this many days (0 = no cool-off). */
   newsletter_cooloff_days: "7",
+  /** Strategy: a founder with more focus initiatives than this in one quarter gets a warning (lib/strategy/focus.ts). */
+  strategy_focus_limit: "5",
+  /** Strategy: role keys of imported plans mapped to founders, JSON {roleKey: userId | null}; null = vacant. */
+  strategy_roles: "{}",
+  /** Strategy › Business pulse: monthly sales target before VAT, in AED; empty = not set. */
+  strategy_sales_target: "",
+  /** Strategy › Business pulse: invoice lines whose description contains this word are Eazytime (billed yearly). */
+  strategy_eazytime_match: "eazytime",
 } as const;
 
 export type SettingKey = keyof typeof SETTING_DEFAULTS;

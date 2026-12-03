@@ -1,4 +1,4 @@
-import { LayoutTemplate, Megaphone, Percent, ShoppingCart, BadgeCheck, Boxes, FileMinus, Factory, Newspaper, Tags, Ban, BarChart3, ClipboardCheck, ListOrdered, Send, Database, Target, Upload, Globe, Inbox, MessagesSquare, Landmark, ListTree, NotebookPen, TriangleAlert, FolderKanban, Bot, Building2, ClipboardList, FileText, HandCoins, Banknote, History, Kanban, LayoutDashboard, Receipt, ReceiptText, Search, SlidersHorizontal, Sparkles, Truck, Users, UsersRound, SearchCheck, Wallet, type LucideIcon, PhoneCall, Package, ScanBarcode } from "lucide-react";
+import { Activity, CircleHelp, ListChecks, LayoutTemplate, Megaphone, Percent, ShoppingCart, BadgeCheck, Boxes, FileMinus, Factory, Newspaper, Tags, Ban, BarChart3, ClipboardCheck, ListOrdered, Send, Database, Target, Upload, Globe, Inbox, MessagesSquare, Landmark, ListTree, NotebookPen, TriangleAlert, FolderKanban, Bot, Building2, ClipboardList, FileText, HandCoins, Banknote, History, Kanban, LayoutDashboard, Receipt, ReceiptText, Search, SlidersHorizontal, Sparkles, Truck, Users, UsersRound, SearchCheck, Wallet, type LucideIcon, PhoneCall, Package, ScanBarcode } from "lucide-react";
 import type { AppKey } from "./apps";
 
 export interface NavItem {
@@ -224,6 +224,19 @@ export const APP_NAV: Partial<Record<AppKey, NavGroup[]>> = {
       items: [{ href: "/accounts/reports", label: "Reports", icon: BarChart3 }],
     },
     { ...setup("accounts", "Accounts settings"), label: "Settings" },
+  ],
+  // the founders' workspace (founders only, Zeronix only), kept small on purpose: STRATEGY.md
+  strategy: [
+    {
+      label: "Strategy",
+      items: [
+        { href: "/strategy", label: "Plans", icon: Target, exact: true, also: ["/strategy/plans", "/strategy/import"] },
+        { href: "/strategy/tasks", label: "My tasks", icon: ListChecks },
+        { href: "/strategy/pulse", label: "Pulse", icon: Activity },
+        { href: "/strategy/settings", label: "Settings", icon: SlidersHorizontal },
+        { href: "/strategy/help", label: "How it works", icon: CircleHelp },
+      ],
+    },
   ],
   admin: [
     {
