@@ -219,6 +219,8 @@ export async function listPayments(opts: { limit?: number; offset?: number; comp
       amount: schema.payments.amount,
       method: schema.payments.method,
       reference: schema.payments.reference,
+      notes: schema.payments.notes,
+      bankAccountId: schema.payments.bankAccountId,
       voidedAt: schema.payments.voidedAt,
       companyId: schema.payments.companyId,
       customerName: schema.companies.name,

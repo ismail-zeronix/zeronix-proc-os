@@ -8,7 +8,8 @@ import { z } from "zod";
 import { db, schema } from "@/db";
 import { customerAdvances, openInvoices } from "@/lib/accounts-data";
 import { audit } from "@/lib/audit";
-import { assertFinance, loadAccess } from "@/lib/auth/session";
+import { assertFinance, loadAccess, requireAdmin } from "@/lib/auth/session";
+import { assertEditableDates, assertNoStockMoves, notifyDecided, recordRevision } from "@/lib/doc-edit";
 import { lineStockOf, stockStartOf } from "@/lib/inventory/data";
 import { dubaiToday } from "@/lib/dates";
 import { takeInvoiceNumber, takeReceiptNumber } from "@/lib/doc-numbers";
@@ -19,12 +20,12 @@ import { taxCodeForRate } from "@/lib/ledger/rules";
 import { docTax, SALES_TAX_CODES } from "@/lib/tax/doc-tax";
 import { fromMinor, sumMinor, toMinor } from "@/lib/money";
 import { quoteDecided } from "@/lib/notifications/events";
-import { money, round2 } from "@/lib/quotation";
+import { longDay, money, round2 } from "@/lib/quotation";
 import { acceptQuote } from "@/lib/quote-accept";
 import { normName, trnProblem } from "@/lib/sales";
 import { duplicateCompany } from "@/lib/sales-data";
 import { getSetting } from "@/lib/settings";
-import { assertInLedgerPeriod, assertOpeningDate, assertOpeningOpen, pickPaymentAccount, postAllocationDoc, postAllocationRemoved, postInvoiceDoc, postReceiptDoc, reversePayment } from "@/lib/ledger/documents";
+import { assertInLedgerPeriod, assertOpeningDate, assertOpeningOpen, pickPaymentAccount, postAllocationDoc, postAllocationRemoved, postInvoiceDoc, postReceiptDoc, reverseDocument, reversePayment } from "@/lib/ledger/documents";
 import { currentOrgId, setTxOrg, withOrg } from "@/lib/org";
 import { lineItems } from "@/lib/items-check";
 import type { Tx } from "@/lib/tx";
@@ -610,6 +611,173 @@ export async function createInvoice(input: DirectInvoiceInput) {
   revalidatePath("/tasks");
   if (result.quoteId) revalidatePath("/sales", "layout");
   return { id: result.id, number: result.number };
+}
+
+/** Why an admin edits a saved document (shown in its History), and the change request it carries out, if any. */
+const editSchema = z.object({
+  reason: z.string().trim().min(3, "Say why it is changed").max(300),
+  requestId: z.number().int().positive().nullable().optional(),
+});
+
+const invoiceEditSchema = directInvoiceSchema.omit({ quoteId: true }).extend(editSchema.shape);
+export type InvoiceEditInput = z.input<typeof invoiceEditSchema>;
+
+/** What an invoice says, for its History (before and after an edit). */
+function invoiceSnapshot(inv: typeof schema.invoices.$inferSelect, lines: { description: string; qty: number; unitPrice: number; taxCode: string; lineKind: string }[]) {
+  return {
+    customer: inv.customerName,
+    customerAddress: inv.customerAddress,
+    customerRef: inv.customerRef,
+    issueDate: inv.issueDate,
+    supplyDate: inv.supplyDate,
+    termsDays: inv.termsDays,
+    dueDate: inv.dueDate,
+    lines: lines.map((l) => `${l.description} · ${l.qty} × ${money(l.unitPrice)} · ${l.taxCode}${l.lineKind === "service" ? " · service" : ""}`),
+    subtotal: inv.subtotal,
+    vatAmount: inv.vatAmount,
+    total: inv.total,
+  };
+}
+
+/**
+ * An admin corrects an issued invoice: customer, dates, terms, lines and VAT. It keeps its number; what it posted is
+ * reversed (":edit") and posted again, and its History keeps what it said before. Refused once money or a credit note
+ * would no longer fit, stock items moved, or the period is closed.
+ */
+export async function updateInvoice(invoiceId: number, input: InvoiceEditInput) {
+  const me = await requireAdmin();
+  const d = parseInput(invoiceEditSchema, input);
+  if (d.issueDate > dubaiToday()) throw new UserError("The invoice date cannot be in the future.");
+  const coded = d.lines.map((l) => ({ ...l, taxCode: l.taxCode ?? taxCodeForRate(d.vatPct) }));
+  const t = docTax(coded.map((l) => ({ net: lineTotal(l), code: l.taxCode })));
+  if (t.total <= 0) throw new UserError("The invoice total must be above zero.");
+  const today = dubaiToday();
+  const orgId = await currentOrgId();
+
+  const result = await db.transaction(async (tx) => {
+    await setTxOrg(tx, orgId);
+    const [inv] = await tx.select().from(schema.invoices).where(eq(schema.invoices.id, invoiceId)).for("update");
+    if (!inv) throw new UserError("That invoice no longer exists.");
+    if (inv.status === "cancelled") throw new UserError("This invoice is cancelled: it cannot be edited.");
+    if (inv.kind === "opening") throw new UserError("An opening invoice from Zoho is not edited: remove it and enter it again.");
+    if (inv.creditedTotal > 0) throw new UserError("This invoice has a credit note. Edits would no longer match it: issue another credit note, or cancel the invoice and issue a corrected one.");
+    await assertNoStockMoves(tx, orgId, "invoice", inv.id, `Invoice ${inv.number}`);
+    await assertEditableDates(tx, orgId, [inv.issueDate, d.issueDate]);
+
+    const a = schema.paymentAllocations;
+    const allocations = await tx.select({ amount: a.amount, appliedOn: a.appliedOn }).from(a).where(and(eq(a.invoiceId, inv.id), isNull(a.voidedAt)));
+    const paid = fromMinor(sumMinor(allocations.map((x) => toMinor(x.amount))));
+    if (toMinor(t.total) < toMinor(paid)) throw new UserError(`${money(paid)} is already paid against this invoice, more than the new total of ${money(t.total)}. Take a payment off the invoice first.`);
+    const early = allocations.find((x) => x.appliedOn < d.issueDate);
+    if (early) throw new UserError(`A payment on it is dated ${longDay(early.appliedOn)}, before the new invoice date.`);
+
+    let company = { name: inv.customerName, trn: inv.customerTrn, address: "" };
+    if (d.companyId !== inv.companyId) {
+      if (inv.orderId || inv.quoteId) throw new UserError("This invoice was made from an order or a quote: its customer cannot change. Cancel it and issue a new one.");
+      if (allocations.length) throw new UserError("Payments are set against this invoice: take them off before changing the customer.");
+      const [c] = await tx.select().from(schema.companies).where(eq(schema.companies.id, d.companyId));
+      if (!c) throw new UserError("That customer no longer exists.");
+      const badTrn = trnProblem(c.trn);
+      if (badTrn) throw new UserError(`${badTrn} Fix it in the customer's billing details first.`);
+      company = { name: c.name, trn: c.trn, address: c.address || (c.emirate ? `${c.emirate}, United Arab Emirates` : "") };
+    }
+    const customerAddress = d.customerAddress || company.address || inv.customerAddress;
+    if (!customerAddress) throw new UserError("A tax invoice needs the customer's address.");
+
+    const oldLines = await tx.select().from(schema.invoiceItems).where(eq(schema.invoiceItems.invoiceId, inv.id)).orderBy(asc(schema.invoiceItems.position), asc(schema.invoiceItems.id));
+    const before = invoiceSnapshot(inv, oldLines);
+    const dueDate = dueDateFor(d.issueDate, d.termsDays);
+    const supplyDate = d.supplyDate ?? (inv.supplyDate === inv.issueDate ? d.issueDate : inv.supplyDate);
+    const [updated] = await tx
+      .update(schema.invoices)
+      .set({ companyId: d.companyId, customerName: company.name, customerTrn: company.trn, customerAddress, customerRef: d.customerRef, issueDate: d.issueDate, supplyDate, termsDays: d.termsDays, dueDate, vatPct: t.vatPct, subtotal: t.subtotal, vatAmount: t.vat, total: t.total })
+      .where(eq(schema.invoices.id, inv.id))
+      .returning();
+    await tx.delete(schema.invoiceItems).where(eq(schema.invoiceItems.invoiceId, inv.id));
+    const kinds = await lineItems(tx, coded.map((l) => l.itemId), orgId);
+    const newLines = coded.map((l, position) => ({ invoiceId: inv.id, position, description: l.description, qty: l.qty, unitPrice: round2(l.unitPrice), lineKind: (l.itemId && kinds.get(l.itemId)?.lineKind) || l.lineKind, taxCode: l.taxCode, itemId: l.itemId ?? null, serials: l.itemId ? l.serials : [] }));
+    await tx.insert(schema.invoiceItems).values(newLines);
+
+    // the ledger: what it posted undone as an edit, then posted again as it is now
+    await reverseDocument(tx, orgId, "invoice", inv.id, `invoice ${inv.number} edited: ${d.reason}`, me.id, { edit: true });
+    await postInvoiceDoc(tx, orgId, inv.id, me.id);
+
+    // the collection task follows the new due date and total
+    const state = invoiceState(updated, paid, today);
+    if (state.key === "paid") await closeCollectTask(tx, inv.number);
+    else
+      await tx
+        .update(schema.tasks)
+        .set({ dueDate, notes: `${company.name}: ${money(t.total)} due ${dueDate}. Record the payment in Accounts when it arrives.` })
+        .where(and(eq(schema.tasks.status, "open"), eq(schema.tasks.title, collectTitle(inv.number))));
+    await tx.insert(schema.activities).values({ type: "note", body: `Invoice ${inv.number} edited by an admin: ${d.reason}`, dealId: inv.dealId, companyId: d.companyId, userId: me.id });
+    const done = await recordRevision(tx, { orgId, userId: me.id, docType: "invoice", docId: inv.id, docNumber: inv.number, reason: d.reason, before, after: invoiceSnapshot(updated, newLines), requestId: d.requestId });
+    return { inv, done };
+  });
+  if (result.done.request) await notifyDecided({ requestId: result.done.request.id, requestedBy: result.done.request.requestedBy, docType: "invoice", docId: invoiceId, docNumber: result.inv.number, approved: true, actorId: me.id });
+  refresh({ dealId: result.inv.dealId, orderId: result.inv.orderId, invoiceId, companyId: d.companyId });
+  if (d.companyId !== result.inv.companyId) refresh({ companyId: result.inv.companyId });
+  revalidatePath("/tasks");
+  return { id: invoiceId, number: result.inv.number };
+}
+
+const receiptEditSchema = paymentSchema.extend(editSchema.shape);
+export type ReceiptEditInput = z.input<typeof receiptEditSchema>;
+
+/**
+ * An admin corrects a saved receipt: date, amount, cash or bank, account, reference and note. What it paid stays (take
+ * money off an invoice or apply it with the existing buttons); the amount cannot go below what it already paid or
+ * refunded. Refused once part of it was taken off an invoice (that left its own entry) or the period is closed.
+ */
+export async function updateReceipt(paymentId: number, input: ReceiptEditInput) {
+  const me = await requireAdmin();
+  const d = parseInput(receiptEditSchema, input);
+  if (d.paidOn > dubaiToday()) throw new UserError("The payment date cannot be in the future.");
+  if (d.method === "bank" && !d.reference) throw new UserError("Add the bank reference (transfer number) so the payment can be found on the statement.");
+  const amount = round2(d.amount);
+  const orgId = await currentOrgId();
+  const a = schema.paymentAllocations;
+
+  const result = await db.transaction(async (tx) => {
+    await setTxOrg(tx, orgId);
+    const [p] = await tx.select().from(schema.payments).where(eq(schema.payments.id, paymentId)).for("update");
+    if (!p) throw new UserError("That payment no longer exists.");
+    if (p.voidedAt) throw new UserError("This payment was voided: it cannot be edited.");
+    await assertEditableDates(tx, orgId, [p.paidOn, d.paidOn]);
+    const allocs = await tx
+      .select({ id: a.id, amount: a.amount, appliedOn: a.appliedOn, voidedAt: a.voidedAt, invoiceNumber: schema.invoices.number, issueDate: schema.invoices.issueDate, dealId: schema.invoices.dealId, orderId: schema.invoices.orderId, invoiceId: schema.invoices.id })
+      .from(a)
+      .innerJoin(schema.invoices, eq(schema.invoices.id, a.invoiceId))
+      .where(eq(a.paymentId, p.id));
+    if (allocs.some((x) => x.voidedAt)) throw new UserError("Part of this receipt was taken off an invoice, so it cannot be edited. Void it and enter it again.");
+    // money applied on the day it came in is part of the receipt and moves with its date; applied later it has its own entry
+    const sameDay = allocs.filter((x) => x.appliedOn === p.paidOn);
+    const later = allocs.filter((x) => x.appliedOn !== p.paidOn);
+    const tooLate = later.find((x) => x.appliedOn <= d.paidOn);
+    if (tooLate) throw new UserError(`Part of it was applied to ${tooLate.invoiceNumber} on ${longDay(tooLate.appliedOn)}: the receipt must stay dated before that.`);
+    const beforeInvoice = sameDay.find((x) => d.paidOn < x.issueDate);
+    if (beforeInvoice) throw new UserError(`The payment date cannot be before the date of invoice ${beforeInvoice.invoiceNumber}.`);
+    const [{ refunded }] = await tx.select({ refunded: sql<number>`coalesce(sum(${schema.advanceRefunds.amount}), 0)::float` }).from(schema.advanceRefunds).where(and(eq(schema.advanceRefunds.paymentId, p.id), isNull(schema.advanceRefunds.voidedAt)));
+    const used = fromMinor(sumMinor(allocs.map((x) => toMinor(x.amount))) + toMinor(refunded));
+    if (toMinor(amount) < toMinor(used)) throw new UserError(`${money(used)} of this receipt is already set against invoices or refunded: the amount cannot be less.`);
+
+    const bankAccountId = await pickPaymentAccount(tx, orgId, d.bankAccountId, d.method);
+    const accountName = async (id: number | null) => (id ? ((await tx.select({ name: schema.bankAccounts.name }).from(schema.bankAccounts).where(eq(schema.bankAccounts.id, id)))[0]?.name ?? "") : "");
+    const snap = async (x: { paidOn: string; amount: number; method: string; bankAccountId: number | null; reference: string; notes: string }) => ({ paidOn: x.paidOn, amount: x.amount, method: methodLabel(x.method as "cash" | "bank"), bankAccount: await accountName(x.bankAccountId), reference: x.reference, notes: x.notes });
+    const before = await snap(p);
+    await tx.update(schema.payments).set({ paidOn: d.paidOn, amount, method: d.method, bankAccountId, reference: d.reference, notes: d.notes }).where(eq(schema.payments.id, p.id));
+    if (sameDay.length && d.paidOn !== p.paidOn) await tx.update(a).set({ appliedOn: d.paidOn }).where(inArray(a.id, sameDay.map((x) => x.id)));
+
+    await reverseDocument(tx, orgId, "receipt", p.id, `receipt ${p.number} edited: ${d.reason}`, me.id, { edit: true });
+    await postReceiptDoc(tx, orgId, p.id, me.id);
+    await tx.insert(schema.activities).values({ type: "note", body: `Receipt ${p.number} edited by an admin: ${d.reason}`, companyId: p.companyId, userId: me.id });
+    const done = await recordRevision(tx, { orgId, userId: me.id, docType: "receipt", docId: p.id, docNumber: p.number, reason: d.reason, before, after: await snap({ ...d, amount, bankAccountId }), requestId: d.requestId });
+    return { p, allocs, done };
+  });
+  if (result.done.request) await notifyDecided({ requestId: result.done.request.id, requestedBy: result.done.request.requestedBy, docType: "receipt", docId: paymentId, docNumber: result.p.number, approved: true, actorId: me.id });
+  refresh({ companyId: result.p.companyId });
+  for (const x of result.allocs) refresh({ dealId: x.dealId, orderId: x.orderId, invoiceId: x.invoiceId });
+  return { id: paymentId, number: result.p.number };
 }
 
 const customerSchema = z.object({

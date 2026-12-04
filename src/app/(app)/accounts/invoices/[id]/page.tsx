@@ -1,4 +1,6 @@
-import { FileMinus, Plus, Printer, ReceiptText } from "lucide-react";
+import { FileMinus, Pencil, Plus, Printer, ReceiptText } from "lucide-react";
+import { ChangeRequestStrip, HistoryButton, RequestChangeButton } from "@/components/doc-change-ui";
+import { docChangeState } from "@/lib/doc-edit";
 import Link from "next/link";
 import { BackButton } from "@/components/back-button";
 import { notFound } from "next/navigation";
@@ -43,7 +45,9 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
   const canFiles = apps.includes("files");
   const opening = inv.kind === "opening";
   const orgId = await currentOrgId();
-  const [brand, doc, files, advances, costs, accounts, soldCost, noteStock] = await Promise.all([
+  const isAdmin = user.role === "admin";
+  const editable = inv.status !== "cancelled" && !opening;
+  const [brand, doc, files, advances, costs, accounts, soldCost, noteStock, changes] = await Promise.all([
     quoteBrand().then((b) => brandFor(b, inv.sellerSnapshot)),
     invoiceDoc(inv),
     canFiles ? listFiles(financeViewerOf(access), { relatedType: "invoice", relatedId: inv.id, finance: true }) : Promise.resolve([]),
@@ -52,6 +56,7 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
     bankAccountOptions(orgId),
     opening ? Promise.resolve(0) : withOrg(orgId, (tx) => soldCostOf(tx, orgId, inv.id)),
     opening || !access.trader ? Promise.resolve({}) : noteStockLines(orgId, "invoice", inv.id),
+    docChangeState("invoice", inv.id, user.id),
   ]);
   const s = inv.state;
   const live = inv.payments.filter((p) => !p.voidedAt);
@@ -66,11 +71,18 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
           {inv.customerName}
           {inv.order ? ` · order ${inv.order.number}` : ""}
         </Link>
+        <HistoryButton revisions={changes.revisions} />
         {!opening && (
           <Button variant="outline" size="sm" nativeButton={false} render={<Link href={`/print/invoice/${inv.id}`} target="_blank" />}>
             <Printer /> Print / PDF
           </Button>
         )}
+        {editable && isAdmin && (
+          <Button variant="outline" size="sm" nativeButton={false} render={<Link href={`/accounts/invoices/${inv.id}/edit`} />}>
+            <Pencil /> Edit
+          </Button>
+        )}
+        {editable && !isAdmin && <RequestChangeButton docType="invoice" docId={inv.id} number={inv.number} />}
         {inv.credits.length > 0 && advances.length > 0 && <RefundAdvanceDialog party="customer" advances={advances} accounts={accounts} />}
         {advances.length > 0 && inv.status !== "cancelled" && s.balance > 0 && <ApplyAdvanceDialog party="customer" advances={advances} documents={[{ id: inv.id, number: inv.number, issueDate: inv.issueDate, balance: s.balance }]} />}
         {inv.status !== "cancelled" && s.balance > 0 && <RecordPaymentDialog invoiceId={inv.id} invoiceNumber={inv.number} balance={s.balance} issueDate={inv.issueDate} accounts={accounts} />}
@@ -91,6 +103,7 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
         {inv.status !== "cancelled" && <CancelInvoiceButton invoiceId={inv.id} number={inv.number} opening={opening} />}
       </div>
 
+      <ChangeRequestStrip requests={changes.requests} isAdmin={isAdmin} number={inv.number} editPath={editable ? `/accounts/invoices/${inv.id}/edit` : null} />
       {advances.length > 0 && (
         <p className="rounded-lg border bg-muted/40 px-3 py-2 text-sm">
           {inv.customerName} has {money(advances.reduce((n, a) => n + a.left, 0))} paid in advance. {s.balance > 0 && inv.status !== "cancelled" ? "Use Apply advance to set it against this invoice" : "Set it against another invoice"}{inv.credits.length > 0 ? ", or use Refund to hand it back." : "."}
@@ -234,7 +247,7 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
             />
           )}
           <p className="px-1 text-xs text-muted-foreground">
-            Issued by {inv.author?.name ?? "-"}. An issued invoice cannot be edited: a credit note gives back part of it, or cancel it and issue a corrected one.
+            Issued by {inv.author?.name ?? "-"}. {isAdmin ? "Edit corrects it under the same number; a credit note gives back part of it." : "Only an admin can edit it: use Request a change. A credit note gives back part of it."}
           </p>
         </aside>
       </div>

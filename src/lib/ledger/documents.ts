@@ -507,7 +507,7 @@ export async function reverseSupplierPayment(tx: Tx, orgId: number, paymentId: n
  * Undoes what a voided document posted (its entry, and for a goods bill any cost already moved to cost of goods
  * sold). A document from before the cut-over has nothing in the ledger, so nothing happens.
  */
-export async function reverseDocument(tx: Tx, orgId: number, sourceType: string, sourceId: number, reason: string, userId: number | null): Promise<void> {
+export async function reverseDocument(tx: Tx, orgId: number, sourceType: string, sourceId: number, reason: string, userId: number | null, opts: { edit?: boolean } = {}): Promise<void> {
   const e = schema.journalEntries;
   const rev = alias(schema.journalEntries, "rev");
   const live = await tx
@@ -516,7 +516,7 @@ export async function reverseDocument(tx: Tx, orgId: number, sourceType: string,
     .leftJoin(rev, eq(rev.reversalOfId, e.id))
     .where(and(eq(e.organizationId, orgId), eq(e.sourceType, sourceType), eq(e.sourceId, sourceId), isNull(e.reversalOfId), isNull(rev.id), sql`(${e.purpose} IN ('post', 'remove') OR ${e.purpose} LIKE 'cogs:%')`))
     .orderBy(sql`${e.purpose} = 'post'`, asc(e.id)); // cost moves first, then the document itself
-  for (const r of live) await reverseEntry(tx, { orgId, entryId: r.id, reason, createdBy: userId });
+  for (const r of live) await reverseEntry(tx, { orgId, entryId: r.id, reason, createdBy: userId, edit: opts.edit });
 }
 
 export interface BackfillResult {

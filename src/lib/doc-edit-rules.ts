@@ -1,0 +1,112 @@
+/**
+ * Editing saved Accounts documents: the kinds, where each one lives, and how two versions differ. No database here, so
+ * pages, dialogs and server actions share it (lib/doc-edit.ts holds the server side).
+ *
+ * Only an admin edits a saved document. Anyone else in Accounts sends a change request (a note) that an admin carries
+ * out by editing, or rejects.
+ */
+
+export const DOC_TYPES = ["invoice", "receipt", "supplier_payment", "bill", "expense", "credit_note", "debit_note", "journal"] as const;
+export type DocType = (typeof DOC_TYPES)[number];
+
+export const DOC_LABEL: Record<DocType, string> = {
+  invoice: "Invoice",
+  receipt: "Payment receipt",
+  supplier_payment: "Payment made",
+  bill: "Bill",
+  expense: "Expense",
+  credit_note: "Credit note",
+  debit_note: "Debit note",
+  journal: "Journal",
+};
+
+/** Where the document is looked at (and edited from). */
+export function docHref(type: DocType, id: number, extra?: { invoiceId?: number | null; billId?: number | null }): string {
+  switch (type) {
+    case "invoice":
+      return `/accounts/invoices/${id}`;
+    case "receipt":
+      return `/accounts/payments?edit=${id}`;
+    case "supplier_payment":
+      return `/accounts/payments-made?edit=${id}`;
+    case "bill":
+      return `/accounts/bills/${id}`;
+    case "expense":
+      return `/accounts/bills/${id}`;
+    case "credit_note":
+      return extra?.invoiceId ? `/accounts/invoices/${extra.invoiceId}` : "/accounts/credit-notes";
+    case "debit_note":
+      return extra?.billId ? `/accounts/bills/${extra.billId}` : "/accounts/debit-notes";
+    case "journal":
+      return `/accounts/journals/${id}`;
+  }
+}
+
+/** Where an admin edits the document, carrying out change request `requestId`. */
+export function editHref(type: DocType, id: number, requestId: number, extra?: { invoiceId?: number | null; billId?: number | null }): string {
+  switch (type) {
+    case "invoice":
+      return `/accounts/invoices/${id}/edit?request=${requestId}`;
+    case "receipt":
+    case "supplier_payment":
+      return `${docHref(type, id)}&request=${requestId}`;
+    default: {
+      const base = docHref(type, id, extra);
+      return `${base}${base.includes("?") ? "&" : "?"}request=${requestId}`;
+    }
+  }
+}
+
+export type Snapshot = Record<string, unknown>;
+
+export interface FieldChange {
+  field: string;
+  before: string;
+  after: string;
+}
+
+const show = (v: unknown): string => {
+  if (v == null || v === "") return "-";
+  if (Array.isArray(v)) return v.map(show).join("; ");
+  if (typeof v === "object") return Object.entries(v as Record<string, unknown>).map(([k, x]) => `${k}: ${show(x)}`).join(", ");
+  return String(v);
+};
+
+/** What changed between two snapshots of a document, field by field ("lines" compared as one list). */
+export function diffSnapshots(before: Snapshot, after: Snapshot, labels: Record<string, string> = {}): FieldChange[] {
+  const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])];
+  const out: FieldChange[] = [];
+  for (const k of keys) {
+    const a = show(before[k]);
+    const b = show(after[k]);
+    if (a !== b) out.push({ field: labels[k] ?? k, before: a, after: b });
+  }
+  return out;
+}
+
+/** Field names as people read them, for the History dialog. */
+export const FIELD_LABELS: Record<string, string> = {
+  customer: "Customer",
+  supplier: "Supplier",
+  issueDate: "Date",
+  supplyDate: "Date of supply",
+  paidOn: "Date",
+  billDate: "Date",
+  dueDate: "Due date",
+  termsDays: "Credit terms (days)",
+  customerAddress: "Address",
+  customerRef: "Customer PO",
+  supplierRef: "Supplier reference",
+  amount: "Amount",
+  method: "Paid by",
+  bankAccount: "Account",
+  reference: "Reference",
+  notes: "Note",
+  subtotal: "Subtotal",
+  vatAmount: "VAT",
+  total: "Total",
+  lines: "Lines",
+  reason: "Reason",
+  memo: "Memo",
+  date: "Date",
+};

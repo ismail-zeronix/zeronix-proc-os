@@ -1,5 +1,6 @@
 import "server-only";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { schema } from "@/db";
 import { takeSeriesNumber } from "@/lib/doc-numbers";
 import { fromMinor, sumMinor, toMinor } from "@/lib/money";
@@ -37,6 +38,27 @@ export interface PostInput {
   lines: readonly PostLine[];
   createdBy?: number | null;
   reversalOfId?: number | null;
+  /** Set by reverseEntry (a reversal carries the revision of what it undoes); otherwise worked out here. */
+  revision?: number;
+}
+
+/**
+ * The revision a new entry of a document takes: 0 the first time; after an admin edited the document (every earlier
+ * entry of that purpose reversed with ":edit"), the next number. While one is still live it stays 0, so the unique
+ * index refuses a second copy as before.
+ */
+async function nextRevision(tx: Tx, input: PostInput): Promise<number> {
+  if (input.revision != null) return input.revision;
+  if (input.sourceId == null) return 0;
+  const e = schema.journalEntries;
+  const rev = alias(schema.journalEntries, "rev");
+  const rows = await tx
+    .select({ revision: e.revision, editedAway: sql<boolean>`coalesce(${rev.purpose} LIKE '%:edit', false)` })
+    .from(e)
+    .leftJoin(rev, eq(rev.reversalOfId, e.id))
+    .where(and(eq(e.organizationId, input.orgId), eq(e.sourceType, input.sourceType), eq(e.sourceId, input.sourceId), eq(e.purpose, input.purpose ?? "post")));
+  if (!rows.length || !rows.every((r) => r.editedAway)) return 0;
+  return Math.max(...rows.map((r) => r.revision)) + 1;
 }
 
 export interface Posted {
@@ -103,6 +125,7 @@ export async function postEntry(tx: Tx, input: PostInput): Promise<Posted> {
       sourceType: input.sourceType,
       sourceId: input.sourceId ?? null,
       purpose: input.purpose ?? "post",
+      revision: await nextRevision(tx, input),
       memo: input.memo ?? "",
       reversalOfId: input.reversalOfId ?? null,
       total,
@@ -137,7 +160,7 @@ export async function postEntry(tx: Tx, input: PostInput): Promise<Posted> {
  * Undoes an entry with its mirror image (debits become credits). Dated like the original while that period is open,
  * otherwise on the first open day; an entry is reversed once, and a reversal is never reversed.
  */
-export async function reverseEntry(tx: Tx, p: { orgId: number; entryId: number; reason: string; date?: string; createdBy?: number | null }): Promise<Posted> {
+export async function reverseEntry(tx: Tx, p: { orgId: number; entryId: number; reason: string; date?: string; createdBy?: number | null; /** Undone because an admin edited the document: it posts again (purpose ":edit"). */ edit?: boolean }): Promise<Posted> {
   const [e] = await tx
     .select()
     .from(schema.journalEntries)
@@ -164,8 +187,9 @@ export async function reverseEntry(tx: Tx, p: { orgId: number; entryId: number; 
     date,
     sourceType: e.sourceType,
     sourceId: e.sourceId,
-    purpose: `${e.purpose}:rev`,
-    memo: `Reversal of ${e.number}: ${p.reason}`,
+    purpose: `${e.purpose}:${p.edit ? "edit" : "rev"}`,
+    revision: e.revision,
+    memo: `${p.edit ? "Edited" : "Reversal of"} ${e.number}: ${p.reason}`,
     reversalOfId: e.id,
     createdBy: p.createdBy,
     // same accounts, parties and tax codes, sides swapped and taxable amounts negative: the VAT return nets them out

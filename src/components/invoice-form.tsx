@@ -1,10 +1,10 @@
 "use client";
 
-import { FileCheck2, Plus, Trash2 } from "lucide-react";
+import { FileCheck2, Plus, Save, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { createInvoice, customerBilling } from "@/app/(app)/accounts/actions";
+import { createInvoice, customerBilling, updateInvoice } from "@/app/(app)/accounts/actions";
 import { BackButton } from "@/components/back-button";
 import { ItemChip, ItemPickButton, SerialsField, serialList, ShortageNote, type PickedItem } from "@/components/item-picker";
 import { CustomerPicker, type PickedCustomer } from "@/components/party-pickers";
@@ -38,26 +38,39 @@ export interface InvoiceFormValues {
   quote: { id: number; number: string } | null;
   termsDays: number;
   vatPct: number;
-  lines: { description: string; qty: number; unitPrice: number; lineKind: LineKind; itemId?: number | null; itemSku?: string | null; stock?: LineStockInfo | null }[];
+  lines: { description: string; qty: number; unitPrice: number; lineKind: LineKind; taxCode?: string; itemId?: number | null; itemSku?: string | null; stock?: LineStockInfo | null; serials?: string[] }[];
   /** What a new line starts as: products for a trader, services for a service provider. */
   lineKind?: LineKind;
 }
 
-/** A tax invoice typed directly, or filled in from a quote. No sales order is needed. */
-export function InvoiceForm({ initial, nextNumber, ourTrn, stockStart = null }: { initial: InvoiceFormValues; nextNumber: string; /** Without our TRN the invoice cannot be issued. */ ourTrn: string; /** From this day invoices take stock: serial numbers and shortages are asked for. */ stockStart?: string | null }) {
+/** An issued invoice opened for an admin to correct (updateInvoice). */
+export interface InvoiceEdit {
+  id: number;
+  number: string;
+  issueDate: string;
+  customerRef: string;
+  /** Made from an order or a quote: the customer stays. */
+  customerLocked: boolean;
+  /** The change request this edit carries out. */
+  request: { id: number; note: string; byName: string | null } | null;
+}
+
+/** A tax invoice typed directly, or filled in from a quote. No sales order is needed. With `edit`, an issued one corrected by an admin. */
+export function InvoiceForm({ initial, nextNumber, ourTrn, stockStart = null, edit = null }: { initial: InvoiceFormValues; nextNumber: string; /** Without our TRN the invoice cannot be issued. */ ourTrn: string; /** From this day invoices take stock: serial numbers and shortages are asked for. */ stockStart?: string | null; edit?: InvoiceEdit | null }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const today = dubaiToday();
   const [company, setCompany] = useState<PickedCustomer | null>(initial.company);
   const [address, setAddress] = useState(initial.address);
   const [trn, setTrn] = useState(initial.trn);
-  const [issueDate, setIssueDate] = useState(today);
+  const [issueDate, setIssueDate] = useState(edit?.issueDate ?? today);
   const [termsDays, setTermsDays] = useState(initial.termsDays);
-  const [customerRef, setCustomerRef] = useState("");
+  const [customerRef, setCustomerRef] = useState(edit?.customerRef ?? "");
+  const [reason, setReason] = useState(edit?.request ? `As asked by ${edit.request.byName ?? "a colleague"}: ${edit.request.note}`.slice(0, 300) : "");
   const firstCode = initial.vatPct > 0 ? "SR" : "ZR";
   const [lines, setLines] = useState<Line[]>(() =>
     initial.lines.length
-      ? initial.lines.map((l) => ({ key: nextKey++, description: l.description, lineKind: l.lineKind, taxCode: firstCode, qty: String(l.qty), unitPrice: String(l.unitPrice), itemId: l.itemId ?? null, itemSku: l.itemSku ?? null, stock: l.stock ?? null, serials: "" }))
+      ? initial.lines.map((l) => ({ key: nextKey++, description: l.description, lineKind: l.lineKind, taxCode: l.taxCode ?? firstCode, qty: String(l.qty), unitPrice: String(l.unitPrice), itemId: l.itemId ?? null, itemSku: l.itemSku ?? null, stock: l.stock ?? null, serials: (l.serials ?? []).join("\n") }))
       : [{ key: nextKey++, description: "", lineKind: initial.lineKind ?? "product", taxCode: firstCode, qty: "1", unitPrice: "", itemId: null, itemSku: null }],
   );
   // stock moves with this invoice: its date is on or after the stock start
@@ -78,7 +91,7 @@ export function InvoiceForm({ initial, nextNumber, ourTrn, stockStart = null }: 
     stock: { trackStock: it.trackStock, trackSerials: it.trackSerials, onHand: it.onHand, unit: it.unit },
     serials: "",
   });
-  const can = !!company && !!ourTrn && parsed.length > 0 && t.total > 0 && !!issueDate;
+  const can = !!company && !!ourTrn && parsed.length > 0 && t.total > 0 && !!issueDate && (!edit || reason.trim().length >= 3);
   const pick = (c: PickedCustomer | null) => {
     setCompany(c);
     if (!c) {
@@ -99,6 +112,13 @@ export function InvoiceForm({ initial, nextNumber, ourTrn, stockStart = null }: 
   const save = () =>
     start(async () => {
       try {
+        if (edit) {
+          await updateInvoice(edit.id, { companyId: company!.id, issueDate, termsDays, customerAddress: address, customerRef, vatPct: t.vatPct, lines: parsed, reason, requestId: edit.request?.id ?? null });
+          toast.success(`Invoice ${edit.number} changed`);
+          router.replace(`/accounts/invoices/${edit.id}`);
+          router.refresh();
+          return;
+        }
         const r = await createInvoice({ companyId: company!.id, quoteId: initial.quote?.id ?? null, issueDate, termsDays, customerAddress: address, customerRef, vatPct: t.vatPct, lines: parsed });
         toast.success(`Invoice ${r.number} issued`);
         router.replace(`/accounts/invoices/${r.id}`);
@@ -112,15 +132,27 @@ export function InvoiceForm({ initial, nextNumber, ourTrn, stockStart = null }: 
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <BackButton fallback="/accounts/invoices" />
+        <BackButton fallback={edit ? `/accounts/invoices/${edit.id}` : "/accounts/invoices"} />
         <div className="grid min-w-0 flex-1 leading-tight">
-          <h1 className="truncate text-base font-semibold">New invoice{initial.quote ? ` from ${initial.quote.number}` : ""}</h1>
-          <span className="truncate text-xs text-muted-foreground">Will be {nextNumber}. Once issued it cannot be edited: a mistake is fixed with a credit note.</span>
+          <h1 className="truncate text-base font-semibold">{edit ? `Edit ${edit.number}` : `New invoice${initial.quote ? ` from ${initial.quote.number}` : ""}`}</h1>
+          <span className="truncate text-xs text-muted-foreground">{edit ? "Keeps its number. The ledger entry is reversed and posted again, and the invoice History keeps what it said before." : `Will be ${nextNumber}. Once issued only an admin can edit it.`}</span>
         </div>
-        <Button size="sm" pending={pending} disabled={!can} onClick={save} title={can ? undefined : "Pick the customer and add at least one priced line"}>
-          <FileCheck2 /> Issue invoice
+        <Button size="sm" pending={pending} disabled={!can} onClick={save} title={can ? undefined : edit ? "Say why it is changed, and keep at least one priced line" : "Pick the customer and add at least one priced line"}>
+          {edit ? <Save /> : <FileCheck2 />} {edit ? "Save changes" : "Issue invoice"}
         </Button>
       </div>
+
+      {edit?.request && (
+        <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
+          <span className="font-medium">{edit.request.byName ?? "A colleague"} asked:</span> {edit.request.note}
+        </p>
+      )}
+      {edit && (
+        <div className="grid gap-1.5 rounded-xl border bg-card p-3">
+          <Label htmlFor="in-why">Why is it changed?</Label>
+          <Input id="in-why" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="e.g. Wrong unit price on line 2" />
+        </div>
+      )}
 
       {!ourTrn && <p className="rounded-md bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-400">Our TRN is not set. An admin adds it in Admin › Settings › Company & branding; a tax invoice must show it.</p>}
 
@@ -128,7 +160,7 @@ export function InvoiceForm({ initial, nextNumber, ourTrn, stockStart = null }: 
         <aside className="grid content-start gap-3 rounded-xl border bg-card p-3" aria-label="Customer and terms">
           <div className="grid gap-1.5">
             <Label htmlFor="in-co">Customer</Label>
-            <CustomerPicker id="in-co" value={company} onChange={pick} locked={!!initial.quote} />
+            <CustomerPicker id="in-co" value={company} onChange={pick} locked={!!initial.quote || !!edit?.customerLocked} />
             {company && !trn && <span className="text-xs text-amber-700 dark:text-amber-400">No TRN saved. Fine if they are not VAT registered.</span>}
             {company && trn && <span className="text-xs text-muted-foreground">TRN {trn}</span>}
           </div>

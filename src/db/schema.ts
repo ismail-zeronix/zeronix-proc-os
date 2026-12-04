@@ -2435,6 +2435,54 @@ export const outreachEnrollments = pgTable(
 );
 
 
+/**
+ * A saved Accounts document edited by an admin: what it was and what it became (lib/doc-edit.ts). The ledger keeps its
+ * own trail (the old entry reversed with ":edit", the new one posted with the next revision).
+ */
+export const documentRevisions = pgTable(
+  "document_revisions",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: orgId(),
+    /** invoice, receipt, supplier_payment, bill, expense, credit_note, debit_note, journal */
+    docType: text("doc_type").notNull(),
+    docId: integer("doc_id").notNull(),
+    /** 1 for the first edit, 2 for the next... */
+    revision: integer("revision").notNull(),
+    reason: text("reason").notNull(),
+    before: jsonb("before").notNull(),
+    after: jsonb("after").notNull(),
+    editedBy: integer("edited_by").references(() => users.id, { onDelete: "set null" }),
+    editedAt: timestamp("edited_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("document_revisions_doc_uq").on(t.organizationId, t.docType, t.docId, t.revision), orgPolicy()],
+);
+
+/** Someone who may not edit a saved Accounts document asks an admin to change it; the admin edits it or says no. */
+export const changeRequests = pgTable(
+  "change_requests",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: orgId(),
+    docType: text("doc_type").notNull(),
+    docId: integer("doc_id").notNull(),
+    /** The document number when asked, for lists and notifications. */
+    docNumber: text("doc_number").notNull(),
+    /** What should change, in the requester's words. */
+    note: text("note").notNull(),
+    status: text("status", { enum: ["pending", "approved", "rejected", "withdrawn"] }).notNull().default("pending"),
+    requestedBy: integer("requested_by").references(() => users.id, { onDelete: "set null" }),
+    requestedAt: timestamp("requested_at", { withTimezone: true }).notNull().defaultNow(),
+    decidedBy: integer("decided_by").references(() => users.id, { onDelete: "set null" }),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    /** Why it was rejected. */
+    decisionNote: text("decision_note").notNull().default(""),
+    /** The edit that carried it out. */
+    revisionId: integer("revision_id").references(() => documentRevisions.id, { onDelete: "set null" }),
+  },
+  (t) => [index("change_requests_doc_idx").on(t.docType, t.docId), index("change_requests_status_idx").on(t.organizationId, t.status, t.requestedAt), orgPolicy()],
+);
+
 /** Who changed what in the money side (and later everywhere): one row per action, with the record before and after. */
 export const auditLog = pgTable(
   "audit_log",
@@ -2664,8 +2712,10 @@ export const journalEntries = pgTable(
     /** manual, opening, invoice, credit_note, receipt, bill, expense, supplier_payment, bank_transfer, vat_settlement ... */
     sourceType: text("source_type").notNull(),
     sourceId: integer("source_id"),
-    /** What the document posted ("post", "cogs"...); a reversal adds ":rev". */
+    /** What the document posted ("post", "cogs"...); a reversal adds ":rev", the undo of an edited document ":edit". */
     purpose: text("purpose").notNull().default("post"),
+    /** 0, then 1, 2... each time an admin edits the document and it posts again (the earlier one reversed with ":edit"). */
+    revision: integer("revision").notNull().default(0),
     memo: text("memo").notNull().default(""),
     reversalOfId: integer("reversal_of_id").references((): AnyPgColumn => journalEntries.id),
     /** Sum of the debits (= sum of the credits), for lists. */
@@ -2676,7 +2726,7 @@ export const journalEntries = pgTable(
   },
   (t) => [
     uniqueIndex("journal_entries_number_uq").on(t.organizationId, t.number),
-    uniqueIndex("journal_entries_source_uq").on(t.organizationId, t.sourceType, t.sourceId, t.purpose).where(sql`source_id IS NOT NULL`),
+    uniqueIndex("journal_entries_source_uq").on(t.organizationId, t.sourceType, t.sourceId, t.purpose, t.revision).where(sql`source_id IS NOT NULL`),
     uniqueIndex("journal_entries_reversal_uq").on(t.reversalOfId),
     index("journal_entries_date_idx").on(t.organizationId, t.date),
     orgPolicy(),

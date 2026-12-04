@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { schema } from "@/db";
 import { addDays } from "@/lib/quotation";
@@ -24,6 +24,10 @@ export async function firstOpenDay(tx: Tx, orgId: number, day: string): Promise<
   return s?.lockDate && day <= s.lockDate ? addDays(s.lockDate, 1) : day;
 }
 
+/**
+ * The entry a document posted for this purpose, reversed or not (a voided document stays "posted": it is not posted
+ * again). An entry undone because an admin edited the document does not count: the document posts again.
+ */
 export async function liveEntry(tx: Tx, orgId: number, sourceType: string, sourceId: number, purpose = "post") {
   const e = schema.journalEntries;
   const rev = alias(schema.journalEntries, "rev");
@@ -31,7 +35,9 @@ export async function liveEntry(tx: Tx, orgId: number, sourceType: string, sourc
     .select({ id: e.id, reversedBy: rev.id })
     .from(e)
     .leftJoin(rev, eq(rev.reversalOfId, e.id))
-    .where(and(eq(e.organizationId, orgId), eq(e.sourceType, sourceType), eq(e.sourceId, sourceId), eq(e.purpose, purpose)));
+    .where(and(eq(e.organizationId, orgId), eq(e.sourceType, sourceType), eq(e.sourceId, sourceId), eq(e.purpose, purpose), or(isNull(rev.id), sql`${rev.purpose} NOT LIKE '%:edit'`)))
+    .orderBy(desc(e.id))
+    .limit(1);
   return row ?? null;
 }
 
