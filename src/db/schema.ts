@@ -326,6 +326,8 @@ export const itemCategories = pgTable(
     id: serial("id").primaryKey(),
     organizationId: orgId(),
     name: text("name").notNull(),
+    /** The parent category (Laptops for "Business laptops"). Two levels only: a parent has no parent of its own. */
+    parentId: integer("parent_id").references((): AnyPgColumn => itemCategories.id, { onDelete: "restrict" }),
     sort: integer("sort").notNull().default(0),
     kind: text("kind", { enum: ["goods", "service"] }).notNull().default("goods"),
     unit: text("unit").notNull().default(""),
@@ -335,7 +337,21 @@ export const itemCategories = pgTable(
     isActive: boolean("is_active").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("item_categories_name_uq").on(t.organizationId, sql`lower(${t.name})`), orgPolicy()],
+  (t) => [uniqueIndex("item_categories_name_uq").on(t.organizationId, sql`coalesce(${t.parentId}, 0)`, sql`lower(${t.name})`), index("item_categories_parent_idx").on(t.parentId), orgPolicy()],
+);
+
+/** The brands items are picked from (Items › Brands). items.brand keeps the name as text; renaming a brand renames it there. */
+export const itemBrands = pgTable(
+  "item_brands",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: orgId(),
+    name: text("name").notNull(),
+    sort: integer("sort").notNull().default(0),
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("item_brands_name_uq").on(t.organizationId, sql`lower(${t.name})`), orgPolicy()],
 );
 
 /**

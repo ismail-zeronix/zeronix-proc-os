@@ -1,16 +1,19 @@
 import "server-only";
 import { and, asc, count, eq, ilike, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { db, schema } from "@/db";
 import { partNorm } from "@/lib/items";
 
 const I = schema.items;
 const C = schema.itemCategories;
+const P = alias(schema.itemCategories, "parent_category");
+const B = schema.itemBrands;
 
 const like = (q: string) => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
 export type ItemRow = Awaited<ReturnType<typeof listItems>>[number];
 
-/** Every item with its category name, A to Z. The page filters and pages them (a company has hundreds, not millions). */
+/** Every item with its category name (and the parent category, for "Laptops › Business laptops"), A to Z. The page filters and pages them (a company has hundreds, not millions). */
 export async function listItems() {
   return db
     .select({
@@ -20,6 +23,8 @@ export async function listItems() {
       description: I.description,
       categoryId: I.categoryId,
       categoryName: C.name,
+      categoryParentId: C.parentId,
+      categoryParentName: P.name,
       brand: I.brand,
       partNumber: I.partNumber,
       unit: I.unit,
@@ -40,17 +45,22 @@ export async function listItems() {
     })
     .from(I)
     .leftJoin(C, eq(C.id, I.categoryId))
+    .leftJoin(P, eq(P.id, C.parentId))
     .orderBy(asc(sql`lower(${I.name})`), asc(I.id));
 }
 
 export type CategoryRow = Awaited<ReturnType<typeof listCategories>>[number];
 
-/** Categories in their order, with how many items each has. */
+/**
+ * Categories as a tree in display order: each top category followed by its sub-categories, with how many items each has
+ * (a top category counts only the items filed directly under it).
+ */
 export async function listCategories() {
-  return db
+  const rows = await db
     .select({
       id: C.id,
       name: C.name,
+      parentId: C.parentId,
       sort: C.sort,
       kind: C.kind,
       unit: C.unit,
@@ -62,6 +72,28 @@ export async function listCategories() {
     })
     .from(C)
     .orderBy(asc(C.sort), asc(sql`lower(${C.name})`));
+  const tops = rows.filter((r) => !r.parentId);
+  const out: (typeof rows[number] & { parentName: string | null })[] = [];
+  for (const t of tops) {
+    out.push({ ...t, parentName: null });
+    for (const c of rows) if (c.parentId === t.id) out.push({ ...c, parentName: t.name });
+  }
+  return out;
+}
+
+export type BrandRow = Awaited<ReturnType<typeof listBrands>>[number];
+
+/** The brand list A to Z, with how many items carry each name. */
+export async function listBrands() {
+  return db
+    .select({
+      id: B.id,
+      name: B.name,
+      isActive: B.isActive,
+      items: sql<number>`(SELECT count(*)::int FROM ${I} WHERE lower(${I.brand}) = lower(${B.name}))`,
+    })
+    .from(B)
+    .orderBy(asc(sql`lower(${B.name})`));
 }
 
 /** What the line pickers get for one item. Costs only go to people who may see them (`costs`). */

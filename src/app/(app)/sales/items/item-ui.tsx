@@ -1,9 +1,10 @@
 "use client";
 
-import { Download, FolderTree, MoreHorizontal, Pencil, Plus, Power, Sparkles, Trash2, Upload } from "lucide-react";
+import { Download, MoreHorizontal, Pencil, Plus, Power, Sparkles, Trash2, Upload } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -11,12 +12,11 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
 import type { BusinessType } from "@/lib/apps";
 import { defaultUnit, ITEM_CSV_TEMPLATE, parseItemsCsv, unitsFor, type ItemCsvRow, type ItemKind } from "@/lib/items";
 import { errorText } from "@/lib/user-error";
-import { addStarterCategories, deleteCategory, deleteItem, importItems, saveCategory, saveItem, setItemActive } from "./item-actions";
+import { addIctBrands, addIctCategories, deleteBrand, deleteCategory, deleteItem, importItems, saveBrand, saveCategory, saveItem, setItemActive } from "./item-actions";
 
 function useRun() {
   const router = useRouter();
@@ -45,6 +45,9 @@ const VAT_OPTIONS = [
 export interface CategoryOption {
   id: number;
   name: string;
+  parentId: number | null;
+  parentName: string | null;
+  isActive: boolean;
   kind: ItemKind;
   unit: string;
   taxCode: string;
@@ -86,7 +89,7 @@ const text = (n: number | null) => (n == null ? "" : String(n));
  * Add or change an item. A trader sees goods fields (brand, part number, stock and serial tracking, reorder level); a
  * service provider a plain service with its rate. Purchase price only for the accounts team.
  */
-export function ItemDialog({ item, categories, business, finance, trigger }: { item?: ItemDraft; categories: CategoryOption[]; business: BusinessType | null; finance: boolean; trigger: React.ReactElement }) {
+export function ItemDialog({ item, categories, brands, business, finance, trigger }: { item?: ItemDraft; categories: CategoryOption[]; brands: string[]; business: BusinessType | null; finance: boolean; trigger: React.ReactElement }) {
   const [open, setOpen] = useState(false);
   const [pending, run] = useRun();
   const start = () => item ?? blank(business);
@@ -133,14 +136,7 @@ export function ItemDialog({ item, categories, business, finance, trigger }: { i
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="it-cat">Category</Label>
-            <NativeSelect id="it-cat" value={f.categoryId ? String(f.categoryId) : ""} onChange={(e) => pickCategory(e.target.value ? Number(e.target.value) : null)}>
-              <NativeSelectOption value="">No category</NativeSelectOption>
-              {categories.map((c) => (
-                <NativeSelectOption key={c.id} value={String(c.id)}>
-                  {c.name}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+            <CategorySelect id="it-cat" categories={categories} value={f.categoryId} onChange={pickCategory} />
           </div>
           {trader && (
             <div className="grid gap-1.5 sm:col-span-2">
@@ -165,7 +161,12 @@ export function ItemDialog({ item, categories, business, finance, trigger }: { i
             <>
               <div className="grid gap-1.5">
                 <Label htmlFor="it-brand">Brand</Label>
-                <Input id="it-brand" value={f.brand} onChange={(e) => set("brand", e.target.value)} maxLength={80} />
+                <Input id="it-brand" list="it-brands" value={f.brand} onChange={(e) => set("brand", e.target.value)} maxLength={80} placeholder="Pick or type a new one" />
+                <datalist id="it-brands">
+                  {brands.map((b) => (
+                    <option key={b} value={b} />
+                  ))}
+                </datalist>
               </div>
               <div className="grid gap-1.5">
                 <Label htmlFor="it-pn">Part number</Label>
@@ -286,85 +287,337 @@ export function ItemRowMenu({ id, name, active }: { id: number; name: string; ac
   );
 }
 
-/** The categories of the item list, kept from the toolbar: add, rename, delete, or the starter set. */
-export function CategoriesPopover({ categories, business }: { categories: CategoryOption[]; business: BusinessType | null }) {
+/**
+ * A category picker: top categories with their sub-categories grouped under them. Picking the top category itself is
+ * allowed (an item that fits no sub-category). Switched-off categories are left out, except the one already picked.
+ */
+export function CategorySelect({ id, categories, value, onChange, empty = "No category" }: { id: string; categories: CategoryOption[]; value: number | null; onChange: (id: number | null) => void; empty?: string }) {
+  const shown = categories.filter((c) => c.isActive || c.id === value);
+  const tops = shown.filter((c) => !c.parentId);
+  return (
+    <NativeSelect id={id} value={value ? String(value) : ""} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}>
+      <NativeSelectOption value="">{empty}</NativeSelectOption>
+      {tops.map((t) => {
+        const subs = shown.filter((c) => c.parentId === t.id);
+        if (!subs.length)
+          return (
+            <NativeSelectOption key={t.id} value={String(t.id)}>
+              {t.name}
+            </NativeSelectOption>
+          );
+        return (
+          <optgroup key={t.id} label={t.name}>
+            <NativeSelectOption value={String(t.id)}>{t.name} (general)</NativeSelectOption>
+            {subs.map((c) => (
+              <NativeSelectOption key={c.id} value={String(c.id)}>
+                {c.name}
+              </NativeSelectOption>
+            ))}
+          </optgroup>
+        );
+      })}
+    </NativeSelect>
+  );
+}
+
+/** A list filter that moves to another address when picked (category, brand). */
+export function FilterSelect({ id, label, value, options }: { id: string; label: string; value: string; options: { href: string; label: string; value: string; indent?: boolean }[] }) {
+  const router = useRouter();
+  return (
+    <NativeSelect
+      id={id}
+      aria-label={label}
+      className="h-7 max-w-52 text-xs"
+      value={value}
+      onChange={(e) => {
+        const o = options.find((x) => x.value === e.target.value);
+        if (o) router.push(o.href);
+      }}
+    >
+      {options.map((o) => (
+        <NativeSelectOption key={o.value} value={o.value}>
+          {o.indent ? `\u00a0\u00a0\u00a0${o.label}` : o.label}
+        </NativeSelectOption>
+      ))}
+    </NativeSelect>
+  );
+}
+
+const flagText = (c: Pick<CategoryOption, "kind" | "unit" | "trackStock" | "trackSerials">) =>
+  c.kind === "service" ? `Service${c.unit ? ` · per ${c.unit}` : ""}` : c.trackSerials ? "Stock · serial numbers" : c.trackStock ? "Stock" : "No stock";
+
+/** Add or change a category: its name, the top category it sits under, and what new items in it start with. */
+export function CategoryDialog({ category, categories, business, trigger, parentId }: { category?: CategoryOption; categories: CategoryOption[]; business: BusinessType | null; trigger: React.ReactElement; parentId?: number }) {
+  const trader = business === "trader";
+  const blankCat = (): CategoryOption => {
+    const parent = categories.find((c) => c.id === parentId);
+    return parent
+      ? { ...parent, id: 0, name: "", parentId: parent.id, parentName: parent.name, isActive: true, items: 0 }
+      : { id: 0, name: "", parentId: null, parentName: null, isActive: true, kind: trader ? "goods" : "service", unit: "", taxCode: "SR", trackStock: trader, trackSerials: false, items: 0 };
+  };
   const [open, setOpen] = useState(false);
   const [pending, run] = useRun();
-  const [name, setName] = useState("");
-  const [editing, setEditing] = useState<{ id: number; name: string } | null>(null);
-  const trader = business === "trader";
+  const [f, setF] = useState<CategoryOption>(() => category ?? blankCat());
+  const hasSubs = !!category && categories.some((c) => c.parentId === category.id);
+  const tops = categories.filter((c) => !c.parentId && c.id !== category?.id);
+  const goods = f.kind === "goods";
   return (
-    <Popover
+    <Dialog
       open={open}
       onOpenChange={(o) => {
-        if (o) {
-          setName("");
-          setEditing(null);
-        }
+        if (o) setF(category ?? blankCat());
         setOpen(o);
       }}
     >
-      <PopoverTrigger render={<Button variant="outline" size="sm" />}>
-        <FolderTree /> Categories
-      </PopoverTrigger>
-      <PopoverContent align="end" className="w-80">
-        <div className="grid max-h-72 gap-0.5 overflow-y-auto">
-          {categories.map((c) =>
-            editing?.id === c.id ? (
-              <form
-                key={c.id}
-                className="flex gap-1"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  run(() => saveCategory({ ...c, kind: c.kind, taxCode: c.taxCode as "SR", name: editing.name }), "Category renamed", () => setEditing(null));
-                }}
-              >
-                <Input className="h-7" autoFocus value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} maxLength={80} />
-                <Button size="sm" type="submit" pending={pending}>
-                  Save
-                </Button>
-              </form>
-            ) : (
-              <div key={c.id} className="group flex items-center gap-1 rounded-md px-1.5 py-1 text-sm hover:bg-muted/60">
-                <span className="min-w-0 flex-1 truncate">{c.name}</span>
-                <span className="text-xs text-muted-foreground tabular-nums">{c.items}</span>
-                <Button variant="ghost" size="icon-xs" aria-label={`Rename ${c.name}`} onClick={() => setEditing({ id: c.id, name: c.name })}>
-                  <Pencil />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={`Delete ${c.name}`}
-                  onClick={() => {
-                    if (confirm(`Delete the category ${c.name}?${c.items ? ` Its ${c.items} item${c.items === 1 ? "" : "s"} stay, without a category.` : ""}`)) run(() => deleteCategory(c.id), "Category deleted");
-                  }}
-                >
-                  <Trash2 />
-                </Button>
-              </div>
-            ),
+      <DialogTrigger render={trigger} />
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{category ? `Category ${category.name}` : "New category"}</DialogTitle>
+          <DialogDescription>New items in it start with these settings; each item can still change them.</DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-1.5 sm:col-span-2">
+            <Label htmlFor="cat-name">Name</Label>
+            <Input id="cat-name" autoFocus value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={80} placeholder="e.g. Business laptops" />
+          </div>
+          <div className="grid gap-1.5 sm:col-span-2">
+            <Label htmlFor="cat-parent">Under</Label>
+            <NativeSelect
+              id="cat-parent"
+              disabled={hasSubs}
+              value={f.parentId ? String(f.parentId) : ""}
+              onChange={(e) => {
+                const pid = e.target.value ? Number(e.target.value) : null;
+                const p = categories.find((c) => c.id === pid);
+                // a new sub-category starts with what its parent presets
+                setF((x) => (p && !category ? { ...x, parentId: pid, kind: p.kind, unit: p.unit, taxCode: p.taxCode, trackStock: p.trackStock, trackSerials: p.trackSerials } : { ...x, parentId: pid }));
+              }}
+            >
+              <NativeSelectOption value="">Nothing: a top category</NativeSelectOption>
+              {tops.map((t) => (
+                <NativeSelectOption key={t.id} value={String(t.id)}>
+                  {t.name}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+            {hasSubs && <span className="text-xs text-muted-foreground">It has sub-categories, so it stays a top category.</span>}
+          </div>
+          {trader && (
+            <div className="grid gap-1.5">
+              <Label htmlFor="cat-kind">Kind</Label>
+              <NativeSelect id="cat-kind" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value as ItemKind, trackStock: e.target.value === "goods" && f.trackStock, trackSerials: e.target.value === "goods" && f.trackSerials })}>
+                <NativeSelectOption value="goods">Goods</NativeSelectOption>
+                <NativeSelectOption value="service">Service</NativeSelectOption>
+              </NativeSelect>
+            </div>
           )}
-          {!categories.length && <p className="px-1.5 py-1 text-sm text-muted-foreground">No categories yet.</p>}
+          <div className="grid gap-1.5">
+            <Label htmlFor="cat-vat">VAT</Label>
+            <NativeSelect id="cat-vat" value={f.taxCode} onChange={(e) => setF({ ...f, taxCode: e.target.value })}>
+              {VAT_OPTIONS.map((o) => (
+                <NativeSelectOption key={o.code} value={o.code}>
+                  {o.label}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="cat-unit">Unit</Label>
+            <Input id="cat-unit" list="cat-units" value={f.unit} onChange={(e) => setF({ ...f, unit: e.target.value })} maxLength={20} placeholder={defaultUnit(f.kind)} />
+            <datalist id="cat-units">
+              {unitsFor(f.kind).map((u) => (
+                <option key={u} value={u} />
+              ))}
+            </datalist>
+          </div>
+          {trader && goods && (
+            <div className="grid gap-2 rounded-lg border p-2.5 sm:col-span-2">
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox checked={f.trackStock} onCheckedChange={(v) => setF((x) => ({ ...x, trackStock: !!v, trackSerials: !!v && x.trackSerials }))} /> Track stock
+              </label>
+              <label className="flex items-center gap-2 text-sm aria-disabled:opacity-50" aria-disabled={!f.trackStock}>
+                <Checkbox disabled={!f.trackStock} checked={f.trackSerials} onCheckedChange={(v) => setF((x) => ({ ...x, trackSerials: !!v }))} /> Serial numbers
+              </label>
+            </div>
+          )}
         </div>
-        <form
-          className="flex gap-1 border-t pt-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            run(() => saveCategory({ name, kind: trader ? "goods" : "service", trackStock: trader }), "Category added", () => setName(""));
-          }}
-        >
-          <Input className="h-8" value={name} onChange={(e) => setName(e.target.value)} placeholder="New category" maxLength={80} aria-label="New category name" />
-          <Button size="sm" type="submit" disabled={!name.trim()} pending={pending}>
-            <Plus /> Add
+        <DialogFooter>
+          <Button
+            pending={pending}
+            disabled={!f.name.trim()}
+            onClick={() =>
+              run(
+                () => saveCategory({ id: category?.id, name: f.name, parentId: f.parentId, kind: f.kind, unit: f.unit, taxCode: f.taxCode as "SR", trackStock: f.trackStock, trackSerials: f.trackSerials, isActive: f.isActive }),
+                category ? "Category saved" : "Category added",
+                () => setOpen(false),
+              )
+            }
+          >
+            {category ? "Save" : "Add category"}
           </Button>
-        </form>
-        {!categories.length && (
-          <Button variant="ghost" size="sm" className="justify-start" pending={pending} onClick={() => run(() => addStarterCategories(), "Starter categories added")}>
-            <Sparkles /> Add starter categories
-          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Items › Categories: the tree, each top category with its sub-categories under it, and what each one presets. */
+export function CategoriesPanel({ categories, business }: { categories: CategoryOption[]; business: BusinessType | null }) {
+  const [pending, run] = useRun();
+  const trader = business === "trader";
+  const tops = categories.filter((c) => !c.parentId);
+  const total = (t: CategoryOption) => t.items + categories.filter((c) => c.parentId === t.id).reduce((n, c) => n + c.items, 0);
+  const row = (c: CategoryOption, sub: boolean) => (
+    <div key={c.id} className={`group flex min-h-9 items-center gap-2 border-b px-2 py-1 text-sm last:border-b-0 ${sub ? "pl-7" : "bg-muted/40 font-medium"} ${c.isActive ? "" : "opacity-60"}`}>
+      <CategoryDialog category={c} categories={categories} business={business} trigger={<button type="button" className="min-w-0 flex-1 truncate text-left hover:underline">{c.name}</button>} />
+      {!c.isActive && <Badge variant="outline">Off</Badge>}
+      <span className="hidden w-40 text-xs font-normal text-muted-foreground sm:block">{flagText(c)}</span>
+      <span className="w-16 text-right text-xs font-normal text-muted-foreground tabular-nums" title="Items in it">
+        {sub ? c.items : total(c)} item{(sub ? c.items : total(c)) === 1 ? "" : "s"}
+      </span>
+      {sub ? (
+        <span className="size-7" />
+      ) : (
+        <CategoryDialog categories={categories} business={business} parentId={c.id} trigger={<Button variant="ghost" size="icon-sm" aria-label={`Add a sub-category under ${c.name}`} title="Add a sub-category"><Plus /></Button>} />
+      )}
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`More for ${c.name}`} disabled={pending} />}>
+          <MoreHorizontal />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onClick={() => run(() => saveCategory({ ...c, taxCode: c.taxCode as "SR", isActive: !c.isActive }), c.isActive ? "Category switched off" : "Category switched on")}>
+            <Power /> {c.isActive ? "Switch off" : "Switch on"}
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            variant="destructive"
+            onClick={() => {
+              if (confirm(`Delete the category ${c.name}?${c.items ? ` Its ${c.items} item${c.items === 1 ? "" : "s"} stay, without a category.` : ""}`)) run(() => deleteCategory(c.id), "Category deleted");
+            }}
+          >
+            <Trash2 /> Delete
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+  return (
+    <div className="grid gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs text-muted-foreground">
+          {tops.length} top categor{tops.length === 1 ? "y" : "ies"}, {categories.length - tops.length} sub-categor{categories.length - tops.length === 1 ? "y" : "ies"}
+        </span>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {trader && (
+            <Button variant="outline" size="sm" pending={pending} onClick={() => run(() => addIctCategories(), "ICT categories checked", (r) => toast.message(`${(r as { added: number }).added} categories added`))}>
+              <Sparkles /> Add the ICT list
+            </Button>
+          )}
+          <CategoryDialog
+            categories={categories}
+            business={business}
+            trigger={
+              <Button size="sm">
+                <Plus /> New category
+              </Button>
+            }
+          />
+        </div>
+      </div>
+      <div className="overflow-hidden rounded-lg border">
+        {tops.map((t) => [row(t, false), ...categories.filter((c) => c.parentId === t.id).map((c) => row(c, true))])}
+        {!tops.length && <p className="p-4 text-sm text-muted-foreground">No categories yet.{trader ? " Add the ICT list for laptops, desktops, networking and the rest, or add your own." : ""}</p>}
+      </div>
+    </div>
+  );
+}
+
+export interface BrandOption {
+  id: number;
+  name: string;
+  isActive: boolean;
+  items: number;
+}
+
+/** Items › Brands: the list items pick from. Renaming one renames it on its items; one in use is switched off, not deleted. */
+export function BrandsPanel({ brands, trader }: { brands: BrandOption[]; trader: boolean }) {
+  const [pending, run] = useRun();
+  const [name, setName] = useState("");
+  const [editing, setEditing] = useState<{ id: number; name: string } | null>(null);
+  return (
+    <div className="grid gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs text-muted-foreground">{brands.length} brand{brands.length === 1 ? "" : "s"}</span>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {trader && (
+            <Button variant="outline" size="sm" pending={pending} onClick={() => run(() => addIctBrands(), "ICT brands checked", (r) => toast.message(`${(r as { added: number }).added} brands added`))}>
+              <Sparkles /> Add the ICT brands
+            </Button>
+          )}
+          <form
+            className="flex gap-1"
+            onSubmit={(e) => {
+              e.preventDefault();
+              run(() => saveBrand({ name }), "Brand added", () => setName(""));
+            }}
+          >
+            <Input className="h-7 w-44" value={name} onChange={(e) => setName(e.target.value)} placeholder="New brand" maxLength={80} aria-label="New brand name" data-no-dirty />
+            <Button size="sm" type="submit" disabled={!name.trim()} pending={pending}>
+              <Plus /> Add
+            </Button>
+          </form>
+        </div>
+      </div>
+      <div className="grid overflow-hidden rounded-lg border sm:grid-cols-2 lg:grid-cols-3">
+        {brands.map((b) =>
+          editing?.id === b.id ? (
+            <form
+              key={b.id}
+              className="flex items-center gap-1 border-b px-2 py-1"
+              onSubmit={(e) => {
+                e.preventDefault();
+                run(() => saveBrand({ id: b.id, name: editing.name, isActive: b.isActive }), "Brand renamed", () => setEditing(null));
+              }}
+            >
+              <Input className="h-7" autoFocus value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} maxLength={80} />
+              <Button size="sm" type="submit" pending={pending}>
+                Save
+              </Button>
+              <Button size="sm" variant="ghost" type="button" onClick={() => setEditing(null)}>
+                Cancel
+              </Button>
+            </form>
+          ) : (
+            <div key={b.id} className={`flex min-h-9 items-center gap-2 border-b px-2 py-1 text-sm ${b.isActive ? "" : "opacity-60"}`}>
+              <span className="min-w-0 flex-1 truncate">{b.name}</span>
+              {!b.isActive && <Badge variant="outline">Off</Badge>}
+              <span className="text-xs text-muted-foreground tabular-nums">{b.items}</span>
+              <DropdownMenu>
+                <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`More for ${b.name}`} disabled={pending} />}>
+                  <MoreHorizontal />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onClick={() => setEditing({ id: b.id, name: b.name })}>
+                    <Pencil /> Rename
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => run(() => saveBrand({ id: b.id, name: b.name, isActive: !b.isActive }), b.isActive ? "Brand switched off" : "Brand switched on")}>
+                    <Power /> {b.isActive ? "Switch off" : "Switch on"}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    variant="destructive"
+                    onClick={() => {
+                      if (confirm(`Delete the brand ${b.name}?`)) run(() => deleteBrand(b.id), "Brand deleted");
+                    }}
+                  >
+                    <Trash2 /> Delete
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          ),
         )}
-      </PopoverContent>
-    </Popover>
+        {!brands.length && <p className="p-4 text-sm text-muted-foreground">No brands yet.{trader ? " Add the ICT brands, or add your own." : ""}</p>}
+      </div>
+    </div>
   );
 }
 
