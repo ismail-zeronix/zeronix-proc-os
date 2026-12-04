@@ -39,7 +39,7 @@ const PRINTING_APPS: AppKey[] = ["sales", "accounts", "projects"];
 export const SETTINGS_SECTIONS: SettingsSection[] = [
   // Admin › Settings: the company
   { key: "company", home: "admin", group: "Company", label: "Company & branding", hint: "Business type, tax number, logo and colours", href: "/admin/settings/company", editBy: "admin", keys: ["quote_trn"] },
-  { key: "hours", home: "admin", group: "Company", label: "Work hours", hint: "Punch-in window, break and days off", href: "/admin/settings/hours", editBy: "admin", keys: ["work_start", "work_end", "work_break_start", "work_break_end", "work_off_days"] },
+  { key: "hours", home: "admin", group: "Company", label: "Work hours", hint: "Punch-in window, break and days off", href: "/admin/settings/hours", editBy: "admin", keys: ["work_start", "work_end", "work_break_start", "work_break_end", "work_off_days", "work_grace_minutes"] },
   { key: "notifications", home: "admin", group: "Company", label: "Notifications", hint: "Alerts, their priorities and the morning email", href: "/admin/settings/notifications", editBy: "admin", keys: ["notify_rules", "notify_digest_from"] },
   { key: "templates", home: "admin", group: "Documents", label: "Templates", hint: "How quotes, invoices and notes look", href: "/admin/settings/templates", editBy: "admin", need: { apps: PRINTING_APPS }, keys: ["doc_style"] },
   { key: "letterhead", home: "admin", group: "Documents", label: "Letterhead", hint: "Contact lines, white logo, signature and stamp", href: "/admin/settings/letterhead", editBy: "admin", need: { apps: PRINTING_APPS } },

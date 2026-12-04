@@ -184,7 +184,7 @@ export async function saveQuoteSettings(input: z.input<typeof quoteSettingsSchem
   revalidatePath("/crm", "layout");
 }
 
-const hm = z.string().regex(/^([01]d|2[0-3]):[0-5]d$/, "Use HH:MM, 24-hour (e.g. 09:30)");
+const hm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM, 24-hour (e.g. 09:30)");
 const workHoursSchema = z
   .object({
     work_start: hm,
@@ -192,6 +192,7 @@ const workHoursSchema = z
     work_break_start: hm,
     work_break_end: hm,
     work_off_days: z.array(z.number().int().min(0).max(6)).max(6),
+    work_grace_minutes: z.number({ message: "Give the grace in minutes" }).int("Give the grace in whole minutes").min(0, "The grace cannot be below 0").max(120, "Keep the grace at 2 hours or less").default(0),
   })
   .refine((d) => d.work_start < d.work_end, "Work must end after it starts.")
   .refine((d) => d.work_break_start < d.work_break_end, "The break must end after it starts.")
@@ -208,6 +209,7 @@ export async function saveWorkHours(input: z.input<typeof workHoursSchema>) {
   await setSetting("work_break_start", d.work_break_start);
   await setSetting("work_break_end", d.work_break_end);
   await setSetting("work_off_days", [...new Set(d.work_off_days)].sort().join(","));
+  await setSetting("work_grace_minutes", String(d.work_grace_minutes));
   revalidatePath("/", "layout");
 }
 

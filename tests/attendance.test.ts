@@ -18,11 +18,21 @@ const at = (hm: string) => parseHm(hm);
 
 describe("work hours", () => {
   it("defaults to 9:30 AM to 9:30 PM with a 2:30 to 4:30 PM break and Sunday off", () => {
-    expect(H).toEqual({ start: 570, end: 1290, breakStart: 870, breakEnd: 990, offDays: [0] });
+    expect(H).toEqual({ start: 570, end: 1290, breakStart: 870, breakEnd: 990, offDays: [0], graceMinutes: 0 });
     expect(formatHm(H.start)).toBe("9:30 AM");
     expect(formatHm(H.end)).toBe("9:30 PM");
     expect(formatHm(H.breakStart)).toBe("2:30 PM");
     expect(formatHm(0)).toBe("12:00 AM");
+  });
+
+  it("gives a punch-in grace: on time up to start + grace, then late; break returns keep their rule", () => {
+    const G = toWorkHours({ ...DEFAULT_HOURS, start: "10:00", grace: "15" });
+    const at = (hm: string) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3));
+    expect(needsReason("in", at("10:15"), false, G)).toBe(false);
+    expect(needsReason("in", at("10:16"), false, G)).toBe(true);
+    expect(needsReason("in", at("16:31"), false, G)).toBe(true); // late back from break: no grace there
+    expect(toWorkHours({ ...DEFAULT_HOURS, grace: "500" }).graceMinutes).toBe(0);
+    expect(toWorkHours({ ...DEFAULT_HOURS, grace: "x" }).graceMinutes).toBe(0);
   });
 
   it("falls back to the defaults for bad times and allows no off days", () => {

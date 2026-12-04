@@ -190,7 +190,7 @@ function ReasonDialog({
           <DialogTitle>{kind === "in" ? "Why are you punching in late?" : "Why are you leaving during work hours?"}</DialogTitle>
           <DialogDescription>
             Work hours are {formatHm(hours.start)} to {formatHm(hours.end)}, break {formatHm(hours.breakStart)} to{" "}
-            {formatHm(hours.breakEnd)}.
+            {formatHm(hours.breakEnd)}.{kind === "in" && hours.graceMinutes > 0 ? ` Punching in by ${formatHm(hours.start + hours.graceMinutes)} counts as on time.` : ""}
           </DialogDescription>
         </DialogHeader>
         <form

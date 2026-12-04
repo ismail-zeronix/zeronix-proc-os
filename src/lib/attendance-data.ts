@@ -23,6 +23,7 @@ export const workHours = cache(async (): Promise<WorkHours> => {
     breakStart: s.work_break_start,
     breakEnd: s.work_break_end,
     offDays: s.work_off_days,
+    grace: s.work_grace_minutes,
   });
 });
 

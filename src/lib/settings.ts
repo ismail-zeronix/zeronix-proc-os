@@ -24,6 +24,8 @@ export const SETTING_DEFAULTS = {
   work_break_start: DEFAULT_HOURS.breakStart,
   work_break_end: DEFAULT_HOURS.breakEnd,
   work_off_days: DEFAULT_HOURS.offDays,
+  /** Punch in up to this many minutes after the start and it still counts as on time (0-120). */
+  work_grace_minutes: "15",
   /** Sales routine team targets (lib/routine.ts): JSON {callsDay, prospectsDay, leadsWeek, quotesWeek}; "{}" = the defaults. */
   sales_targets: "{}",
   /** Sales routine: ask each salesman "what have you done?" every this many working minutes while punched in (0 = never). */

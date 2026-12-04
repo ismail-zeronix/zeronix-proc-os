@@ -12,6 +12,8 @@ export interface WorkHours {
   breakEnd: number;
   /** Weekdays with no work, 0 = Sunday … 6 = Saturday. */
   offDays: number[];
+  /** Minutes after the start a punch-in still counts as on time (a full day, no reason asked). */
+  graceMinutes: number;
 }
 
 export const DEFAULT_HOURS = {
@@ -38,7 +40,13 @@ export function formatHm(minutes: number): string {
   return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
 }
 
-export function toWorkHours(s: { start: string; end: string; breakStart: string; breakEnd: string; offDays: string }): WorkHours {
+/** The grace a setting holds: whole minutes from 0 to 120, anything else 0. */
+export function parseGrace(v: string | undefined): number {
+  const n = Number((v ?? "").trim());
+  return Number.isInteger(n) && n >= 0 && n <= 120 ? n : 0;
+}
+
+export function toWorkHours(s: { start: string; end: string; breakStart: string; breakEnd: string; offDays: string; grace?: string }): WorkHours {
   const pick = (v: string, d: string) => (Number.isNaN(parseHm(v)) ? parseHm(d) : parseHm(v));
   return {
     start: pick(s.start, DEFAULT_HOURS.start),
@@ -51,6 +59,7 @@ export function toWorkHours(s: { start: string; end: string; breakStart: string;
           .map((x) => Number(x.trim()))
           .filter((n) => Number.isInteger(n) && n >= 0 && n <= 6)
       : [],
+    graceMinutes: parseGrace(s.grace),
   };
 }
 
@@ -76,12 +85,13 @@ function inBreak(min: number, h: WorkHours) {
 
 /**
  * Does this punch need a reason?
- * In: after the start time, unless it is during the break (coming back from break on time) or an off day.
+ * In: after the start time plus the grace minutes, unless it is during the break (coming back from break on time) or
+ * an off day.
  * Out: inside working hours, unless it is during the break or an off day.
  */
 export function needsReason(kind: "in" | "out", min: number, offDay: boolean, h: WorkHours): boolean {
   if (offDay || inBreak(min, h)) return false;
-  if (kind === "in") return min > h.start;
+  if (kind === "in") return min > h.start + (h.graceMinutes ?? 0);
   return min >= h.start && min < h.end;
 }
 

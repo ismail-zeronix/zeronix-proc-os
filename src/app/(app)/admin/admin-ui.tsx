@@ -448,12 +448,23 @@ function AddUserDialog({ run, pending, founderSwitch }: { run: ReturnType<typeof
 
 const WEEK = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
+/** "Punch in by 10:15 for a full day" from the start time and the grace typed. */
+function graceHint(start: string, grace: string): string {
+  const [h, m] = start.split(":").map(Number);
+  const g = Number(grace);
+  if (!Number.isFinite(h) || !Number.isFinite(m) || !Number.isInteger(g) || g < 0 || g > 120) return "0 to 120 minutes";
+  const t = h * 60 + m + g;
+  const hm = `${String(Math.floor(t / 60) % 24).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
+  return g ? `Punch in by ${hm} for a full day` : "No grace: late right after the start";
+}
+
 /** Punch in / out rules: when work starts and ends, the fixed break, and weekly off days. */
 export function WorkHoursSettings({
   settings,
 }: {
-  settings: { work_start: string; work_end: string; work_break_start: string; work_break_end: string; work_off_days: string };
+  settings: { work_start: string; work_end: string; work_break_start: string; work_break_end: string; work_off_days: string; work_grace_minutes: string };
 }) {
+  const [grace, setGrace] = useState(settings.work_grace_minutes);
   const [f, setF] = useState({
     work_start: settings.work_start,
     work_end: settings.work_end,
@@ -476,8 +487,8 @@ export function WorkHoursSettings({
       <CardHeader>
         <CardTitle>Work hours</CardTitle>
         <CardDescription>
-          Everyone punches in before using the portal. Punching in after the start, or out before the end (outside the break), asks
-          for a reason. UAE time.
+          Everyone punches in before using the portal. Punching in after the start plus the grace, or out before the end
+          (outside the break), asks for a reason and marks the day late. UAE time, 24-hour.
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
@@ -488,6 +499,13 @@ export function WorkHoursSettings({
               <Input id={`wh-${k}`} type="time" value={f[k]} onChange={set(k)} />
             </div>
           ))}
+        </div>
+        <div className="grid max-w-md gap-1.5">
+          <Label htmlFor="wh-grace">Grace for punching in (minutes)</Label>
+          <div className="flex items-center gap-2">
+            <Input id="wh-grace" type="number" inputMode="numeric" min={0} max={120} step={1} className="w-24 text-right" value={grace} onChange={(e) => setGrace(e.target.value)} />
+            <span className="text-xs text-muted-foreground">{graceHint(f.work_start, grace)}</span>
+          </div>
         </div>
         <div className="grid gap-1.5">
           <Label>Weekly off days</Label>
@@ -504,7 +522,7 @@ export function WorkHoursSettings({
           </div>
         </div>
         <div>
-          <Button pending={pending} onClick={() => run(() => saveWorkHours({ ...f, work_off_days: off }), "Work hours saved")}>
+          <Button pending={pending} onClick={() => run(() => saveWorkHours({ ...f, work_off_days: off, work_grace_minutes: Number(grace) }), "Work hours saved")}>
             Save
           </Button>
         </div>

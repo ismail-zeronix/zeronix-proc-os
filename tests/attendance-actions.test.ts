@@ -135,4 +135,37 @@ describe.skipIf(!live)("punch in / out (needs the dev database)", () => {
     await A.clearAbsence({ userId: other, day: "2026-10-19" });
     expect((await D.monthAttendance(other, "2026-10")).cells.find((c) => c.day === "2026-10-19")!.status).toBe("absent");
   });
+  it("lets an admin save 24-hour work hours with a punch-in grace, and a punch inside the grace is on time", async () => {
+    const keys = ["work_start", "work_end", "work_break_start", "work_break_end", "work_off_days", "work_grace_minutes"];
+    const saved = await db.select().from(schema.settings).where(inArray(schema.settings.key, keys));
+    const Adm = await import("@/app/(app)/admin/actions");
+    try {
+      // an admin is punched in to use the portal; that punch goes before the grace check below
+      clock("08:00", "2026-10-22");
+      await db.insert(schema.attendancePunches).values({ userId: boss, day: "2026-10-22", inAt: new Date() });
+      await as(boss, "admin");
+      await expect(Adm.saveWorkHours({ work_start: "10:00 AM", work_end: "21:30", work_break_start: "14:30", work_break_end: "16:30", work_off_days: [0], work_grace_minutes: 15 })).rejects.toThrow(/HH:MM/);
+      await expect(Adm.saveWorkHours({ work_start: "10:00", work_end: "21:30", work_break_start: "14:30", work_break_end: "16:30", work_off_days: [0], work_grace_minutes: 200 })).rejects.toThrow(/2 hours or less/);
+      await Adm.saveWorkHours({ work_start: "10:00", work_end: "21:30", work_break_start: "14:30", work_break_end: "16:30", work_off_days: [0], work_grace_minutes: 15 });
+      const after = await db.select().from(schema.settings).where(inArray(schema.settings.key, ["work_start", "work_grace_minutes"]));
+      expect(Object.fromEntries(after.map((r) => [r.key, r.value]))).toEqual({ work_start: "10:00", work_grace_minutes: "15" });
+      // 10:15 is inside the grace: no reason, a full day
+      await db.delete(schema.attendancePunches).where(eq(schema.attendancePunches.userId, boss));
+      clock("10:15", "2026-10-22");
+      await A.punchIn({ reason: "" });
+      const [row] = await db.select().from(schema.attendancePunches).where(eq(schema.attendancePunches.userId, boss));
+      expect(row.late).toBe(false);
+      const month = await D.monthAttendance(boss, "2026-10");
+      expect(month.cells.find((c) => c.day === "2026-10-22")!.status).toBe("present");
+      // the next day, 10:16 is past it
+      await db.delete(schema.attendancePunches).where(eq(schema.attendancePunches.userId, boss));
+      clock("10:16", "2026-10-23");
+      await expect(A.punchIn({ reason: "" })).rejects.toThrow(/late/i);
+    } finally {
+      await db.delete(schema.settings).where(inArray(schema.settings.key, keys));
+      if (saved.length) await db.insert(schema.settings).values(saved);
+      const { settingsChanged } = await import("@/lib/settings");
+      await settingsChanged(db as never);
+    }
+  });
 });
