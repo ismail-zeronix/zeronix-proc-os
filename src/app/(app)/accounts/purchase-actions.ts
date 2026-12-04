@@ -7,7 +7,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db, schema } from "@/db";
 import { audit } from "@/lib/audit";
-import { assertFinance } from "@/lib/auth/session";
+import { assertFinance, requireAdmin } from "@/lib/auth/session";
+import { assertEditableDates, assertNoStockMoves, notifyDecided, recordRevision } from "@/lib/doc-edit";
 import { dubaiToday } from "@/lib/dates";
 import { nextSeq } from "@/lib/doc-numbers";
 import { checkPaymentAmount, dueDateFor, yearNumber } from "@/lib/invoicing";
@@ -16,7 +17,7 @@ import { purchaseTaxCode } from "@/lib/ledger/rules";
 import { PURCHASE_TAX_CODES } from "@/lib/tax/doc-tax";
 import { openBills, supplierAdvances } from "@/lib/purchases-data";
 import { fromMinor, sumMinor, toMinor } from "@/lib/money";
-import { money, round2 } from "@/lib/quotation";
+import { longDay, money, round2 } from "@/lib/quotation";
 import { assertInLedgerPeriod, assertOpeningDate, assertOpeningOpen, pickPaymentAccount, postBillDoc, postSupplierAllocationDoc, postSupplierAllocationRemoved, postSupplierPaymentDoc, reverseDocument, reverseSupplierPayment } from "@/lib/ledger/documents";
 import { currentOrgId, setTxOrg } from "@/lib/org";
 import { lineItems } from "@/lib/items-check";
@@ -510,6 +511,210 @@ export async function voidBill(billId: number, reason: string) {
     return { billId, supplierId: b.supplierId, orderId: b.orderId, dealId: b.dealId };
   });
   refresh(r);
+}
+
+/* ---------- edits by an admin (lib/doc-edit.ts): same number, reversed as an edit and posted again ---------- */
+
+const editSchema = z.object({
+  reason: z.string().trim().min(3, "Say why it is changed").max(300),
+  requestId: id.nullable().optional(),
+});
+
+const lineText = (l: { description: string; qty: number; unitCost: number; taxCode: string }) => `${l.description} · ${l.qty} × ${money(l.unitCost)} · ${l.taxCode}`;
+
+/** What a bill or expense says, for its History. */
+async function billSnapshot(tx: Tx, b: typeof schema.bills.$inferSelect) {
+  const lines = await tx.select().from(schema.billItems).where(eq(schema.billItems.billId, b.id)).orderBy(asc(schema.billItems.position), asc(schema.billItems.id));
+  const [s] = b.supplierId ? await tx.select({ name: schema.suppliers.name }).from(schema.suppliers).where(eq(schema.suppliers.id, b.supplierId)) : [];
+  return { supplier: s?.name ?? b.paidTo, supplierRef: b.supplierRef, billDate: b.billDate, termsDays: b.termsDays, dueDate: b.dueDate, category: categoryLabel(b.category), lines: lines.map(lineText), subtotal: b.subtotal, vatAmount: b.vatAmount, total: b.total, notes: b.notes };
+}
+
+/** A bill or expense: refused once it is void, has a debit note or moved stock items, or its days are closed. */
+async function lockForEdit(tx: Tx, orgId: number, billId: number, days: string[]) {
+  const [b] = await tx.select().from(schema.bills).where(eq(schema.bills.id, billId)).for("update");
+  if (!b) throw new UserError("That bill no longer exists.");
+  if (b.status === "void") throw new UserError("This is voided: it cannot be edited.");
+  if (b.kind === "opening") throw new UserError("An opening bill from Zoho is not edited: void it and enter it again.");
+  if (b.creditedTotal > 0) throw new UserError("This bill has a debit note. Edits would no longer match it: issue another debit note instead.");
+  const sourceType = b.kind === "expense" ? "expense" : "bill";
+  await assertNoStockMoves(tx, orgId, sourceType, b.id, b.number);
+  await assertEditableDates(tx, orgId, [b.billDate, ...days]);
+  return { b, sourceType };
+}
+
+const billEditSchema = billSchema.omit({ kind: true }).extend(editSchema.shape);
+export type BillEditInput = z.input<typeof billEditSchema>;
+
+/**
+ * An admin corrects a saved supplier bill: supplier, their number, dates, category, the sale it was for, lines and VAT.
+ * What it posted (and any cost already moved to cost of goods sold) is reversed as an edit and posted again.
+ */
+export async function updateBill(billId: number, input: BillEditInput) {
+  const me = await requireAdmin();
+  const d = parseInput(billEditSchema, input);
+  if (d.billDate > dubaiToday()) throw new UserError("The bill date cannot be in the future.");
+  if (!d.supplierRef) throw new UserError("Enter the supplier's invoice number, so the same bill is never entered twice.");
+  const sale = await saleLink(d.orderId, d.invoiceId);
+  const coded = d.lines.map((l) => ({ ...l, taxCode: l.taxCode ?? purchaseTaxCode(d.vatPct) }));
+  const t = billTax(coded, d.vatAmount);
+  if (t.total <= 0) throw new UserError("The bill total must be above zero.");
+  const orgId = await currentOrgId();
+
+  const r = await db.transaction(async (tx) => {
+    await setTxOrg(tx, orgId);
+    const { b } = await lockForEdit(tx, orgId, billId, [d.billDate]);
+    if (b.kind !== "bill") throw new UserError("This is an expense: edit it as an expense.");
+    const [supplier] = await tx.select({ id: schema.suppliers.id, name: schema.suppliers.name }).from(schema.suppliers).where(eq(schema.suppliers.id, d.supplierId));
+    if (!supplier) throw new UserError("That supplier no longer exists.");
+    const a = schema.supplierPaymentAllocations;
+    const allocs = await tx.select({ amount: a.amount, appliedOn: a.appliedOn }).from(a).where(and(eq(a.billId, b.id), isNull(a.voidedAt)));
+    if (d.supplierId !== b.supplierId && allocs.length) throw new UserError("Payments are set against this bill: take them off before changing the supplier.");
+    const paid = fromMinor(sumMinor(allocs.map((x) => toMinor(x.amount))));
+    if (toMinor(t.total) < toMinor(paid)) throw new UserError(`${money(paid)} is already paid on this bill, more than the new total of ${money(t.total)}. Take a payment off the bill first.`);
+    const early = allocs.find((x) => x.appliedOn < d.billDate);
+    if (early) throw new UserError(`A payment on it is dated ${longDay(early.appliedOn)}, before the new bill date.`);
+    const [dup] = await tx
+      .select({ number: schema.bills.number })
+      .from(schema.bills)
+      .where(and(eq(schema.bills.supplierId, d.supplierId), eq(schema.bills.supplierRef, d.supplierRef), ne(schema.bills.status, "void"), ne(schema.bills.id, b.id)));
+    if (dup) throw new UserError(`${supplier.name} invoice ${d.supplierRef} is already entered as ${dup.number}.`);
+
+    const before = await billSnapshot(tx, b);
+    const [updated] = await tx
+      .update(schema.bills)
+      .set({ supplierId: d.supplierId, supplierRef: d.supplierRef, billDate: d.billDate, termsDays: d.termsDays, dueDate: dueDateFor(d.billDate, d.termsDays), category: d.category, orderId: sale?.orderId ?? null, invoiceId: sale?.invoiceId ?? null, dealId: sale?.dealId ?? null, vatPct: t.vatPct, subtotal: t.subtotal, vatAmount: t.vat, total: t.total, notes: d.notes })
+      .where(eq(schema.bills.id, b.id))
+      .returning();
+    await tx.delete(schema.billItems).where(eq(schema.billItems.billId, b.id));
+    await lineItems(tx, coded.map((l) => l.itemId), orgId);
+    await tx.insert(schema.billItems).values(coded.map((l, i) => ({ billId: b.id, position: i, description: l.description, qty: l.qty, unitCost: round2(l.unitCost), taxCode: l.taxCode, itemId: l.itemId ?? null, serials: l.itemId ? (l.serials ?? []) : [] })));
+
+    await reverseDocument(tx, orgId, "bill", b.id, `bill ${b.number} edited: ${d.reason}`, me.id, { edit: true });
+    await postBillDoc(tx, orgId, b.id, me.id);
+    const done = await recordRevision(tx, { orgId, userId: me.id, docType: "bill", docId: b.id, docNumber: b.number, reason: d.reason, before, after: await billSnapshot(tx, updated), requestId: d.requestId });
+    return { b, done };
+  });
+  if (r.done.request) await notifyDecided({ requestId: r.done.request.id, requestedBy: r.done.request.requestedBy, docType: "bill", docId: billId, docNumber: r.b.number, approved: true, actorId: me.id });
+  refresh({ billId, supplierId: d.supplierId, orderId: sale?.orderId ?? r.b.orderId, dealId: sale?.dealId ?? r.b.dealId });
+  if (r.b.supplierId && r.b.supplierId !== d.supplierId) refresh({ supplierId: r.b.supplierId });
+  return { id: billId, number: r.b.number };
+}
+
+const expenseEditSchema = expenseSchema.extend(editSchema.shape);
+export type ExpenseEditInput = z.input<typeof expenseEditSchema>;
+
+/** An admin corrects an expense and its own payment together: date, who, what for, amount, VAT, cash or bank. */
+export async function updateExpense(billId: number, input: ExpenseEditInput) {
+  const me = await requireAdmin();
+  const d = parseInput(expenseEditSchema, input);
+  if (d.paidOn > dubaiToday()) throw new UserError("The date cannot be in the future.");
+  if (!d.supplierId && !d.paidTo) throw new UserError("Say who was paid: pick a supplier or type a name.");
+  if (d.method === "bank" && !d.reference) throw new UserError("Add the bank reference (transfer number) so the payment can be found on the statement.");
+  const sale = await saleLink(d.orderId, d.invoiceId);
+  const lines = [{ description: d.description, qty: 1, unitCost: d.amount, taxCode: d.taxCode ?? purchaseTaxCode(d.vatPct) }];
+  const t = billTax(lines);
+  const orgId = await currentOrgId();
+
+  const r = await db.transaction(async (tx) => {
+    await setTxOrg(tx, orgId);
+    const { b } = await lockForEdit(tx, orgId, billId, [d.paidOn]);
+    if (b.kind !== "expense") throw new UserError("This is a supplier bill: edit it as a bill.");
+    const supplier = d.supplierId ? (await tx.select({ id: schema.suppliers.id, name: schema.suppliers.name }).from(schema.suppliers).where(eq(schema.suppliers.id, d.supplierId)))[0] : null;
+    if (d.supplierId && !supplier) throw new UserError("That supplier no longer exists.");
+    const a = schema.supplierPaymentAllocations;
+    const [alloc] = await tx.select().from(a).where(and(eq(a.billId, b.id), isNull(a.voidedAt)));
+    const before = await billSnapshot(tx, b);
+    const [voucherBefore] = alloc ? await tx.select().from(schema.supplierPayments).where(eq(schema.supplierPayments.id, alloc.paymentId)) : [];
+
+    const [updated] = await tx
+      .update(schema.bills)
+      .set({ supplierId: supplier?.id ?? null, paidTo: supplier ? "" : d.paidTo, billDate: d.paidOn, dueDate: d.paidOn, category: d.category, orderId: sale?.orderId ?? null, invoiceId: sale?.invoiceId ?? null, dealId: sale?.dealId ?? null, vatPct: t.vatPct, subtotal: t.subtotal, vatAmount: t.vat, total: t.total, notes: d.notes })
+      .where(eq(schema.bills.id, b.id))
+      .returning();
+    await tx.delete(schema.billItems).where(eq(schema.billItems.billId, b.id));
+    await tx.insert(schema.billItems).values(lines.map((l, i) => ({ billId: b.id, position: i, description: l.description, qty: l.qty, unitCost: round2(l.unitCost), taxCode: l.taxCode })));
+    // its own payment voucher follows (the expense's entry carries the payment)
+    const bankAccountId = await pickPaymentAccount(tx, orgId, d.bankAccountId, d.method);
+    if (alloc) {
+      await tx.update(schema.supplierPayments).set({ supplierId: supplier?.id ?? null, paidTo: supplier ? "" : d.paidTo, paidOn: d.paidOn, amount: t.total, method: d.method, bankAccountId, reference: d.reference }).where(eq(schema.supplierPayments.id, alloc.paymentId));
+      await tx.update(a).set({ amount: t.total, appliedOn: d.paidOn }).where(eq(a.id, alloc.id));
+    }
+
+    await reverseDocument(tx, orgId, "expense", b.id, `expense ${b.number} edited: ${d.reason}`, me.id, { edit: true });
+    await postBillDoc(tx, orgId, b.id, me.id);
+    const pay = (v: { method: string; reference: string } | undefined) => (v ? `${v.method === "cash" ? "Cash" : "Bank transfer"}${v.reference ? ` (${v.reference})` : ""}` : "");
+    const done = await recordRevision(tx, {
+      orgId,
+      userId: me.id,
+      docType: "expense",
+      docId: b.id,
+      docNumber: b.number,
+      reason: d.reason,
+      before: { ...before, method: pay(voucherBefore) },
+      after: { ...(await billSnapshot(tx, updated)), method: pay(d) },
+      requestId: d.requestId,
+    });
+    return { b, done };
+  });
+  if (r.done.request) await notifyDecided({ requestId: r.done.request.id, requestedBy: r.done.request.requestedBy, docType: "expense", docId: billId, docNumber: r.b.number, approved: true, actorId: me.id });
+  refresh({ billId, supplierId: d.supplierId ?? r.b.supplierId, orderId: sale?.orderId ?? r.b.orderId, dealId: sale?.dealId ?? r.b.dealId });
+  return { id: billId, number: r.b.number };
+}
+
+const voucherEditSchema = paySchema.extend(editSchema.shape);
+export type VoucherEditInput = z.input<typeof voucherEditSchema>;
+
+/**
+ * An admin corrects a saved payment to a supplier: date, amount, cash or bank, account, reference, note. What it paid
+ * stays; the amount cannot go below that. An expense's own payment is edited with the expense.
+ */
+export async function updateSupplierPayment(paymentId: number, input: VoucherEditInput) {
+  const me = await requireAdmin();
+  const d = parseInput(voucherEditSchema, input);
+  if (d.paidOn > dubaiToday()) throw new UserError("The payment date cannot be in the future.");
+  if (d.method === "bank" && !d.reference) throw new UserError("Add the bank reference (transfer number) so the payment can be found on the statement.");
+  const amount = round2(d.amount);
+  const orgId = await currentOrgId();
+  const a = schema.supplierPaymentAllocations;
+
+  const r = await db.transaction(async (tx) => {
+    await setTxOrg(tx, orgId);
+    const [p] = await tx.select().from(schema.supplierPayments).where(eq(schema.supplierPayments.id, paymentId)).for("update");
+    if (!p) throw new UserError("That payment no longer exists.");
+    if (p.voidedAt) throw new UserError("This payment was voided: it cannot be edited.");
+    await assertEditableDates(tx, orgId, [p.paidOn, d.paidOn]);
+    const allocs = await tx
+      .select({ id: a.id, amount: a.amount, appliedOn: a.appliedOn, voidedAt: a.voidedAt, billNumber: schema.bills.number, billDate: schema.bills.billDate, kind: schema.bills.kind, billId: schema.bills.id })
+      .from(a)
+      .innerJoin(schema.bills, eq(schema.bills.id, a.billId))
+      .where(eq(a.paymentId, p.id));
+    if (allocs.some((x) => x.kind === "expense")) throw new UserError("This is the payment of an expense: edit the expense itself.");
+    if (allocs.some((x) => x.voidedAt)) throw new UserError("Part of this payment was taken off a bill, so it cannot be edited. Void it and enter it again.");
+    const sameDay = allocs.filter((x) => x.appliedOn === p.paidOn);
+    const tooLate = allocs.filter((x) => x.appliedOn !== p.paidOn).find((x) => x.appliedOn <= d.paidOn);
+    if (tooLate) throw new UserError(`Part of it was applied to ${tooLate.billNumber} on ${longDay(tooLate.appliedOn)}: the payment must stay dated before that.`);
+    const beforeBill = sameDay.find((x) => d.paidOn < x.billDate);
+    if (beforeBill) throw new UserError(`The payment date cannot be before the date of bill ${beforeBill.billNumber}.`);
+    const [{ refunded }] = await tx.select({ refunded: sql<number>`coalesce(sum(${schema.advanceRefunds.amount}), 0)::float` }).from(schema.advanceRefunds).where(and(eq(schema.advanceRefunds.supplierPaymentId, p.id), isNull(schema.advanceRefunds.voidedAt)));
+    const used = fromMinor(sumMinor(allocs.map((x) => toMinor(x.amount))) + toMinor(refunded));
+    if (toMinor(amount) < toMinor(used)) throw new UserError(`${money(used)} of this payment is already set against bills or refunded: the amount cannot be less.`);
+
+    const bankAccountId = await pickPaymentAccount(tx, orgId, d.bankAccountId, d.method);
+    const accountName = async (bid: number | null) => (bid ? ((await tx.select({ name: schema.bankAccounts.name }).from(schema.bankAccounts).where(eq(schema.bankAccounts.id, bid)))[0]?.name ?? "") : "");
+    const snap = async (x: { paidOn: string; amount: number; method: string; bankAccountId: number | null; reference: string; notes: string }) => ({ paidOn: x.paidOn, amount: x.amount, method: x.method === "cash" ? "Cash" : "Bank transfer", bankAccount: await accountName(x.bankAccountId), reference: x.reference, notes: x.notes });
+    const before = await snap(p);
+    await tx.update(schema.supplierPayments).set({ paidOn: d.paidOn, amount, method: d.method, bankAccountId, reference: d.reference, notes: d.notes }).where(eq(schema.supplierPayments.id, p.id));
+    if (sameDay.length && d.paidOn !== p.paidOn) await tx.update(a).set({ appliedOn: d.paidOn }).where(inArray(a.id, sameDay.map((x) => x.id)));
+
+    await reverseDocument(tx, orgId, "supplier_payment", p.id, `payment ${p.number} edited: ${d.reason}`, me.id, { edit: true });
+    await postSupplierPaymentDoc(tx, orgId, p.id, me.id);
+    const done = await recordRevision(tx, { orgId, userId: me.id, docType: "supplier_payment", docId: p.id, docNumber: p.number, reason: d.reason, before, after: await snap({ ...d, amount, bankAccountId }), requestId: d.requestId });
+    return { p, allocs, done };
+  });
+  if (r.done.request) await notifyDecided({ requestId: r.done.request.id, requestedBy: r.done.request.requestedBy, docType: "supplier_payment", docId: paymentId, docNumber: r.p.number, approved: true, actorId: me.id });
+  refresh({ supplierId: r.p.supplierId });
+  for (const x of r.allocs) refresh({ billId: x.billId });
+  return { id: paymentId, number: r.p.number };
 }
 
 const supplierBillingSchema = z.object({

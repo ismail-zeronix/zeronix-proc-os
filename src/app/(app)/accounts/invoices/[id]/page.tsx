@@ -1,6 +1,6 @@
 import { FileMinus, Pencil, Plus, Printer, ReceiptText } from "lucide-react";
-import { ChangeRequestStrip, HistoryButton, RequestChangeButton } from "@/components/doc-change-ui";
-import { docChangeState } from "@/lib/doc-edit";
+import { ChangeRequestStrip, HistoryButton, NoteEditDialog, RequestChangeButton } from "@/components/doc-change-ui";
+import { docChangeState, notesEditState } from "@/lib/doc-edit";
 import Link from "next/link";
 import { BackButton } from "@/components/back-button";
 import { notFound } from "next/navigation";
@@ -58,6 +58,10 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
     opening || !access.trader ? Promise.resolve({}) : noteStockLines(orgId, "invoice", inv.id),
     docChangeState("invoice", inv.id, user.id),
   ]);
+  const sp = await searchParams;
+  const notes = inv.credits.length ? await notesEditState("credit_note", inv.id, inv.status !== "cancelled", user.id) : {};
+  const noteId = Number(sp.note) || 0;
+  const noteRequest = Number(sp.request) || 0;
   const s = inv.state;
   const live = inv.payments.filter((p) => !p.voidedAt);
 
@@ -97,13 +101,17 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
             valueLeft={round2(inv.total - inv.creditedTotal)}
             paid={s.paid}
             soldCost={soldCost}
-            defaultOpen={(await searchParams).credit === "1"}
+            defaultOpen={sp.credit === "1"}
           />
         )}
         {inv.status !== "cancelled" && <CancelInvoiceButton invoiceId={inv.id} number={inv.number} opening={opening} />}
       </div>
 
       <ChangeRequestStrip requests={changes.requests} isAdmin={isAdmin} number={inv.number} editPath={editable ? `/accounts/invoices/${inv.id}/edit` : null} />
+      {inv.credits.map((n) => {
+        const ns = notes[n.id];
+        return ns?.requests.length ? <ChangeRequestStrip key={n.id} requests={ns.requests} isAdmin={isAdmin} number={n.number} editPath={ns.editable ? `/accounts/invoices/${inv.id}?note=${n.id}` : null} /> : null;
+      })}
       {advances.length > 0 && (
         <p className="rounded-lg border bg-muted/40 px-3 py-2 text-sm">
           {inv.customerName} has {money(advances.reduce((n, a) => n + a.left, 0))} paid in advance. {s.balance > 0 && inv.status !== "cancelled" ? "Use Apply advance to set it against this invoice" : "Set it against another invoice"}{inv.credits.length > 0 ? ", or use Refund to hand it back." : "."}
@@ -189,6 +197,16 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
                     <Button variant="ghost" size="icon-sm" nativeButton={false} render={<Link href={`/print/invoice/${inv.id}?doc=credit&cn=${c.id}`} target="_blank" />} aria-label={`Credit note ${c.number}`} title="Credit note">
                       <FileMinus />
                     </Button>
+                    {notes[c.id] && <HistoryButton revisions={notes[c.id].revisions} />}
+                    {notes[c.id]?.editable && isAdmin && (
+                      <NoteEditDialog
+                        party="customer"
+                        note={{ id: c.id, number: c.number, issueDate: c.issueDate, eventDate: notes[c.id].eventDate, reason: c.reason, supplierRef: notes[c.id].supplierRef, total: c.total, lines: notes[c.id].lines }}
+                        request={noteId === c.id ? (notes[c.id].requests.find((r) => r.id === noteRequest) ?? null) : null}
+                        defaultOpen={noteId === c.id && notes[c.id].requests.some((r) => r.id === noteRequest)}
+                      />
+                    )}
+                    {notes[c.id]?.editable && !isAdmin && <RequestChangeButton compact docType="credit_note" docId={c.id} number={c.number} />}
                   </li>
                 ))}
               </ul>

@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { updateReceipt } from "@/app/(app)/accounts/actions";
+import { updateSupplierPayment } from "@/app/(app)/accounts/purchase-actions";
+import { updateCreditNote, updateDebitNote } from "@/app/(app)/accounts/note-actions";
 import { rejectChange, requestChange, withdrawChange } from "@/app/(app)/accounts/change-actions";
 import { AccountPicker, pickedAccount, type BankOption } from "@/components/account-picker";
 import { Button } from "@/components/ui/button";
@@ -229,8 +231,12 @@ export interface ReceiptForEdit {
   notes: string;
 }
 
-/** An admin corrects a saved receipt (updateReceipt). What it paid stays; the amount cannot go below that. */
-export function ReceiptEditDialog({ receipt, accounts, request = null, defaultOpen = false, compact = true }: { receipt: ReceiptForEdit; accounts: BankOption[]; request?: { id: number; note: string; byName: string | null } | null; defaultOpen?: boolean; compact?: boolean }) {
+/**
+ * An admin corrects a saved payment: a customer receipt (updateReceipt) or a payment made to a supplier
+ * (updateSupplierPayment). What it paid stays; the amount cannot go below that.
+ */
+export function ReceiptEditDialog({ receipt, accounts, request = null, defaultOpen = false, compact = true, party = "customer" }: { receipt: ReceiptForEdit; accounts: BankOption[]; request?: { id: number; note: string; byName: string | null } | null; defaultOpen?: boolean; compact?: boolean; party?: "customer" | "supplier" }) {
+  const save = party === "supplier" ? updateSupplierPayment : updateReceipt;
   const [open, setOpen] = useState(defaultOpen);
   const blank = () => ({ paidOn: receipt.paidOn, amount: String(receipt.amount), method: receipt.method, reference: receipt.reference, notes: receipt.notes, reason: request ? `As asked by ${request.byName ?? "a colleague"}: ${request.note}`.slice(0, 300) : "" });
   const [f, setF] = useState(blank);
@@ -255,7 +261,7 @@ export function ReceiptEditDialog({ receipt, accounts, request = null, defaultOp
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Edit {receipt.number}</DialogTitle>
-          <DialogDescription>Keeps its number. The ledger entry is reversed and posted again. To change which invoices it pays, take it off or apply it from the invoice.</DialogDescription>
+          <DialogDescription>Keeps its number. The ledger entry is reversed and posted again. To change what it pays, take it off or apply it from the {party === "supplier" ? "bill" : "invoice"}.</DialogDescription>
         </DialogHeader>
         {request && (
           <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
@@ -268,7 +274,7 @@ export function ReceiptEditDialog({ receipt, accounts, request = null, defaultOp
             <Input id="re-amount" type="number" min={0.01} step={0.01} value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} />
           </div>
           <div className="grid gap-1.5">
-            <Label htmlFor="re-date">Date received</Label>
+            <Label htmlFor="re-date">{party === "supplier" ? "Date paid" : "Date received"}</Label>
             <Input id="re-date" type="date" max={dubaiToday()} value={f.paidOn} onChange={(e) => setF({ ...f, paidOn: e.target.value })} />
           </div>
         </div>
@@ -301,7 +307,142 @@ export function ReceiptEditDialog({ receipt, accounts, request = null, defaultOp
             data-dialog-save
             pending={pending}
             disabled={!(amount > 0) || f.reason.trim().length < 3 || (f.method === "bank" && !f.reference.trim())}
-            onClick={() => run(() => updateReceipt(receipt.id, { paidOn: f.paidOn, amount, method: f.method, reference: f.reference, notes: f.notes, bankAccountId: pickedAccount(accounts, f.method, bankAccountId), reason: f.reason, requestId: request?.id ?? null }), `${receipt.number} changed`, () => setOpen(false))}
+            onClick={() => run(() => save(receipt.id, { paidOn: f.paidOn, amount, method: f.method, reference: f.reference, notes: f.notes, bankAccountId: pickedAccount(accounts, f.method, bankAccountId), reason: f.reason, requestId: request?.id ?? null }), `${receipt.number} changed`, () => setOpen(false))}
+          >
+            Save changes
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export interface NoteForEdit {
+  id: number;
+  number: string;
+  issueDate: string;
+  eventDate: string | null;
+  reason: string;
+  supplierRef: string;
+  total: number;
+  lines: { lineId: number; description: string; qty: number; unitPrice: number; taxCode: string }[];
+}
+
+/**
+ * An admin corrects a credit note (updateCreditNote) or a debit note (updateDebitNote): its date, reason and how much
+ * each of its lines gives back. VAT is worked out again on save.
+ */
+export function NoteEditDialog({ party, note, request = null, defaultOpen = false }: { party: "customer" | "supplier"; note: NoteForEdit; request?: { id: number; note: string; byName: string | null } | null; defaultOpen?: boolean }) {
+  const supplier = party === "supplier";
+  const save = supplier ? updateDebitNote : updateCreditNote;
+  const [open, setOpen] = useState(defaultOpen);
+  const blank = () => ({
+    issueDate: note.issueDate,
+    eventDate: note.eventDate ?? note.issueDate,
+    noteReason: note.reason,
+    supplierRef: note.supplierRef,
+    lines: note.lines.map((l) => ({ ...l, qty: String(l.qty), price: String(l.unitPrice) })),
+    reason: request ? `As asked by ${request.byName ?? "a colleague"}: ${request.note}`.slice(0, 300) : "",
+  });
+  const [f, setF] = useState(blank);
+  const [pending, run] = useRun();
+  const net = f.lines.reduce((n, l) => n + (Number(l.qty) || 0) * (Number(l.price) || 0), 0);
+  const setLine = (i: number, patch: { qty?: string; price?: string }) => setF({ ...f, lines: f.lines.map((l, j) => (j === i ? { ...l, ...patch } : l)) });
+  const can = net > 0 && f.noteReason.trim().length >= 3 && f.reason.trim().length >= 3;
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        if (o) setF(blank());
+        setOpen(o);
+      }}
+    >
+      <DialogTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`Edit ${note.number}`} title="Edit (admin)" />}>
+        <Pencil />
+      </DialogTrigger>
+      <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Edit {note.number}</DialogTitle>
+          <DialogDescription>Keeps its number. VAT is worked out again and the ledger entry is reversed and posted again. Lines cannot be added: issue another note for that.</DialogDescription>
+        </DialogHeader>
+        {request && (
+          <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
+            <span className="font-medium">{request.byName ?? "A colleague"} asked:</span> {request.note}
+          </p>
+        )}
+        <div className="grid grid-cols-2 gap-3">
+          <div className="grid gap-1.5">
+            <Label htmlFor="ne-date">Date</Label>
+            <Input id="ne-date" type="date" max={dubaiToday()} value={f.issueDate} onChange={(e) => setF({ ...f, issueDate: e.target.value })} />
+          </div>
+          {supplier ? (
+            <div className="grid gap-1.5">
+              <Label htmlFor="ne-ref">Their reference</Label>
+              <Input id="ne-ref" value={f.supplierRef} onChange={(e) => setF({ ...f, supplierRef: e.target.value })} maxLength={60} />
+            </div>
+          ) : (
+            <div className="grid gap-1.5">
+              <Label htmlFor="ne-event">Returned / agreed on</Label>
+              <Input id="ne-event" type="date" max={f.issueDate} value={f.eventDate} onChange={(e) => setF({ ...f, eventDate: e.target.value })} />
+            </div>
+          )}
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="ne-reason">Reason on the note</Label>
+          <Input id="ne-reason" value={f.noteReason} onChange={(e) => setF({ ...f, noteReason: e.target.value })} maxLength={300} />
+        </div>
+        <div className="overflow-x-auto rounded-lg border">
+          <table className="w-full text-sm">
+            <thead className="text-xs text-muted-foreground">
+              <tr className="border-b">
+                <th className="px-2 py-1.5 text-left font-medium">Line</th>
+                <th className="w-20 px-2 py-1.5 text-right font-medium">Qty</th>
+                <th className="w-28 px-2 py-1.5 text-right font-medium">{supplier ? "Unit cost" : "Unit price"}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {f.lines.map((l, i) => (
+                <tr key={l.lineId} className="border-b last:border-0">
+                  <td className="px-2 py-1 text-xs">{l.description}</td>
+                  <td className="px-2 py-1">
+                    <Input className="h-8 text-right tabular-nums" inputMode="decimal" value={l.qty} onChange={(e) => setLine(i, { qty: e.target.value })} aria-label={`${l.description} quantity`} />
+                  </td>
+                  <td className="px-2 py-1">
+                    <Input className="h-8 text-right tabular-nums" inputMode="decimal" value={l.price} onChange={(e) => setLine(i, { price: e.target.value })} aria-label={`${l.description} price`} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="ne-why">Why is it changed?</Label>
+          <Input id="ne-why" value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} maxLength={300} placeholder="e.g. Wrong quantity" />
+        </div>
+        <DialogFooter>
+          <span className="mr-auto self-center text-xs text-muted-foreground">
+            Was {money(note.total)} with VAT · now {money(Math.round(net * 100) / 100)} before VAT
+          </span>
+          <Button
+            data-dialog-save
+            pending={pending}
+            disabled={!can}
+            onClick={() =>
+              run(
+                () =>
+                  save(note.id, {
+                    issueDate: f.issueDate,
+                    eventDate: supplier ? undefined : f.eventDate,
+                    noteReason: f.noteReason,
+                    supplierRef: supplier ? f.supplierRef : undefined,
+                    lines: f.lines.map((l) => ({ itemId: l.lineId, qty: Number(l.qty) || 0, unitPrice: Number(l.price) || 0 })),
+                    reason: f.reason,
+                    requestId: request?.id ?? null,
+                  }),
+                `${note.number} changed`,
+                () => setOpen(false),
+              )
+            }
           >
             Save changes
           </Button>

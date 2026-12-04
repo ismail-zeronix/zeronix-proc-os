@@ -7,7 +7,14 @@ import { LIST_PAGE } from "@/components/list-page";
 import { ListSearch } from "@/components/list-search";
 import { PageToolbar } from "@/components/page-toolbar";
 import { VoidSupplierPaymentButton } from "@/components/purchases-ui";
+import { ChangeRequestStrip, ReceiptEditDialog, RequestChangeButton, type ReceiptForEdit } from "@/components/doc-change-ui";
 import { Button } from "@/components/ui/button";
+import { db, schema } from "@/db";
+import { and, eq } from "drizzle-orm";
+import { pendingRequestsOfType } from "@/lib/doc-edit";
+import { bankAccountOptions } from "@/lib/ledger/data";
+import { currentOrgId } from "@/lib/org";
+import { param } from "@/lib/sales-base";
 import { requireFinance } from "@/lib/auth/session";
 import { methodLabel } from "@/lib/invoicing";
 import { readList } from "@/lib/list-params";
@@ -19,12 +26,31 @@ export const metadata = { title: "Payments made · Zeronix Accounts" };
 
 const PATH = "/accounts/payments-made";
 
-/** Every payment voucher: supplier bills and expenses paid, newest first. */
+const forEdit = (p: { id: number; number: string; paidOn: string; amount: number; method: string; bankAccountId: number | null; reference: string; notes: string }): ReceiptForEdit => ({ id: p.id, number: p.number, paidOn: p.paidOn, amount: p.amount, method: p.method === "cash" ? "cash" : "bank", bankAccountId: p.bankAccountId, reference: p.reference, notes: p.notes });
+
+/**
+ * Every payment voucher: supplier bills and expenses paid, newest first. An admin edits a payment from its row
+ * (`?edit=` opens one, `&request=` with the change request it carries out); an expense's payment is edited with the expense.
+ */
 export default async function PaymentsMadePage({ searchParams }: PageProps<"/accounts/payments-made">) {
-  await requireFinance();
+  const { user } = await requireFinance();
+  const isAdmin = user.role === "admin";
   const sp = await searchParams;
   const list = readList(sp, ["date", "amount", "number"], { sort: "date", dir: "desc" });
-  const [rows, t] = await Promise.all([listSupplierPayments({ limit: list.size, offset: list.offset, q: list.q, sort: list.sort as "date", dir: list.dir }), voucherTotals(list.q)]);
+  const orgId = await currentOrgId();
+  const editId = isAdmin ? Number(param(sp.edit)) || 0 : 0;
+  const requestId = Number(param(sp.request)) || 0;
+  const c = schema.changeRequests;
+  const [rows, t, accounts, requests, [editing], [request]] = await Promise.all([
+    listSupplierPayments({ limit: list.size, offset: list.offset, q: list.q, sort: list.sort as "date", dir: list.dir }),
+    voucherTotals(list.q),
+    bankAccountOptions(orgId),
+    pendingRequestsOfType("supplier_payment", user.id),
+    editId ? db.select().from(schema.supplierPayments).where(eq(schema.supplierPayments.id, editId)) : Promise.resolve([]),
+    editId && requestId
+      ? db.select({ id: c.id, note: c.note, byName: schema.users.name }).from(c).leftJoin(schema.users, eq(schema.users.id, c.requestedBy)).where(and(eq(c.id, requestId), eq(c.docType, "supplier_payment"), eq(c.docId, editId), eq(c.status, "pending")))
+      : Promise.resolve([]),
+  ]);
   const head = (label: string, col: string, align?: "right") => <SortHead label={label} col={col} path={PATH} sp={sp} list={list} align={align} />;
 
   return (
@@ -35,6 +61,15 @@ export default async function PaymentsMadePage({ searchParams }: PageProps<"/acc
           <Wallet /> New voucher
         </Button>
       </PageToolbar>
+      {editing && !editing.voidedAt && (
+        <div className="flex items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2 text-sm">
+          <span className="flex-1">Editing payment {editing.number}.</span>
+          <ReceiptEditDialog key={`${editing.id}-${request?.id ?? 0}`} party="supplier" receipt={forEdit(editing)} accounts={accounts} request={request ?? null} defaultOpen compact={false} />
+        </div>
+      )}
+      {requests.map((r) => (
+        <ChangeRequestStrip key={r.id} requests={[{ ...r, note: `${r.docNumber}: ${r.note}` }]} isAdmin={isAdmin} number={r.docNumber} editPath={`/accounts/payments-made?edit=${r.docId}`} />
+      ))}
       <DataTable
         noun="voucher"
         total={t.n}
@@ -86,6 +121,7 @@ export default async function PaymentsMadePage({ searchParams }: PageProps<"/acc
               <Button variant="ghost" size="icon-sm" nativeButton={false} render={<Link href={`/print/payment-voucher/${p.id}`} target="_blank" />} aria-label="Print the payment voucher" title="Payment voucher">
                 <Printer />
               </Button>
+              {!p.voidedAt && !p.isExpense && (isAdmin ? <ReceiptEditDialog party="supplier" receipt={forEdit(p)} accounts={accounts} /> : <RequestChangeButton docType="supplier_payment" docId={p.id} number={p.number} compact />)}
               {!p.voidedAt && !p.isExpense && <VoidSupplierPaymentButton paymentId={p.id} number={p.number} />}
             </span>,
           ],

@@ -6,7 +6,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { schema } from "@/db";
 import { audit } from "@/lib/audit";
-import { assertAccountant } from "@/lib/auth/session";
+import { assertAccountant, requireAdmin } from "@/lib/auth/session";
+import { assertEditableDates, notifyDecided, recordRevision } from "@/lib/doc-edit";
 import { dubaiToday } from "@/lib/dates";
 import { inventoryBalance } from "@/lib/ledger/data";
 import { ledgerStart } from "@/lib/ledger/documents";
@@ -126,6 +127,22 @@ const journalSchema = z.object({
 });
 export type JournalInput = z.input<typeof journalSchema>;
 
+/** The lines of a journal typed by hand, with the customer or supplier the receivable and payable lines need. */
+async function journalLinesOf(tx: Parameters<Parameters<typeof withOrg>[1]>[0], orgId: number, input: z.output<typeof journalSchema>["lines"]) {
+  const accounts = await tx
+    .select({ id: schema.ledgerAccounts.id, code: schema.ledgerAccounts.code, name: schema.ledgerAccounts.name, systemKey: schema.ledgerAccounts.systemKey })
+    .from(schema.ledgerAccounts)
+    .where(and(eq(schema.ledgerAccounts.organizationId, orgId), inArray(schema.ledgerAccounts.id, input.map((l) => l.accountId))));
+  const lines = [];
+  for (const l of input) {
+    const acc = accounts.find((a) => a.id === l.accountId);
+    const need = partyNeededFor(acc?.systemKey);
+    if (acc && need && !l.partyId) throw new UserError(`${acc.code} ${acc.name}: say which ${need} this line is for, so their statement stays right.`);
+    lines.push({ account: l.accountId, debit: l.debit, credit: l.credit, description: l.description, partyType: need, partyId: need ? (l.partyId ?? null) : null });
+  }
+  return lines;
+}
+
 /** Posts a journal by hand (accruals, corrections, owner money, depreciation...). It cannot be edited afterwards, only reversed. */
 export async function postJournal(input: JournalInput) {
   const me = await assertAccountant();
@@ -138,17 +155,7 @@ export async function postJournal(input: JournalInput) {
     const start = await ledgerStart(tx, orgId);
     if (!start) throw new UserError("Set the cut-over date in Settings › Opening balances first: it is the day the ledger starts.");
     if (d.date < start) throw new UserError(`The ledger starts on ${longDay(start)}. Balances from before that belong in the opening entry.`);
-    const accounts = await tx
-      .select({ id: schema.ledgerAccounts.id, code: schema.ledgerAccounts.code, name: schema.ledgerAccounts.name, systemKey: schema.ledgerAccounts.systemKey })
-      .from(schema.ledgerAccounts)
-      .where(and(eq(schema.ledgerAccounts.organizationId, orgId), inArray(schema.ledgerAccounts.id, d.lines.map((l) => l.accountId))));
-    const lines = [];
-    for (const l of d.lines) {
-      const acc = accounts.find((a) => a.id === l.accountId);
-      const need = partyNeededFor(acc?.systemKey);
-      if (acc && need && !l.partyId) throw new UserError(`${acc.code} ${acc.name}: say which ${need} this line is for, so their statement stays right.`);
-      lines.push({ account: l.accountId, debit: l.debit, credit: l.credit, description: l.description, partyType: need, partyId: need ? l.partyId : null });
-    }
+    const lines = await journalLinesOf(tx, orgId, d.lines);
     const posted = await postEntry(tx, { orgId, date: d.date, sourceType: "manual", memo: d.memo, createdBy: me.id, lines });
     const total = d.lines.reduce((s, l) => s + l.debit, 0);
     await audit(tx, { userId: me.id, orgId, action: "journal.post", entity: "journal_entry", entityId: posted.id, summary: `${posted.number} posted: ${d.memo} (${amount(total)})`, after: d });
@@ -214,4 +221,57 @@ export async function postClosingStock(input: z.input<typeof closingStockSchema>
   revalidatePath("/accounts/journals");
   revalidatePath("/accounts/chart");
   return r;
+}
+
+const journalEditSchema = journalSchema.extend({
+  reason: z.string().trim().min(3, "Say why it is changed").max(300),
+  requestId: z.number().int().positive().nullable().optional(),
+});
+export type JournalEditInput = z.input<typeof journalEditSchema>;
+
+/**
+ * An admin corrects a journal typed by hand. Ledger entries are never changed: the old one is reversed on its own date
+ * and the corrected journal is posted under a new number. The old entry's History says what changed and where it went.
+ */
+export async function updateJournal(entryId: number, input: JournalEditInput) {
+  const me = await requireAdmin();
+  const d = parseInput(journalEditSchema, input);
+  if (d.date > dubaiToday()) throw new UserError("The journal date cannot be in the future.");
+  const problem = journalProblem(d.lines);
+  if (problem) throw new UserError(problem);
+  const orgId = await currentOrgId();
+  const r = await withOrg(orgId, async (tx) => {
+    const e = schema.journalEntries;
+    const [old] = await tx.select().from(e).where(and(eq(e.id, entryId), eq(e.organizationId, orgId))).for("update");
+    if (!old) throw new UserError("That journal entry no longer exists.");
+    if (old.sourceType !== "manual") throw new UserError(`${old.number} was not typed by hand: correct the document or count that posted it.`);
+    if (old.reversalOfId) throw new UserError("This entry is itself a reversal: it is not edited.");
+    const [undone] = await tx.select({ number: e.number }).from(e).where(eq(e.reversalOfId, old.id));
+    if (undone) throw new UserError(`${old.number} was already reversed by ${undone.number}.`);
+    await assertEditableDates(tx, orgId, [old.date, d.date]);
+    const start = await ledgerStart(tx, orgId);
+    if (start && d.date < start) throw new UserError(`The ledger starts on ${longDay(start)}.`);
+    const snap = async (id: number) => {
+      const [x] = await tx.select({ number: e.number, date: e.date, memo: e.memo, total: e.total }).from(e).where(eq(e.id, id));
+      const l = schema.journalLines;
+      const rows = await tx
+        .select({ code: schema.ledgerAccounts.code, name: schema.ledgerAccounts.name, debit: l.debit, credit: l.credit, description: l.description })
+        .from(l)
+        .innerJoin(schema.ledgerAccounts, eq(schema.ledgerAccounts.id, l.accountId))
+        .where(eq(l.entryId, id))
+        .orderBy(l.lineNo);
+      return { number: x.number, date: x.date, memo: x.memo, total: x.total, lines: rows.map((r) => `${r.code} ${r.name}${r.description ? ` (${r.description})` : ""} · ${r.debit ? `Dr ${amount(r.debit)}` : `Cr ${amount(r.credit)}`}`) };
+    };
+    const before = await snap(old.id);
+    const lines = await journalLinesOf(tx, orgId, d.lines);
+    const posted = await postEntry(tx, { orgId, date: d.date, sourceType: "manual", memo: d.memo, createdBy: me.id, lines });
+    const reversal = await reverseEntry(tx, { orgId, entryId: old.id, reason: `edited, corrected by ${posted.number}: ${d.reason}`, date: old.date, createdBy: me.id });
+    const done = await recordRevision(tx, { orgId, userId: me.id, docType: "journal", docId: old.id, docNumber: old.number, reason: d.reason, before, after: { ...(await snap(posted.id)), reversedBy: reversal.number }, requestId: d.requestId });
+    return { old, posted, done };
+  });
+  if (r.done.request) await notifyDecided({ requestId: r.done.request.id, requestedBy: r.done.request.requestedBy, docType: "journal", docId: entryId, docNumber: r.old.number, approved: true, actorId: me.id });
+  revalidatePath("/accounts/journals");
+  revalidatePath(`/accounts/journals/${entryId}`);
+  revalidatePath("/accounts/chart");
+  return { id: r.posted.id, number: r.posted.number };
 }

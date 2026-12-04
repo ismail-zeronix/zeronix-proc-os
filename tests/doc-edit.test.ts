@@ -33,6 +33,9 @@ describe("edit rules", () => {
   it("sends an admin to the right edit form for a request", () => {
     expect(editHref("invoice", 5, 9)).toBe("/accounts/invoices/5/edit?request=9");
     expect(editHref("receipt", 5, 9)).toBe("/accounts/payments?edit=5&request=9");
+    expect(editHref("bill", 5, 9)).toBe("/accounts/bills/5/edit?request=9");
+    expect(editHref("journal", 5, 9)).toBe("/accounts/journals/5/edit?request=9");
+    expect(editHref("credit_note", 5, 9)).toBe("/accounts/credit-notes/5?request=9");
   });
 });
 
@@ -203,5 +206,98 @@ describe.skipIf(!live)("editing saved documents and change requests (throwaway o
     const r2 = await C.requestChange({ docType: "invoice", docId: i.id, note: "Date should be the 1st" });
     await C.withdrawChange(r2.id);
     expect(await E.pendingRequestsFor("invoice", [i.id])).toEqual([]);
+  });
+
+  /* ---------- phase B: purchases, notes, journals ---------- */
+
+  const supplier = async () => {
+    const P = await import("@/app/(app)/accounts/purchase-actions");
+    const id = await P.createSupplierFromAccounts({ name: `${tag} Supplier ${Math.random().toString(36).slice(2, 7)}` });
+    return { P, supplierId: id };
+  };
+
+  it("edits a bill and the payment made against it", async () => {
+    await as(admin, "admin");
+    const { P, supplierId } = await supplier();
+    const ref = `R${Date.now()}`;
+    const base = { supplierId, supplierRef: ref, billDate: day(6), termsDays: 30, category: "rent", vatPct: 5, lines: [{ description: "Rent", qty: 1, unitCost: 1000 }] };
+    const b = await P.createBill(base);
+    const m = await moved(["ap", "exp_rent", "vat_input"], () => P.updateBill(b.id, { ...base, lines: [{ description: "Rent", qty: 1, unitCost: 1200 }], reason: "Wrong rent" }));
+    expect(m).toEqual({ ap: -210, exp_rent: 200, vat_input: 10 });
+    expect((await entries("bill", b.id)).map((e) => `${e.purpose}/${e.revision}/${e.total}`)).toEqual(["post/0/1050", "post:edit/0/1050", "post/1/1260"]);
+
+    await P.recordSupplierPayment(b.id, { paidOn: day(4), amount: 500, method: "cash" });
+    const [pay] = await db.select().from(schema.supplierPayments).where(D.eq(schema.supplierPayments.supplierId, supplierId));
+    await expect(P.updateBill(b.id, { ...base, lines: [{ description: "Rent", qty: 1, unitCost: 400 }], reason: "Less" })).rejects.toThrow(/already paid/);
+    await expect(P.updateSupplierPayment(pay.id, { paidOn: day(4), amount: 400, method: "cash", reason: "Less" })).rejects.toThrow(/cannot be less/);
+    const m2 = await moved(["cash", "ap", "supplier_advances"], () => P.updateSupplierPayment(pay.id, { paidOn: day(4), amount: 600, method: "cash", reason: "Paid 600" }));
+    expect(m2).toEqual({ cash: -100, ap: 0, supplier_advances: 100 });
+    expect((await E.revisionsOf("supplier_payment", pay.id)).length).toBe(1);
+  });
+
+  it("edits an expense and its own payment together", async () => {
+    await as(admin, "admin");
+    const { P } = await supplier();
+    const base = { paidOn: day(3), category: "transport", paidTo: "Taxi", description: "Taxi to client", amount: 100, method: "cash" as const };
+    const x = await P.createExpense(base);
+    const m = await moved(["cash", "exp_transport"], () => P.updateExpense(x.id, { ...base, amount: 150, reason: "Receipt said 150" }));
+    expect(m).toEqual({ cash: -50, exp_transport: 50 });
+    const [b] = await db.select().from(schema.bills).where(D.eq(schema.bills.id, x.id));
+    expect([b.number, b.total]).toEqual([x.number, 150]);
+  });
+
+  it("edits the newest credit note on an invoice, never one that a later note follows", async () => {
+    await as(admin, "admin");
+    const N = await import("@/app/(app)/accounts/note-actions");
+    const i = await invoice(1000);
+    const lineId = (await AD.getInvoice(i.id))!.lines[0].id;
+    const note = (price: number) => N.createCreditNote(i.id, { issueDate: day(3), reason: "Discount", goodsBack: false, lines: [{ itemId: lineId, qty: 1, unitPrice: price }] });
+    await note(100);
+    const [cn] = await db.select().from(schema.creditNotes).where(D.eq(schema.creditNotes.invoiceId, i.id));
+    const change = (price: number, extra = {}) => N.updateCreditNote(cn.id, { issueDate: day(3), noteReason: "Bigger discount", lines: [{ itemId: lineId, qty: 1, unitPrice: price }], reason: "Agreed 200", ...extra });
+    const m = await moved(["ar", "vat_output"], () => change(200));
+    expect(m).toEqual({ ar: -105, vat_output: 5 });
+    expect((await AD.getInvoice(i.id))!.creditedTotal).toBe(210);
+    await expect(change(1000)).rejects.toThrow(/Cancel the document/);
+    // paid in full: a bigger note would leave the invoice worth less than is paid
+    await A.createReceipt({ companyId, paidOn: day(2), amount: 840, method: "cash", allocations: [{ invoiceId: i.id, amount: 840 }] });
+    await expect(change(300)).rejects.toThrow(/Take the payment off/);
+    await note(50);
+    await expect(change(150)).rejects.toThrow(/newest note/);
+  });
+
+  it("edits a debit note; its entry under the bill is reversed and posted again", async () => {
+    await as(admin, "admin");
+    const { P, supplierId } = await supplier();
+    const N = await import("@/app/(app)/accounts/note-actions");
+    const b = await P.createBill({ supplierId, supplierRef: `D${Date.now()}`, billDate: day(6), termsDays: 30, category: "rent", vatPct: 5, lines: [{ description: "Rent", qty: 1, unitCost: 1000 }] });
+    const [line] = await db.select().from(schema.billItems).where(D.eq(schema.billItems.billId, b.id));
+    await N.createDebitNote(b.id, { issueDate: day(3), reason: "Overcharged", lines: [{ itemId: line.id, qty: 1, unitPrice: 100 }] });
+    const [dn] = await db.select().from(schema.debitNotes).where(D.eq(schema.debitNotes.billId, b.id));
+    const m = await moved(["ap", "vat_input"], () => N.updateDebitNote(dn.id, { issueDate: day(3), noteReason: "Overcharged", supplierRef: "CN-9", lines: [{ itemId: line.id, qty: 1, unitPrice: 50 }], reason: "Only 50 off" }));
+    expect(m).toEqual({ ap: -52.5, vat_input: 2.5 });
+    expect((await entries("bill", b.id)).filter((e) => e.purpose.startsWith("debit")).map((e) => `${e.purpose}/${e.revision}`)).toEqual([`debit:${dn.id}/0`, `debit:${dn.id}:edit/0`, `debit:${dn.id}/1`]);
+    const [after] = await db.select().from(schema.debitNotes).where(D.eq(schema.debitNotes.id, dn.id));
+    expect([after.total, after.supplierRef]).toEqual([52.5, "CN-9"]);
+  });
+
+  it("corrects a hand-typed journal: reversed on its own date, posted again under a new number", async () => {
+    await as(admin, "admin");
+    const L = await import("@/app/(app)/accounts/ledger-actions");
+    const acc = async (key: string) => (await db.select({ id: schema.ledgerAccounts.id }).from(schema.ledgerAccounts).where(D.and(D.eq(schema.ledgerAccounts.organizationId, orgId), D.eq(schema.ledgerAccounts.systemKey, key))))[0].id;
+    const [office, cash] = [await acc("exp_office"), await acc("cash")];
+    const lines = (n: number) => [
+      { accountId: office, debit: n, credit: 0 },
+      { accountId: cash, debit: 0, credit: n },
+    ];
+    const j = await L.postJournal({ date: day(5), memo: "Stationery", lines: lines(100) });
+    await as(clerk, "sales");
+    await expect(L.updateJournal(j.id, { date: day(5), memo: "Stationery", lines: lines(150), reason: "x".repeat(5) })).rejects.toThrow(/Admin access/);
+    await as(admin, "admin");
+    const m = await moved(["exp_office", "cash"], () => L.updateJournal(j.id, { date: day(5), memo: "Stationery and toner", lines: lines(150), reason: "Toner left out" }));
+    expect(m).toEqual({ exp_office: 50, cash: -50 });
+    const history = await E.revisionsOf("journal", j.id);
+    expect(history.length).toBe(1);
+    await expect(L.updateJournal(j.id, { date: day(5), memo: "Again", lines: lines(160), reason: "Again" })).rejects.toThrow(/already reversed/);
   });
 });
