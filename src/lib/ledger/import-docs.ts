@@ -8,7 +8,7 @@ import { and, eq, ne, sql } from "drizzle-orm";
 import { schema } from "@/db";
 import { audit } from "@/lib/audit";
 import { dubaiToday } from "@/lib/dates";
-import { nextSeq } from "@/lib/doc-numbers";
+import { nextSeq, takeReceiptNumber } from "@/lib/doc-numbers";
 import { finalizeDoc, type Basis, type DraftLine, type PayMethod } from "@/lib/import/docs";
 import { dueDateFor, yearNumber } from "@/lib/invoicing";
 import { assertInLedgerPeriod, pickPaymentAccount, postBillDoc, postInvoiceDoc, postReceiptDoc, postSupplierPaymentDoc } from "@/lib/ledger/documents";
@@ -149,8 +149,9 @@ export async function importInvoiceTx(tx: Tx, orgId: number, userId: number, d: 
     checkPaid(d.paid, { date: d.date, total: tax.total });
     await assertInLedgerPeriod(tx, orgId, d.paid.date);
     const year = Number(d.paid.date.slice(0, 4));
-    const seq = await nextSeq(tx, "receipt", schema.payments, schema.payments.year, schema.payments.seq, year);
-    paymentNumber = yearNumber("ZRV", year, seq);
+    const taken = await takeReceiptNumber(tx, year);
+    const seq = taken.seq;
+    paymentNumber = taken.number;
     const [p] = await tx
       .insert(schema.payments)
       .values({

@@ -32,6 +32,10 @@ export const SETTING_DEFAULTS = {
   invoice_prefix: "INV-",
   invoice_next_number: "1",
   invoice_digits: "5",
+  /** Receipts: prefix + running number (ZRNX-RCPT-117244). An empty prefix keeps the yearly ZRV-2026-0001 series. */
+  receipt_prefix: "",
+  receipt_next_number: "1",
+  receipt_digits: "6",
   /** Credit terms a new order starts with, in days (0 = cash / on delivery). */
   default_terms_days: "30",
   /** Printed on invoices so customers know where to pay. */

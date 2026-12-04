@@ -1,9 +1,9 @@
 import "server-only";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, like, or, sql } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import type { db as Db } from "@/db";
 import { schema } from "@/db";
-import { invoiceNumber } from "@/lib/invoicing";
+import { invoiceNumber, yearNumber } from "@/lib/invoicing";
 import { SETTING_DEFAULTS, settingsChanged } from "@/lib/settings";
 import { UserError } from "@/lib/user-error";
 
@@ -22,7 +22,7 @@ export async function nextSeq(tx: Tx, series: keyof typeof LOCKS, table: PgTable
   return r.n + 1;
 }
 
-async function readSetting(tx: Tx, key: "invoice_prefix" | "invoice_next_number" | "invoice_digits"): Promise<string> {
+async function readSetting(tx: Tx, key: "invoice_prefix" | "invoice_next_number" | "invoice_digits" | "receipt_prefix" | "receipt_next_number" | "receipt_digits"): Promise<string> {
   const [row] = await tx.select({ value: schema.settings.value }).from(schema.settings).where(eq(schema.settings.key, key));
   return row?.value ?? SETTING_DEFAULTS[key];
 }
@@ -59,6 +59,39 @@ export async function takeSeriesNumber(tx: Tx, spec: SeriesSpec): Promise<{ seq:
     RETURNING next_number - 1 AS seq, prefix, digits`);
   const row = res.rows[0];
   return { seq: Number(row.seq), number: seriesNumber(row.prefix, fy, Number(row.seq), Number(row.digits)) };
+}
+
+/**
+ * The next receipt number. With a receipt prefix set in Admin › Document numbers it is that prefix + a running number
+ * (ZRNX-RCPT-117244), which also goes in `seq`; without one it is the yearly ZRV-2026-0001 series. Call it inside the
+ * transaction that saves the receipt.
+ */
+export async function takeReceiptNumber(tx: Tx, year: number): Promise<{ seq: number; number: string }> {
+  const prefix = (await readSetting(tx, "receipt_prefix")).trim();
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(${LOCKS.receipt})`);
+  if (!prefix) {
+    // only the ZRV receipts count: a prefixed series keeps its own running number in seq
+    const [r] = await tx
+      .select({ n: sql<number>`coalesce(max(${schema.payments.seq}), 0)::int` })
+      .from(schema.payments)
+      .where(and(eq(schema.payments.year, year), like(schema.payments.number, `ZRV-${year}-%`)));
+    const seq = r.n + 1;
+    return { seq, number: yearNumber("ZRV", year, seq) };
+  }
+  const next = Math.max(1, Math.floor(Number(await readSetting(tx, "receipt_next_number")) || 1));
+  const digits = Math.floor(Number(await readSetting(tx, "receipt_digits")) || 6);
+  const number = invoiceNumber(prefix, next, digits);
+  const [taken] = await tx
+    .select({ id: schema.payments.id })
+    .from(schema.payments)
+    .where(or(eq(schema.payments.number, number), and(eq(schema.payments.year, year), eq(schema.payments.seq, next))));
+  if (taken) throw new UserError(`Receipt number ${number} is already used. An admin sets the next receipt number in Admin › Settings › Document numbers.`);
+  await tx
+    .insert(schema.settings)
+    .values({ key: "receipt_next_number", value: String(next + 1) })
+    .onConflictDoUpdate({ target: schema.settings.key, set: { value: String(next + 1), updatedAt: new Date() } });
+  await settingsChanged(tx);
+  return { seq: next, number };
 }
 
 /**

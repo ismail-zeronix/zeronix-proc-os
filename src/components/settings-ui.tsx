@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { saveAccountMap, saveBankAccount, saveDocumentDetails, saveFiscalYear, saveNumbering, saveVatPeriod, setLockDate, type BankAccountInput } from "@/app/(app)/accounts/settings-actions";
+import { saveAccountMap, saveBankAccount, saveDocumentDetails, saveFiscalYear, saveNumbering, saveReceiptNumbering, saveVatPeriod, setLockDate, type BankAccountInput } from "@/app/(app)/accounts/settings-actions";
 import { TreeNav, type TreeFolder } from "@/components/tree-nav";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -362,10 +362,13 @@ export function AccountMapForm({ rows, accounts }: { rows: MapRow[]; accounts: {
   );
 }
 
-export function NumberingForm({ initial, lastIssued, others }: { initial: { prefix: string; next: string; digits: string }; lastIssued: string | null; others: { label: string; pattern: string; last: string | null }[] }) {
+export function NumberingForm({ initial, receipt, lastIssued, lastReceipt, others }: { initial: { prefix: string; next: string; digits: string }; receipt: { prefix: string; next: string; digits: string }; lastIssued: string | null; lastReceipt: string | null; others: { label: string; pattern: string; last: string | null }[] }) {
   const [f, setF] = useState(initial);
+  const [r, setR] = useState(receipt);
   const [pending, run] = useSave();
+  const [rPending, rRun] = useSave();
   const preview = invoiceNumber(f.prefix, Math.max(1, Number(f.next) || 1), Number(f.digits) || 5);
+  const rPreview = r.prefix.trim() ? invoiceNumber(r.prefix.trim(), Math.max(1, Number(r.next) || 1), Number(r.digits) || 6) : `ZRV-${new Date().getFullYear()}-…`;
   return (
     <>
       <Section title="Tax invoice numbers" hint="To continue from Zoho, set the next number to the one after your last Zoho invoice and match its prefix and digits.">
@@ -389,6 +392,30 @@ export function NumberingForm({ initial, lastIssued, others }: { initial: { pref
         </div>
         <p className="text-xs text-muted-foreground">{lastIssued ? `Last invoice issued in the portal: ${lastIssued}.` : "No invoice has been issued in the portal yet."}</p>
         <Button className="w-fit" size="sm" pending={pending} onClick={() => run(() => saveNumbering({ invoice_prefix: f.prefix, invoice_next_number: Number(f.next), invoice_digits: Number(f.digits) }), "Numbering saved")}>
+          <Save /> Save
+        </Button>
+      </Section>
+      <Section title="Receipt numbers" hint="Leave the prefix empty for the yearly ZRV series. To continue from Zoho, set the prefix and the next number after your last Zoho receipt.">
+        <div className="grid max-w-3xl gap-3 sm:grid-cols-4">
+          <div className="grid gap-1.5">
+            <Label htmlFor="r-p">Prefix</Label>
+            <Input id="r-p" value={r.prefix} onChange={(e) => setR({ ...r, prefix: e.target.value })} maxLength={20} placeholder="ZRNX-RCPT-" />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="r-n">Next number</Label>
+            <Input id="r-n" type="number" min={1} value={r.next} onChange={(e) => setR({ ...r, next: e.target.value })} />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="r-d">Digits</Label>
+            <Input id="r-d" type="number" min={1} max={10} value={r.digits} onChange={(e) => setR({ ...r, digits: e.target.value })} />
+          </div>
+          <div className="grid gap-1.5">
+            <span className="text-sm font-medium">Next receipt</span>
+            <span className="flex h-8 items-center font-mono text-sm">{rPreview}</span>
+          </div>
+        </div>
+        <p className="text-xs text-muted-foreground">{lastReceipt ? `Last receipt in the portal: ${lastReceipt}.` : "No receipt has been saved in the portal yet."}</p>
+        <Button className="w-fit" size="sm" pending={rPending} onClick={() => rRun(() => saveReceiptNumbering({ receipt_prefix: r.prefix, receipt_next_number: Number(r.next), receipt_digits: Number(r.digits) }), "Receipt numbering saved")}>
           <Save /> Save
         </Button>
       </Section>
