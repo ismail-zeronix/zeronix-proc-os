@@ -43,7 +43,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { key: "notifications", home: "admin", group: "Company", label: "Notifications", hint: "Alerts, their priorities and the morning email", href: "/admin/settings/notifications", editBy: "admin", keys: ["notify_rules", "notify_digest_from"] },
   { key: "templates", home: "admin", group: "Documents", label: "Templates", hint: "How quotes, invoices and notes look", href: "/admin/settings/templates", editBy: "admin", need: { apps: PRINTING_APPS }, keys: ["doc_style"] },
   { key: "letterhead", home: "admin", group: "Documents", label: "Letterhead", hint: "Contact lines, white logo, signature and stamp", href: "/admin/settings/letterhead", editBy: "admin", need: { apps: PRINTING_APPS } },
-  { key: "numbering", home: "admin", group: "Documents", label: "Document numbers", hint: "Invoice series and the other documents", href: "/admin/settings/numbering", editBy: "admin", need: { apps: ["sales", "accounts"] }, keys: ["invoice_prefix", "invoice_next_number", "invoice_digits"] },
+  { key: "numbering", home: "admin", group: "Documents", label: "Document numbers", hint: "Invoice series and the other documents", href: "/admin/settings/numbering", editBy: "admin", need: { apps: ["sales", "accounts"] }, keys: ["invoice_prefix", "invoice_next_number", "invoice_digits", "receipt_prefix", "receipt_next_number", "receipt_digits"] },
   { key: "apps", home: "admin", group: "Apps", label: "App settings", hint: "The settings of each app you use", href: "/admin/settings/apps", editBy: "admin" },
 
   // Sales

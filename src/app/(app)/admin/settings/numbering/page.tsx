@@ -24,15 +24,16 @@ export default async function NumberingPage() {
   const year = new Date().getFullYear();
   return (
     <NumberingForm
-      key={`${s.invoice_prefix}|${s.invoice_next_number}|${s.invoice_digits}`}
+      key={`${s.invoice_prefix}|${s.invoice_next_number}|${s.invoice_digits}|${s.receipt_prefix}|${s.receipt_next_number}|${s.receipt_digits}`}
       initial={{ prefix: s.invoice_prefix, next: s.invoice_next_number, digits: s.invoice_digits }}
+      receipt={{ prefix: s.receipt_prefix, next: s.receipt_next_number, digits: s.receipt_digits }}
       lastIssued={inv}
+      lastReceipt={receipt}
       others={[
         { label: "Quote", pattern: `ZQ-${year}-0001`, last: quote },
         { label: "Sales order", pattern: `ZSO-${year}-0001`, last: order },
         { label: "Delivery note", pattern: `ZDN-${year}-0001`, last: delivery },
         { label: "Credit note", pattern: `ZCN-${year}-0001`, last: credit },
-        { label: "Receipt", pattern: `ZRV-${year}-0001`, last: receipt },
         { label: "Bill or expense", pattern: `ZBL-${year}-0001`, last: bill },
         { label: "Payment voucher", pattern: `ZPV-${year}-0001`, last: voucher },
         { label: "Journal entry", pattern: `JV-${year}-0001`, last: journal },

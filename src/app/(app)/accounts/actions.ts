@@ -11,8 +11,8 @@ import { audit } from "@/lib/audit";
 import { assertFinance, loadAccess } from "@/lib/auth/session";
 import { lineStockOf, stockStartOf } from "@/lib/inventory/data";
 import { dubaiToday } from "@/lib/dates";
-import { nextSeq, takeInvoiceNumber } from "@/lib/doc-numbers";
-import { checkPaymentAmount, dueDateFor, invoiceState, methodLabel, termsLabel, yearNumber } from "@/lib/invoicing";
+import { takeInvoiceNumber, takeReceiptNumber } from "@/lib/doc-numbers";
+import { checkPaymentAmount, dueDateFor, invoiceState, methodLabel, termsLabel } from "@/lib/invoicing";
 import { lineTotal } from "@/lib/quotation";
 import { collectTitle, writeCreditNote } from "@/lib/ledger/notes";
 import { taxCodeForRate } from "@/lib/ledger/rules";
@@ -297,8 +297,7 @@ async function saveReceipt(me: { id: number }, d: z.infer<typeof receiptSchema>)
       parts.push({ inv, amount: w.amount, after: invoiceState(inv, paid + w.amount, today) });
     }
     await assertInLedgerPeriod(tx, orgId, d.paidOn);
-    const seq = await nextSeq(tx, "receipt", schema.payments, schema.payments.year, schema.payments.seq, year);
-    const number = yearNumber("ZRV", year, seq);
+    const { seq, number } = await takeReceiptNumber(tx, year);
     const [p] = await tx
       .insert(schema.payments)
       .values({

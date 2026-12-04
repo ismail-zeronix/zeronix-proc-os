@@ -81,14 +81,14 @@ describe.skipIf(!live)("order to cash (needs the dev database)", () => {
     accountant = await mk("accountant", ["crm", "sales", "accounts"]);
     userIds = [seller, accountant];
     await db.insert(schema.attendancePunches).values(userIds.map((userId) => ({ userId, day: today })));
-    savedSeries = await db.select({ key: schema.settings.key, value: schema.settings.value }).from(schema.settings).where(inArray(schema.settings.key, ["invoice_prefix", "invoice_next_number", "invoice_digits", "quote_trn"]));
+    savedSeries = await db.select({ key: schema.settings.key, value: schema.settings.value }).from(schema.settings).where(inArray(schema.settings.key, ["invoice_prefix", "invoice_next_number", "invoice_digits", "quote_trn", "receipt_prefix", "receipt_next_number", "receipt_digits"]));
     for (const [key, value] of [["invoice_prefix", prefix], ["invoice_next_number", "41"], ["invoice_digits", "3"], ["quote_trn", "100000000000003"]] as const)
       await db.insert(schema.settings).values({ key, value }).onConflictDoUpdate({ target: schema.settings.key, set: { value } });
   });
 
   afterAll(async () => {
     // put the real invoice series back exactly as it was
-    await db.delete(schema.settings).where(inArray(schema.settings.key, ["invoice_prefix", "invoice_next_number", "invoice_digits", "quote_trn"]));
+    await db.delete(schema.settings).where(inArray(schema.settings.key, ["invoice_prefix", "invoice_next_number", "invoice_digits", "quote_trn", "receipt_prefix", "receipt_next_number", "receipt_digits"]));
     if (savedSeries.length) await db.insert(schema.settings).values(savedSeries);
     const companies = await db.select({ id: schema.companies.id }).from(schema.companies).where(like(schema.companies.name, `${tag}%`));
     const cids = companies.map((c) => c.id);
@@ -172,6 +172,30 @@ describe.skipIf(!live)("order to cash (needs the dev database)", () => {
     const nums = got.map((g) => g.number).sort();
     expect(new Set(nums).size).toBe(3);
     expect(nums).toEqual([`${prefix}042`, `${prefix}043`, `${prefix}044`]);
+  });
+
+  it("numbers receipts from the Admin receipt series when a prefix is set", async () => {
+    const { orderId } = await deliveredOrder("RcptSeries", 30);
+    await as(accountant);
+    const inv = await A.issueInvoice(orderId, { issueDate: today, termsDays: 30 });
+    const rp = `R${String(Date.now()).slice(-6)}-`;
+    for (const [key, value] of [["receipt_prefix", rp], ["receipt_next_number", "117244"], ["receipt_digits", "6"]] as const)
+      await db.insert(schema.settings).values({ key, value }).onConflictDoUpdate({ target: schema.settings.key, set: { value } });
+    const { settingsChanged } = await import("@/lib/settings");
+    await settingsChanged(db as never);
+    try {
+      const a = await A.recordPayment(inv.id, { paidOn: today, amount: 100, method: "cash" });
+      const b = await A.recordPayment(inv.id, { paidOn: today, amount: 100, method: "cash" });
+      expect([a.number, b.number]).toEqual([`${rp}117244`, `${rp}117245`]);
+      const [s] = await db.select({ value: schema.settings.value }).from(schema.settings).where(eq(schema.settings.key, "receipt_next_number"));
+      expect(s.value).toBe("117246");
+    } finally {
+      await db.delete(schema.settings).where(inArray(schema.settings.key, ["receipt_prefix", "receipt_next_number", "receipt_digits"]));
+      await settingsChanged(db as never);
+    }
+    // no prefix: back to the yearly series
+    const c = await A.recordPayment(inv.id, { paidOn: today, amount: 100, method: "cash" });
+    expect(c.number).toMatch(/^ZRV-\d{4}-\d{4}$/);
   });
 
   it("takes part and full payments, cash or bank, and closes the collection task", async () => {

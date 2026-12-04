@@ -260,6 +260,27 @@ export async function saveNumbering(input: z.input<typeof numberingSchema>) {
   refresh();
 }
 
+const receiptNumberingSchema = z.object({
+  receipt_prefix: z.string().trim().max(20),
+  receipt_next_number: z.number().int().min(1, "The next number must be 1 or more").max(100_000_000),
+  receipt_digits: z.number().int().min(1).max(10),
+});
+
+/** The receipt series. An empty prefix keeps the yearly ZRV-2026-0001 numbers. A number already issued is refused. */
+export async function saveReceiptNumbering(input: z.input<typeof receiptNumberingSchema>) {
+  const me = await assertAccountant();
+  const d = parseOr(receiptNumberingSchema, input, "Check the receipt numbering.");
+  const next = d.receipt_prefix ? invoiceNumber(d.receipt_prefix, d.receipt_next_number, d.receipt_digits) : null;
+  if (next) {
+    const [used] = await db.select({ id: schema.payments.id }).from(schema.payments).where(eq(schema.payments.number, next));
+    if (used) throw new UserError(`Receipt ${next} already exists. Pick a higher next number.`);
+  }
+  const before = await getSettings();
+  for (const [k, v] of Object.entries(d)) await setSetting(k as "receipt_prefix", String(v));
+  await audit(db, { userId: me.id, action: "settings.numbering", entity: "settings", summary: next ? `Next receipt will be ${next}` : "Receipts back to the yearly ZRV series", before: { receipt_prefix: before.receipt_prefix, receipt_next_number: before.receipt_next_number, receipt_digits: before.receipt_digits }, after: d });
+  refresh();
+}
+
 const documentSchema = z.object({
   default_terms_days: z.number().refine((n) => (TERMS_OPTIONS as readonly number[]).includes(n), "Pick the credit terms"),
 });
