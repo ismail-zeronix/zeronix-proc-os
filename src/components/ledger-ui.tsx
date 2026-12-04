@@ -4,7 +4,7 @@ import { Pencil, Plus, Save, Trash2, Undo2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { postClosingStock, postJournal, reverseJournal, saveAccount } from "@/app/(app)/accounts/ledger-actions";
+import { postClosingStock, postJournal, reverseJournal, saveAccount, updateJournal } from "@/app/(app)/accounts/ledger-actions";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -225,15 +225,28 @@ function AccountPicker({ id, value, accounts, onChange }: { id: string; value: s
 let rowKey = 0;
 const emptyRow = (debit = "", credit = ""): Row => ({ key: ++rowKey, accountId: "", partyId: "", description: "", debit, credit });
 
+/** A posted journal opened for an admin to correct (updateJournal): it is reversed and posted again under a new number. */
+export interface JournalEdit {
+  id: number;
+  number: string;
+  date: string;
+  memo: string;
+  rows: { accountId: number; partyId: number | null; description: string; debit: number; credit: number }[];
+  request: { id: number; note: string; byName: string | null } | null;
+}
+
 /**
  * A journal typed like a small spreadsheet. A new line comes pre-filled with what still balances the entry; Save is
  * only possible once debits equal credits. Ctrl+S saves.
  */
-export function JournalForm({ accounts, parties, today }: { accounts: PostableAccount[]; parties: JournalParties; today: string }) {
+export function JournalForm({ accounts, parties, today, edit = null }: { accounts: PostableAccount[]; parties: JournalParties; today: string; edit?: JournalEdit | null }) {
   const [pending, run, router] = useRun();
-  const [date, setDate] = useState(today);
-  const [memo, setMemo] = useState("");
-  const [rows, setRows] = useState<Row[]>(() => [emptyRow(), emptyRow()]);
+  const [date, setDate] = useState(edit?.date ?? today);
+  const [memo, setMemo] = useState(edit?.memo ?? "");
+  const [rows, setRows] = useState<Row[]>(() =>
+    edit ? edit.rows.map((r) => ({ key: ++rowKey, accountId: String(r.accountId), partyId: r.partyId ? String(r.partyId) : "", description: r.description, debit: r.debit ? String(r.debit) : "", credit: r.credit ? String(r.credit) : "" })) : [emptyRow(), emptyRow()],
+  );
+  const [reason, setReason] = useState(edit?.request ? `As asked by ${edit.request.byName ?? "a colleague"}: ${edit.request.note}`.slice(0, 300) : "");
   const formRef = useRef<HTMLDivElement>(null);
 
   const lines = rows.map((r) => ({ debit: num(r.debit), credit: num(r.credit) }));
@@ -245,7 +258,7 @@ export function JournalForm({ accounts, parties, today }: { accounts: PostableAc
     : used.some((r) => needs(r) && !r.partyId)
       ? "Say which customer or supplier each receivable or payable line is for."
       : journalProblem(used.map((r) => ({ debit: num(r.debit), credit: num(r.credit) })));
-  const can = !problem && memo.trim().length >= 3 && !!date;
+  const can = !problem && memo.trim().length >= 3 && !!date && (!edit || reason.trim().length >= 3);
 
   const set = (key: number, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const addLine = () => {
@@ -255,14 +268,14 @@ export function JournalForm({ accounts, parties, today }: { accounts: PostableAc
 
   const save = () => {
     if (!can || pending) return;
+    const input = {
+      date,
+      memo,
+      lines: used.map((r) => ({ accountId: Number(r.accountId), partyId: needs(r) && r.partyId ? Number(r.partyId) : null, description: r.description, debit: num(r.debit), credit: num(r.credit) })),
+    };
     run(
-      () =>
-        postJournal({
-          date,
-          memo,
-          lines: used.map((r) => ({ accountId: Number(r.accountId), partyId: needs(r) && r.partyId ? Number(r.partyId) : null, description: r.description, debit: num(r.debit), credit: num(r.credit) })),
-        }),
-      "Journal posted",
+      () => (edit ? updateJournal(edit.id, { ...input, reason, requestId: edit.request?.id ?? null }) : postJournal(input)),
+      edit ? `${edit.number} corrected` : "Journal posted",
       (r) => router.replace(`/accounts/journals/${(r as { id: number }).id}`),
     );
   };
@@ -280,6 +293,11 @@ export function JournalForm({ accounts, parties, today }: { accounts: PostableAc
 
   return (
     <div ref={formRef} className="grid gap-3">
+      {edit?.request && (
+        <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
+          <span className="font-medium">{edit.request.byName ?? "A colleague"} asked:</span> {edit.request.note}
+        </p>
+      )}
       <div className="grid gap-3 sm:grid-cols-[10rem_1fr]">
         <div className="grid gap-1.5">
           <Label htmlFor="jv-date">Date</Label>
@@ -373,9 +391,13 @@ export function JournalForm({ accounts, parties, today }: { accounts: PostableAc
           {t.difference === 0 ? (t.debit ? "Balanced" : "Enter the amounts") : `Difference ${amount(Math.abs(t.difference))} ${t.difference > 0 ? "more debit" : "more credit"}`}
         </span>
         {problem && t.difference === 0 && t.debit > 0 && <span className="text-sm text-muted-foreground">{problem}</span>}
-        <span className="ml-auto text-xs text-muted-foreground">A posted journal cannot be edited, only reversed.</span>
+        {edit ? (
+          <Input className="ml-auto h-8 w-full sm:w-80" id="jv-why" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="Why it is changed (kept in History)" aria-label="Why it is changed" />
+        ) : (
+          <span className="ml-auto text-xs text-muted-foreground">A posted journal is corrected by an admin, or reversed.</span>
+        )}
         <Button pending={pending} disabled={!can} onClick={save} title="Post (Ctrl+S)">
-          <Save /> Post journal
+          <Save /> {edit ? "Save changes" : "Post journal"}
         </Button>
       </div>
     </div>

@@ -34,9 +34,9 @@ export function docHref(type: DocType, id: number, extra?: { invoiceId?: number 
     case "expense":
       return `/accounts/bills/${id}`;
     case "credit_note":
-      return extra?.invoiceId ? `/accounts/invoices/${extra.invoiceId}` : "/accounts/credit-notes";
+      return extra?.invoiceId ? `/accounts/invoices/${extra.invoiceId}?note=${id}` : `/accounts/credit-notes/${id}`;
     case "debit_note":
-      return extra?.billId ? `/accounts/bills/${extra.billId}` : "/accounts/debit-notes";
+      return extra?.billId ? `/accounts/bills/${extra.billId}?note=${id}` : `/accounts/debit-notes/${id}`;
     case "journal":
       return `/accounts/journals/${id}`;
   }
@@ -47,6 +47,10 @@ export function editHref(type: DocType, id: number, requestId: number, extra?: {
   switch (type) {
     case "invoice":
       return `/accounts/invoices/${id}/edit?request=${requestId}`;
+    case "bill":
+      return `/accounts/bills/${id}/edit?request=${requestId}`;
+    case "journal":
+      return `/accounts/journals/${id}/edit?request=${requestId}`;
     case "receipt":
     case "supplier_payment":
       return `${docHref(type, id)}&request=${requestId}`;

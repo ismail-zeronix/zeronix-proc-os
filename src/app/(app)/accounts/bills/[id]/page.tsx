@@ -1,11 +1,13 @@
-import { FileMinus, Printer } from "lucide-react";
+import { FileMinus, Pencil, Printer } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BackButton } from "@/components/back-button";
 import { ApplyAdvanceDialog, RefundAdvanceDialog, RemoveAllocationButton } from "@/components/allocation-ui";
 import { NoteDialog } from "@/components/note-ui";
 import { InvoiceStateBadge } from "@/components/order-bits";
-import { PayBillDialog, VoidBillButton, VoidSupplierPaymentButton } from "@/components/purchases-ui";
+import { ExpenseDialog, PayBillDialog, VoidBillButton, VoidSupplierPaymentButton } from "@/components/purchases-ui";
+import { ChangeRequestStrip, HistoryButton, NoteEditDialog, RequestChangeButton } from "@/components/doc-change-ui";
+import { docChangeState, notesEditState } from "@/lib/doc-edit";
 import { StatStrip } from "@/components/stat-strip";
 import { Button } from "@/components/ui/button";
 import { requireFinance } from "@/lib/auth/session";
@@ -15,7 +17,8 @@ import { noteStockLines, type NoteStock } from "@/lib/inventory/data";
 import { bankAccountOptions } from "@/lib/ledger/data";
 import { currentOrgId } from "@/lib/org";
 import { billKindLabel, categoryLabel, lineCost } from "@/lib/purchases";
-import { getBill, supplierAdvances } from "@/lib/purchases-data";
+import { directInvoiceOptions, getBill, orderOptions, supplierAdvances, supplierOptions } from "@/lib/purchases-data";
+import { param } from "@/lib/sales-base";
 import { longDay, money, round2 } from "@/lib/quotation";
 import { docTax, taxCodeLabel } from "@/lib/tax/doc-tax";
 import { PhoneCards } from "@/components/phone-cards";
@@ -38,6 +41,42 @@ export default async function BillPage({ params, searchParams }: PageProps<"/acc
   const orgId = await currentOrgId();
   const [accounts, noteStock] = await Promise.all([bankAccountOptions(orgId), access.trader && b.kind === "bill" ? noteStockLines(orgId, "bill", b.id) : Promise.resolve({} as Record<number, NoteStock>)]);
   const selfAssessed = docTax(b.items.map((l) => ({ net: lineCost(l), code: l.taxCode }))).selfAssessed;
+  const user = access.user;
+  const isAdmin = user.role === "admin";
+  const sp = await searchParams;
+  const requestId = Number(param(sp.request)) || 0;
+  const changes = await docChangeState(expense ? "expense" : "bill", b.id, user.id);
+  const notes = b.debitNotes.length ? await notesEditState("debit_note", b.id, b.status !== "void", user.id) : {};
+  const noteId = Number(param(sp.note)) || 0;
+  const noteRequest = requestId;
+  // what an edit may touch: not void, not an opening balance, no debit notes against it
+  const editable = b.status !== "void" && b.kind !== "opening" && b.debitNotes.length === 0;
+  const voucher = expense ? b.payments.find((p) => !p.voidedAt) : undefined;
+  const expenseEdit =
+    expense && editable && isAdmin && b.items[0]
+      ? {
+          options: await Promise.all([supplierOptions(), orderOptions(), directInvoiceOptions()]),
+          edit: {
+            id: b.id,
+            number: b.number,
+            values: {
+              paidOn: b.billDate,
+              category: b.category,
+              supplierId: b.supplierId ? String(b.supplierId) : "",
+              paidTo: b.supplierId ? "" : b.payee,
+              description: b.items[0].description,
+              amount: String(b.items[0].unitCost),
+              taxCode: b.items[0].taxCode,
+              method: (voucher?.method === "bank" ? "bank" : "cash") as "cash" | "bank",
+              reference: voucher?.reference ?? "",
+              orderId: b.orderId ? `o${b.orderId}` : b.invoiceId ? `i${b.invoiceId}` : "",
+              notes: b.notes ?? "",
+            },
+            bankAccountId: voucher?.bankAccountId ?? null,
+            request: (requestId && changes.requests.find((r) => r.id === requestId)) || null,
+          },
+        }
+      : null;
   const advances = !expense && b.status !== "void" && (b.state.balance > 0 || b.debitNotes.length > 0) && b.supplierId ? await supplierAdvances(b.supplierId) : [];
 
   return (
@@ -57,6 +96,14 @@ export default async function BillPage({ params, searchParams }: PageProps<"/acc
           )}
           {b.supplierRef ? ` · their no. ${b.supplierRef}` : ""}
         </span>
+        <HistoryButton revisions={changes.revisions} />
+        {editable && isAdmin && !expense && (
+          <Button variant="outline" size="sm" nativeButton={false} render={<Link href={`/accounts/bills/${b.id}/edit`} />}>
+            <Pencil /> Edit
+          </Button>
+        )}
+        {expenseEdit && <ExpenseDialog suppliers={expenseEdit.options[0]} orders={expenseEdit.options[1]} invoices={expenseEdit.options[2]} accounts={accounts} edit={expenseEdit.edit} defaultOpen={!!expenseEdit.edit.request} />}
+        {editable && !isAdmin && <RequestChangeButton docType={expense ? "expense" : "bill"} docId={b.id} number={b.number} />}
         {b.debitNotes.length > 0 && advances.length > 0 && <RefundAdvanceDialog party="supplier" advances={advances} accounts={accounts} />}
         {advances.length > 0 && b.state.balance > 0 && <ApplyAdvanceDialog party="supplier" advances={advances} documents={[{ id: b.id, number: b.number, issueDate: b.billDate, balance: b.state.balance }]} />}
         {b.status !== "void" && b.state.balance > 0 && !expense && <PayBillDialog billId={b.id} number={b.number} balance={b.state.balance} billDate={b.billDate} accounts={accounts} />}
@@ -70,11 +117,16 @@ export default async function BillPage({ params, searchParams }: PageProps<"/acc
             vatLeft={round2(b.vatAmount - b.debitNotes.reduce((n, d) => n + d.vatAmount, 0))}
             valueLeft={round2(b.total - b.creditedTotal)}
             paid={b.state.paid}
-            defaultOpen={(await searchParams).debit === "1"}
+            defaultOpen={sp.debit === "1"}
           />
         )}
         {b.status !== "void" && (expense || !live.length) && b.creditedTotal === 0 && <VoidBillButton billId={b.id} number={b.number} expense={expense} />}
       </div>
+      <ChangeRequestStrip requests={changes.requests} isAdmin={isAdmin} number={b.number} editPath={editable ? (expense ? `/accounts/bills/${b.id}` : `/accounts/bills/${b.id}/edit`) : null} />
+      {b.debitNotes.map((n) => {
+        const ns = notes[n.id];
+        return ns?.requests.length ? <ChangeRequestStrip key={n.id} requests={ns.requests} isAdmin={isAdmin} number={n.number} editPath={ns.editable ? `/accounts/bills/${b.id}?note=${n.id}` : null} /> : null;
+      })}
       {b.status === "void" && <p className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">Voided: {b.voidReason}</p>}
 
       <StatStrip
@@ -186,6 +238,16 @@ export default async function BillPage({ params, searchParams }: PageProps<"/acc
                     <Button variant="ghost" size="icon-sm" nativeButton={false} render={<Link href={`/print/debit-note/${d.id}`} target="_blank" />} aria-label={`Debit note ${d.number}`} title="Debit note">
                       <FileMinus />
                     </Button>
+                    {notes[d.id] && <HistoryButton revisions={notes[d.id].revisions} />}
+                    {notes[d.id]?.editable && isAdmin && (
+                      <NoteEditDialog
+                        party="supplier"
+                        note={{ id: d.id, number: d.number, issueDate: d.issueDate, eventDate: notes[d.id].eventDate, reason: d.reason, supplierRef: notes[d.id].supplierRef, total: d.total, lines: notes[d.id].lines }}
+                        request={noteId === d.id ? (notes[d.id].requests.find((r) => r.id === noteRequest) ?? null) : null}
+                        defaultOpen={noteId === d.id && notes[d.id].requests.some((r) => r.id === noteRequest)}
+                      />
+                    )}
+                    {notes[d.id]?.editable && !isAdmin && <RequestChangeButton compact docType="debit_note" docId={d.id} number={d.number} />}
                   </li>
                 ))}
               </ul>

@@ -8,6 +8,8 @@ import {
   createBill,
   createExpense,
   recordSupplierPayment,
+  updateBill,
+  updateExpense,
   updateSupplierBilling,
   voidBill,
   voidSupplierPayment,
@@ -154,7 +156,7 @@ function SupplierSelect({ id, value, onChange, suppliers, allowNone }: { id: str
   );
 }
 
-type Line = { description: string; qty: string; unitCost: string; taxCode: string; itemId?: number | null; itemSku?: string | null; trackSerials?: boolean; serials?: string };
+export type Line = { description: string; qty: string; unitCost: string; taxCode: string; itemId?: number | null; itemSku?: string | null; trackSerials?: boolean; serials?: string };
 type PurchaseCode = (typeof PURCHASE_TAX_CODES)[number];
 const TAX_OPTIONS = taxCodeOptions(PURCHASE_TAX_CODES);
 
@@ -170,20 +172,36 @@ function TaxCodeSelect({ value, onChange, id }: { value: string; onChange: (v: s
   );
 }
 
-/** The new-bill page: who, their invoice number, dates, the lines, VAT, and the sale it was bought for. */
-export function BillForm({ suppliers, orders, invoices, preset }: { suppliers: SupplierOption[]; orders: OrderOption[]; invoices: OrderOption[]; preset: { orderId?: number; invoiceId?: number; supplierId?: number; kind?: "bill" | "opening"; /** What a new bill starts as: goods for a trader, services for a service provider. */ category?: string } }) {
+/** A saved bill opened for an admin to correct (updateBill). */
+export interface BillEdit {
+  id: number;
+  number: string;
+  supplierRef: string;
+  billDate: string;
+  termsDays: number;
+  category: string;
+  /** The VAT typed over the worked-out figure, if it was. */
+  vatOverride: number | null;
+  notes: string;
+  lines: Line[];
+  request: { id: number; note: string; byName: string | null } | null;
+}
+
+/** The new-bill page: who, their invoice number, dates, the lines, VAT, and the sale it was bought for. With `edit`, a saved bill corrected by an admin. */
+export function BillForm({ suppliers, orders, invoices, preset, edit = null }: { suppliers: SupplierOption[]; orders: OrderOption[]; invoices: OrderOption[]; preset: { orderId?: number; invoiceId?: number; supplierId?: number; kind?: "bill" | "opening"; /** What a new bill starts as: goods for a trader, services for a service provider. */ category?: string }; edit?: BillEdit | null }) {
   const [pending, run, router] = useRun();
   const today = dubaiToday();
   const [kind, setKind] = useState<"bill" | "opening">(preset.kind ?? "bill");
   const [supplierId, setSupplierId] = useState(preset.supplierId ? String(preset.supplierId) : "");
-  const [supplierRef, setSupplierRef] = useState("");
-  const [billDate, setBillDate] = useState(today);
-  const [termsDays, setTermsDays] = useState(suppliers.find((s) => s.id === preset.supplierId)?.termsDays ?? 30);
+  const [supplierRef, setSupplierRef] = useState(edit?.supplierRef ?? "");
+  const [billDate, setBillDate] = useState(edit?.billDate ?? today);
+  const [termsDays, setTermsDays] = useState(edit?.termsDays ?? suppliers.find((s) => s.id === preset.supplierId)?.termsDays ?? 30);
   const [sale, setSale] = useState(preset.orderId ? `o${preset.orderId}` : preset.invoiceId ? `i${preset.invoiceId}` : "");
-  const [category, setCategory] = useState(preset.orderId || preset.invoiceId ? "cogs" : (preset.category ?? "cogs"));
-  const [vatOverride, setVatOverride] = useState("");
-  const [notes, setNotes] = useState("");
-  const [lines, setLines] = useState<Line[]>([{ description: "", qty: "1", unitCost: "", taxCode: "SR" }]);
+  const [category, setCategory] = useState(edit?.category ?? (preset.orderId || preset.invoiceId ? "cogs" : (preset.category ?? "cogs")));
+  const [vatOverride, setVatOverride] = useState(edit?.vatOverride != null ? String(edit.vatOverride) : "");
+  const [notes, setNotes] = useState(edit?.notes ?? "");
+  const [reason, setReason] = useState(edit?.request ? `As asked by ${edit.request.byName ?? "a colleague"}: ${edit.request.note}`.slice(0, 300) : "");
+  const [lines, setLines] = useState<Line[]>(edit?.lines.length ? edit.lines : [{ description: "", qty: "1", unitCost: "", taxCode: "SR" }]);
   const opening = kind === "opening";
   const parsed = lines
     .map((l) => ({ description: l.description.trim(), qty: num(l.qty), unitCost: num(l.unitCost), taxCode: (opening ? "OS" : l.taxCode) as PurchaseCode, itemId: opening ? null : (l.itemId ?? null), serials: !opening && l.itemId && l.trackSerials ? serialList(l.serials ?? "") : [] }))
@@ -196,13 +214,35 @@ export function BillForm({ suppliers, orders, invoices, preset }: { suppliers: S
     setLines(lines.map((l, j) => (j === i ? { ...l, description: it.name, unitCost: it.purchasePrice != null ? String(it.purchasePrice) : l.unitCost, taxCode: it.taxCode, itemId: it.id, itemSku: it.sku, trackSerials: it.trackSerials, serials: "" } : l)));
     if (it.kind === "goods") setCategory("cogs");
   };
-  const can = !!supplierId && parsed.length > 0 && t.total > 0 && (opening || !!supplierRef.trim());
+  const can = !!supplierId && parsed.length > 0 && t.total > 0 && (opening || !!supplierRef.trim()) && (!edit || reason.trim().length >= 3);
 
   return (
     <form
       className="grid gap-4"
       onSubmit={(e) => {
         e.preventDefault();
+        if (edit) {
+          run(
+            () =>
+              updateBill(edit.id, {
+                supplierId: Number(supplierId),
+                supplierRef: supplierRef.trim(),
+                billDate,
+                termsDays,
+                category,
+                ...saleOf(sale),
+                lines: parsed,
+                vatPct: t.vatPct,
+                vatAmount: charged && vatOverride.trim() ? num(vatOverride) : null,
+                notes,
+                reason,
+                requestId: edit.request?.id ?? null,
+              }),
+            `${edit.number} changed`,
+            () => router.replace(`/accounts/bills/${edit.id}`),
+          );
+          return;
+        }
         run(
           () =>
             createBill({
@@ -223,7 +263,18 @@ export function BillForm({ suppliers, orders, invoices, preset }: { suppliers: S
         );
       }}
     >
-      <div className="inline-flex w-fit rounded-lg border bg-muted/50 p-0.5" role="radiogroup" aria-label="What is it">
+      {edit?.request && (
+        <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
+          <span className="font-medium">{edit.request.byName ?? "A colleague"} asked:</span> {edit.request.note}
+        </p>
+      )}
+      {edit && (
+        <div className="grid gap-1.5">
+          <Label htmlFor="b-why">Why is it changed?</Label>
+          <Input id="b-why" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="e.g. Wrong unit cost on line 1" />
+        </div>
+      )}
+      {!edit && <div className="inline-flex w-fit rounded-lg border bg-muted/50 p-0.5" role="radiogroup" aria-label="What is it">
         {(
           [
             ["bill", "Supplier bill"],
@@ -234,7 +285,7 @@ export function BillForm({ suppliers, orders, invoices, preset }: { suppliers: S
             {label}
           </button>
         ))}
-      </div>
+      </div>}
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="grid gap-1.5 sm:col-span-2">
@@ -349,7 +400,7 @@ export function BillForm({ suppliers, orders, invoices, preset }: { suppliers: S
             <span className="tabular-nums">{money(t.total)}</span>
           </div>
           <Button type="submit" className="mt-2" pending={pending} disabled={!can}>
-            <Save /> Save bill
+            <Save /> {edit ? "Save changes" : "Save bill"}
           </Button>
         </div>
       </div>
@@ -357,35 +408,75 @@ export function BillForm({ suppliers, orders, invoices, preset }: { suppliers: S
   );
 }
 
-/** Money spent on the spot: the expense and its payment in one step. */
-export function ExpenseDialog({ suppliers, orders, invoices, defaultOpen = false, accounts = [] }: { suppliers: SupplierOption[]; orders: OrderOption[]; invoices: OrderOption[]; defaultOpen?: boolean; accounts?: BankOption[] }) {
+/** A saved expense opened for an admin to correct (updateExpense), with its own payment. */
+export interface ExpenseEdit {
+  id: number;
+  number: string;
+  values: { paidOn: string; category: string; supplierId: string; paidTo: string; description: string; amount: string; taxCode: string; method: "cash" | "bank"; reference: string; orderId: string; notes: string };
+  bankAccountId: number | null;
+  request: { id: number; note: string; byName: string | null } | null;
+}
+
+/** Money spent on the spot: the expense and its payment in one step. With `edit`, a saved one corrected by an admin. */
+export function ExpenseDialog({ suppliers, orders, invoices, defaultOpen = false, accounts = [], edit = null }: { suppliers: SupplierOption[]; orders: OrderOption[]; invoices: OrderOption[]; defaultOpen?: boolean; accounts?: BankOption[]; edit?: ExpenseEdit | null }) {
   const [open, setOpen] = useState(defaultOpen);
   const [pending, run] = useRun();
-  const blank = { paidOn: dubaiToday(), category: "transport", supplierId: "", paidTo: "", description: "", amount: "", taxCode: "OS", method: "cash" as "cash" | "bank", reference: "", orderId: "", notes: "" };
+  const blank = edit ? edit.values : { paidOn: dubaiToday(), category: "transport", supplierId: "", paidTo: "", description: "", amount: "", taxCode: "OS", method: "cash" as "cash" | "bank", reference: "", orderId: "", notes: "" };
   const [f, setF] = useState(blank);
-  const [bankAccountId, setBankAccountId] = useState<number | null>(null);
+  const [bankAccountId, setBankAccountId] = useState<number | null>(edit?.bankAccountId ?? null);
+  const firstReason = edit?.request ? `As asked by ${edit.request.byName ?? "a colleague"}: ${edit.request.note}`.slice(0, 300) : "";
+  const [reason, setReason] = useState(firstReason);
   const t = billTax([{ qty: 1, unitCost: num(f.amount), taxCode: f.taxCode }]);
-  const can = num(f.amount) > 0 && f.description.trim().length >= 2 && (!!f.supplierId || !!f.paidTo.trim()) && (f.method === "cash" || !!f.reference.trim());
+  const can = num(f.amount) > 0 && f.description.trim().length >= 2 && (!!f.supplierId || !!f.paidTo.trim()) && (f.method === "cash" || !!f.reference.trim()) && (!edit || reason.trim().length >= 3);
+  const values = () => ({
+    paidOn: f.paidOn,
+    category: f.category,
+    supplierId: f.supplierId ? Number(f.supplierId) : null,
+    paidTo: f.paidTo,
+    description: f.description,
+    amount: num(f.amount),
+    taxCode: f.taxCode as PurchaseCode,
+    method: f.method,
+    reference: f.reference,
+    bankAccountId: pickedAccount(accounts, f.method, bankAccountId),
+    ...saleOf(f.orderId),
+    notes: f.notes,
+  });
   return (
     <Dialog
       open={open}
       onOpenChange={(o) => {
         setOpen(o);
-        if (o) setF(blank);
+        if (o) {
+          setF(blank);
+          setBankAccountId(edit?.bankAccountId ?? null);
+          setReason(firstReason);
+        }
       }}
     >
       <DialogTrigger
         render={
-          <Button size="sm">
-            <HandCoins /> New expense
-          </Button>
+          edit ? (
+            <Button variant="outline" size="sm">
+              <Pencil /> Edit
+            </Button>
+          ) : (
+            <Button size="sm">
+              <HandCoins /> New expense
+            </Button>
+          )
         }
       />
       <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>New expense</DialogTitle>
-          <DialogDescription>Paid on the spot. For a supplier invoice paid later, use Bills.</DialogDescription>
+          <DialogTitle>{edit ? `Edit ${edit.number}` : "New expense"}</DialogTitle>
+          <DialogDescription>{edit ? "Keeps its number; its payment changes with it. The ledger entry is reversed and posted again." : "Paid on the spot. For a supplier invoice paid later, use Bills."}</DialogDescription>
         </DialogHeader>
+        {edit?.request && (
+          <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
+            <span className="font-medium">{edit.request.byName ?? "A colleague"} asked:</span> {edit.request.note}
+          </p>
+        )}
         <div className="grid grid-cols-2 gap-3">
           <div className="grid gap-1.5">
             <Label htmlFor="ex-date">Date paid</Label>
@@ -430,33 +521,24 @@ export function ExpenseDialog({ suppliers, orders, invoices, defaultOpen = false
           <Label htmlFor="ex-order">For this sale (optional)</Label>
           <SaleSelect id="ex-order" value={f.orderId} orders={orders} invoices={invoices} onChange={(v) => setF({ ...f, orderId: v })} />
         </div>
+        {edit && (
+          <div className="grid gap-1.5">
+            <Label htmlFor="ex-why">Why is it changed?</Label>
+            <Input id="ex-why" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="e.g. Amount typed wrong" />
+          </div>
+        )}
         <DialogFooter>
           <Button
+            data-dialog-save
             pending={pending}
             disabled={!can}
             onClick={() =>
-              run(
-                () =>
-                  createExpense({
-                    paidOn: f.paidOn,
-                    category: f.category,
-                    supplierId: f.supplierId ? Number(f.supplierId) : null,
-                    paidTo: f.paidTo,
-                    description: f.description,
-                    amount: num(f.amount),
-                    taxCode: f.taxCode as PurchaseCode,
-                    method: f.method,
-                    reference: f.reference,
-                    bankAccountId: pickedAccount(accounts, f.method, bankAccountId),
-                    ...saleOf(f.orderId),
-                    notes: f.notes,
-                  }),
-                "Expense saved",
-                () => setOpen(false),
-              )
+              edit
+                ? run(() => updateExpense(edit.id, { ...values(), reason, requestId: edit.request?.id ?? null }), `${edit.number} changed`, () => setOpen(false))
+                : run(() => createExpense(values()), "Expense saved", () => setOpen(false))
             }
           >
-            <Save /> Save expense
+            <Save /> {edit ? "Save changes" : "Save expense"}
           </Button>
         </DialogFooter>
       </DialogContent>

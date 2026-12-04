@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, count, desc, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db, schema } from "@/db";
 import { audit } from "@/lib/audit";
@@ -226,4 +226,37 @@ export async function revisionsOf(docType: DocType, docId: number) {
     .leftJoin(schema.users, eq(schema.users.id, v.editedBy))
     .where(and(eq(v.docType, docType), eq(v.docId, docId)))
     .orderBy(desc(v.revision));
+}
+
+export interface NoteEditLine {
+  /** The invoice or bill line it gives back. */
+  lineId: number;
+  description: string;
+  qty: number;
+  unitPrice: number;
+  taxCode: string;
+}
+
+/**
+ * The notes on one invoice or bill as their rows need them: lines, whether an admin may still edit each one (the newest
+ * note, no goods back, document not cancelled; the server checks the rest), pending requests and History.
+ */
+export async function notesEditState(kind: "credit_note" | "debit_note", docId: number, docOpen: boolean, meId: number) {
+  const isCredit = kind === "credit_note";
+  const notes = isCredit
+    ? await db.select({ id: schema.creditNotes.id, goodsBack: schema.creditNotes.goodsBack, eventDate: schema.creditNotes.eventDate, supplierRef: sql<string>`''` }).from(schema.creditNotes).where(eq(schema.creditNotes.invoiceId, docId)).orderBy(asc(schema.creditNotes.id))
+    : await db.select({ id: schema.debitNotes.id, goodsBack: schema.debitNotes.goodsBack, eventDate: sql<string | null>`null`, supplierRef: schema.debitNotes.supplierRef }).from(schema.debitNotes).where(eq(schema.debitNotes.billId, docId)).orderBy(asc(schema.debitNotes.id));
+  if (!notes.length) return {};
+  const ids = notes.map((n) => n.id);
+  const lines = isCredit
+    ? await db.select({ noteId: schema.creditNoteItems.creditNoteId, lineId: schema.creditNoteItems.invoiceItemId, description: schema.creditNoteItems.description, qty: schema.creditNoteItems.qty, unitPrice: schema.creditNoteItems.unitPrice, taxCode: schema.creditNoteItems.taxCode }).from(schema.creditNoteItems).where(inArray(schema.creditNoteItems.creditNoteId, ids)).orderBy(asc(schema.creditNoteItems.position))
+    : await db.select({ noteId: schema.debitNoteItems.debitNoteId, lineId: schema.debitNoteItems.billItemId, description: schema.debitNoteItems.description, qty: schema.debitNoteItems.qty, unitPrice: schema.debitNoteItems.unitCost, taxCode: schema.debitNoteItems.taxCode }).from(schema.debitNoteItems).where(inArray(schema.debitNoteItems.debitNoteId, ids)).orderBy(asc(schema.debitNoteItems.position));
+  const states = await Promise.all(ids.map((id) => docChangeState(kind, id, meId)));
+  const newest = ids[ids.length - 1];
+  const out: Record<number, { editable: boolean; eventDate: string | null; supplierRef: string; lines: NoteEditLine[]; requests: Awaited<ReturnType<typeof docChangeState>>["requests"]; revisions: Awaited<ReturnType<typeof docChangeState>>["revisions"] }> = {};
+  notes.forEach((n, i) => {
+    const own = lines.filter((l) => l.noteId === n.id && l.lineId != null).map((l) => ({ lineId: l.lineId as number, description: l.description, qty: l.qty, unitPrice: l.unitPrice, taxCode: l.taxCode }));
+    out[n.id] = { editable: docOpen && !n.goodsBack && n.id === newest && own.length > 0, eventDate: n.eventDate, supplierRef: n.supplierRef, lines: own, ...states[i] };
+  });
+  return out;
 }

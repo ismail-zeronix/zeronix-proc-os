@@ -1,11 +1,15 @@
+import { Pencil } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BackButton } from "@/components/back-button";
 import { ReverseJournalDialog } from "@/components/ledger-ui";
+import { ChangeRequestStrip, HistoryButton, RequestChangeButton } from "@/components/doc-change-ui";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireFinance } from "@/lib/auth/session";
 import { dubaiToday } from "@/lib/dates";
+import { docChangeState } from "@/lib/doc-edit";
 import { getJournal } from "@/lib/ledger/data";
 import { amount, MANUAL_SOURCES, sourceHref, sourceLabel } from "@/lib/ledger/journal";
 import { currentOrgId } from "@/lib/org";
@@ -26,6 +30,10 @@ export default async function JournalPage({ params }: PageProps<"/accounts/journ
   if (!j) notFound();
   const src = sourceHref(j.sourceType, j.sourceId);
   const canReverse = access.accountant && MANUAL_SOURCES.has(j.sourceType) && !j.reversedBy && !j.reversalOf;
+  const isAdmin = access.user.role === "admin";
+  // a journal typed by hand and still standing can be corrected: by an admin, or on request
+  const editable = j.sourceType === "manual" && !j.reversedBy && !j.reversalOf;
+  const changes = j.sourceType === "manual" ? await docChangeState("journal", j.id, access.user.id) : { revisions: [], requests: [] };
   const hasTax = j.lines.some((l) => l.taxCode);
   const hasParty = j.lines.some((l) => l.partyName);
 
@@ -61,8 +69,16 @@ export default async function JournalPage({ params }: PageProps<"/accounts/journ
             </>
           )}
         </span>
+        <HistoryButton revisions={changes.revisions} />
+        {editable && isAdmin && (
+          <Button variant="outline" size="sm" nativeButton={false} render={<Link href={`/accounts/journals/${j.id}/edit`} />}>
+            <Pencil /> Edit
+          </Button>
+        )}
+        {editable && !isAdmin && <RequestChangeButton docType="journal" docId={j.id} number={j.number} />}
         {canReverse && <ReverseJournalDialog id={j.id} number={j.number} date={j.date} today={dubaiToday()} />}
       </div>
+      <ChangeRequestStrip requests={changes.requests} isAdmin={isAdmin} number={j.number} editPath={editable ? `/accounts/journals/${j.id}/edit` : null} />
       <p className="text-sm">{j.memo}</p>
       <div className="overflow-x-auto rounded-lg border bg-card">
         <Table cards>
@@ -107,7 +123,7 @@ export default async function JournalPage({ params }: PageProps<"/accounts/journ
       </div>
       <p className="text-xs text-muted-foreground">
         Posted {j.createdByName ? `by ${j.createdByName} ` : ""}on {j.createdAt.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Dubai" })}.
-        {MANUAL_SOURCES.has(j.sourceType) ? " Posted entries are never edited: reverse this one and post a new journal to correct it." : " To undo it, void or cancel the document that posted it."}
+        {MANUAL_SOURCES.has(j.sourceType) ? j.sourceType === "manual" ? " An admin's Edit reverses it and posts the corrected journal under a new number; others send a change request." : " Reverse it and post a new one to correct it." : " To undo it, void or cancel the document that posted it."}
       </p>
     </div>
   );

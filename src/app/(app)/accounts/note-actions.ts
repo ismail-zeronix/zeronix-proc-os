@@ -6,13 +6,14 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db, schema } from "@/db";
 import { audit } from "@/lib/audit";
-import { assertFinance } from "@/lib/auth/session";
+import { assertFinance, requireAdmin } from "@/lib/auth/session";
+import { assertEditableDates, assertNoStockMoves, notifyDecided, recordRevision } from "@/lib/doc-edit";
 import { dubaiToday } from "@/lib/dates";
 import { assertInLedgerPeriod, paymentAccount, pickPaymentAccount, postRefundDoc, reverseDocument } from "@/lib/ledger/documents";
 import { nextSeq } from "@/lib/doc-numbers";
 import { yearNumber } from "@/lib/invoicing";
 import { fromMinor, toMinor } from "@/lib/money";
-import { writeCreditNote, writeDebitNote } from "@/lib/ledger/notes";
+import { rewriteCreditNote, rewriteDebitNote, writeCreditNote, writeDebitNote } from "@/lib/ledger/notes";
 import { currentOrgId, setTxOrg } from "@/lib/org";
 import { longDay, money, round2 } from "@/lib/quotation";
 import { parseInput, UserError } from "@/lib/user-error";
@@ -175,4 +176,98 @@ export async function voidAdvanceRefund(refundId: number, reason: string) {
     await audit(tx, { userId: me.id, action: "refund.void", entity: "advance_refund", entityId: refundId, summary: `${r.number} (${money(r.amount)}) voided, on ${longDay(r.refundedOn)}: ${why}`, before: { amount: r.amount }, after: { voided: true, reason: why } });
   });
   revalidatePath("/accounts", "layout");
+}
+
+/* ---------- edits by an admin (lib/doc-edit.ts): same number, reversed as an edit and posted again ---------- */
+
+const noteEditSchema = z.object({
+  issueDate: dayString("Pick a valid date"),
+  eventDate: dayString("Pick a valid date").optional(),
+  noteReason: z.string().trim().min(3, "Say why the note is issued").max(300),
+  supplierRef: z.string().trim().max(60).optional(),
+  lines: z.array(line.pick({ itemId: true, qty: true, unitPrice: true })).min(1, "Keep at least one line").max(300),
+  /** Why the admin changes it (or the change request it carries out). */
+  reason: z.string().trim().min(3, "Say why it is changed").max(300),
+  requestId: z.number().int().positive().nullable().optional(),
+});
+export type NoteEditInput = z.input<typeof noteEditSchema>;
+
+const noteLineText = (l: { description: string; qty: number; price: number; taxCode: string }) => `${l.description} · ${l.qty} × ${money(l.price)} · ${l.taxCode}`;
+
+/** A note may be corrected while it is the newest on its document, took no goods back and both days are open. */
+async function noteGuards(tx: Parameters<Parameters<typeof db.transaction>[0]>[0], orgId: number, p: { type: "credit_note" | "debit_note"; id: number; number: string; goodsBack: boolean; newer: boolean; days: string[] }) {
+  if (p.goodsBack) throw new UserError(`Goods came back on ${p.number}, so stock moved with it. Issue another note instead.`);
+  if (p.newer) throw new UserError(`A later note was issued after ${p.number}. Only the newest note on a document can be edited.`);
+  await assertNoStockMoves(tx, orgId, p.type, p.id, p.number);
+  await assertEditableDates(tx, orgId, p.days);
+}
+
+/** An admin corrects a saved credit note: its date, reason and how much each line gives back. */
+export async function updateCreditNote(noteId: number, input: NoteEditInput) {
+  const me = await requireAdmin();
+  const d = parseInput(noteEditSchema, input);
+  if (d.issueDate > dubaiToday()) throw new UserError("The credit note date cannot be in the future.");
+  const orgId = await currentOrgId();
+  const r = await db.transaction(async (tx) => {
+    await setTxOrg(tx, orgId);
+    const n = schema.creditNotes;
+    const [cn] = await tx.select().from(n).where(eq(n.id, noteId)).for("update");
+    if (!cn) throw new UserError("That credit note no longer exists.");
+    const [inv] = await tx.select().from(schema.invoices).where(eq(schema.invoices.id, cn.invoiceId)).for("update");
+    if (!inv || inv.status === "cancelled") throw new UserError("Its invoice is cancelled: the note that cancelled it stays as it is.");
+    if (d.issueDate < inv.issueDate) throw new UserError("The credit note cannot be dated before the invoice.");
+    if (d.eventDate && (d.eventDate > d.issueDate || d.eventDate < inv.issueDate)) throw new UserError("The return date must fall between the invoice and the credit note.");
+    const [newer] = await tx.select({ id: n.id }).from(n).where(and(eq(n.invoiceId, inv.id), sql`${n.id} > ${cn.id}`)).limit(1);
+    await noteGuards(tx, orgId, { type: "credit_note", id: cn.id, number: cn.number, goodsBack: cn.goodsBack, newer: !!newer, days: [cn.issueDate, d.issueDate] });
+    const snap = async () => {
+      const [x] = await tx.select().from(n).where(eq(n.id, cn.id));
+      const lines = await tx.select().from(schema.creditNoteItems).where(eq(schema.creditNoteItems.creditNoteId, cn.id)).orderBy(schema.creditNoteItems.position);
+      return { issueDate: x.issueDate, reason: x.reason, lines: lines.map((l) => noteLineText({ ...l, price: l.unitPrice })), subtotal: x.subtotal, vatAmount: x.vatAmount, total: x.total };
+    };
+    const before = await snap();
+    const why = `credit note ${cn.number} edited: ${d.reason}`;
+    const out = await rewriteCreditNote(tx, orgId, me.id, inv, cn, { date: d.issueDate, eventDate: d.eventDate, reason: d.noteReason, lines: d.lines }, why);
+    const done = await recordRevision(tx, { orgId, userId: me.id, docType: "credit_note", docId: cn.id, docNumber: cn.number, reason: d.reason, before, after: await snap(), requestId: d.requestId });
+    return { cn, inv, out, done };
+  });
+  if (r.done.request) await notifyDecided({ requestId: r.done.request.id, requestedBy: r.done.request.requestedBy, docType: "credit_note", docId: noteId, docNumber: r.cn.number, approved: true, actorId: me.id });
+  revalidatePath("/accounts", "layout");
+  revalidatePath(`/accounts/invoices/${r.inv.id}`);
+  revalidatePath(`/accounts/customers/${r.inv.companyId}`);
+  revalidatePath("/tasks");
+  return { number: r.cn.number, total: r.out.total };
+}
+
+/** An admin corrects a saved debit note: its date, reason, the supplier's reference and how much each line takes back. */
+export async function updateDebitNote(noteId: number, input: NoteEditInput) {
+  const me = await requireAdmin();
+  const d = parseInput(noteEditSchema, input);
+  if (d.issueDate > dubaiToday()) throw new UserError("The debit note date cannot be in the future.");
+  const orgId = await currentOrgId();
+  const r = await db.transaction(async (tx) => {
+    await setTxOrg(tx, orgId);
+    const n = schema.debitNotes;
+    const [dn] = await tx.select().from(n).where(eq(n.id, noteId)).for("update");
+    if (!dn) throw new UserError("That debit note no longer exists.");
+    const [b] = await tx.select().from(schema.bills).where(eq(schema.bills.id, dn.billId)).for("update");
+    if (!b || b.status === "void") throw new UserError("Its bill was voided.");
+    if (d.issueDate < b.billDate) throw new UserError("The debit note cannot be dated before the bill.");
+    const [newer] = await tx.select({ id: n.id }).from(n).where(and(eq(n.billId, b.id), sql`${n.id} > ${dn.id}`)).limit(1);
+    await noteGuards(tx, orgId, { type: "debit_note", id: dn.id, number: dn.number, goodsBack: dn.goodsBack, newer: !!newer, days: [dn.issueDate, d.issueDate] });
+    const snap = async () => {
+      const [x] = await tx.select().from(n).where(eq(n.id, dn.id));
+      const lines = await tx.select().from(schema.debitNoteItems).where(eq(schema.debitNoteItems.debitNoteId, dn.id)).orderBy(schema.debitNoteItems.position);
+      return { issueDate: x.issueDate, reason: x.reason, supplierRef: x.supplierRef, lines: lines.map((l) => noteLineText({ ...l, price: l.unitCost })), subtotal: x.subtotal, vatAmount: x.vatAmount, total: x.total };
+    };
+    const before = await snap();
+    const why = `debit note ${dn.number} edited: ${d.reason}`;
+    const out = await rewriteDebitNote(tx, orgId, me.id, b, dn, { date: d.issueDate, reason: d.noteReason, supplierRef: d.supplierRef, lines: d.lines }, why);
+    const done = await recordRevision(tx, { orgId, userId: me.id, docType: "debit_note", docId: dn.id, docNumber: dn.number, reason: d.reason, before, after: await snap(), requestId: d.requestId });
+    return { dn, b, out, done };
+  });
+  if (r.done.request) await notifyDecided({ requestId: r.done.request.id, requestedBy: r.done.request.requestedBy, docType: "debit_note", docId: noteId, docNumber: r.dn.number, approved: true, actorId: me.id });
+  revalidatePath("/accounts", "layout");
+  revalidatePath(`/accounts/bills/${r.b.id}`);
+  if (r.b.supplierId) revalidatePath(`/accounts/suppliers/${r.b.supplierId}`);
+  return { number: r.dn.number, total: r.out.total };
 }
