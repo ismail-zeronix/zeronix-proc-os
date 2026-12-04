@@ -26,6 +26,8 @@ export interface NavGroup {
 export interface NavPerms {
   /** The Accountant switch (Admin › Users): journals, chart of accounts, tax codes. */
   accountant?: boolean;
+  /** An admin: approves change requests to saved Accounts documents. */
+  admin?: boolean;
   /** Sees everyone's sales data (admins and "All data" users): the CRM Team page. */
   seesAll?: boolean;
   /** Outreach for admins and "All data" users: overview, campaigns, newsletters, setup (lib/prospecting/access.ts). */
@@ -219,6 +221,11 @@ export const APP_NAV: Partial<Record<AppKey, NavGroup[]>> = {
       label: "People",
       need: "accountant",
       items: [{ href: "/accounts/payroll", label: "Payroll", icon: Banknote }],
+    },
+    {
+      label: "Approvals",
+      need: "admin",
+      items: [{ href: "/accounts/change-requests", label: "Change requests", icon: ClipboardCheck, badge: "changeRequests" }],
     },
     {
       label: "Reports",
