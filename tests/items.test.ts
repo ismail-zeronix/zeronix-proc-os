@@ -2,7 +2,8 @@ import "dotenv/config";
 import { SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { appsForBusiness, visibleApps } from "@/lib/apps";
-import { itemFlags, lineKindOf, parseItemsCsv, partNorm } from "@/lib/items";
+import { categoryPath, ICT_BRANDS, ictTree } from "@/lib/ict-catalog";
+import { itemFlags, lineKindOf, parseItemsCsv, partNorm, splitCategoryPath } from "@/lib/items";
 
 describe("item rules (no database)", () => {
   it("matches part numbers without case, spaces or dashes", () => {
@@ -34,6 +35,26 @@ describe("item rules (no database)", () => {
     expect(bad.problems.join(" ")).toMatch(/Line 3 \(Two\).*VAT code/);
     expect(bad.problems.join(" ")).toMatch(/Line 4: no name/);
     expect(parseItemsCsv("sku,price\nA,1").problems[0]).toMatch(/name/);
+  });
+
+  it("reads a category path and holds a sane ICT list", () => {
+    expect(splitCategoryPath("Laptops > Business laptops")).toEqual({ parent: "Laptops", name: "Business laptops" });
+    expect(splitCategoryPath(" Laptops › Gaming laptops ")).toEqual({ parent: "Laptops", name: "Gaming laptops" });
+    expect(splitCategoryPath("Laptops")).toEqual({ parent: null, name: "Laptops" });
+    expect(splitCategoryPath("  ")).toBeNull();
+    expect(categoryPath("Business laptops", "Laptops")).toBe("Laptops › Business laptops");
+    const tree = ictTree();
+    expect(tree.length).toBe(16);
+    expect(tree.find((t) => t.parent.name === "Laptops")?.subs.map((x) => x.name)).toContain("Business laptops");
+    // no name twice under one parent, no brand twice
+    for (const t of tree) expect(new Set(t.subs.map((x) => x.name.toLowerCase())).size).toBe(t.subs.length);
+    expect(new Set(ICT_BRANDS.map((b) => b.toLowerCase())).size).toBe(ICT_BRANDS.length);
+    // flags: serials on laptops, stock only on cables, no stock on licences, services by the job
+    const sub = (p: string, n: string) => tree.find((t) => t.parent.name === p)!.subs.find((x) => x.name === n)!;
+    expect(sub("Laptops", "Gaming laptops")).toMatchObject({ kind: "goods", trackStock: true, trackSerials: true });
+    expect(sub("Networking", "Cables and patch panels")).toMatchObject({ trackStock: true, trackSerials: false });
+    expect(sub("Software and licences", "Operating systems")).toMatchObject({ kind: "goods", trackStock: false });
+    expect(sub("Services", "Repairs")).toMatchObject({ kind: "service", unit: "job" });
   });
 
   it("gives the Inventory app to traders only, admins included", () => {
@@ -134,7 +155,9 @@ describe.skipIf(!live)("items on documents (needs the test database)", () => {
       await db.delete(schema.suppliers).where(D.inArray(schema.suppliers.id, sups.map((s) => s.id)));
     }
     await db.delete(schema.items).where(D.like(schema.items.name, `${tag}%`));
+    await db.delete(schema.itemCategories).where(D.and(D.like(schema.itemCategories.name, `${tag}%`), D.isNotNull(schema.itemCategories.parentId)));
     await db.delete(schema.itemCategories).where(D.like(schema.itemCategories.name, `${tag}%`));
+    await db.delete(schema.itemBrands).where(D.like(schema.itemBrands.name, `${tag}%`));
     await db.delete(schema.tasks).where(D.inArray(schema.tasks.createdBy, userIds));
     await db.delete(schema.auditLog).where(D.inArray(schema.auditLog.userId, userIds));
     await db.delete(schema.attendancePunches).where(D.inArray(schema.attendancePunches.userId, userIds));
@@ -172,6 +195,74 @@ describe.skipIf(!live)("items on documents (needs the test database)", () => {
     await expect(IA.saveCategory({ name: `${tag} MONITORS` })).rejects.toThrow(/already a category/);
     const [row] = await db.select().from(schema.itemCategories).where(D.eq(schema.itemCategories.id, c.id));
     expect(row).toMatchObject({ trackStock: true, trackSerials: true, kind: "goods" });
+  });
+
+  it("keeps categories two levels deep, names unique per parent, and a parent with subs undeletable", async () => {
+    await as(accountant);
+    const top = await IA.saveCategory({ name: `${tag} Laptops`, kind: "goods", trackStock: true, trackSerials: true });
+    const biz = await IA.saveCategory({ name: `${tag} Business`, parentId: top.id, kind: "goods", trackStock: true, trackSerials: true });
+    // the same name may sit under another parent, not twice under one
+    const other = await IA.saveCategory({ name: `${tag} Desktops` });
+    await IA.saveCategory({ name: `${tag} Business`, parentId: other.id });
+    await expect(IA.saveCategory({ name: `${tag} business`, parentId: top.id })).rejects.toThrow(/already a category/);
+    // no third level, no self-parent, and a parent with subs stays a top category
+    await expect(IA.saveCategory({ name: `${tag} Deep`, parentId: biz.id })).rejects.toThrow(/top category as the parent/);
+    await expect(IA.saveCategory({ id: top.id, name: `${tag} Laptops`, parentId: other.id })).rejects.toThrow(/sub-categories of its own/);
+    await expect(IA.deleteCategory(top.id)).rejects.toThrow(/sub-categories first/);
+    const { listCategories, listItems } = await import("@/lib/items-data");
+    const cats = await listCategories();
+    const i = cats.findIndex((c) => c.id === top.id);
+    expect(cats[i + 1]).toMatchObject({ id: biz.id, parentName: `${tag} Laptops` });
+    const it = await IA.saveItem({ name: `${tag} ThinkPad`, categoryId: biz.id });
+    const row = (await listItems()).find((x) => x.id === it.id)!;
+    expect(row).toMatchObject({ categoryName: `${tag} Business`, categoryParentId: top.id, categoryParentName: `${tag} Laptops` });
+  });
+
+  it("keeps a brand list: new brands on items join it, a rename follows on the items, one in use is not deleted", async () => {
+    await as(accountant);
+    const it = await IA.saveItem({ name: `${tag} Router`, brand: `${tag} Mikro` });
+    const [b] = await db.select().from(schema.itemBrands).where(D.eq(schema.itemBrands.name, `${tag} Mikro`));
+    expect(b).toBeTruthy();
+    // the same brand in another case is the listed one
+    const it2 = await IA.saveItem({ name: `${tag} Switch`, brand: `${tag} MIKRO` });
+    const [s2] = await db.select({ brand: schema.items.brand }).from(schema.items).where(D.eq(schema.items.id, it2.id));
+    expect(s2.brand).toBe(`${tag} Mikro`);
+    await expect(IA.saveBrand({ name: `${tag} mikro` })).rejects.toThrow(/already a brand/);
+    await IA.saveBrand({ id: b.id, name: `${tag} MikroTik` });
+    const [r] = await db.select({ brand: schema.items.brand }).from(schema.items).where(D.eq(schema.items.id, it.id));
+    expect(r.brand).toBe(`${tag} MikroTik`);
+    await expect(IA.deleteBrand(b.id)).rejects.toThrow(/Switch the brand off/);
+    const lone = await IA.saveBrand({ name: `${tag} Lonely` });
+    await IA.deleteBrand(lone.id);
+  });
+
+  it("adds the ICT categories and brands once: a second press adds nothing", async () => {
+    await as(accountant);
+    const first = await IA.addIctCategories();
+    const again = await IA.addIctCategories();
+    expect(again.added).toBe(0);
+    expect(first.added).toBeGreaterThanOrEqual(0);
+    const [lap] = await db.select().from(schema.itemCategories).where(D.and(D.eq(schema.itemCategories.name, "Laptops"), D.isNull(schema.itemCategories.parentId)));
+    const subs = await db.select({ name: schema.itemCategories.name, s: schema.itemCategories.trackSerials }).from(schema.itemCategories).where(D.eq(schema.itemCategories.parentId, lap.id));
+    expect(subs.map((x) => x.name)).toEqual(expect.arrayContaining(["Consumer laptops", "Business laptops", "Gaming laptops"]));
+    expect(subs.every((x) => x.s)).toBe(true);
+    await IA.addIctBrands();
+    expect((await IA.addIctBrands()).added).toBe(0);
+    const brands = await db.select({ n: schema.itemBrands.name }).from(schema.itemBrands);
+    expect(brands.map((x) => x.n)).toEqual(expect.arrayContaining(["Lenovo", "MikroTik", "Hikvision"]));
+  });
+
+  it("imports a CSV with Parent > Sub categories and brands", async () => {
+    await as(accountant);
+    const { rows } = parseItemsCsv(`sku,name,category,brand\n${tag}-p1,${tag} Gamer,${tag} Laptops > ${tag} Gaming,${tag} Razr\n${tag}-p2,${tag} Biz,${tag} Business,\n`);
+    expect(await IA.importItems(rows)).toEqual({ created: 2, updated: 0 });
+    const { listItems } = await import("@/lib/items-data");
+    const all = await listItems();
+    expect(all.find((x) => x.sku === `${tag}-p1`)).toMatchObject({ categoryName: `${tag} Gaming`, categoryParentName: `${tag} Laptops`, brand: `${tag} Razr` });
+    // a single name used by two sub-categories (Laptops and Desktops both have "Business") is made a top category
+    expect(all.find((x) => x.sku === `${tag}-p2`)).toMatchObject({ categoryName: `${tag} Business`, categoryParentName: null });
+    const [br] = await db.select().from(schema.itemBrands).where(D.eq(schema.itemBrands.name, `${tag} Razr`));
+    expect(br).toBeTruthy();
   });
 
   it("imports a CSV: new SKUs added, known SKUs updated, categories made", async () => {

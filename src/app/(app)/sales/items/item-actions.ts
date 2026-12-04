@@ -7,7 +7,8 @@ import { db, schema } from "@/db";
 import { audit } from "@/lib/audit";
 import { isPunchedIn, loadAccess, NOT_PUNCHED_IN } from "@/lib/auth/session";
 import { takeSeriesNumber } from "@/lib/doc-numbers";
-import { itemFlags, partNorm, SKU_PREFIX, STARTER_CATEGORIES, type ItemCsvRow } from "@/lib/items";
+import { addIctBrandsTx, addIctCategoriesTx } from "@/lib/ict-catalog-db";
+import { itemFlags, partNorm, SKU_PREFIX, splitCategoryPath, STARTER_CATEGORIES, type ItemCsvRow } from "@/lib/items";
 import { itemUsage } from "@/lib/items-data";
 import { addCategories } from "@/lib/industry-apply";
 import { itemHasMoves } from "@/lib/inventory/engine";
@@ -18,6 +19,7 @@ import { parseInput, UserError } from "@/lib/user-error";
 
 const I = schema.items;
 const C = schema.itemCategories;
+const B = schema.itemBrands;
 
 /** Items are kept from Sales, Accounts or Inventory. Purchase prices only by the accounts team (they are costs). */
 async function itemAccess() {
@@ -81,6 +83,16 @@ async function assertCategory(tx: Tx, orgId: number, categoryId: number | null) 
   if (!c) throw new UserError("That category no longer exists.");
 }
 
+/** Puts a brand typed on an item into the brand list when it is not there yet (any case). Returns the name as listed. */
+async function ensureBrand(tx: Tx, orgId: number, name: string): Promise<string> {
+  const n = name.trim();
+  if (!n) return "";
+  const [have] = await tx.select({ name: B.name }).from(B).where(and(eq(B.organizationId, orgId), sql`lower(${B.name}) = lower(${n})`));
+  if (have) return have.name;
+  await tx.insert(B).values({ organizationId: orgId, name: n });
+  return n;
+}
+
 /** Adds or changes an item. Blank SKU = the next ITM number. */
 export async function saveItem(input: ItemInput) {
   const me = await itemAccess();
@@ -96,12 +108,13 @@ export async function saveItem(input: ItemInput) {
       throw new UserError("This item already has stock moves, so goods/service, Track stock and Serial numbers can no longer change. Make a new item instead.");
     const sku = d.sku || before?.sku || (await freeSku(tx, me.orgId));
     await assertSkuFree(tx, me.orgId, sku, d.id);
+    const brand = await ensureBrand(tx, me.orgId, d.brand);
     const values = {
       sku,
       name: d.name,
       description: d.description,
       categoryId: d.categoryId,
-      brand: d.brand,
+      brand,
       partNumber: d.partNumber,
       partNorm: partNorm(d.partNumber),
       unit: d.unit || (flags.kind === "service" ? "job" : "pcs"),
@@ -159,13 +172,29 @@ export async function deleteItem(itemId: number) {
 const categorySchema = z.object({
   id: z.number().int().positive().optional(),
   name: z.string().trim().min(1, "Give the category a name").max(80),
+  /** The top category it sits under; empty = a top category. */
+  parentId: z.number().int().positive().nullable().default(null),
   kind: z.enum(["goods", "service"]).default("goods"),
   unit: z.string().trim().max(20).default(""),
   taxCode: z.enum(TAX).default("SR"),
   trackStock: z.boolean().default(false),
   trackSerials: z.boolean().default(false),
+  isActive: z.boolean().default(true),
 });
 export type CategoryInput = z.input<typeof categorySchema>;
+
+/** Two levels only: the parent must be a top category, and a category with sub-categories cannot move under another. */
+async function assertParent(tx: Tx, orgId: number, parentId: number | null, id?: number) {
+  if (!parentId) return;
+  if (parentId === id) throw new UserError("A category cannot sit under itself.");
+  const [p] = await tx.select({ parentId: C.parentId }).from(C).where(and(eq(C.id, parentId), eq(C.organizationId, orgId)));
+  if (!p) throw new UserError("That parent category no longer exists.");
+  if (p.parentId) throw new UserError("Pick a top category as the parent: categories go two levels deep (Laptops › Business laptops).");
+  if (id) {
+    const [child] = await tx.select({ id: C.id }).from(C).where(eq(C.parentId, id)).limit(1);
+    if (child) throw new UserError("This category has sub-categories of its own, so it stays a top category.");
+  }
+}
 
 export async function saveCategory(input: CategoryInput) {
   const me = await itemAccess();
@@ -173,15 +202,17 @@ export async function saveCategory(input: CategoryInput) {
   const flags = itemFlags(d, me.business);
   const id = await db.transaction(async (tx) => {
     await setTxOrg(tx, me.orgId);
+    await assertParent(tx, me.orgId, d.parentId, d.id);
     const [taken] = await tx
       .select({ id: C.id })
       .from(C)
-      .where(and(eq(C.organizationId, me.orgId), sql`lower(${C.name}) = lower(${d.name})`, d.id ? ne(C.id, d.id) : sql`true`));
-    if (taken) throw new UserError(`There is already a category called ${d.name}.`);
-    const values = { name: d.name, unit: d.unit, taxCode: d.taxCode, ...flags };
+      .where(and(eq(C.organizationId, me.orgId), sql`coalesce(${C.parentId}, 0) = ${d.parentId ?? 0}`, sql`lower(${C.name}) = lower(${d.name})`, d.id ? ne(C.id, d.id) : sql`true`));
+    if (taken) throw new UserError(`There is already a category called ${d.name}${d.parentId ? " under that parent" : ""}.`);
+    const values = { name: d.name, parentId: d.parentId, unit: d.unit, taxCode: d.taxCode, isActive: d.isActive, ...flags };
     if (d.id) {
       const [c] = await tx.update(C).set(values).where(and(eq(C.id, d.id), eq(C.organizationId, me.orgId))).returning({ id: C.id });
       if (!c) throw new UserError("That category no longer exists.");
+      await audit(tx, { userId: me.user.id, orgId: me.orgId, action: "item_category.update", entity: "item_category", entityId: c.id, summary: `Item category ${d.name} changed` });
       return c.id;
     }
     const [{ n }] = await tx.select({ n: sql<number>`coalesce(max(${C.sort}), 0)::int` }).from(C).where(eq(C.organizationId, me.orgId));
@@ -193,11 +224,13 @@ export async function saveCategory(input: CategoryInput) {
   return { id };
 }
 
-/** Deletes a category; its items stay, without a category. */
+/** Deletes a category; its items stay, without a category. One with sub-categories goes only once they are gone. */
 export async function deleteCategory(categoryId: number) {
   const me = await itemAccess();
   await db.transaction(async (tx) => {
     await setTxOrg(tx, me.orgId);
+    const [child] = await tx.select({ id: C.id }).from(C).where(and(eq(C.parentId, categoryId), eq(C.organizationId, me.orgId))).limit(1);
+    if (child) throw new UserError("Delete or move its sub-categories first.");
     const [c] = await tx.delete(C).where(and(eq(C.id, categoryId), eq(C.organizationId, me.orgId))).returning({ name: C.name });
     if (!c) throw new UserError("That category no longer exists.");
     await audit(tx, { userId: me.user.id, orgId: me.orgId, action: "item_category.delete", entity: "item_category", entityId: categoryId, summary: `Item category ${c.name} deleted` });
@@ -217,12 +250,82 @@ export async function addStarterCategories() {
   return { added };
 }
 
+/**
+ * Adds the ICT category tree (lib/ict-catalog.ts): each top category and its sub-categories that the company does not
+ * have yet, by name. A category already there keeps its own settings. Pressing it twice adds nothing.
+ */
+export async function addIctCategories() {
+  const me = await itemAccess();
+  const added = await db.transaction(async (tx) => addIctCategoriesTx(tx, me.orgId, me.business, me.user.id));
+  refresh();
+  return { added };
+}
+
+/* ---------- brands ---------- */
+
+const brandSchema = z.object({
+  id: z.number().int().positive().optional(),
+  name: z.string().trim().min(1, "Give the brand a name").max(80),
+  isActive: z.boolean().default(true),
+});
+export type BrandInput = z.input<typeof brandSchema>;
+
+/** Adds or renames a brand. A rename also renames it on every item that carries the old name. */
+export async function saveBrand(input: BrandInput) {
+  const me = await itemAccess();
+  const d = parseInput(brandSchema, input);
+  const id = await db.transaction(async (tx) => {
+    await setTxOrg(tx, me.orgId);
+    const [taken] = await tx
+      .select({ id: B.id })
+      .from(B)
+      .where(and(eq(B.organizationId, me.orgId), sql`lower(${B.name}) = lower(${d.name})`, d.id ? ne(B.id, d.id) : sql`true`));
+    if (taken) throw new UserError(`There is already a brand called ${d.name}.`);
+    if (d.id) {
+      const [before] = await tx.select().from(B).where(and(eq(B.id, d.id), eq(B.organizationId, me.orgId))).for("update");
+      if (!before) throw new UserError("That brand no longer exists.");
+      await tx.update(B).set({ name: d.name, isActive: d.isActive }).where(eq(B.id, d.id));
+      if (before.name !== d.name) await tx.update(I).set({ brand: d.name, updatedAt: new Date() }).where(and(eq(I.organizationId, me.orgId), sql`lower(${I.brand}) = lower(${before.name})`));
+      await audit(tx, { userId: me.user.id, orgId: me.orgId, action: "item_brand.update", entity: "item_brand", entityId: d.id, summary: before.name === d.name ? `Brand ${d.name} ${d.isActive ? "switched on" : "switched off"}` : `Brand ${before.name} renamed ${d.name}` });
+      return d.id;
+    }
+    const [b] = await tx.insert(B).values({ organizationId: me.orgId, name: d.name, isActive: d.isActive }).returning({ id: B.id });
+    await audit(tx, { userId: me.user.id, orgId: me.orgId, action: "item_brand.create", entity: "item_brand", entityId: b.id, summary: `Brand ${d.name} added` });
+    return b.id;
+  });
+  refresh();
+  return { id };
+}
+
+/** Deletes a brand no item carries; one in use can be switched off instead. */
+export async function deleteBrand(brandId: number) {
+  const me = await itemAccess();
+  await db.transaction(async (tx) => {
+    await setTxOrg(tx, me.orgId);
+    const [b] = await tx.select().from(B).where(and(eq(B.id, brandId), eq(B.organizationId, me.orgId)));
+    if (!b) throw new UserError("That brand no longer exists.");
+    const [{ n }] = await tx.select({ n: sql<number>`count(*)::int` }).from(I).where(and(eq(I.organizationId, me.orgId), sql`lower(${I.brand}) = lower(${b.name})`));
+    if (n) throw new UserError(`${n} item${n === 1 ? " carries" : "s carry"} ${b.name}. Switch the brand off instead.`);
+    await tx.delete(B).where(eq(B.id, brandId));
+    await audit(tx, { userId: me.user.id, orgId: me.orgId, action: "item_brand.delete", entity: "item_brand", entityId: brandId, summary: `Brand ${b.name} deleted` });
+  });
+  refresh();
+}
+
+/** Adds the ICT brands (lib/ict-catalog.ts) the list does not have yet. */
+export async function addIctBrands() {
+  const me = await itemAccess();
+  const added = await db.transaction(async (tx) => addIctBrandsTx(tx, me.orgId, me.user.id));
+  refresh();
+  return { added };
+}
+
 /* ---------- CSV import ---------- */
 
 const importRow = z.object({
   sku: z.string().trim().max(40),
   name: z.string().trim().min(1).max(200),
-  category: z.string().trim().max(80),
+  category: z.string().trim().max(170),
   brand: z.string().trim().max(80),
   partNumber: z.string().trim().max(80),
   unit: z.string().trim().max(20),
@@ -245,13 +348,32 @@ export async function importItems(rows: ItemCsvRow[]) {
   const list = parseInput(z.array(importRow).min(1, "Nothing to import").max(1000, "Import at most 1,000 items at a time"), rows);
   const result = await db.transaction(async (tx) => {
     await setTxOrg(tx, me.orgId);
-    // categories by name, made when missing
-    const cats = new Map((await tx.select({ id: C.id, name: C.name }).from(C).where(eq(C.organizationId, me.orgId))).map((c) => [c.name.toLowerCase(), c.id]));
-    for (const name of [...new Set(list.map((r) => r.category).filter(Boolean))]) {
-      if (cats.has(name.toLowerCase())) continue;
-      const [c] = await tx.insert(C).values({ organizationId: me.orgId, name, sort: cats.size + 1 }).returning({ id: C.id });
-      cats.set(name.toLowerCase(), c.id);
+    // categories by "Parent > Sub" or a single name, made when missing; a single name matches a sub-category too
+    const all = await tx.select({ id: C.id, name: C.name, parentId: C.parentId }).from(C).where(eq(C.organizationId, me.orgId));
+    const byKey = new Map(all.map((c) => [`${c.parentId ?? 0}|${c.name.toLowerCase()}`, c.id]));
+    let sort = all.length;
+    const make = async (name: string, parentId: number | null) => {
+      const k = `${parentId ?? 0}|${name.toLowerCase()}`;
+      const have = byKey.get(k);
+      if (have) return have;
+      const [c] = await tx.insert(C).values({ organizationId: me.orgId, name, parentId, sort: ++sort }).returning({ id: C.id });
+      byKey.set(k, c.id);
+      all.push({ id: c.id, name, parentId });
+      return c.id;
+    };
+    const cats = new Map<string, number>();
+    for (const text of [...new Set(list.map((r) => r.category).filter(Boolean))]) {
+      const path = splitCategoryPath(text);
+      if (!path) continue;
+      if (path.parent) cats.set(text.toLowerCase(), await make(path.name, await make(path.parent, null)));
+      else {
+        const top = byKey.get(`0|${path.name.toLowerCase()}`);
+        const sub = all.filter((c) => c.parentId && c.name.toLowerCase() === path.name.toLowerCase());
+        cats.set(text.toLowerCase(), top ?? (sub.length === 1 ? sub[0].id : await make(path.name, null)));
+      }
     }
+    const brands = new Map<string, string>();
+    for (const b of [...new Set(list.map((r) => r.brand.trim()).filter(Boolean))]) brands.set(b.toLowerCase(), await ensureBrand(tx, me.orgId, b));
     const skus = list.map((r) => r.sku.toLowerCase()).filter(Boolean);
     const existing = skus.length
       ? new Map((await tx.select({ id: I.id, sku: I.sku, purchasePrice: I.purchasePrice }).from(I).where(and(eq(I.organizationId, me.orgId), inArray(sql`lower(${I.sku})`, skus)))).map((i) => [i.sku.toLowerCase(), i]))
@@ -265,7 +387,7 @@ export async function importItems(rows: ItemCsvRow[]) {
         name: r.name,
         description: r.description,
         categoryId: r.category ? (cats.get(r.category.toLowerCase()) ?? null) : null,
-        brand: r.brand,
+        brand: brands.get(r.brand.trim().toLowerCase()) ?? "",
         partNumber: r.partNumber,
         partNorm: partNorm(r.partNumber),
         unit: r.unit || (flags.kind === "service" ? "job" : "pcs"),

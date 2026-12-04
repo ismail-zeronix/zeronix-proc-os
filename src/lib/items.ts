@@ -72,6 +72,17 @@ export const STARTER_CATEGORIES: Record<BusinessType, readonly StarterCategory[]
   ],
 };
 
+/**
+ * A category as typed in a CSV: "Laptops > Business laptops" (also with › or /) is a sub-category under its parent,
+ * "Laptops" a single name. Null when empty.
+ */
+export function splitCategoryPath(text: string): { parent: string | null; name: string } | null {
+  const parts = text.split(/\s*(?:>|›|\/)\s*/).map((x) => x.trim()).filter(Boolean);
+  if (!parts.length) return null;
+  if (parts.length === 1) return { parent: null, name: parts[0].slice(0, 80) };
+  return { parent: parts[0].slice(0, 80), name: parts[parts.length - 1].slice(0, 80) };
+}
+
 /* ---------- CSV import ---------- */
 
 /** Columns of the item CSV, in the order of the template. Only name is required. */
@@ -175,4 +186,4 @@ export function parseItemsCsv(text: string): { rows: ItemCsvRow[]; problems: str
 }
 
 /** The template a person downloads to fill in. */
-export const ITEM_CSV_TEMPLATE = `${ITEM_CSV_COLUMNS.join(",")}\n,Lenovo ThinkPad E14 Gen 6,Laptops,Lenovo,21M7002XAD,pcs,goods,3450,2980,SR,yes,yes,2,"Core i5, 16 GB, 512 GB SSD"\n,Laptop setup and data transfer,Services,,,job,service,150,,SR,,,,\n`;
+export const ITEM_CSV_TEMPLATE = `${ITEM_CSV_COLUMNS.join(",")}\n,Lenovo ThinkPad E14 Gen 6,Laptops > Business laptops,Lenovo,21M7002XAD,pcs,goods,3450,2980,SR,yes,yes,2,"Core i5, 16 GB, 512 GB SSD"\n,Laptop setup and data transfer,Services,,,job,service,150,,SR,,,,\n`;
