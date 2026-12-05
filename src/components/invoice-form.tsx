@@ -266,38 +266,20 @@ export function InvoiceForm({
   const qty = parsed.reduce((s, l) => s + l.qty, 0);
   const termCount = termLines(terms).length;
 
+  const issueButton = (
+    <Button className="w-full" pending={pending} disabled={!can} onClick={save} title={can ? (edit ? "Ctrl+Enter" : `Issues ${nextNumber} (Ctrl+Enter)`) : why}>
+      {edit ? <Save /> : <FileCheck2 />} {edit ? "Save changes" : "Issue invoice"}
+    </Button>
+  );
+
+  // three columns on a wide screen: who and when | the lines | totals, note and terms (stacked on a phone)
   return (
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <BackButton fallback={edit ? `/accounts/invoices/${edit.id}` : "/accounts/invoices"} />
-        <div className="grid min-w-0 flex-1 leading-tight">
-          <h1 className="truncate text-base font-semibold">{edit ? `Edit ${edit.number}` : `New invoice${initial.quote ? ` from ${initial.quote.number}` : ""}`}</h1>
-          <span className="truncate text-xs text-muted-foreground">{edit ? "Keeps its number. The ledger entry is reversed and posted again, and the invoice History keeps what it said before." : `Will be ${nextNumber}. Once issued only an admin can edit it.`}</span>
-        </div>
-        <ShortcutsButton list={SHORTCUTS} />
-        <Button size="sm" pending={pending} disabled={!can} onClick={save} title={can ? "Ctrl+Enter" : why}>
-          {edit ? <Save /> : <FileCheck2 />} {edit ? "Save changes" : "Issue invoice"}
-        </Button>
-      </div>
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] items-start gap-3 lg:grid-cols-[16rem_minmax(0,1fr)] xl:grid-cols-[16rem_minmax(0,1fr)_18rem]">
+      {!ourTrn && <p className="rounded-md bg-red-500/10 px-3 py-2 text-sm text-red-700 lg:col-span-full dark:text-red-400">Our TRN is not set. An admin adds it in Admin › Settings › Company & branding; a tax invoice must show it.</p>}
 
-      {edit?.request && (
-        <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
-          <span className="font-medium">{edit.request.byName ?? "A colleague"} asked:</span> {edit.request.note}
-        </p>
-      )}
-      {edit && (
-        <div className="grid gap-1.5 rounded-xl border bg-card p-3">
-          <Label htmlFor="in-why">Why is it changed?</Label>
-          <Input id="in-why" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="e.g. Wrong unit price on line 2" />
-        </div>
-      )}
-
-      {!ourTrn && <p className="rounded-md bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-400">Our TRN is not set. An admin adds it in Admin › Settings › Company & branding; a tax invoice must show it.</p>}
-
-      {/* who, which deal, dates and terms: one band across the page, so the lines get the full width */}
-      <section className="grid gap-3 rounded-xl border bg-card p-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Customer and terms">
+      <aside className="grid content-start gap-3 rounded-xl border bg-card p-3 lg:row-span-2 xl:row-span-1" aria-label="Customer and terms">
         {!fixedKind && (
-          <div className="grid grid-cols-2 self-end rounded-lg bg-muted p-0.5 text-sm sm:col-span-2 lg:col-span-1" role="radiogroup" aria-label="Invoice type">
+          <div className="grid grid-cols-2 rounded-lg bg-muted p-0.5 text-sm" role="radiogroup" aria-label="Invoice type">
             {(["product", "project"] as const).map((k) => (
               <button
                 key={k}
@@ -315,14 +297,14 @@ export function InvoiceForm({
             ))}
           </div>
         )}
-        <div className={`grid content-start gap-1.5 ${fixedKind ? "sm:col-span-2" : "lg:col-span-2"}`}>
+        <div className="grid gap-1.5">
           <Label htmlFor="in-co">Customer</Label>
           <CustomerPicker id="in-co" value={company} onChange={pick} locked={!!initial.quote || !!edit?.customerLocked} />
           {company && !trn && <span className="text-xs text-amber-700 dark:text-amber-400">No TRN saved. Fine if they are not VAT registered.</span>}
           {company && trn && <span className="text-xs text-muted-foreground">TRN {trn}</span>}
         </div>
         {(!fixedKind || deal) && (
-          <div className="grid content-start gap-1.5">
+          <div className="grid gap-1.5">
             <Label htmlFor="in-deal">{project ? "Project" : "Deal"}</Label>
             <DealPicker
               id="in-deal"
@@ -339,16 +321,16 @@ export function InvoiceForm({
             {!fixedKind && <span className="text-xs text-muted-foreground">{project ? "Its bills, expenses and invoices add up in Accounts › Projects." : "Optional. An open deal invoiced here moves to Won."}</span>}
           </div>
         )}
-        <div className="grid content-start gap-1.5 sm:col-span-2 lg:row-span-2">
+        <div className="grid gap-1.5">
           <Label htmlFor="in-addr">Address on the invoice</Label>
           <Textarea id="in-addr" rows={3} value={address} onChange={(e) => setAddress(e.target.value)} maxLength={500} placeholder="A tax invoice needs the customer's address" />
         </div>
-        <div className="grid content-start gap-1.5">
+        <div className="grid gap-1.5">
           <Label htmlFor="in-date">Invoice date</Label>
           <Input id="in-date" type="date" max={today} value={issueDate} onChange={(e) => setIssueDate(e.target.value)} />
           {stockStart && <span className="text-xs text-muted-foreground">{moves ? "Item lines take stock out." : "Before the stock start: no stock moves."}</span>}
         </div>
-        <div className="grid content-start gap-1.5">
+        <div className="grid gap-1.5">
           <Label htmlFor="in-terms">Credit terms</Label>
           <NativeSelect id="in-terms" value={String(termsDays)} onChange={(e) => setTermsDays(Number(e.target.value))}>
             {terms_.map((d) => (
@@ -359,17 +341,21 @@ export function InvoiceForm({
           </NativeSelect>
           <span className="text-xs text-muted-foreground">Due {issueDate ? longDay(dueDateFor(issueDate, termsDays)) : "-"}</span>
         </div>
-        <div className="grid content-start gap-1.5">
+        <div className="grid gap-1.5">
           <Label htmlFor="in-ref">Customer PO / LPO number</Label>
           <Input id="in-ref" value={customerRef} onChange={(e) => setCustomerRef(e.target.value)} maxLength={60} placeholder="Optional" />
         </div>
-      </section>
+      </aside>
 
-      <section className="grid content-start gap-1.5 rounded-xl border bg-card p-3" aria-label="Lines">
-        <div className="hidden grid-cols-[1.5rem_minmax(0,1fr)_6.5rem_5rem_7.5rem_8.5rem_7.5rem_2rem] gap-2 border-b pb-1.5 text-xs text-muted-foreground sm:grid">
+      <section className="grid min-w-0 content-start gap-1.5 rounded-xl border bg-card p-3" aria-label="Lines">
+        <div className="flex items-center gap-2">
+          <BackButton fallback={edit ? `/accounts/invoices/${edit.id}` : "/accounts/invoices"} />
+          <span className="min-w-0 flex-1 truncate text-sm font-medium">{edit ? `Editing ${edit.number}` : initial.quote ? `From quote ${initial.quote.number}` : "Items"}</span>
+          <ShortcutsButton list={SHORTCUTS} />
+        </div>
+        <div className="hidden grid-cols-[1.5rem_minmax(0,1fr)_4.5rem_6.5rem_8.5rem_6.5rem_2rem] gap-2 border-b pb-1.5 text-xs text-muted-foreground sm:grid">
           <span>#</span>
           <span>Item and description</span>
-          <span>Type</span>
           <span className="text-right">Qty</span>
           <span className="text-right">Unit price</span>
           <span>VAT</span>
@@ -380,15 +366,18 @@ export function InvoiceForm({
           const c = costOf(l.stock);
           const price = num(l.unitPrice);
           const m = l.itemId ? marginPct(price, c) : null;
+          // the Product / Service label; a typed line on a product sale can switch it
+          const shownKind: LineKind = l.itemId ? l.lineKind : project && (l.lineKind === "service" || l.description) ? "service" : l.lineKind;
+          const canSwitch = !l.itemId && !project && !rules.itemsOnly;
           return (
             <div
               key={l.key}
               data-line={l.key}
               onFocusCapture={() => setCurrent(l.key)}
-              className={`grid grid-cols-[minmax(0,1fr)_7rem] items-start gap-2 rounded-md py-1 sm:grid-cols-[1.5rem_minmax(0,1fr)_6.5rem_5rem_7.5rem_8.5rem_7.5rem_2rem] ${current === l.key ? "bg-muted/40" : ""}`}
+              className={`grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-start gap-2 rounded-md py-1 sm:grid-cols-[1.5rem_minmax(0,1fr)_4.5rem_6.5rem_8.5rem_6.5rem_2rem] ${current === l.key ? "bg-muted/40" : ""}`}
             >
               <span className="hidden pt-2 text-xs text-muted-foreground tabular-nums sm:block">{i + 1}</span>
-              <div className="grid min-w-0 gap-1">
+              <div className="col-span-2 grid min-w-0 gap-1 sm:col-span-1">
                 {rules.itemsOnly && !l.itemId && (!project || (l.lineKind === "product" && !l.description)) ? (
                   <Button type="button" variant="outline" className="w-full min-w-0 justify-start font-normal text-muted-foreground" onClick={() => pickFor(l.key)}>
                     <PackagePlus /> <span className="truncate">{l.description ? `Pick an item for “${l.description}”` : "Search items: SKU, part number or name… (F2)"}</span>
@@ -401,31 +390,26 @@ export function InvoiceForm({
                     <Input aria-label="Description" value={l.description} onChange={(e) => set(l.key, { description: e.target.value })} placeholder={project && !l.itemId ? "e.g. Installation and programming" : "Type, or pick an item (F2)"} maxLength={500} />
                   </div>
                 )}
-                {(l.itemSku || (l.itemId && l.stock)) && (
-                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1">
-                    {l.itemSku && <ItemChip sku={l.itemSku} onClear={() => set(l.key, { itemId: null, itemSku: null, stock: null, serials: "" })} />}
-                    {l.stock?.trackStock && <StockBadge item={{ ...l.stock, kind: "goods" }} />}
-                    {moves && l.stock?.trackStock && <ShortageNote qty={num(l.qty)} onHand={l.stock.onHand} unit={l.stock.unit} />}
-                    {c != null && (
-                      <span className="text-xs text-muted-foreground tabular-nums" title="Not printed. Average cost of the stock, or the last purchase price">
-                        Cost {amount(c)}
-                        {m != null && <span className={m < 5 ? " font-medium text-red-600 dark:text-red-400" : ""}> · margin {m}%</span>}
-                      </span>
-                    )}
-                  </span>
-                )}
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1">
+                  {canSwitch ? (
+                    <button type="button" title="Click to switch between product and service" onClick={() => set(l.key, { lineKind: l.lineKind === "product" ? "service" : "product" })}>
+                      <KindBadge kind={l.lineKind} />
+                    </button>
+                  ) : (
+                    <KindBadge kind={shownKind} />
+                  )}
+                  {l.itemSku && <ItemChip sku={l.itemSku} onClear={() => set(l.key, { itemId: null, itemSku: null, stock: null, serials: "" })} />}
+                  {l.itemId && l.stock?.trackStock && <StockBadge item={{ ...l.stock, kind: "goods" }} />}
+                  {moves && l.itemId && l.stock?.trackStock && <ShortageNote qty={num(l.qty)} onHand={l.stock.onHand} unit={l.stock.unit} />}
+                  {l.itemId && c != null && (
+                    <span className="text-xs text-muted-foreground tabular-nums" title="Not printed. Average cost of the stock, or the last purchase price">
+                      Cost {amount(c)}
+                      {m != null && <span className={m < 5 ? " font-medium text-red-600 dark:text-red-400" : ""}> · margin {m}%</span>}
+                    </span>
+                  )}
+                </span>
                 {moves && l.itemId && l.stock?.trackStock && <SerialsField qty={num(l.qty)} value={l.serials ?? ""} onChange={(v) => set(l.key, { serials: v })} label="Serial numbers sold" open={l.stock.trackSerials} />}
               </div>
-              {l.itemId || project || rules.itemsOnly ? (
-                <span className="pt-1">
-                  <KindBadge kind={l.itemId ? l.lineKind : project && (l.lineKind === "service" || l.description) ? "service" : l.lineKind} />
-                </span>
-              ) : (
-                <NativeSelect aria-label="Product or service" value={l.lineKind} onChange={(e) => set(l.key, { lineKind: e.target.value as LineKind })}>
-                  <NativeSelectOption value="product">Product</NativeSelectOption>
-                  <NativeSelectOption value="service">Service</NativeSelectOption>
-                </NativeSelect>
-              )}
               <Input aria-label="Quantity" inputMode="decimal" className="text-right" value={l.qty} onChange={(e) => set(l.key, { qty: e.target.value })} />
               <Input aria-label="Unit price before VAT" inputMode="decimal" className="text-right" value={l.unitPrice} onChange={(e) => set(l.key, { unitPrice: e.target.value })} placeholder="AED" />
               <NativeSelect aria-label="VAT code" title={TAX_OPTIONS.find((o) => o.code === l.taxCode)?.hint} value={l.taxCode} onChange={(e) => set(l.key, { taxCode: e.target.value })}>
@@ -457,45 +441,28 @@ export function InvoiceForm({
             </Button>
           )}
           <span className="ml-auto hidden items-center gap-1 text-xs text-muted-foreground md:inline-flex">
-            <Kbd>Alt</Kbd>+<Kbd>N</Kbd> add item · <Kbd>F2</Kbd> pick for this line · <Kbd>Ctrl</Kbd>+<Kbd>Enter</Kbd> issue
+            <Kbd>Alt</Kbd>+<Kbd>N</Kbd> add item · <Kbd>F2</Kbd> pick for this line · <Kbd>Ctrl</Kbd>+<Kbd>Enter</Kbd> {edit ? "save" : "issue"}
           </span>
         </div>
       </section>
 
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <section className="grid content-start gap-3 rounded-xl border bg-card p-3" aria-label="Notes and terms">
-          <div className="grid gap-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <Label htmlFor="in-notes">Note to the customer</Label>
-              {notes !== defaults.notes && (
-                <button type="button" className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground" onClick={() => setNotes(defaults.notes)}>
-                  <RotateCcw className="size-3" /> Default
-                </button>
-              )}
-            </div>
-            <Textarea id="in-notes" rows={2} maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Printed under the totals, e.g. Thank you for your business." />
+      <div className="grid min-w-0 content-start gap-3 lg:col-start-2 xl:sticky xl:top-3 xl:col-start-3">
+        {edit?.request && (
+          <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
+            <span className="font-medium">{edit.request.byName ?? "A colleague"} asked:</span> {edit.request.note}
+          </p>
+        )}
+        {edit && (
+          <div className="grid gap-1.5 rounded-xl border bg-card p-3">
+            <Label htmlFor="in-why">Why is it changed?</Label>
+            <Input id="in-why" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="e.g. Wrong unit price on line 2" />
+            <span className="text-xs text-muted-foreground">Keeps its number. The ledger entry is posted again and History keeps what it said before.</span>
           </div>
-          <div className="grid gap-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <Label htmlFor="in-tc">Terms and conditions, one per line</Label>
-              {terms !== defaults.terms && (
-                <button type="button" className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground" onClick={() => setTerms(defaults.terms)}>
-                  <RotateCcw className="size-3" /> Default
-                </button>
-              )}
-            </div>
-            <Textarea id="in-tc" rows={5} maxLength={4000} value={terms} onChange={(e) => setTerms(e.target.value)} />
-            <span className="text-xs text-muted-foreground">
-              {termCount} term{termCount === 1 ? "" : "s"}, printed numbered. The defaults are in Accounts › Settings › Invoice notes and terms.
-            </span>
-          </div>
-        </section>
+        )}
 
         <section className="grid content-start gap-1 rounded-xl border bg-card p-3 text-sm" aria-label="Totals">
-          <div className="flex justify-between text-xs text-muted-foreground">
-            <span>
-              {parsed.length} line{parsed.length === 1 ? "" : "s"} · {qty.toLocaleString("en-US", { maximumFractionDigits: 2 })} unit{qty === 1 ? "" : "s"}
-            </span>
+          <div className="text-xs text-muted-foreground">
+            {parsed.length} line{parsed.length === 1 ? "" : "s"} · {qty.toLocaleString("en-US", { maximumFractionDigits: 2 })} unit{qty === 1 ? "" : "s"}
           </div>
           <div className="flex justify-between">
             <span className="text-muted-foreground">Subtotal</span>
@@ -503,7 +470,7 @@ export function InvoiceForm({
           </div>
           {t.parts.length > 1 ? (
             t.parts.map((p) => (
-              <div key={p.code} className="flex justify-between">
+              <div key={p.code} className="flex justify-between gap-2">
                 <span className="text-muted-foreground">
                   VAT {taxCodeLabel(p.code)} on {amount(p.net)}
                 </span>
@@ -522,20 +489,46 @@ export function InvoiceForm({
           </div>
           {costed.length > 0 && (
             <div className="mt-2 grid gap-0.5 rounded-lg bg-muted/50 p-2 text-xs" title="Not printed on the invoice">
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-2">
                 <span className="text-muted-foreground">Cost of the {costed.length === parsed.length ? "goods" : `${costed.length} costed line${costed.length === 1 ? "" : "s"}`}</span>
                 <span className="tabular-nums">{money(Math.round(cost * 100) / 100)}</span>
               </div>
-              <div className="flex justify-between font-medium">
+              <div className="flex justify-between gap-2 font-medium">
                 <span>Gross profit{costedNet > 0 ? ` (${Math.round(((costedNet - cost) / costedNet) * 1000) / 10}%)` : ""}</span>
                 <span className={`tabular-nums ${costedNet - cost < 0 ? "text-red-600 dark:text-red-400" : ""}`}>{money(Math.round((costedNet - cost) * 100) / 100)}</span>
               </div>
             </div>
           )}
-          <Button className="mt-2" pending={pending} disabled={!can} onClick={save} title={can ? "Ctrl+Enter" : why}>
-            {edit ? <Save /> : <FileCheck2 />} {edit ? "Save changes" : "Issue invoice"}
-          </Button>
+          <div className="mt-2">{issueButton}</div>
           {!can && <span className="text-center text-xs text-muted-foreground">{why}</span>}
+        </section>
+
+        <section className="grid content-start gap-3 rounded-xl border bg-card p-3" aria-label="Notes and terms">
+          <div className="grid gap-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="in-notes">Note to the customer</Label>
+              {notes !== defaults.notes && (
+                <button type="button" className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground" onClick={() => setNotes(defaults.notes)}>
+                  <RotateCcw className="size-3" /> Default
+                </button>
+              )}
+            </div>
+            <Textarea id="in-notes" rows={2} maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Printed under the totals, e.g. Thank you for your business." />
+          </div>
+          <div className="grid gap-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="in-tc">Terms, one per line</Label>
+              {terms !== defaults.terms && (
+                <button type="button" className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground" onClick={() => setTerms(defaults.terms)}>
+                  <RotateCcw className="size-3" /> Default
+                </button>
+              )}
+            </div>
+            <Textarea id="in-tc" rows={5} maxLength={4000} value={terms} onChange={(e) => setTerms(e.target.value)} />
+            <span className="text-xs text-muted-foreground">
+              {termCount} term{termCount === 1 ? "" : "s"}, printed numbered. Defaults: Accounts › Settings › Invoice notes and terms.
+            </span>
+          </div>
         </section>
       </div>
 

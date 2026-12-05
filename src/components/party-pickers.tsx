@@ -7,6 +7,7 @@ import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { createCustomerFromAccounts } from "@/app/(app)/accounts/actions";
 import { CountryPicker, PhoneInput, phoneOk, phoneText, phoneValue, type PhoneValue } from "@/components/phone-input";
+import { SuggestInput } from "@/components/suggest-input";
 import { SupplierDialog } from "@/components/supplier-form";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -172,24 +173,27 @@ export function CustomerPicker({ id, value, onChange, locked = false }: { id: st
     );
   }
   return (
-    <div className="grid gap-1">
-      <div className="flex gap-1.5">
-        <Input id={id} className="min-w-0 flex-1" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Type the customer's name…" autoComplete="off" />
-        <NewCustomerDialog
-          onAdded={onChange}
-          trigger={
-            <Button type="button" variant="outline" size="icon" title="Add a new customer" aria-label="Add a new customer">
-              <Plus />
-            </Button>
-          }
-        />
-      </div>
-      {(hits.data?.companies ?? []).map((c) => (
-        <button key={c.id} type="button" className="rounded-md px-3 py-1.5 text-left text-sm hover:bg-muted" onClick={() => onChange({ id: c.id, name: c.name })}>
-          {c.name}
-        </button>
-      ))}
-      {debounced.length >= 2 && hits.data && !hits.data.companies.length && <p className="px-1 text-xs text-muted-foreground">Not found. Use + to add them.</p>}
+    <div className="flex gap-1.5">
+      <SuggestInput
+        id={id}
+        className="flex-1"
+        value={q}
+        onValueChange={setQ}
+        items={debounced.length >= 2 ? (hits.data?.companies ?? []) : []}
+        itemKey={(c) => c.id}
+        renderItem={(c) => <span className="truncate">{c.name}</span>}
+        onPick={(c) => onChange({ id: c.id, name: c.name })}
+        empty={debounced.length >= 2 && hits.data ? "Not found. Use + to add them." : null}
+        placeholder="Type the customer's name…"
+      />
+      <NewCustomerDialog
+        onAdded={onChange}
+        trigger={
+          <Button type="button" variant="outline" size="icon" title="Add a new customer" aria-label="Add a new customer">
+            <Plus />
+          </Button>
+        }
+      />
     </div>
   );
 }
