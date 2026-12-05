@@ -219,7 +219,8 @@ export function buildMerchantFeed(rows: MerchantRow[], s: MerchantSettings, deli
       brand: brand.slice(0, 70),
       mpn: mpn.slice(0, 70),
       identifierExists: Boolean(brand && mpn),
-      productType: [r.category, brand].filter(Boolean).join(" > "),
+      // Google: the full path of the store's own navigation, the product page breadcrumb (support.google.com/merchants/answer/6324406)
+      productType: ["Home", "Products", r.category].filter(Boolean).join(" > "),
       googleProductCategory: cat.googleCategory,
       color: feedColor(r.specs),
       shipping: s.shipping.enabled

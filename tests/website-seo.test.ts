@@ -126,7 +126,7 @@ describe("Merchant Center feed XML", () => {
     brand: "HP",
     mpn: "A1B2",
     identifierExists: true,
-    productType: "Business laptops > HP",
+    productType: "Home > Products > Business laptops",
     googleProductCategory: "328",
     color: "Silver",
     shipping: { country: "AE", price: "0.00", minHandlingDays: 0, maxHandlingDays: 1, minTransitDays: 2, maxTransitDays: 3 },

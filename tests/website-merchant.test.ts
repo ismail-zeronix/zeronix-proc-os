@@ -80,7 +80,7 @@ describe("item fields", () => {
       additionalImageLinks: ["/media/11"],
       price: "5299.00",
       identifierExists: true,
-      productType: "Business laptops > HP",
+      productType: "Home > Products > Business laptops",
       googleProductCategory: "328",
       color: "Silver",
       shipping: { country: "AE", price: "0.00", minHandlingDays: 0, maxHandlingDays: 1, minTransitDays: 2, maxTransitDays: 3 },
