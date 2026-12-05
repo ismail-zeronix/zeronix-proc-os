@@ -194,7 +194,7 @@ describe.skipIf(!live)("filing a VAT return through the real actions (throwaway 
     await db.insert(schema.settings).values({ key: "quote_trn", value: "100000000000003" }).onConflictDoUpdate({ target: schema.settings.key, set: { value: "100000000000003" } });
     cookieValue = await new SignJWT({ name: tag, email: `${tag}@example.test`, role: "sales" }).setProtectedHeader({ alg: "HS256" }).setSubject(String(accountant)).setIssuedAt().setExpirationTime("1h").sign(new TextEncoder().encode(process.env.AUTH_SECRET));
     await O.setCutover(period.from);
-    companyId = (await A.createCustomerFromAccounts({ name: `${tag} Customer`, address: "Dubai" })).id;
+    companyId = (await A.createCustomerFromAccounts({ phone: `+97150${1000000 + Math.floor(Math.random() * 8999999)}`, name: `${tag} Customer`, address: "Dubai" })).id;
   });
 
   afterAll(async () => {

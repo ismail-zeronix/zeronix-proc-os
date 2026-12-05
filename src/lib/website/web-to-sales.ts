@@ -11,6 +11,7 @@ import { duplicateCompany } from "@/lib/sales-data";
 import { UserError } from "@/lib/user-error";
 import { convertQuoteToOrder } from "@/app/(app)/sales/order-actions";
 import { saveQuote } from "@/app/(app)/sales/quote-actions";
+import { softPartyPhone } from "@/lib/party-phone";
 import { getStore } from "./store";
 import { salesLinesForWebOrder, VAT_RATE } from "./store-core";
 
@@ -113,7 +114,8 @@ export async function createSalesOrderFromWeb(orderId: number, input: WebToSales
     if (bad) throw new UserError(bad);
     const dup = await duplicateCompany(c.name);
     if (dup) throw new UserError(`"${dup.name}" is already a customer. Pick it from the list instead of adding it twice.`);
-    const values = { name: c.name.trim(), trn, emirate: c.emirate.trim(), address: c.address.trim(), phone: c.phone.trim(), source: "Website" };
+    // the shop sells in the UAE only; the number is kept even when it is not valid or already someone else's
+    const values = { name: c.name.trim(), trn, emirate: c.emirate.trim(), address: c.address.trim(), country: "AE", ...(await softPartyPhone("customer", c.phone)), source: "Website" };
     const [row] = await db
       .insert(schema.companies)
       .values({ ...values, nameNorm: normName(values.name), isCustomer: true, ownerId: input.ownerId })

@@ -343,6 +343,10 @@ export interface SupplierBalance {
   name: string;
   type: string;
   trn: string;
+  phone: string;
+  phoneE164: string;
+  /** The brands and products they supply. */
+  supplies: string;
   termsDays: number;
   bills: number;
   owed: number;
@@ -356,12 +360,12 @@ export interface SupplierBalance {
 /** Every active supplier (or one we have bills from) with what we owe them. Biggest overdue, then biggest balance first. */
 export async function supplierBalances(): Promise<SupplierBalance[]> {
   const [suppliers, bills, pays] = await Promise.all([
-    db.select({ id: schema.suppliers.id, name: schema.suppliers.name, type: schema.suppliers.type, trn: schema.suppliers.trn, termsDays: schema.suppliers.termsDays, isActive: schema.suppliers.isActive }).from(schema.suppliers),
+    db.select({ id: schema.suppliers.id, name: schema.suppliers.name, type: schema.suppliers.type, trn: schema.suppliers.trn, phone: schema.suppliers.phone, phoneE164: schema.suppliers.phoneE164, supplies: schema.suppliers.supplies, termsDays: schema.suppliers.termsDays, isActive: schema.suppliers.isActive }).from(schema.suppliers),
     listBills({ withVoid: false }),
     listSupplierPayments({ limit: 20000 }),
   ]);
   const byId = new Map<number, SupplierBalance>();
-  for (const s of suppliers) byId.set(s.id, { id: s.id, name: s.name, type: s.type, trn: s.trn, termsDays: s.termsDays, bills: 0, owed: 0, overdue: 0, lastBill: null, lastPaid: null, advance: 0 });
+  for (const s of suppliers) byId.set(s.id, { id: s.id, name: s.name, type: s.type, trn: s.trn, phone: s.phone, phoneE164: s.phoneE164, supplies: s.supplies, termsDays: s.termsDays, bills: 0, owed: 0, overdue: 0, lastBill: null, lastPaid: null, advance: 0 });
   for (const b of bills) {
     const s = b.supplierId ? byId.get(b.supplierId) : undefined;
     if (!s) continue;
@@ -416,6 +420,19 @@ export async function directInvoiceOptions() {
     .where(and(isNull(schema.invoices.orderId), eq(schema.invoices.kind, "sale"), eq(schema.invoices.status, "issued")))
     .orderBy(desc(schema.invoices.issueDate), desc(schema.invoices.id))
     .limit(300);
+}
+
+/** Projects a bill or expense can be booked to (ZPJ number, name and customer; lost ones left out), newest first. */
+export async function projectOptions() {
+  const rows = await db
+    .select({ id: schema.deals.id, number: schema.projects.number, title: schema.deals.title, companyName: schema.companies.name })
+    .from(schema.projects)
+    .innerJoin(schema.deals, eq(schema.deals.id, schema.projects.dealId))
+    .innerJoin(schema.companies, eq(schema.companies.id, schema.deals.companyId))
+    .where(and(eq(schema.deals.kind, "project"), ne(schema.deals.stage, "lost")))
+    .orderBy(desc(schema.projects.id))
+    .limit(300);
+  return rows.map((r) => ({ id: r.id, number: r.number, companyName: `${r.title} · ${r.companyName}` }));
 }
 
 /** Customer orders a bill can be bought for (newest first, cancelled ones left out). */

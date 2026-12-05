@@ -7,7 +7,7 @@ import { inventoryOverview, stockItemOptions, stockStartInfo } from "@/lib/inven
 import { currentOrgId } from "@/lib/org";
 import { addDays, longDay, money } from "@/lib/quotation";
 import { StartStockForm, UndoStartButton } from "../stock-ui";
-import { StockPolicy } from "./settings-ui";
+import { ItemsOnlySwitch, StockPolicy } from "./settings-ui";
 
 export const metadata = { title: "Settings · Zeronix Inventory" };
 
@@ -90,6 +90,11 @@ export default async function InventorySettingsPage() {
       <section className="grid gap-2 rounded-lg border p-4">
         <h2 className="text-sm font-medium">Selling more than is in stock</h2>
         <StockPolicy value={o.negativeStock} canChange={access.accountant} />
+      </section>
+      <section className="grid gap-2 rounded-lg border p-4">
+        <h2 className="text-sm font-medium">Invoice lines</h2>
+        <ItemsOnlySwitch value={o.invoiceItemsOnly} canChange={access.accountant} />
+        {!access.accountant && <p className="text-xs text-muted-foreground">Only an accountant can change this.</p>}
       </section>
     </div>
   );

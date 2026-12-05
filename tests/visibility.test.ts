@@ -175,7 +175,7 @@ describe.skipIf(!live)("record visibility (needs the dev database)", () => {
     await A.createDeal({ companyName: `${tag} Epsilon LLC`, requirement: "x" });
     await as(sara);
     await expect(A.createDeal({ companyName: `${tag} epsilon llc`, requirement: "y" })).rejects.toThrow(/already a customer, handled by .*ali/);
-    await expect(A.createCompany({ name: `${tag} Epsilon L.L.C` })).rejects.toThrow(/Ask an admin/);
+    await expect(A.createCompany({ phone: `+97150${1000000 + Math.floor(Math.random() * 8999999)}`, name: `${tag} Epsilon L.L.C` })).rejects.toThrow(/Ask an admin/);
   });
 
   it("gives a salesman's new deal to them, whoever they pick", async () => {

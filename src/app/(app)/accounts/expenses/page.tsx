@@ -15,7 +15,7 @@ import { bankAccountOptions } from "@/lib/ledger/data";
 import { currentOrgId } from "@/lib/org";
 import { matching, pageOf, readList, sortRows } from "@/lib/list-params";
 import { categoryLabel } from "@/lib/purchases";
-import { directInvoiceOptions, listBills, orderOptions, supplierOptions } from "@/lib/purchases-data";
+import { directInvoiceOptions, listBills, orderOptions, projectOptions, supplierOptions } from "@/lib/purchases-data";
 import { longDay, money, round2 } from "@/lib/quotation";
 
 export const metadata = { title: "Expenses · Zeronix Accounts" };
@@ -36,7 +36,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/account
   const sp = await searchParams;
   const thisMonth = dubaiToday().slice(0, 7);
   const month = typeof sp.month === "string" && /^\d{4}-\d{2}$/.test(sp.month) ? sp.month : thisMonth;
-  const [rows, suppliers, orders, invoices, accounts] = await Promise.all([listBills({ kinds: ["expense"], from: `${month}-01`, to: lastDay(month) }), supplierOptions(), orderOptions(), directInvoiceOptions(), currentOrgId().then(bankAccountOptions)]);
+  const [rows, suppliers, orders, invoices, accounts, projects] = await Promise.all([listBills({ kinds: ["expense"], from: `${month}-01`, to: lastDay(month) }), supplierOptions(), orderOptions(), directInvoiceOptions(), currentOrgId().then(bankAccountOptions), projectOptions()]);
   const list = readList(sp, ["date", "payee", "category", "amount"], { sort: "date", dir: "desc" });
   const shown = pageOf(sortRows(matching(rows, list.q, (r) => [r.number, r.payee, categoryLabel(r.category), r.supplierRef]), { date: (r) => r.billDate, payee: (r) => r.payee, category: (r) => categoryLabel(r.category), amount: (r) => r.subtotal }, list), list);
   const head = (label: string, col: string, align?: "right") => <SortHead label={label} col={col} path={PATH} sp={sp} list={list} align={align} />;
@@ -53,7 +53,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/account
         <Segmented items={months.map((m) => ({ href: m === thisMonth ? "/accounts/expenses" : `/accounts/expenses?month=${m}`, label: monthName(m), title: monthName(m), active: m === month }))} />
         <ListSearch placeholder="Search expense, paid to, category" />
         <div className="ml-auto">
-          <ExpenseDialog suppliers={suppliers} orders={orders} invoices={invoices} accounts={accounts} defaultOpen={sp.new === "1"} />
+          <ExpenseDialog suppliers={suppliers} orders={orders} invoices={invoices} projects={projects} accounts={accounts} defaultOpen={sp.new === "1"} presetProject={Number(sp.project) || null} />
         </div>
       </PageToolbar>
       <StatStrip

@@ -189,12 +189,14 @@ const createCustomer = defineTool({
   title: "Create a customer",
   write: true,
   needs: app("crm", "sales"),
-  description: "Add a customer (company) without a deal, optionally with one contact person. Refuses a name that already exists. Ask the user before calling.",
+  description: "Add a customer (company) without a deal, optionally with one contact person. The phone is required and checked (a UAE number, or any number with + and its country code); refuses a name or phone that already belongs to a customer. Ask the user before calling.",
   input: z.object({
     name: z.string().trim().min(2).max(160),
     industry: z.string().max(60).default(""),
     emirate: z.string().max(40).default(""),
-    phone: z.string().max(40).default(""),
+    country: z.string().trim().length(2).default("AE").describe("ISO country code, e.g. AE, SA, IN"),
+    phone: z.string().trim().min(5).max(40).describe("Required. e.g. 050 123 4567 or +966 50 123 4567"),
+    email: z.string().trim().max(200).default(""),
     website: z.string().max(200).default(""),
     trn: z.string().max(30).default(""),
     address: z.string().max(300).default(""),
@@ -209,7 +211,7 @@ const createCustomer = defineTool({
       c,
       { action: "create_customer", entity: "company", summary: `customer "${a.name}"` },
       async () => {
-        const companyId = await createCompany({ name: a.name, industry: a.industry, emirate: a.emirate, phone: a.phone, website: a.website, trn: a.trn, address: a.address, source: a.source, notes: `Added${VIA}` });
+        const companyId = await createCompany({ name: a.name, industry: a.industry, emirate: a.emirate, country: a.country.toUpperCase(), phone: a.phone, email: a.email, website: a.website, trn: a.trn, address: a.address, source: a.source, notes: `Added${VIA}` });
         if (a.contact_name) await createContact(companyId, { name: a.contact_name, email: a.contact_email, phone: a.contact_phone, whatsapp: a.contact_phone, jobTitle: a.contact_job_title });
         return companyId;
       },

@@ -6,36 +6,25 @@ import { z } from "zod";
 import { db, schema } from "@/db";
 import { audit } from "@/lib/audit";
 import { assertApp } from "@/lib/auth/session";
-import { CURRENCIES } from "@/lib/fx";
 import { normalizeName, normalizePhone } from "@/lib/parse/clean";
-import { SUPPLIER_TYPE_KEYS } from "@/lib/supplier-types";
 import { parseInput, UserError } from "@/lib/user-error";
+import { saveSupplierRecord, supplierRecord, type SupplierInput } from "@/lib/supplier-save";
 
-const supplierSchema = z.object({
-  id: z.coerce.number().int().positive().optional(),
-  name: z.string().trim().min(2).max(120),
-  contactName: z.string().trim().max(120).default(""),
-  phone: z.string().trim().max(60).default(""),
-  location: z.string().trim().max(120).default(""),
-  type: z.enum(SUPPLIER_TYPE_KEYS).default("other"),
-  defaultCurrency: z.enum(CURRENCIES).default("AED"),
-  notes: z.string().trim().max(2000).default(""),
-  isActive: z.boolean().default(true),
-});
-
-export async function saveSupplier(input: z.input<typeof supplierSchema>) {
-  await assertApp("procurement");
-  const { id, ...data } = parseInput(supplierSchema, input);
-  try {
-    if (id) await db.update(schema.suppliers).set(data).where(eq(schema.suppliers.id, id));
-    else await db.insert(schema.suppliers).values(data);
-  } catch (e) {
-    if (String((e as { cause?: { code?: string } }).cause?.code ?? (e as { code?: string }).code) === "23505") {
-      throw new UserError("A supplier with this name already exists.");
-    }
-    throw e;
-  }
+/** Adds or changes a supplier: the same record and form as Accounts (lib/supplier-save.ts). */
+export async function saveSupplier(input: SupplierInput & { id?: number }) {
+  const me = await assertApp("procurement");
+  const { id, ...rest } = input;
+  const saved = await saveSupplierRecord(me.id, id ?? null, rest);
   revalidatePath("/procurement/suppliers");
+  revalidatePath(`/procurement/suppliers/${saved}`);
+  revalidatePath(`/accounts/suppliers/${saved}`);
+  return saved;
+}
+
+/** The whole supplier, for the edit form. */
+export async function supplierForEditProc(id: number) {
+  await assertApp("procurement");
+  return supplierRecord(id);
 }
 
 const handleSchema = z.object({

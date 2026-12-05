@@ -191,6 +191,7 @@ export const APP_NAV: Partial<Record<AppKey, NavGroup[]>> = {
         { href: "/accounts/items", label: "Items", icon: Package },
         { href: "/accounts/quotes", label: "Quotes", icon: FileText },
         { href: "/accounts/orders", label: "Sales orders", icon: ClipboardList },
+        { href: "/accounts/projects", label: "Projects", icon: FolderKanban },
         { href: "/accounts/to-invoice", label: "To invoice", icon: Landmark, badge: "toInvoice" },
         { href: "/accounts/invoices", label: "Invoices", icon: Receipt, badge: "overdue" },
         { href: "/accounts/credit-notes", label: "Credit notes", icon: FileMinus },

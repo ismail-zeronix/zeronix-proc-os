@@ -88,7 +88,7 @@ export default async function SupplierPage({ params }: PageProps<"/procurement/s
         <SupplierTypeBadge type={supplier.type} />
         {!supplier.isActive && <Badge variant="outline">inactive</Badge>}
         <span className="ml-auto flex items-center gap-1.5">
-          <SupplierDialog supplier={{ ...supplier, lists: lists.length, lastList: null, products: offers.length }} />
+          <SupplierDialog supplier={{ id: supplier.id }} />
           <Button variant="outline" size="icon-sm" nativeButton={false} render={<Link href={`/procurement?supplier=${id}`} />} aria-label="Their prices in Search" title="Their prices in Search">
             <Search />
           </Button>

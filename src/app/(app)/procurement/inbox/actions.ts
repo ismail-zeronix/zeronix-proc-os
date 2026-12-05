@@ -8,6 +8,7 @@ import { assertApp } from "@/lib/auth/session";
 import { normalizeName, normalizePhone } from "@/lib/parse/clean";
 import { ingestMessage, learnHandles, pushedItemSchema, type IntakeResult } from "@/lib/procurement/intake";
 import { SUPPLIER_TYPE_KEYS, supplierType } from "@/lib/supplier-types";
+import { softPartyPhone } from "@/lib/party-phone";
 import { parseInput, UserError } from "@/lib/user-error";
 
 const assignSchema = z.object({
@@ -41,12 +42,14 @@ export async function assignInboxMessage(input: z.input<typeof assignSchema>): P
       .select({ id: schema.suppliers.id, name: schema.suppliers.name, defaultCurrency: schema.suppliers.defaultCurrency })
       .from(schema.suppliers)
       .where(sql`lower(${schema.suppliers.name}) = lower(${name})`);
+    // the sender's number becomes the supplier's phone when it is valid and no other supplier has it
+    const ph = existing ? null : await softPartyPhone("supplier", row.senderPhone);
     supplier =
       existing ??
       (
         await db
           .insert(schema.suppliers)
-          .values({ name, type: d.newSupplierType, defaultCurrency: supplierType(d.newSupplierType).currency, phone: row.senderPhone })
+          .values({ name, type: d.newSupplierType, defaultCurrency: supplierType(d.newSupplierType).currency, ...ph })
           .returning({ id: schema.suppliers.id, name: schema.suppliers.name, defaultCurrency: schema.suppliers.defaultCurrency })
       )[0];
   }

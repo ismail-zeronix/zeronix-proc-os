@@ -10,6 +10,7 @@ import { SupplierTypeBadge } from "@/components/supplier-type-badge";
 import { requireFinance } from "@/lib/auth/session";
 import { termsLabel } from "@/lib/invoicing";
 import { matching, pageOf, readList, sortRows } from "@/lib/list-params";
+import { phoneMatches } from "@/lib/phone";
 import { supplierBalances } from "@/lib/purchases-data";
 import { longDay, money } from "@/lib/quotation";
 
@@ -23,14 +24,14 @@ export default async function AccountsSuppliersPage({ searchParams }: PageProps<
   const sp = await searchParams;
   const list = readList(sp, ["name", "bills", "owed", "overdue", "paid"], { sort: "overdue", dir: "desc" });
   const everyone = await supplierBalances();
-  const all = matching(everyone, list.q, (s) => [s.name]);
+  const all = everyone.filter((s) => matching([s], list.q, (x) => [x.name, x.phone, x.supplies]).length || phoneMatches(list.q, s.phoneE164));
   const sorted = list.sort === "overdue" && list.dir === "desc" ? all : sortRows(all, { name: (s) => s.name, bills: (s) => s.bills, owed: (s) => s.owed, overdue: (s) => s.overdue, paid: (s) => s.lastPaid }, list);
   const rows = pageOf(sorted, list);
   const head = (label: string, col: string, align?: "right") => <SortHead label={label} col={col} path={PATH} sp={sp} list={list} align={align} />;
   return (
     <div className={LIST_PAGE}>
       <PageToolbar title="Suppliers" meta={`${everyone.length} suppliers · we owe ${money(everyone.reduce((s, r) => s + r.owed, 0))}`}>
-        <ListSearch placeholder="Search supplier" />
+        <ListSearch placeholder="Search name, phone or brand" />
         <NewSupplierDialog defaultOpen={sp.new === "1"} goTo="/accounts/suppliers" />
       </PageToolbar>
       <DataTable

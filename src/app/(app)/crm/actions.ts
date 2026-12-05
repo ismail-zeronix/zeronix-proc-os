@@ -38,6 +38,8 @@ import { workHours } from "@/lib/attendance-data";
 import { dayToFollowUp } from "@/lib/next-step";
 import { addDays } from "@/lib/quotation";
 import { parseInput, UserError } from "@/lib/user-error";
+import { isCountryCode } from "@/lib/countries";
+import { checkPartyPhone, phoneTakenError } from "@/lib/party-phone";
 
 const text = (max: number) => z.string().trim().max(max).default("");
 const id = z.number().int().positive();
@@ -62,8 +64,10 @@ const companySchema = z.object({
   name: z.string().trim().min(2, "Enter the company name").max(160),
   industry: text(60),
   emirate: text(40),
+  country: z.string().trim().refine(isCountryCode, "Pick the country").default("AE"),
   website: text(200),
   phone: text(40),
+  email: emailField,
   tradeLicenseNo: text(60),
   trn: text(30),
   address: text(300),
@@ -84,6 +88,9 @@ const contactSchema = z.object({
 export type ContactInput = z.input<typeof contactSchema>;
 
 
+/** A company outside the UAE has no emirate. */
+const placeOf = (d: { country: string; emirate: string }) => (d.country === "AE" ? (d.emirate === "Outside UAE" ? "" : d.emirate) : "Outside UAE");
+
 /** For a company that exists but is not yours: say who has it, without showing anything else about it. */
 async function takenMessage(companyId: number, name: string) {
   const [o] = await db
@@ -103,11 +110,13 @@ export async function createCompany(input: CompanyInput) {
     if (!(await canSeeCompany(v, dup.id))) throw new UserError(await takenMessage(dup.id, dup.name));
     throw new UserError(`"${dup.name}" is already in the list. Open it instead of adding it twice.`);
   }
+  const ph = await checkPartyPhone("customer", d.phone, d.country);
   const [row] = await db
     .insert(schema.companies)
     // only admins and "All data" users create a company for someone else
-    .values({ ...d, nameNorm: normName(d.name), ownerId: v.seesAll ? (d.ownerId ?? me.id) : me.id })
-    .returning({ id: schema.companies.id });
+    .values({ ...d, ...ph, emirate: placeOf(d), nameNorm: normName(d.name), ownerId: v.seesAll ? (d.ownerId ?? me.id) : me.id })
+    .returning({ id: schema.companies.id })
+    .catch((e) => phoneTakenError(e, "customer", ph.phoneE164));
   refresh();
   return row.id;
 }
@@ -119,11 +128,16 @@ export async function updateCompany(companyId: number, input: CompanyInput) {
   const d = parseInput(companySchema, input);
   const dup = await duplicateCompany(d.name, companyId);
   if (dup) throw new UserError(`"${dup.name}" already exists. Two companies cannot have the same name.`);
+  const ph = await checkPartyPhone("customer", d.phone, d.country, { exceptId: companyId });
   const handOver = v.seesAll && d.ownerId !== undefined;
   await db.transaction(async (tx) => {
     // only admins and "All data" users hand a company to someone else
     // (left out of the form = keep the owner; the edit dialog does not send one)
-    await tx.update(schema.companies).set({ ...d, nameNorm: normName(d.name), ownerId: undefined }).where(eq(schema.companies.id, companyId));
+    await tx
+      .update(schema.companies)
+      .set({ ...d, ...ph, emirate: placeOf(d), nameNorm: normName(d.name), ownerId: undefined })
+      .where(eq(schema.companies.id, companyId))
+      .catch((e) => phoneTakenError(e, "customer", ph.phoneE164));
     if (handOver) {
       // the new main owner goes first, the other owners stay
       const rest = (await companyOwners(companyId)).map((o) => o.id).filter((i) => i !== d.ownerId);

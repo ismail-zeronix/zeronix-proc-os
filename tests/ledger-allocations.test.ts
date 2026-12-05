@@ -154,10 +154,10 @@ describe.skipIf(!live)("working directly in Accounts, as a user with only the Ac
   });
 
   it("adds a customer with no lead or deal, and refuses the same name twice", async () => {
-    const c = await A.createCustomerFromAccounts({ name: `${tag} Customer`, address: "Dubai" });
+    const c = await A.createCustomerFromAccounts({ phone: `+97150${1000000 + Math.floor(Math.random() * 8999999)}`, name: `${tag} Customer`, address: "Dubai" });
     companyId = c.id;
-    await expect(A.createCustomerFromAccounts({ name: `${tag}  customer!` })).rejects.toThrow(/already in the list/);
-    await expect(A.createCustomerFromAccounts({ name: `${tag} Other`, trn: "123" })).rejects.toThrow();
+    await expect(A.createCustomerFromAccounts({ phone: `+97150${1000000 + Math.floor(Math.random() * 8999999)}`, name: `${tag}  customer!` })).rejects.toThrow(/already in the list/);
+    await expect(A.createCustomerFromAccounts({ phone: `+97150${1000000 + Math.floor(Math.random() * 8999999)}`, name: `${tag} Other`, trn: "123" })).rejects.toThrow();
     const [row] = await db.select().from(schema.companies).where(D.eq(schema.companies.id, c.id));
     expect(row.isCustomer).toBe(true);
     const list = await AD.listCustomers({ id: accountant, seesAll: true });

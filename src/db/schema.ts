@@ -102,6 +102,12 @@ export const suppliers = pgTable("suppliers", {
   name: text("name").notNull().unique(),
   contactName: text("contact_name").notNull().default(""),
   phone: text("phone").notNull().default(""),
+  /** The phone in one standard form (+971501234567, lib/phone.ts): unique per organisation, so a supplier is not entered twice. Empty: none yet. */
+  phoneE164: text("phone_e164").notNull().default(""),
+  /** ISO country code (lib/countries.ts). */
+  country: text("country").notNull().default("AE"),
+  /** The brands and products they sell, to find them again ("HP toner, Lenovo laptops"). */
+  supplies: text("supplies").notNull().default(""),
   location: text("location").notNull().default(""),
   /** Market category, see lib/supplier-types.ts (distributor, market, dafza, jafza ...). */
   type: text("type").notNull().default("other"),
@@ -118,7 +124,7 @@ export const suppliers = pgTable("suppliers", {
   bankName: text("bank_name").notNull().default(""),
   iban: text("iban").notNull().default(""),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (t) => [uniqueIndex("suppliers_phone_uq").on(t.organizationId, t.phoneE164).where(sql`${t.phoneE164} <> ''`)]);
 
 /**
  * A supplier who publishes their stock sheet at a link (e.g. a published Google Sheet). The background
@@ -683,6 +689,11 @@ export const companies = pgTable(
     emirate: text("emirate").notNull().default(""),
     website: text("website").notNull().default(""),
     phone: text("phone").notNull().default(""),
+    /** The phone in one standard form (+971501234567, lib/phone.ts): unique per organisation, so a customer is not entered twice. Empty: none yet. */
+    phoneE164: text("phone_e164").notNull().default(""),
+    /** ISO country code (lib/countries.ts). */
+    country: text("country").notNull().default("AE"),
+    email: text("email").notNull().default(""),
     tradeLicenseNo: text("trade_license_no").notNull().default(""),
     trn: text("trn").notNull().default(""),
     /** Billing address printed on invoices (an order's delivery address wins when it has one). */
@@ -695,7 +706,7 @@ export const companies = pgTable(
     ownerId: integer("owner_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("companies_name_norm_idx").on(t.nameNorm)],
+  (t) => [index("companies_name_norm_idx").on(t.nameNorm), uniqueIndex("companies_phone_uq").on(t.organizationId, t.phoneE164).where(sql`${t.phoneE164} <> ''`)],
 );
 
 /**
@@ -2691,6 +2702,8 @@ export const accountingSettings = pgTable(
     stockStart: date("stock_start"),
     /** Selling more than is in stock: allow (stock goes negative, the cost follows when the bill comes) or block the invoice. */
     negativeStock: text("negative_stock", { enum: ["allow", "block"] }).notNull().default("allow"),
+    /** Product invoices take their lines from Items only (no typed lines); project invoices may still add service lines. */
+    invoiceItemsOnly: boolean("invoice_items_only").notNull().default(false),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
     updatedBy: integer("updated_by").references(() => users.id, { onDelete: "set null" }),
   },

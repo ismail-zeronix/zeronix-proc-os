@@ -30,6 +30,26 @@ export async function setNegativeStock(policy: "allow" | "block") {
   revalidatePath("/inventory", "layout");
 }
 
+/**
+ * Invoice lines from Items only: a product sale's lines must be picked from Items, so stock and sales by item stay
+ * complete. Typed lines remain allowed on a project's invoice, as services. An accountant decides, per company.
+ */
+export async function setInvoiceItemsOnly(on: boolean) {
+  const me = await assertAccountant();
+  const v = parseInput(z.boolean(), on);
+  const orgId = await currentOrgId();
+  await db.transaction(async (tx) => {
+    await setTxOrg(tx, orgId);
+    await tx
+      .insert(schema.accountingSettings)
+      .values({ organizationId: orgId, invoiceItemsOnly: v, updatedBy: me.id })
+      .onConflictDoUpdate({ target: schema.accountingSettings.organizationId, set: { invoiceItemsOnly: v, updatedAt: new Date(), updatedBy: me.id } });
+    await audit(tx, { userId: me.id, orgId, action: "stock.policy", entity: "accounting_settings", summary: v ? "Invoice lines from Items only: on" : "Invoice lines from Items only: off" });
+  });
+  revalidatePath("/inventory", "layout");
+  revalidatePath("/accounts", "layout");
+}
+
 /* ---------- stock start and adjustments (lib/inventory/start.ts) ---------- */
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a valid date");

@@ -1,19 +1,21 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Building2, Plus, Save, Truck, X } from "lucide-react";
+import { Building2, Plus, Save, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { createCustomerFromAccounts } from "@/app/(app)/accounts/actions";
-import { createSupplierFromAccounts } from "@/app/(app)/accounts/purchase-actions";
+import { CountryPicker, PhoneInput, phoneOk, phoneText, phoneValue, type PhoneValue } from "@/components/phone-input";
+import { SupplierDialog } from "@/components/supplier-form";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import { TERMS_OPTIONS } from "@/lib/invoicing";
+import { HOME_COUNTRY } from "@/lib/countries";
+import { EMIRATES } from "@/lib/sales";
 import { errorText } from "@/lib/user-error";
 
 export type PickedCustomer = { id: number; name: string };
@@ -26,16 +28,24 @@ export function NewCustomerDialog({ onAdded, defaultOpen = false, goTo, trigger 
   const router = useRouter();
   const [open, setOpen] = useState(defaultOpen);
   const [pending, start] = useTransition();
-  const blank = { name: "", trn: "", address: "", emirate: "", phone: "" };
+  const blank = { name: "", country: HOME_COUNTRY as string, trn: "", address: "", emirate: "", email: "" };
   const [f, setF] = useState(blank);
-  const set = (k: keyof typeof blank) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
+  const [phone, setPhone] = useState<PhoneValue>(phoneValue("", HOME_COUNTRY));
+  const [phoneCountryPicked, setPhoneCountryPicked] = useState(false);
+  const set = (k: keyof typeof blank) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
+  const reset = () => {
+    setF(blank);
+    setPhone(phoneValue("", HOME_COUNTRY));
+    setPhoneCountryPicked(false);
+  };
+  const uae = f.country === "AE";
   const save = () =>
     start(async () => {
       try {
-        const c = await createCustomerFromAccounts(f);
+        const c = await createCustomerFromAccounts({ ...f, emirate: uae ? f.emirate : "", phone: phoneText(phone) });
         toast.success(`${c.name} added`);
         setOpen(false);
-        setF(blank);
+        reset();
         if (onAdded) onAdded({ id: c.id, name: c.name });
         else {
           router.push(`${goTo ?? "/accounts/customers"}/${c.id}`);
@@ -45,8 +55,15 @@ export function NewCustomerDialog({ onAdded, defaultOpen = false, goTo, trigger 
         toast.error(errorText(e));
       }
     });
+  const can = f.name.trim().length >= 2 && phoneOk(phone);
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o);
+        if (o) reset();
+      }}
+    >
       <DialogTrigger
         render={
           trigger ?? (
@@ -56,37 +73,68 @@ export function NewCustomerDialog({ onAdded, defaultOpen = false, goTo, trigger 
           )
         }
       />
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>New customer</DialogTitle>
-          <DialogDescription>No lead or deal needed. It is the same company record CRM and Sales see.</DialogDescription>
+          <DialogDescription>No lead or deal needed. It is the same company record CRM and Sales see. Name, country and phone are needed.</DialogDescription>
         </DialogHeader>
-        <div className="grid gap-3">
-          <div className="grid gap-1.5">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-1.5 sm:col-span-2">
             <Label htmlFor="nc-name">Name</Label>
             <Input id="nc-name" autoFocus value={f.name} onChange={set("name")} maxLength={200} placeholder="As on the tax invoice" />
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="grid gap-1.5">
-              <Label htmlFor="nc-trn">TRN</Label>
-              <Input id="nc-trn" inputMode="numeric" value={f.trn} onChange={set("trn")} maxLength={30} placeholder="If VAT registered" />
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="nc-phone">Phone</Label>
-              <Input id="nc-phone" value={f.phone} onChange={set("phone")} maxLength={60} placeholder="Optional" />
-            </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="nc-country">Country</Label>
+            <CountryPicker
+              id="nc-country"
+              value={f.country}
+              onChange={(c) => {
+                setF({ ...f, country: c });
+                // the phone follows the country until someone picks its code by hand
+                if (!phoneCountryPicked) setPhone({ ...phone, country: c });
+              }}
+            />
           </div>
           <div className="grid gap-1.5">
+            <Label htmlFor="nc-phone">Phone / WhatsApp</Label>
+            <PhoneInput
+              id="nc-phone"
+              required
+              value={phone}
+              onChange={(v) => {
+                if (v.country !== phone.country) setPhoneCountryPicked(true);
+                setPhone(v);
+              }}
+            />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="nc-email">Email</Label>
+            <Input id="nc-email" type="email" value={f.email} onChange={set("email")} maxLength={200} placeholder="Optional" />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="nc-trn">TRN</Label>
+            <Input id="nc-trn" inputMode="numeric" value={f.trn} onChange={set("trn")} maxLength={30} placeholder="If VAT registered" />
+          </div>
+          {uae && (
+            <div className="grid gap-1.5 sm:col-span-2">
+              <Label htmlFor="nc-emirate">Emirate</Label>
+              <NativeSelect id="nc-emirate" value={f.emirate} onChange={set("emirate")}>
+                <NativeSelectOption value="">Not set</NativeSelectOption>
+                {EMIRATES.filter((e) => e !== "Outside UAE").map((e) => (
+                  <NativeSelectOption key={e} value={e}>
+                    {e}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </div>
+          )}
+          <div className="grid gap-1.5 sm:col-span-2">
             <Label htmlFor="nc-addr">Billing address</Label>
             <Textarea id="nc-addr" rows={2} value={f.address} onChange={set("address")} maxLength={500} placeholder="Printed on invoices" />
           </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="nc-emirate">Emirate</Label>
-            <Input id="nc-emirate" value={f.emirate} onChange={set("emirate")} maxLength={60} placeholder="Optional" />
-          </div>
         </div>
         <DialogFooter>
-          <Button pending={pending} disabled={f.name.trim().length < 2} onClick={save}>
+          <Button data-dialog-save pending={pending} disabled={!can} onClick={save} title={can ? undefined : "Enter the name and a valid phone number"}>
             <Save /> Add customer
           </Button>
         </DialogFooter>
@@ -148,91 +196,7 @@ export function CustomerPicker({ id, value, onChange, locked = false }: { id: st
 
 export type PickedSupplier = { id: number; name: string; termsDays: number };
 
-/**
- * A supplier added in Accounts, with what is needed to pay them. `onAdded` keeps the person on the form they are filling
- * in; without it the new supplier's page opens under `goTo`.
- */
+/** A supplier added from Accounts: the shared supplier form (components/supplier-form.tsx). */
 export function NewSupplierDialog({ onAdded, defaultOpen = false, goTo, trigger }: { onAdded?: (s: PickedSupplier) => void; defaultOpen?: boolean; goTo?: string; trigger?: React.ReactElement }) {
-  const router = useRouter();
-  const [open, setOpen] = useState(defaultOpen);
-  const [pending, start] = useTransition();
-  const blank = { name: "", trn: "", email: "", address: "", termsDays: 30, bankName: "", iban: "" };
-  const [f, setF] = useState(blank);
-  const set = (k: Exclude<keyof typeof blank, "termsDays">) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
-  const save = () =>
-    start(async () => {
-      try {
-        const newId = await createSupplierFromAccounts(f);
-        toast.success(`${f.name} added`);
-        setOpen(false);
-        setF(blank);
-        if (onAdded) onAdded({ id: newId, name: f.name.trim(), termsDays: f.termsDays });
-        else {
-          router.push(`${goTo ?? "/accounts/suppliers"}/${newId}`);
-          router.refresh();
-        }
-      } catch (e) {
-        toast.error(errorText(e));
-      }
-    });
-  return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger
-        render={
-          trigger ?? (
-            <Button size="sm" className="ml-auto">
-              <Truck /> New supplier
-            </Button>
-          )
-        }
-      />
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>New supplier</DialogTitle>
-          <DialogDescription>Only the name is needed now. The same supplier record Procurement sees.</DialogDescription>
-        </DialogHeader>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="grid gap-1.5 sm:col-span-2">
-            <Label htmlFor="ns-name">Name</Label>
-            <Input id="ns-name" autoFocus value={f.name} onChange={set("name")} maxLength={160} placeholder="As on their invoice" />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="ns-trn">TRN</Label>
-            <Input id="ns-trn" value={f.trn} onChange={set("trn")} maxLength={30} />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="ns-terms">We pay within</Label>
-            <NativeSelect id="ns-terms" value={String(f.termsDays)} onChange={(e) => setF({ ...f, termsDays: Number(e.target.value) })}>
-              {TERMS_OPTIONS.map((t) => (
-                <NativeSelectOption key={t} value={String(t)}>
-                  {t === 0 ? "Cash / on receipt" : `${t} days`}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-          </div>
-          <div className="grid gap-1.5 sm:col-span-2">
-            <Label htmlFor="ns-addr">Address</Label>
-            <Textarea id="ns-addr" rows={2} value={f.address} onChange={set("address")} maxLength={300} />
-          </div>
-          <div className="grid gap-1.5 sm:col-span-2">
-            <Label htmlFor="ns-email">Accounts email</Label>
-            <Input id="ns-email" type="email" value={f.email} onChange={set("email")} maxLength={200} />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="ns-bank">Bank</Label>
-            <Input id="ns-bank" value={f.bankName} onChange={set("bankName")} maxLength={120} />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="ns-iban">IBAN</Label>
-            <Input id="ns-iban" value={f.iban} onChange={set("iban")} maxLength={40} />
-          </div>
-        </div>
-        <DialogFooter>
-          <Button pending={pending} disabled={f.name.trim().length < 2} onClick={save}>
-            <Save /> Add supplier
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
+  return <SupplierDialog mode="accounts" onSaved={onAdded} defaultOpen={defaultOpen} goTo={goTo} trigger={trigger} />;
 }
