@@ -48,7 +48,8 @@ const itemSchema = z.object({
   partNumber: z.string().trim().max(80).default(""),
   unit: z.string().trim().max(20).default("pcs"),
   kind: z.enum(["goods", "service"]).default("goods"),
-  trackStock: z.boolean().default(false),
+  /** Left out: goods keep stock (a trader), and an item being changed keeps what it had. */
+  trackStock: z.boolean().optional(),
   trackSerials: z.boolean().default(false),
   salePrice: money.default(null),
   purchasePrice: money.default(null),
@@ -97,12 +98,12 @@ async function ensureBrand(tx: Tx, orgId: number, name: string): Promise<string>
 export async function saveItem(input: ItemInput) {
   const me = await itemAccess();
   const d = parseInput(itemSchema, input);
-  const flags = itemFlags(d, me.business);
   const result = await db.transaction(async (tx) => {
     await setTxOrg(tx, me.orgId);
     await assertCategory(tx, me.orgId, d.categoryId);
     const [before] = d.id ? await tx.select().from(I).where(and(eq(I.id, d.id), eq(I.organizationId, me.orgId))).for("update") : [];
     if (d.id && !before) throw new UserError("That item no longer exists.");
+    const flags = itemFlags({ ...d, trackStock: d.trackStock ?? (before ? before.trackStock : d.kind === "goods") }, me.business);
     // stock already moved with these switches: changing them would leave its stock and serials meaning something else
     if (before && (before.kind !== flags.kind || before.trackStock !== flags.trackStock || before.trackSerials !== flags.trackSerials) && (await itemHasMoves(tx, me.orgId, before.id)))
       throw new UserError("This item already has stock moves, so goods/service, Track stock and Serial numbers can no longer change. Make a new item instead.");
@@ -131,11 +132,11 @@ export async function saveItem(input: ItemInput) {
     if (before) {
       await tx.update(I).set(values).where(eq(I.id, before.id));
       await audit(tx, { userId: me.user.id, orgId: me.orgId, action: "item.update", entity: "item", entityId: before.id, summary: `Item ${sku} ${d.name} changed`, before: { sku: before.sku, name: before.name, salePrice: before.salePrice, trackStock: before.trackStock }, after: { sku, name: d.name, salePrice: values.salePrice, trackStock: values.trackStock } });
-      return { id: before.id, sku };
+      return { id: before.id, sku, ...flags, unit: values.unit };
     }
     const [row] = await tx.insert(I).values({ ...values, organizationId: me.orgId, createdBy: me.user.id }).returning({ id: I.id });
     await audit(tx, { userId: me.user.id, orgId: me.orgId, action: "item.create", entity: "item", entityId: row.id, summary: `Item ${sku} ${d.name} added`, after: { sku, name: d.name, kind: values.kind, trackStock: values.trackStock } });
-    return { id: row.id, sku };
+    return { id: row.id, sku, ...flags, unit: values.unit };
   });
   refresh(result.id);
   return result;

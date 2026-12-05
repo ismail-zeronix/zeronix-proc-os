@@ -107,20 +107,24 @@ export interface PickedItem {
   brand: string;
   partNumber: string;
   salePrice: number | null;
+  /** The last purchase price (finance only). */
   purchasePrice: number | null;
   taxCode: string;
   trackStock: boolean;
   trackSerials: boolean;
   onHand: number;
+  /** Weighted average cost of what is in stock (finance only; 0 when nothing was bought yet). */
+  avgCost?: number | null;
+  reorderLevel?: number | null;
+  categoryName?: string | null;
 }
 
 /**
- * Items for a line picker: the SKU, part number, name or brand typed (an exact SKU or part number first). Active items
- * only. Purchase prices only with `costs`.
+ * Items for a line picker: the SKU, part number, name, brand or category typed (an exact SKU or part number first).
+ * With nothing typed, the first items A to Z, so the list can be browsed. Active items only. Costs only with `costs`.
  */
 export async function searchItems(q: string, opts: { costs: boolean; limit?: number }): Promise<PickedItem[]> {
   const t = q.trim();
-  if (!t) return [];
   const pn = partNorm(t);
   const rows = await db
     .select({
@@ -138,12 +142,21 @@ export async function searchItems(q: string, opts: { costs: boolean; limit?: num
       trackStock: I.trackStock,
       trackSerials: I.trackSerials,
       onHand: I.onHand,
+      avgCost: I.avgCost,
+      reorderLevel: I.reorderLevel,
+      categoryName: C.name,
     })
     .from(I)
-    .where(and(eq(I.isActive, true), or(ilike(I.sku, like(t)), ilike(I.name, like(t)), ilike(I.brand, like(t)), pn.length >= 3 ? sql`${I.partNorm} LIKE ${`%${pn}%`}` : sql`false`)))
+    .leftJoin(C, eq(C.id, I.categoryId))
+    .where(
+      and(
+        eq(I.isActive, true),
+        t ? or(ilike(I.sku, like(t)), ilike(I.name, like(t)), ilike(I.brand, like(t)), ilike(C.name, like(t)), pn.length >= 3 ? sql`${I.partNorm} LIKE ${`%${pn}%`}` : sql`false`) : undefined,
+      ),
+    )
     .orderBy(sql`CASE WHEN lower(${I.sku}) = lower(${t}) OR (${pn} <> '' AND ${I.partNorm} = ${pn}) THEN 0 ELSE 1 END`, asc(sql`lower(${I.name})`))
-    .limit(opts.limit ?? 12);
-  return rows.map((r) => ({ ...r, purchasePrice: opts.costs ? r.purchasePrice : null }));
+    .limit(opts.limit ?? 40);
+  return rows.map((r) => ({ ...r, purchasePrice: opts.costs ? r.purchasePrice : null, avgCost: opts.costs ? r.avgCost : null }));
 }
 
 /** How many document lines use an item (an item in use can be switched off, never deleted). */

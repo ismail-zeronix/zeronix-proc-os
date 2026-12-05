@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { saveAccountMap, saveBankAccount, saveDocumentDetails, saveFiscalYear, saveNumbering, saveReceiptNumbering, saveVatPeriod, setLockDate, type BankAccountInput } from "@/app/(app)/accounts/settings-actions";
+import { saveAccountMap, saveBankAccount, saveDocumentDetails, saveFiscalYear, saveInvoiceText, saveNumbering, saveReceiptNumbering, saveVatPeriod, setLockDate, type BankAccountInput } from "@/app/(app)/accounts/settings-actions";
 import { TreeNav, type TreeFolder } from "@/components/tree-nav";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,9 +14,10 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Textarea } from "@/components/ui/textarea";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dubaiToday } from "@/lib/dates";
-import { invoiceNumber, termsLabel, TERMS_OPTIONS } from "@/lib/invoicing";
+import { DEFAULT_INVOICE_NOTES, DEFAULT_INVOICE_TERMS, invoiceNumber, termLines, termsLabel, TERMS_OPTIONS } from "@/lib/invoicing";
 import { BANK_KIND_LABELS, MONTHS, type BankKind } from "@/lib/ledger/settings-rules";
 import { longDay, money } from "@/lib/quotation";
 import { errorText } from "@/lib/user-error";
@@ -466,6 +467,36 @@ export function DocumentDetailsForm({ initial }: { initial: { default_terms_days
       <Button className="w-fit" size="sm" pending={pending} onClick={() => run(() => saveDocumentDetails({ default_terms_days: Number(f.default_terms_days) }), "Saved")}>
         <Save /> Save
       </Button>
+    </Section>
+  );
+}
+
+/** Accounts › Settings › Invoice notes and terms: what a new invoice prints under its totals (each invoice can change its own). */
+export function InvoiceTextForm({ initial }: { initial: { invoice_notes: string; invoice_terms: string } }) {
+  const [f, setF] = useState(initial);
+  const [pending, run] = useSave();
+  const count = termLines(f.invoice_terms).length;
+  return (
+    <Section title="Invoice notes and terms" hint="Every new invoice starts with these. They can be changed on each invoice before it is issued; issued invoices keep what they printed.">
+      <div className="grid max-w-2xl gap-3">
+        <div className="grid gap-1.5">
+          <Label htmlFor="inv-notes">Note to the customer</Label>
+          <Textarea id="inv-notes" rows={2} maxLength={1000} value={f.invoice_notes} onChange={(e) => setF({ ...f, invoice_notes: e.target.value })} placeholder="e.g. Thank you for your business." />
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="inv-terms">Terms and conditions, one per line</Label>
+          <Textarea id="inv-terms" rows={6} maxLength={4000} value={f.invoice_terms} onChange={(e) => setF({ ...f, invoice_terms: e.target.value })} />
+          <span className="text-xs text-muted-foreground">{count} term{count === 1 ? "" : "s"}, printed numbered under the totals.</span>
+        </div>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button className="w-fit" size="sm" pending={pending} onClick={() => run(() => saveInvoiceText(f), "Saved")}>
+          <Save /> Save
+        </Button>
+        <Button className="w-fit" size="sm" variant="ghost" type="button" onClick={() => setF({ invoice_notes: DEFAULT_INVOICE_NOTES, invoice_terms: DEFAULT_INVOICE_TERMS })}>
+          Use the suggested text
+        </Button>
+      </div>
     </Section>
   );
 }

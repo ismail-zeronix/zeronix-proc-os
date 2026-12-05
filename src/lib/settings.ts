@@ -3,6 +3,7 @@ import { db, schema } from "@/db";
 import type { Tx } from "@/lib/tx";
 import { DEFAULT_HOURS } from "@/lib/attendance";
 import { DEFAULT_MARGIN_PCT, DEFAULT_TERMS, DEFAULT_VALID_DAYS, DEFAULT_VAT_PCT } from "@/lib/quotation";
+import { DEFAULT_INVOICE_NOTES, DEFAULT_INVOICE_TERMS } from "@/lib/invoicing";
 import { DEFAULT_QUOTE_EMAIL_BODY, DEFAULT_QUOTE_EMAIL_SUBJECT } from "@/lib/quote-email";
 
 export const SETTING_DEFAULTS = {
@@ -34,6 +35,9 @@ export const SETTING_DEFAULTS = {
   invoice_prefix: "INV-",
   invoice_next_number: "1",
   invoice_digits: "5",
+  /** Printed under the totals of a new invoice (changeable on each one): a note, and terms one per line. */
+  invoice_notes: DEFAULT_INVOICE_NOTES,
+  invoice_terms: DEFAULT_INVOICE_TERMS,
   /** Receipts: prefix + running number (ZRNX-RCPT-117244). An empty prefix keeps the yearly ZRV-2026-0001 series. */
   receipt_prefix: "",
   receipt_next_number: "1",

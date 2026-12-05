@@ -65,7 +65,8 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { key: "books", home: "accounts", group: "Books", label: "Financial year and lock date", hint: "When the year starts, and closing past periods", href: "/accounts/settings/books", editBy: "accountant" },
   { key: "opening", home: "accounts", group: "Books", label: "Opening balances", hint: "Cut-over date and balances from the old system", href: "/accounts/settings/opening", editBy: "accountant" },
   { key: "bank", home: "accounts", group: "Bank and cash", label: "Bank and cash accounts", hint: "Add accounts, pick the default for each method", href: "/accounts/settings/bank", editBy: "accountant" },
-  { key: "default-accounts", home: "accounts", group: "Default accounts", label: "Posting accounts", hint: "Where each sales type and expense category posts", href: "/accounts/settings/default-accounts", editBy: "accountant" },
+  { key: "default-accounts", home: "accounts", group: "Default accounts", label: "Posting accounts", hint: "Where each sales type and expense category posts", href: "/accounts/settings/default-accounts", editBy: "accountant" },
+  { key: "invoice-text", home: "accounts", group: "Invoices", label: "Invoice notes and terms", hint: "The note and terms a new invoice prints under its totals", href: "/accounts/settings/invoices", editBy: "accountant", keys: ["invoice_notes", "invoice_terms"] },
 
   // Strategy (the founders' workspace, Zeronix only)
   { key: "strategy", home: "strategy", group: "Strategy", label: "Strategy settings", hint: "Sales target, Eazytime match, templates and KPIs", href: "/strategy/settings", editBy: "admin", need: { zeronix: true }, keys: ["strategy_focus_limit", "strategy_roles", "strategy_sales_target", "strategy_eazytime_match"] },

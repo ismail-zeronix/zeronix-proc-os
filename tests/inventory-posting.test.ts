@@ -221,7 +221,8 @@ describe.skipIf(!live)("item stock moves with bills, invoices and notes (throwaw
     const server = (await IA.saveItem({ name: `${tag} Server`, trackStock: true, trackSerials: true })).id;
     await bill([{ qty: 2, unitCost: 5000, itemId: server, serials: ["SN-1", "SN-2"] }]);
     await expect(bill([{ qty: 1, unitCost: 5000, itemId: server, serials: ["sn-1"] }])).rejects.toThrow(/sn-1/);
-    await expect(bill([{ qty: 2, unitCost: 5000, itemId: server, serials: ["SN-7"] }])).rejects.toThrow(/2 serial numbers/);
+    // optional, but never more than one per unit
+    await expect(bill([{ qty: 1, unitCost: 5000, itemId: server, serials: ["SN-7", "SN-8"] }])).rejects.toThrow(/2 serial numbers for 1 unit/);
     await invoice([{ qty: 1, unitPrice: 7000, itemId: server, serials: ["SN-1"] }]);
     await expect(invoice([{ qty: 1, unitPrice: 7000, itemId: server, serials: ["SN-1"] }])).rejects.toThrow(/sold/);
     // back-to-back: sold first, the bill comes later

@@ -142,6 +142,8 @@ export async function issueInvoice(orderId: number, input: IssueInput) {
         customerAddress,
         customerTrn: company.trn,
         customerRef: o.customerRef,
+        notes: await getSetting("invoice_notes"),
+        terms: await getSetting("invoice_terms"),
         vatPct: o.vatPct,
         subtotal: o.subtotal,
         vatAmount: o.vatAmount,
@@ -517,6 +519,9 @@ const directInvoiceSchema = z.object({
   termsDays: z.number().int().min(0).max(365),
   customerAddress: z.string().trim().max(500).default(""),
   customerRef: z.string().trim().max(60).default(""),
+  /** Printed under the totals. Left out: the invoice_notes / invoice_terms settings (new), or unchanged (edit). */
+  notes: z.string().trim().max(1000).optional(),
+  terms: z.string().trim().max(4000).optional(),
   vatPct: z.number().min(0).max(100),
   /** The quote it is made from, if any. */
   quoteId: z.number().int().positive().nullable().optional(),
@@ -595,6 +600,8 @@ export async function createInvoice(input: DirectInvoiceInput) {
         customerAddress,
         customerTrn: company.trn,
         customerRef: d.customerRef,
+        notes: d.notes ?? (await getSetting("invoice_notes")),
+        terms: d.terms ?? (await getSetting("invoice_terms")),
         vatPct: t.vatPct,
         subtotal: t.subtotal,
         vatAmount: t.vat,
@@ -664,6 +671,8 @@ function invoiceSnapshot(inv: typeof schema.invoices.$inferSelect, lines: { desc
     customer: inv.customerName,
     customerAddress: inv.customerAddress,
     customerRef: inv.customerRef,
+    notes: inv.notes,
+    terms: inv.terms,
     issueDate: inv.issueDate,
     supplyDate: inv.supplyDate,
     termsDays: inv.termsDays,
@@ -726,7 +735,7 @@ export async function updateInvoice(invoiceId: number, input: InvoiceEditInput) 
     const supplyDate = d.supplyDate ?? (inv.supplyDate === inv.issueDate ? d.issueDate : inv.supplyDate);
     const [updated] = await tx
       .update(schema.invoices)
-      .set({ companyId: d.companyId, customerName: company.name, customerTrn: company.trn, customerAddress, customerRef: d.customerRef, issueDate: d.issueDate, supplyDate, termsDays: d.termsDays, dueDate, vatPct: t.vatPct, subtotal: t.subtotal, vatAmount: t.vat, total: t.total })
+      .set({ companyId: d.companyId, customerName: company.name, customerTrn: company.trn, customerAddress, customerRef: d.customerRef, ...(d.notes !== undefined ? { notes: d.notes } : {}), ...(d.terms !== undefined ? { terms: d.terms } : {}), issueDate: d.issueDate, supplyDate, termsDays: d.termsDays, dueDate, vatPct: t.vatPct, subtotal: t.subtotal, vatAmount: t.vat, total: t.total })
       .where(eq(schema.invoices.id, inv.id))
       .returning();
     await tx.delete(schema.invoiceItems).where(eq(schema.invoiceItems.invoiceId, inv.id));

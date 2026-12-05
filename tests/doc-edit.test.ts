@@ -135,6 +135,22 @@ describe.skipIf(!live)("editing saved documents and change requests (throwaway o
     expect((history[0].after as { total: number }).total).toBe(945);
   });
 
+  it("starts a new invoice with the default note and terms; an edit changes them and leaving them out keeps them", async () => {
+    await as(admin, "admin");
+    const S = await import("@/lib/settings");
+    const [defNotes, defTerms] = [await S.getSetting("invoice_notes"), await S.getSetting("invoice_terms")];
+    const i = await invoice(500);
+    expect(await AD.getInvoice(i.id).then((x) => [x!.notes, x!.terms])).toEqual([defNotes, defTerms]);
+    await edit(i.id, 500, { notes: "Delivered to site", terms: "One\n\nTwo " });
+    expect(await AD.getInvoice(i.id).then((x) => [x!.notes, x!.terms])).toEqual(["Delivered to site", "One\n\nTwo"]);
+    await edit(i.id, 600);
+    const inv = (await AD.getInvoice(i.id))!;
+    expect([inv.notes, inv.terms]).toEqual(["Delivered to site", "One\n\nTwo"]);
+    const doc = await (await import("@/lib/doc-views")).invoiceDoc(inv);
+    expect(doc.terms).toEqual(["One", "Two"]);
+    expect(doc.notes).toContain("Delivered to site");
+  });
+
   it("keeps a voided document posted once: an edit is the only thing that posts it again", async () => {
     await as(admin, "admin");
     const r = await A.createReceipt({ companyId, paidOn: day(4), amount: 300, method: "cash", allocations: [] });

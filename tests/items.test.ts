@@ -171,7 +171,12 @@ describe.skipIf(!live)("items on documents (needs the test database)", () => {
     expect(a.sku).toMatch(/^ITM-\d{5}$/);
     const [row] = await db.select().from(schema.items).where(D.eq(schema.items.id, a.id));
     expect(row).toMatchObject({ partNorm: "21m7002x", trackStock: true, trackSerials: true, salePrice: 3450, purchasePrice: 2980, unit: "pcs", organizationId: 1 });
-    await IA.saveItem({ name: `${tag} Mouse`, sku: `${tag}-m1` });
+    // goods keep stock without being asked (added from an invoice or bill line); a service never does; an edit keeps it
+    const mouse = await IA.saveItem({ name: `${tag} Mouse`, sku: `${tag}-m1` });
+    expect([mouse.trackStock, mouse.trackSerials, mouse.kind]).toEqual([true, false, "goods"]);
+    expect((await IA.saveItem({ name: `${tag} Setup`, kind: "service" })).trackStock).toBe(false);
+    const off = await IA.saveItem({ name: `${tag} Licence`, trackStock: false });
+    expect((await IA.saveItem({ id: off.id, name: `${tag} Licence key` })).trackStock).toBe(false);
     await expect(IA.saveItem({ name: `${tag} Mouse 2`, sku: `${tag}-M1` })).rejects.toThrow(/already used/);
   });
 

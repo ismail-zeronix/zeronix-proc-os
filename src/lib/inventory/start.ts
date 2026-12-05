@@ -104,8 +104,7 @@ export async function startStockTx(tx: Tx, orgId: number, userId: number, d: Sta
     if (!(l.unitCost >= 0)) throw new UserError(`${it.name}: enter what one unit cost.`);
     const { serials, problem } = cleanSerials(l.serials);
     if (problem) throw new UserError(`${it.name}: ${problem}`);
-    if (it.trackSerials && serials.length !== l.qty) throw new UserError(`${it.name}: ${l.qty} on the shelf need ${l.qty} serial numbers; ${serials.length} given.`);
-    if (!it.trackSerials && serials.length) throw new UserError(`${it.name} does not keep serial numbers.`);
+    if (serials.length > l.qty) throw new UserError(`${it.name}: ${serials.length} serial numbers for ${l.qty} on the shelf. Give at most one per unit.`);
   }
 
   await tx.update(schema.accountingSettings).set({ stockStart: d.date, updatedAt: new Date(), updatedBy: userId }).where(eq(schema.accountingSettings.organizationId, orgId));

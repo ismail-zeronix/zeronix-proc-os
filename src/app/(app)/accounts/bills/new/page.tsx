@@ -1,6 +1,8 @@
 import { BackButton } from "@/components/back-button";
 import { BillForm } from "@/components/purchases-ui";
 import { requireFinance } from "@/lib/auth/session";
+import { stockStartOf } from "@/lib/inventory/data";
+import { currentOrgId } from "@/lib/org";
 import { directInvoiceOptions, orderOptions, projectOptions, supplierOptions } from "@/lib/purchases-data";
 
 export const metadata = { title: "New bill · Zeronix Accounts" };
@@ -13,17 +15,15 @@ export default async function NewBillPage({ searchParams }: PageProps<"/accounts
   const invoiceId = Number(sp.invoice) || undefined;
   const supplierId = Number(sp.supplier) || undefined;
   const projectDealId = Number(sp.project) || undefined;
-  const [suppliers, orders, invoices, projects] = await Promise.all([supplierOptions(), orderOptions(), directInvoiceOptions(), projectOptions()]);
+  const [suppliers, orders, invoices, projects, stockStart] = await Promise.all([supplierOptions(), orderOptions(), directInvoiceOptions(), projectOptions(), access.trader ? currentOrgId().then(stockStartOf) : Promise.resolve(null)]);
   return (
-    <div className="mx-auto grid w-full max-w-5xl gap-3">
+    <div className="mx-auto grid w-full max-w-7xl gap-3">
       <div className="flex items-center gap-3">
         <BackButton fallback="/accounts/bills" />
         <h1 className="text-sm font-semibold">New bill</h1>
         <span className="text-xs text-muted-foreground">Prices before VAT, as on the supplier&apos;s invoice.</span>
       </div>
-      <section className="rounded-xl border bg-card p-3 sm:p-4">
-        <BillForm suppliers={suppliers} orders={orders} invoices={invoices} projects={projects} preset={{ orderId, invoiceId, projectDealId, supplierId, kind: sp.kind === "opening" ? "opening" : "bill", category: access.trader ? "cogs" : "services" }} />
-      </section>
+        <BillForm stockStart={stockStart} suppliers={suppliers} orders={orders} invoices={invoices} projects={projects} preset={{ orderId, invoiceId, projectDealId, supplierId, kind: sp.kind === "opening" ? "opening" : "bill", category: access.trader ? "cogs" : "services" }} />
     </div>
   );
 }

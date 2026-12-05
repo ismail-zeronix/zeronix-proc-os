@@ -1,7 +1,7 @@
 import "server-only";
 import type { SalesDocData } from "@/components/sales-document";
 import { documentDetails, getInvoice } from "@/lib/accounts-data";
-import { termsLabel } from "@/lib/invoicing";
+import { termLines, termsLabel } from "@/lib/invoicing";
 import { getOrder } from "@/lib/orders-data";
 import { getBill } from "@/lib/purchases-data";
 import { longDay, money, round2 } from "@/lib/quotation";
@@ -98,7 +98,8 @@ export async function invoiceDoc(inv: Invoice): Promise<SalesDocData> {
     vatAmount: inv.vatAmount,
     total: inv.total,
     amountInWords: true,
-    notes: [`Please pay by ${longDay(inv.dueDate)} and quote ${inv.number} with your payment.`],
+    notes: [`Please pay by ${longDay(inv.dueDate)} and quote ${inv.number} with your payment.`, ...termLines(inv.notes ?? "")],
+    terms: termLines(inv.terms ?? ""),
     bank: bankFor(det.bank, inv.sellerSnapshot),
     stamp: inv.status === "cancelled" ? "CANCELLED" : undefined,
     preparedBy: inv.author?.name,

@@ -36,6 +36,8 @@ export interface SalesDocData {
   /** Printed under the totals in words. */
   amountInWords?: boolean;
   notes?: string[];
+  /** Terms and conditions, printed numbered after the totals (tax invoice). */
+  terms?: string[];
   bank?: BankDetails | null;
   /** Signature boxes at the bottom (delivery note). */
   signatures?: [string, string];
@@ -141,6 +143,12 @@ export function SalesDocument({ d, brand }: { d: SalesDocData; brand: QuoteBrand
           {notes}
           {bankBox && <div className="max-w-80">{bankBox}</div>}
         </TotalsBlock>
+      )}
+
+      {d.terms && d.terms.length > 0 && (
+        <section className="mt-5 break-inside-avoid">
+          <NumberedList label="Terms and conditions" items={d.terms} s={s} />
+        </section>
       )}
 
       {/* a delivery note has no totals: its notes stand on their own */}
