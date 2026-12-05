@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 import { ChannelBand, SalesTeam } from "@/components/brand/sales-team";
+import { CompanyFacts } from "@/components/brand/company-facts";
 import { SisterBrands } from "@/components/brand/sister-brands";
 import { WHATSAPP_CHANNEL } from "@/lib/sales-team";
 import { Breadcrumbs, CtaStrip, quoteLink } from "@/components/catalog/page-parts";
@@ -48,6 +49,7 @@ export default async function CompanyPage({ params }: PageProps<"/[page]">) {
       {/* our sister brands under the About text (its body is written in the portal; this part is coded, with real links) */}
       {slug === "about" && (
         <>
+          <CompanyFacts />
           <SisterBrands />
           <section className="container-site grid gap-4 pb-6 sm:gap-6 lg:pb-10">
             <SalesTeam title="Meet our sales team" lead="Talk directly to the person who handles your kind of order: bulk and regional, networking, corporate accounts or export." />

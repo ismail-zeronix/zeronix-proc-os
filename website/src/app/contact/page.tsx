@@ -8,7 +8,7 @@ import { QuoteForm } from "@/components/quote/quote-form";
 import { getNav, getSettings } from "@/lib/api";
 import { SITE_URL } from "@/lib/defaults";
 import { postalAddress, readableHours } from "@/lib/seo";
-import { LEGAL_NAME, SUPPORT_EMAIL } from "@/lib/company";
+import { LEGAL_NAME, SUPPORT_EMAIL, TRADE_LICENCE, VAT_TRN } from "@/lib/company";
 import Link from "next/link";
 
 export const revalidate = 600;
@@ -89,7 +89,7 @@ export default async function ContactPage() {
           ))}
         </div>
         <p className="px-1 text-sm text-muted-ink">
-          Delivery across the Emirates, with a UAE VAT invoice. {brand.name} is a trading name of {LEGAL_NAME}.
+          Delivery across the Emirates, with a UAE VAT invoice. {brand.name} is a trading name of {LEGAL_NAME}, trade licence {TRADE_LICENCE.number} ({TRADE_LICENCE.authority}), TRN {VAT_TRN}.
         </p>
       </aside>
       <SalesTeam title="Or message a specialist directly" className="mt-2 lg:col-span-2" />
