@@ -1,6 +1,6 @@
 import type { SiteBrand } from "./contract";
 import { SITE_URL } from "./defaults";
-import { LEGAL_NAME, SUPPORT_EMAIL } from "./company";
+import { LEGAL_NAME, SUPPORT_EMAIL, TRADE_LICENCE, VAT_TRN } from "./company";
 
 /**
  * Search and AI-assistant settings shared by robots.txt, llms.txt, the layout and IndexNow (website/SEO-PLAN.md).
@@ -61,6 +61,8 @@ export function siteJsonLd(brand: SiteBrand) {
     email: brand.email || undefined,
     telephone: brand.phone || undefined,
     legalName: LEGAL_NAME,
+    vatID: VAT_TRN,
+    identifier: { "@type": "PropertyValue", propertyID: `Trade licence (${TRADE_LICENCE.authority})`, value: TRADE_LICENCE.number },
     address: postalAddress(brand.address),
     areaServed: { "@type": "Country", name: "United Arab Emirates" },
     currenciesAccepted: "AED",

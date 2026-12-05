@@ -1,6 +1,6 @@
 import { ChevronDown, Clock, Mail, MapPin, Megaphone, MessageCircle, Phone } from "lucide-react";
 import { WHATSAPP_CHANNEL } from "@/lib/sales-team";
-import { LEGAL_NAME, POLICY_LINKS, SUPPORT_EMAIL } from "@/lib/company";
+import { LEGAL_NAME, MAIN_SITE, POLICY_LINKS, SUPPORT_EMAIL, TRADE_LICENCE, VAT_TRN } from "@/lib/company";
 import { CookieSettingsLink } from "./consent-banner";
 import Link from "next/link";
 import type { SiteBrand, SiteIconLink, SiteNavResponse } from "@/lib/contract";
@@ -230,9 +230,12 @@ export function Footer({ brand, nav, services }: { brand: SiteBrand; nav: SiteNa
             <span>VAT invoices · Corporate pricing</span>
           </div>
         </div>
-        {/* the legal company behind the site (owner 2026-11-29) */}
+        {/* the legal company behind the site (owner 2026-11-29); licence, TRN and main site for Merchant Center (2026-12-05) */}
         <p className="border-t border-line py-3 text-center text-[0.6875rem] text-muted-ink">
-          Powered by <span className="font-semibold text-ink">{LEGAL_NAME}</span>
+          Powered by <span className="font-semibold text-ink">{LEGAL_NAME}</span> · Trade licence {TRADE_LICENCE.number} ({TRADE_LICENCE.authority}) · TRN {VAT_TRN} · Main site{" "}
+          <a href={MAIN_SITE.url} className="font-semibold text-ink hover:text-brand-900">
+            {MAIN_SITE.label}
+          </a>
         </p>
       </div>
     </footer>

@@ -22,10 +22,11 @@ Zeronix Tech helps UAE companies buy the right business laptops, desktops, works
 
 Real estate brokerages, architecture and engineering firms, law firms, clinics, finance teams, schools, hotels, logistics companies and corporate offices across the UAE. Our [buying guides](/guides) share what we have learned equipping these teams.
 
-## Part of Zeronix
+## Part of Zeronix Technology LLC
 
-Zeronix Tech is the business IT catalogue of Zeronix ([zeronix.ae](https://www.zeronix.ae)).
-<!-- Owner: add the year founded, the office address, licences and the brands you are authorised for here. -->
+Zeronix Tech is the online store of Zeronix Technology LLC, trade licence 1467798 (Dubai DED), TRN 104865090500003. Our main business website, [zeronix.ae](https://www.zeronix.ae), belongs to the same company; zeronixtech.com is where we sell online.
+
+We are an authorised reseller of Lenovo, HP and Dell. Visit us at Office 19, Khurram Building, Al Fahidi, Bur Dubai, Dubai.
 
 ## Talk to us
 
