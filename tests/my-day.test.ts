@@ -80,6 +80,8 @@ describe.skipIf(!live)("My day (needs the dev database)", () => {
     await db.update(schema.deals).set({ stage: "contacted", followUpAt: new Date(now - 2 * H) }).where(D.eq(schema.deals.id, overdue));
     await db.update(schema.deals).set({ stage: "requirement", followUpAt: new Date(now + 30 * 24 * H) }).where(D.eq(schema.deals.id, later));
     await db.update(schema.deals).set({ stage: "requirement", followUpAt: null }).where(D.eq(schema.deals.id, nostep));
+    // a new deal's first contact is due within two working hours; push it out so it shows as a new lead
+    await db.update(schema.deals).set({ followUpAt: new Date(now + 30 * 24 * H) }).where(D.eq(schema.deals.id, fresh));
     await as(other);
     const theirs = (await A.createDeal({ companyName: `${tag} Theirs`, requirement: "x" })).id;
 
@@ -97,8 +99,8 @@ describe.skipIf(!live)("My day (needs the dev database)", () => {
     await as(seller);
     const before = await lib.dayCounts(seller);
     const id = (await A.createDeal({ companyName: `${tag} Counted`, requirement: "x" })).id;
-    await A.logActivity(id, { type: "call", outcome: "no_answer", followUpAt: new Date(Date.now() + 24 * H).toISOString() });
-    await A.logActivity(id, { type: "call", outcome: "connected" });
+    await A.logActivity(id, { type: "call", outcome: "no_answer", followUpAt: new Date(Date.now() + 24 * H).toISOString(), nextStep: "Call back" });
+    await A.logActivity(id, { type: "call", outcome: "connected", followUpAt: new Date(Date.now() + 48 * H).toISOString(), nextStep: "Send quote" });
     const after = await lib.dayCounts(seller);
     expect(after.calls - before.calls).toBe(2);
     expect(after.reached - before.reached).toBe(1);
@@ -113,8 +115,8 @@ describe.skipIf(!live)("My day (needs the dev database)", () => {
     await A.moveFollowUp(id, { followUpAt: to, reason: "Customer travelling" });
     const [d] = await db.select({ f: schema.deals.followUpAt }).from(schema.deals).where(D.eq(schema.deals.id, id));
     expect(d.f?.toISOString()).toBe(to);
-    const notes = await db.select({ body: schema.activities.body }).from(schema.activities).where(D.and(D.eq(schema.activities.dealId, id), D.eq(schema.activities.type, "note")));
-    expect(notes[0].body).toMatch(/Follow-up moved to .*: Customer travelling/);
+    const notes = await db.select({ body: schema.activities.body }).from(schema.activities).where(D.and(D.eq(schema.activities.dealId, id), D.eq(schema.activities.type, "change")));
+    expect(notes[0].body).toMatch(/Next step moved to First contact · .*: Customer travelling/);
     await as(other);
     await expect(A.moveFollowUp(id, { followUpAt: to, reason: "not mine" })).rejects.toThrow();
   });

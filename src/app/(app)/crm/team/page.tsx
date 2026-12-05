@@ -110,6 +110,9 @@ async function Today() {
                       <UserAvatar name={r.name} size={24} />
                       <span className="truncate">{r.name}</span>
                     </Link>
+                    <Link href={`/crm/activity?user=${r.id}`} className="ml-8 text-xs text-primary hover:underline">
+                      What they did
+                    </Link>
                   </TableCell>
                   <TableCell className="text-xs whitespace-nowrap">
                     <span className="inline-flex items-center gap-1.5">
@@ -225,6 +228,11 @@ async function Period({ range }: { range: KpiRange }) {
                       <UserAvatar name={r.name} size={24} />
                       <span className="truncate">{r.name}</span>
                     </Link>
+                    {range === "week" && (
+                      <Link href={`/crm/activity?user=${r.id}&range=week`} className="ml-8 text-xs text-primary hover:underline">
+                        What they did
+                      </Link>
+                    )}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">{r.daysWorked}</TableCell>
                   <TableCell className="text-right tabular-nums">

@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { logActivity, moveFollowUp } from "@/app/(app)/crm/actions";
-import { formatFollowUp, needsNextStep, type NextStep, NextStepPicker, nextStepTime, OutcomeChips, takesOutcome } from "@/components/quick-log";
+import { formatFollowUp, needsNextStep, NextActionPicker, type NextStep, NextStepPicker, nextStepTime, OutcomeChips, takesOutcome } from "@/components/quick-log";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { WorkHours } from "@/lib/attendance";
@@ -185,10 +185,11 @@ function DealLog({ item: i, hours, type: first, done }: { item: DayItem; hours: 
   const [outcome, setOutcome] = useState<CallOutcome | null>(null);
   const [body, setBody] = useState("");
   const [next, setNext] = useState<NextStep>(null);
+  const [what, setWhat] = useState("");
   const [pending, save] = useSave();
   const withOutcome = takesOutcome(type);
   const needNext = needsNextStep({ type, outcome: withOutcome ? outcome : null, stage: i.stage ?? "", followUpAt: i.followUpAt });
-  const ready = (type !== "call" || !!outcome) && (!!body.trim() || (withOutcome && !!outcome)) && (!needNext || !!next);
+  const ready = (type !== "call" || !!outcome) && (!!body.trim() || (withOutcome && !!outcome)) && (!needNext || !!next) && (!next || what.trim().length >= 2);
   return (
     <form
       className="grid gap-2 border-t px-2 py-2"
@@ -196,8 +197,8 @@ function DealLog({ item: i, hours, type: first, done }: { item: DayItem; hours: 
         e.preventDefault();
         const when = nextStepTime(next, hours);
         save(
-          () => logActivity(i.dealId!, { type, body, outcome: withOutcome ? (outcome ?? undefined) : undefined, followUpAt: when?.toISOString() }),
-          when ? `Logged. Next follow-up ${formatFollowUp(when)}` : "Logged",
+          () => logActivity(i.dealId!, { type, body, outcome: withOutcome ? (outcome ?? undefined) : undefined, followUpAt: when?.toISOString(), nextStep: when ? what.trim() : "" }),
+          when ? `Logged. Next: ${what.trim()}, ${formatFollowUp(when)}` : "Logged",
           () => {
             done();
             if (outcome === "not_interested") toast.info("Not interested: if the deal is over, mark it lost on the deal page.");
@@ -215,7 +216,10 @@ function DealLog({ item: i, hours, type: first, done }: { item: DayItem; hours: 
       {withOutcome && <OutcomeChips value={outcome} onChange={setOutcome} required={type === "call"} />}
       <Input value={body} onChange={(e) => setBody(e.target.value)} placeholder={withOutcome ? "What was said (optional once you pick how it went)" : "What was sent or agreed"} aria-label="What happened" className="h-8" />
       <div className="flex flex-wrap items-center gap-2">
-        <NextStepPicker value={next} onChange={setNext} hours={hours} required={needNext} existing={i.followUpAt} />
+        <div className="grid flex-1 gap-1.5">
+          <NextActionPicker value={what} onChange={setWhat} required={needNext || !!next} />
+          <NextStepPicker value={next} onChange={setNext} hours={hours} required={needNext} existing={i.followUpAt} />
+        </div>
         <Button type="submit" size="sm" className="ml-auto" pending={pending} disabled={!ready}>
           Save
         </Button>

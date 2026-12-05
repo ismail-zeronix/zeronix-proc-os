@@ -9,7 +9,7 @@ import { useState } from "react";
 import { dubaiToday } from "@/lib/dates";
 import type { WorkHours } from "@/lib/attendance";
 import { CALL_OUTCOMES, type CallOutcome, CONTACT_TYPES, isOpen, NO_NEXT_STEP_OUTCOMES, OUTCOME_TYPES } from "@/lib/sales";
-import { dayToFollowUp, NEXT_STEPS, nextStepAt, type NextStepKey } from "@/lib/next-step";
+import { dayToFollowUp, formatWhen, NEXT_ACTIONS, NEXT_STEPS, nextStepAt, type NextStepKey } from "@/lib/next-step";
 
 const chip = (on: boolean, tone?: "good" | "bad") =>
   `rounded-full border px-2.5 py-0.5 text-xs ${
@@ -45,21 +45,42 @@ export function nextStepTime(step: NextStep, hours: WorkHours): Date | null {
   return "key" in step ? nextStepAt(step.key, hours) : step.day ? dayToFollowUp(step.day, hours) : null;
 }
 
-const whenFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dubai", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-
 export function formatFollowUp(d: Date | string): string {
-  return whenFmt.format(typeof d === "string" ? new Date(d) : d);
+  return formatWhen(d);
 }
 
-/** Does logging this need a next step? Mirrors the check in crm/actions logActivity. */
-export function needsNextStep(o: { type: string; outcome: CallOutcome | null; stage: string; followUpAt: string | null }): boolean {
+/**
+ * Does logging this need a next step? Mirrors the check in crm/actions logActivity: contact with the customer on an
+ * open deal always sets the next one, unless the outcome ends it.
+ */
+export function needsNextStep(o: { type: string; outcome: CallOutcome | null; stage: string; followUpAt?: string | null }): boolean {
   if (!(CONTACT_TYPES as readonly string[]).includes(o.type) || !isOpen(o.stage)) return false;
-  if (o.outcome && NO_NEXT_STEP_OUTCOMES.includes(o.outcome)) return false;
-  // a follow-up more than 12 hours away stays in place
-  return !(o.followUpAt && Date.parse(o.followUpAt) > Date.now() + 12 * 3600_000);
+  return !(o.outcome && NO_NEXT_STEP_OUTCOMES.includes(o.outcome));
 }
 
 export const takesOutcome = (type: string) => (OUTCOME_TYPES as readonly string[]).includes(type);
+
+/** What the next step is: quick picks plus free text (deals.next_step). */
+export function NextActionPicker({ value, onChange, required }: { value: string; onChange: (v: string) => void; required?: boolean }) {
+  return (
+    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="What is the next step">
+      <span className={`text-xs ${required && value.trim().length < 2 ? "font-medium text-amber-700 dark:text-amber-400" : "text-muted-foreground"}`}>Next step</span>
+      {NEXT_ACTIONS.map((a) => (
+        <button key={a} type="button" aria-pressed={value === a} onClick={() => onChange(value === a ? "" : a)} className={chip(value === a)}>
+          {a}
+        </button>
+      ))}
+      <input
+        value={(NEXT_ACTIONS as readonly string[]).includes(value) ? "" : value}
+        onChange={(e) => onChange(e.target.value)}
+        maxLength={200}
+        placeholder="or type it"
+        aria-label="Next step in your words"
+        className="h-6 min-w-0 flex-1 basis-32 rounded-full border bg-transparent px-2.5 text-xs outline-none focus-visible:border-ring"
+      />
+    </div>
+  );
+}
 
 export function NextStepPicker({ value, onChange, hours, required, existing }: { value: NextStep; onChange: (v: NextStep) => void; hours: WorkHours; required: boolean; existing: string | null }) {
   const when = nextStepTime(value, hours);
@@ -68,7 +89,7 @@ export function NextStepPicker({ value, onChange, hours, required, existing }: {
     <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="Next step">
       <span className={`inline-flex items-center gap-1 text-xs ${required && !value ? "font-medium text-amber-700 dark:text-amber-400" : "text-muted-foreground"}`}>
         <CalendarClock className="size-3.5" />
-        Next follow-up{required ? "" : " (optional)"}
+        When{required ? "" : " (optional)"}
       </span>
       {NEXT_STEPS.map((s) => {
         const on = !!value && "key" in value && value.key === s.key;

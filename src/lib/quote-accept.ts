@@ -4,6 +4,8 @@ import { type db, schema } from "@/db";
 import { audit } from "@/lib/audit";
 import { money } from "@/lib/quotation";
 import { stageLabel } from "@/lib/sales";
+import { workHours } from "@/lib/attendance-data";
+import { nextStepAt } from "@/lib/next-step";
 import type { Tx } from "@/lib/tx";
 import { UserError } from "@/lib/user-error";
 
@@ -36,7 +38,7 @@ export async function acceptQuote(
   const open = others.filter((o) => o.status === "draft" || o.status === "sent");
   if (open.length) {
     await tx.update(schema.quotes).set({ status: "rejected", decidedAt: now }).where(inArray(schema.quotes.id, open.map((o) => o.id)));
-    await tx.insert(schema.activities).values({ type: "note", body: `${open.map((o) => o.number).join(", ")} marked rejected: replaced by ${q.number}.`, dealId: q.dealId, companyId: q.companyId, userId: opts.userId });
+    await tx.insert(schema.activities).values({ type: "system", body: `${open.map((o) => o.number).join(", ")} marked rejected: replaced by ${q.number}.`, dealId: q.dealId, companyId: q.companyId, userId: opts.userId });
   }
   if (changed) {
     await tx.update(schema.quotes).set({ status: "accepted", decidedAt: now }).where(eq(schema.quotes.id, q.id));
@@ -46,7 +48,7 @@ export async function acceptQuote(
   if (q.dealId) {
     const [deal] = await tx.select({ stage: schema.deals.stage }).from(schema.deals).where(eq(schema.deals.id, q.dealId));
     if (deal && deal.stage !== "won") {
-      await tx.update(schema.deals).set({ stage: "won", stageChangedAt: now, closedAt: now, lostReason: "", valueAed: q.subtotal }).where(eq(schema.deals.id, q.dealId));
+      await tx.update(schema.deals).set({ stage: "won", stageChangedAt: now, closedAt: now, lostReason: "", valueAed: q.subtotal, followUpAt: null, nextStep: "" }).where(eq(schema.deals.id, q.dealId));
       await tx.insert(schema.activities).values({
         type: "stage",
         body: `Moved from ${stageLabel(deal.stage)} to ${stageLabel("won")} with quote ${q.number} (${money(q.total)})${opts.via ? `, ${opts.via}` : ""}.${opts.note ? ` ${opts.note}` : ""}`,
@@ -70,7 +72,7 @@ export async function unwinDeal(tx: Tx, opts: { dealId: number | null; companyId
   if (!opts.dealId) return null;
   const [deal] = await tx.select({ stage: schema.deals.stage }).from(schema.deals).where(eq(schema.deals.id, opts.dealId)).for("update");
   if (deal?.stage !== "won") return null;
-  await tx.update(schema.deals).set({ stage: "negotiation", stageChangedAt: new Date(), closedAt: null }).where(eq(schema.deals.id, opts.dealId));
+  await tx.update(schema.deals).set({ stage: "negotiation", stageChangedAt: new Date(), closedAt: null, followUpAt: nextStepAt("tomorrow", await workHours()), nextStep: "Get decision" }).where(eq(schema.deals.id, opts.dealId));
   await tx.insert(schema.activities).values({ type: "stage", body: `Moved from ${stageLabel("won")} to ${stageLabel("negotiation")} (${opts.why}).`, dealId: opts.dealId, companyId: opts.companyId, userId: opts.userId });
   return "negotiation";
 }

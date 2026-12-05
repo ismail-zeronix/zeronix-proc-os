@@ -117,9 +117,10 @@ describe.skipIf(!live)("sales actions (needs the dev database)", () => {
   it("moves a brand-new deal to Contacted when a call is logged, and sets the deal's next follow-up", async () => {
     await as(seller, "seller");
     const { id } = await A.createDeal({ companyName: `${tag} Beta`, contactName: "Sara", requirement: "monitors" });
-    await A.logActivity(id, { type: "call", outcome: "interested", body: "Spoke to Sara, needs 10 monitors", followUp: "2030-01-15" });
+    await A.logActivity(id, { type: "call", outcome: "interested", body: "Spoke to Sara, needs 10 monitors", followUp: "2030-01-15", nextStep: "Send quote" });
     const [deal] = await db.select().from(schema.deals).where(eq(schema.deals.id, id));
     expect(deal.stage).toBe("contacted");
+    expect(deal.nextStep).toBe("Send quote");
     // that morning in the UAE (work start + 30 minutes)
     expect(deal.followUpAt && new Date(deal.followUpAt.getTime() + 4 * 3600_000).toISOString().slice(0, 10)).toBe("2030-01-15");
     const acts = await db.select().from(schema.activities).where(eq(schema.activities.dealId, id));
@@ -136,27 +137,69 @@ describe.skipIf(!live)("sales actions (needs the dev database)", () => {
     expect(d2.stage).toBe("new");
   });
 
-  it("asks how a call went and when to follow up, except when the deal has a later follow-up or is over", async () => {
+  it("asks how a call went and always for the next step (what and when), unless the outcome ends the deal", async () => {
     await as(seller, "seller");
     const { id } = await A.createDeal({ companyName: `${tag} Outcome`, contactName: "Omar", requirement: "switches" });
+    // a new deal starts with a next step: first contact, soon
+    let [d] = await db.select({ followUpAt: schema.deals.followUpAt, nextStep: schema.deals.nextStep }).from(schema.deals).where(eq(schema.deals.id, id));
+    expect(d.nextStep).toBe("First contact");
+    expect(d.followUpAt!.getTime()).toBeGreaterThan(Date.now());
     await expect(A.logActivity(id, { type: "call", body: "rang" })).rejects.toThrow(/how the call went/i);
     await expect(A.logActivity(id, { type: "call", outcome: "no_answer" })).rejects.toThrow(/next step/i);
     await expect(A.logActivity(id, { type: "email", body: "sent the brochure" })).rejects.toThrow(/next step/i);
-    await expect(A.logActivity(id, { type: "call", outcome: "no_answer", followUpAt: "2001-01-01T08:00:00Z" })).rejects.toThrow(/future/i);
-    // an outcome alone is enough text; the body reads as the outcome
+    await expect(A.logActivity(id, { type: "call", outcome: "no_answer", followUpAt: "2001-01-01T08:00:00Z", nextStep: "Call back" })).rejects.toThrow(/future/i);
     const later = new Date(Date.now() + 3 * 86400_000).toISOString();
-    expect(await A.logActivity(id, { type: "call", outcome: "no_answer", followUpAt: later })).toEqual({ followUpAt: later });
+    await expect(A.logActivity(id, { type: "call", outcome: "no_answer", followUpAt: later })).rejects.toThrow(/what the next step is/i);
+    // an outcome alone is enough text; the body reads as the outcome, with the next step under it
+    expect(await A.logActivity(id, { type: "call", outcome: "no_answer", followUpAt: later, nextStep: "Call back" })).toEqual({ followUpAt: later });
     const [act] = await db.select().from(schema.activities).where(and(eq(schema.activities.dealId, id), eq(schema.activities.type, "call")));
-    expect(act).toMatchObject({ body: "No answer.", outcome: "no_answer" });
-    // the deal already has a follow-up 3 days away, so the next call may leave it as it is
-    await A.logActivity(id, { type: "whatsapp", body: "sent specs" });
-    let [d] = await db.select({ followUpAt: schema.deals.followUpAt }).from(schema.deals).where(eq(schema.deals.id, id));
-    expect(d.followUpAt?.toISOString()).toBe(later);
-    // not interested ends it: no next step needed
-    await db.update(schema.deals).set({ followUpAt: null }).where(eq(schema.deals.id, id));
+    expect(act.outcome).toBe("no_answer");
+    expect(act.body).toMatch(/^No answer\.\nNext step: Call back · /);
+    // even with a follow-up already planned, talking to them sets the next one
+    await expect(A.logActivity(id, { type: "whatsapp", body: "sent specs" })).rejects.toThrow(/next step/i);
+    // not interested ends it: no next step needed, the old one stays until the deal is closed
     await A.logActivity(id, { type: "call", outcome: "not_interested", body: "bought elsewhere" });
-    [d] = await db.select({ followUpAt: schema.deals.followUpAt }).from(schema.deals).where(eq(schema.deals.id, id));
-    expect(d.followUpAt).toBeNull();
+    [d] = await db.select({ followUpAt: schema.deals.followUpAt, nextStep: schema.deals.nextStep }).from(schema.deals).where(eq(schema.deals.id, id));
+    expect(d).toMatchObject({ nextStep: "Call back" });
+    expect(d.followUpAt?.toISOString()).toBe(later);
+  });
+
+  it("keeps a next step on every open deal, gates Quoted and Negotiation, and logs every edit old → new", async () => {
+    await as(seller, "seller");
+    const { id } = await A.createDeal({ companyName: `${tag} Gates`, requirement: "racks" });
+    const changes = async () => (await db.select().from(schema.activities).where(and(eq(schema.activities.dealId, id), eq(schema.activities.type, "change")))).map((a) => a.body);
+    // clearing the next step is refused; a no-op edit writes nothing
+    await expect(A.updateDeal(id, { followUpAt: "" })).rejects.toThrow(/always has a next step/i);
+    await expect(A.updateDeal(id, { nextStep: "" })).rejects.toThrow(/always has a next step/i);
+    await A.updateDeal(id, { title: (await db.select().from(schema.deals).where(eq(schema.deals.id, id)))[0].title });
+    expect(await changes()).toEqual([]);
+    // edits are written as old → new, in one row
+    await A.updateDeal(id, { valueAed: 12500, expectedClose: "2030-02-20", source: "Referral" });
+    const [row] = await changes();
+    expect(row).toMatch(/Value none → AED 12,500/);
+    expect(row).toMatch(/Close date none → 20 Feb 2030/);
+    expect(row).toMatch(/Source none → Referral/);
+    // a Details save leaves the requirement alone (it used to blank it), and a requirement save leaves the source
+    await A.updateDeal(id, { requirement: "42U racks" });
+    expect((await db.select().from(schema.deals).where(eq(schema.deals.id, id)))[0]).toMatchObject({ requirement: "42U racks", source: "Referral" });
+    // the qualification checklist too
+    await A.setChecks(id, { need: true, budget: true });
+    expect((await changes()).some((b) => /Qualification ticked: /.test(b))).toBe(true);
+    // Negotiation needs a value and a close date: this deal has both, and a next step (from creation)
+    expect(await A.moveDeal(id, "negotiation")).toEqual({ need: [] });
+    // a deal with no value cannot go to Quoted: nothing moves, the missing piece is named
+    const { id: bare } = await A.createDeal({ companyName: `${tag} Bare`, requirement: "x" });
+    const r = await A.moveDeal(bare, "quoted");
+    expect(r.need).toEqual(["value"]);
+    expect((await db.select().from(schema.deals).where(eq(schema.deals.id, bare)))[0].stage).toBe("new");
+    // given in the same move, it goes, and the value shows as a change
+    expect(await A.moveDeal(bare, "quoted", "", { valueAed: 900 })).toEqual({ need: [] });
+    const [moved] = await db.select().from(schema.deals).where(eq(schema.deals.id, bare));
+    expect(moved).toMatchObject({ stage: "quoted", valueAed: 900 });
+    // a bulk move cannot ask, so a deal missing something is skipped with the reason
+    const bulk = await A.bulkMoveDeals([bare], "negotiation");
+    expect(bulk.done).toBe(0);
+    expect(bulk.skipped.join()).toMatch(/expected close date/);
   });
 
   it("needs a reason to mark a deal lost, records closing, and clears it when reopened", async () => {
@@ -168,9 +211,13 @@ describe.skipIf(!live)("sales actions (needs the dev database)", () => {
     let [d] = await db.select().from(schema.deals).where(eq(schema.deals.id, id));
     expect(d).toMatchObject({ stage: "lost", lostReason: "Price too high" });
     expect(d.closedAt).not.toBeNull();
-    await A.moveDeal(id, "negotiation");
+    // lost cleared the next step; reopening asks for it (and Negotiation's value and close date)
+    expect(d).toMatchObject({ followUpAt: null, nextStep: "" });
+    expect((await A.moveDeal(id, "negotiation")).need).toEqual(["next", "value", "close"]);
+    const soon = new Date(Date.now() + 86400_000).toISOString();
+    expect(await A.moveDeal(id, "negotiation", "", { followUpAt: soon, nextStep: "Get decision", valueAed: 5000, expectedClose: "2030-03-01" })).toEqual({ need: [] });
     [d] = await db.select().from(schema.deals).where(eq(schema.deals.id, id));
-    expect(d).toMatchObject({ stage: "negotiation", lostReason: "" });
+    expect(d).toMatchObject({ stage: "negotiation", lostReason: "", nextStep: "Get decision", valueAed: 5000 });
     expect(d.closedAt).toBeNull();
     await A.moveDeal(id, "won");
     [d] = await db.select().from(schema.deals).where(eq(schema.deals.id, id));

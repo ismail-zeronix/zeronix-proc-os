@@ -53,3 +53,43 @@ export function nextStepAt(key: NextStepKey, hours: WorkHours, now = new Date())
 export function dayToFollowUp(day: string, hours: WorkHours): Date {
   return at(day, morning(hours));
 }
+
+/** Quick picks for what the next step is (deals.next_step); any text is allowed. */
+export const NEXT_ACTIONS = ["Call back", "Send quote", "Chase quote", "Visit", "Get decision"] as const;
+
+/** Something a deal must have before it can sit at a stage. */
+export type StageNeed = "next" | "value" | "close";
+
+export const NEED_LABEL: Record<StageNeed, string> = { next: "the next step (what and when)", value: "the deal value", close: "the expected close date" };
+
+/**
+ * What a deal still lacks to sit at `stage`. Every open deal has a next step in the future (what + when, as in
+ * Pipedrive's activity-based selling); Quoted needs a value and Negotiation also a close date (Zoho Blueprint style).
+ * Won and lost need nothing.
+ */
+export function stageNeeds(
+  stage: string,
+  d: { followUpAt: Date | string | null; nextStep: string; valueAed: number | null; expectedClose: string | null },
+  now = Date.now(),
+): StageNeed[] {
+  if (stage === "won" || stage === "lost") return [];
+  const need: StageNeed[] = [];
+  const when = d.followUpAt ? new Date(d.followUpAt).getTime() : 0;
+  if (!when || when < now || !d.nextStep.trim()) need.push("next");
+  if ((stage === "quoted" || stage === "negotiation") && !(Number(d.valueAed) > 0)) need.push("value");
+  if (stage === "negotiation" && !d.expectedClose) need.push("close");
+  return need;
+}
+
+const whenFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dubai", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+
+/** "Tue 9 Dec, 10:00" in UAE time; usable on the server and in the browser. */
+export function formatWhen(d: Date | string): string {
+  return whenFmt.format(typeof d === "string" ? new Date(d) : d);
+}
+
+/** "Send quote · Tue 9 Dec, 10:00" for the timeline and lists (UAE time). */
+export function nextStepText(what: string, when: Date | string | null): string {
+  if (!when) return what || "No next step";
+  return `${what || "Follow up"} · ${formatWhen(when)}`;
+}

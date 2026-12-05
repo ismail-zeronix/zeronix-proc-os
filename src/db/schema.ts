@@ -766,8 +766,10 @@ export const deals = pgTable(
     /** Estimated value in AED. */
     valueAed: numeric("value_aed", { precision: 14, scale: 2, mode: "number" }),
     expectedClose: date("expected_close"),
-    /** When the salesman means to follow up next (optional). Alerts use it when it comes before the stage's time limit. */
+    /** When the salesman follows up next. Every open deal has one (lib/next-step.ts stageNeeds); alerts use it. */
     followUpAt: timestamp("follow_up_at", { withTimezone: true }),
+    /** What that next step is ("Send quote", "Chase quote"...). Required with follow_up_at on an open deal. */
+    nextStep: text("next_step").notNull().default(""),
     ownerId: integer("owner_id").references(() => users.id, { onDelete: "set null" }),
     lostReason: text("lost_reason").notNull().default(""),
     /** The genuine-lead checklist (see lib/sales.ts CHECKS). */
@@ -785,7 +787,7 @@ export const activities = pgTable(
   "activities",
   {
     id: serial("id").primaryKey(),
-    /** call, whatsapp, email, meeting, note, stage, created */
+    /** call, whatsapp, email, meeting, note, stage, created, owner, task, change (a field edit, "old → new") */
     type: text("type").notNull(),
     body: text("body").notNull().default(""),
     /** How a call or message went (CALL_OUTCOMES in lib/sales.ts); counted for the salesman's day and the KPIs. */
@@ -801,6 +803,8 @@ export const activities = pgTable(
     index("activities_deal_idx").on(t.dealId, t.at),
     index("activities_company_idx").on(t.companyId, t.at),
     index("activities_user_idx").on(t.userId, t.at),
+    // the team activity feed (CRM › Activity) reads everything newest first
+    index("activities_at_idx").on(t.at),
   ],
 );
 

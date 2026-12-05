@@ -119,7 +119,7 @@ export async function saveReport(userId: number, input: ReportInput, now = new D
       await tx.update(schema.deals).set({ followUpAt: moveTo }).where(inArray(schema.deals.id, ids));
       await tx
         .insert(schema.activities)
-        .values(deals.map((d) => ({ type: "note", body: `Follow-up moved to ${when} (end-of-day report).`, dealId: d.id, companyId: d.companyId, userId })));
+        .values(deals.map((d) => ({ type: "change", body: `Follow-up moved to ${when} (end-of-day report).`, dealId: d.id, companyId: d.companyId, userId })));
     }
     const row = { counts, note: note.slice(0, 2000), behindReason: behindReason.slice(0, 500), moved: moving.length, submittedAt: now };
     await tx

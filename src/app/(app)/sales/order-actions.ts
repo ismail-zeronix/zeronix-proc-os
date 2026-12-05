@@ -15,6 +15,8 @@ import { money } from "@/lib/quotation";
 import { acceptQuote } from "@/lib/quote-accept";
 import { audit } from "@/lib/audit";
 import { stageLabel, trnProblem } from "@/lib/sales";
+import { workHours } from "@/lib/attendance-data";
+import { nextStepAt } from "@/lib/next-step";
 import { parseInput, UserError } from "@/lib/user-error";
 
 const day = dayString("Pick a valid date");
@@ -97,7 +99,7 @@ export async function convertQuoteToOrder(quoteId: number, input: ConvertInput) 
     // the same acceptance rule as the quote page (lib/quote-accept.ts): other open quotes rejected, deal Won
     const accepted = await acceptQuote(tx, { quoteId, userId: me.id, via: `order ${number}` });
     await tx.insert(schema.activities).values({
-      type: "note",
+      type: "system",
       body: `Order ${number} made from quote ${q.number}: ${money(q.total)} with VAT, ${termsLabel(d.termsDays).toLowerCase()}${d.customerRef ? `, customer PO ${d.customerRef}` : ""}.`,
       dealId: q.dealId,
       companyId: q.companyId,
@@ -176,7 +178,7 @@ export async function markDelivered(orderId: number, input: z.input<typeof deliv
       })
       .where(eq(schema.salesOrders.id, orderId));
     await tx.insert(schema.activities).values({
-      type: "note",
+      type: "system",
       body: `Order ${o.number} delivered on ${d.deliveredOn}${d.receivedBy ? `, received by ${d.receivedBy}` : ""} (delivery note ${dnNumber}).`,
       dealId: o.dealId,
       companyId: o.companyId,
@@ -203,7 +205,7 @@ export async function cancelOrder(orderId: number, reason: string) {
     await tx.update(schema.quotes).set({ status: "sent", decidedAt: null }).where(and(eq(schema.quotes.id, o.quoteId), eq(schema.quotes.status, "accepted")));
     const [deal] = o.dealId ? await tx.select({ stage: schema.deals.stage }).from(schema.deals).where(eq(schema.deals.id, o.dealId)) : [];
     if (o.dealId && deal?.stage === "won") {
-      await tx.update(schema.deals).set({ stage: "negotiation", stageChangedAt: new Date(), closedAt: null }).where(eq(schema.deals.id, o.dealId));
+      await tx.update(schema.deals).set({ stage: "negotiation", stageChangedAt: new Date(), closedAt: null, followUpAt: nextStepAt("tomorrow", await workHours()), nextStep: "Get decision" }).where(eq(schema.deals.id, o.dealId));
       await tx.insert(schema.activities).values({
         type: "stage",
         body: `Moved from ${stageLabel("won")} to ${stageLabel("negotiation")} (order ${o.number} cancelled).`,
@@ -213,7 +215,7 @@ export async function cancelOrder(orderId: number, reason: string) {
       });
     }
     await tx.insert(schema.activities).values({
-      type: "note",
+      type: "system",
       body: `Order ${o.number} cancelled: ${why}. Its quote is open again.`,
       dealId: o.dealId,
       companyId: o.companyId,

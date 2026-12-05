@@ -69,7 +69,10 @@ export const APP_NAV: Partial<Record<AppKey, NavGroup[]>> = {
     {
       label: "Team",
       need: "seesAll",
-      items: [{ href: "/crm/team", label: "Team", icon: UsersRound }],
+      items: [
+        { href: "/crm/activity", label: "Activity", icon: Activity },
+        { href: "/crm/team", label: "Team", icon: UsersRound },
+      ],
     },
     setup("crm"),
   ],
