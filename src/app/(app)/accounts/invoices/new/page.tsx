@@ -23,7 +23,7 @@ export default async function NewInvoicePage({ searchParams }: PageProps<"/accou
   const quoteId = Number(param(sp.quote)) || 0;
   const projectDeal = await invoiceDealOf(Number(param(sp.project)) || 0);
   const companyParam = projectDeal?.companyId ?? (Number(param(sp.company)) || 0);
-  const [nextNumber, ourTrn, termsSetting, defaults] = await Promise.all([nextInvoiceNumber(), getSetting("quote_trn"), getSetting("default_terms_days"), quoteDefaults()]);
+  const [nextNumber, ourTrn, termsSetting, defaults, notes, terms] = await Promise.all([nextInvoiceNumber(), getSetting("quote_trn"), getSetting("default_terms_days"), quoteDefaults(), getSetting("invoice_notes"), getSetting("invoice_terms")]);
   const q = quoteId ? await getQuote(quoteId, financeViewerOf(access)) : null;
   if (quoteId && !q) notFound();
   if (q) {
@@ -48,7 +48,10 @@ export default async function NewInvoicePage({ searchParams }: PageProps<"/accou
       ourTrn={ourTrn}
       stockStart={stockStart}
       rules={rules}
+      defaults={{ notes, terms }}
       initial={{
+        notes,
+        terms,
         company: company ? { id: company.id, name: company.name } : null,
         address: company ? company.address || (company.emirate ? `${company.emirate}, United Arab Emirates` : "") : "",
         trn: company?.trn ?? "",

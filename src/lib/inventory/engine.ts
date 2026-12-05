@@ -186,8 +186,8 @@ export async function moveSerials(tx: Tx, orgId: number, item: StockItem, moveId
   const { serials, problem } = cleanSerials(list);
   if (!serials.length) return;
   if (problem) throw new UserError(problem);
-  if (!item.trackSerials) throw new UserError(`${item.name} (${item.sku}) does not keep serial numbers.`);
-  if (serials.length !== Math.abs(qty)) throw new UserError(`${item.name}: ${Math.abs(qty)} unit${Math.abs(qty) === 1 ? "" : "s"} need ${Math.abs(qty)} serial number${Math.abs(qty) === 1 ? "" : "s"}; ${serials.length} given.`);
+  // serial numbers are optional: any number of them up to the units moved
+  if (serials.length > Math.abs(qty)) throw new UserError(`${item.name}: ${serials.length} serial numbers for ${Math.abs(qty)} unit${Math.abs(qty) === 1 ? "" : "s"}. Give at most one per unit.`);
   const norms = serials.map(serialNorm);
   const known = new Map((await tx.select().from(S).where(and(eq(S.organizationId, orgId), eq(S.itemId, item.id), inArray(S.serialNorm, norms))).for("update")).map((r) => [r.serialNorm, r]));
   const now = new Date();

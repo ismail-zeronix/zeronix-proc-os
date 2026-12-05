@@ -117,7 +117,8 @@ export function NoteDialog(p: {
   const suggested = productNetLeft > 0 ? round2(((p.soldCost ?? 0) * productNet) / productNetLeft) : 0;
   const cost = costTyped.trim() ? num(costTyped) : suggested;
   const lateBy = customer && eventDate && date ? daysBetween(eventDate, date) : 0;
-  const serialsMissing = goodsBack && stockPicked.some((x) => x.l.stock?.trackSerials && (serialsBack[x.l.id] ?? []).length !== x.qty);
+  // serial numbers are optional: only more than the units coming back is refused
+  const serialsMissing = goodsBack && stockPicked.some((x) => (serialsBack[x.l.id] ?? []).length > x.qty);
   const can = picked.length > 0 && !over && !serialsMissing && reason.trim().length >= 3 && !!date && (!customer || (!!eventDate && lateBy >= 0));
 
   const save = () =>

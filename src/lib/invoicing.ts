@@ -17,6 +17,22 @@ export function invoiceNumber(prefix: string, n: number, digits: number): string
 /** Credit terms offered on an order. 0 = cash or payment on delivery. */
 export const TERMS_OPTIONS = [0, 7, 15, 30, 45, 60] as const;
 
+/** What a new invoice says under the totals until Accounts › Settings › Invoice notes and terms changes it. */
+export const DEFAULT_INVOICE_NOTES = "Thank you for your business.";
+export const DEFAULT_INVOICE_TERMS = [
+  "Goods remain the property of the seller until the invoice is paid in full.",
+  "Warranty is as given by the manufacturer. Physical, liquid and power damage are not covered.",
+  "Goods sold are not taken back or exchanged without our written approval.",
+  "Please check the goods on delivery and report anything missing or damaged within 2 working days.",
+].join("\n");
+
+/** Terms typed one per line, as printed (blank lines dropped). */
+export const termLines = (s: string) =>
+  s
+    .split(/\r?\n/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+
 export function termsLabel(days: number): string {
   return days === 0 ? "Cash / on delivery" : `${days} days credit`;
 }

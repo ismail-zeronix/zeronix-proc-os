@@ -271,16 +271,19 @@ export interface LineStock {
   trackSerials: boolean;
   onHand: number;
   unit: string;
+  /** Average cost of what is in stock, and the last purchase price: for the margin a finance form shows (null when unknown). */
+  avgCost?: number | null;
+  purchasePrice?: number | null;
 }
 
 export async function lineStockOf(orgId: number, ids: readonly (number | null | undefined)[]): Promise<Map<number, LineStock>> {
   const want = [...new Set(ids.filter((i): i is number => !!i))];
   if (!want.length) return new Map();
   const rows = await db
-    .select({ id: I.id, trackStock: I.trackStock, trackSerials: I.trackSerials, onHand: I.onHand, unit: I.unit })
+    .select({ id: I.id, trackStock: I.trackStock, trackSerials: I.trackSerials, onHand: I.onHand, unit: I.unit, avgCost: I.avgCost, purchasePrice: I.purchasePrice })
     .from(I)
     .where(and(eq(I.organizationId, orgId), inArray(I.id, want)));
-  return new Map(rows.map((r) => [r.id, { trackStock: r.trackStock, trackSerials: r.trackSerials, onHand: r.onHand, unit: r.unit }]));
+  return new Map(rows.map((r) => [r.id, { trackStock: r.trackStock, trackSerials: r.trackSerials, onHand: r.onHand, unit: r.unit, avgCost: r.avgCost, purchasePrice: r.purchasePrice }]));
 }
 
 /** A document line that moved item stock, for a credit or debit note: whether it keeps serials, and which can still go back. */

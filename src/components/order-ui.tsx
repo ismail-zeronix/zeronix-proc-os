@@ -306,7 +306,8 @@ export function IssueInvoiceDialog({
     return it?.trackStock ? [{ id: l.id, description: l.description, qty: l.qty, trackSerials: it.trackSerials, onHand: it.onHand, unit: it.unit }] : [];
   });
   const stockLines = [...(stock?.lines ?? []), ...linkedStock];
-  const serialLines = moves ? stockLines.filter((l) => l.trackSerials) : [];
+  // serial numbers are optional on every stock line; open at once for items that usually have them
+  const serialLines = moves ? stockLines : [];
   const shortLines = moves ? stockLines.filter((l) => l.qty > l.onHand) : [];
   const toLink = (stock?.unlinked ?? []).filter((l) => !links[l.id]).length;
   return (
@@ -392,7 +393,7 @@ export function IssueInvoiceDialog({
             {serialLines.map((l) => (
               <div key={l.id} className="grid gap-1">
                 <span className="truncate text-sm font-medium">{l.description.split("\n")[0]}</span>
-                <SerialsField qty={l.qty} value={serials[l.id] ?? ""} onChange={(v) => setSerials({ ...serials, [l.id]: v })} label="Serial numbers sold" />
+                <SerialsField qty={l.qty} value={serials[l.id] ?? ""} onChange={(v) => setSerials({ ...serials, [l.id]: v })} label="Serial numbers sold" open={l.trackSerials} />
               </div>
             ))}
           </div>

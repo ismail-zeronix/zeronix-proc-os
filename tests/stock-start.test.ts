@@ -139,8 +139,9 @@ describe.skipIf(!live)("starting stock and adjusting it (throwaway organisation)
     expect(await startedOn()).toBeNull();
   });
 
-  it("a check runs everything and saves nothing; serial numbers must match the count", async () => {
-    await expect(INV.startStock({ date: today, offset: "opening_equity", lines: [{ itemId: laptop, qty: 2, unitCost: 1000, serials: ["SN-A"] }] }, { check: true })).rejects.toThrow(/2 serial numbers/);
+  it("a check runs everything and saves nothing; serial numbers are optional, at most one per unit", async () => {
+    await expect(INV.startStock({ date: today, offset: "opening_equity", lines: [{ itemId: laptop, qty: 2, unitCost: 1000, serials: ["SN-A", "SN-B", "SN-X"] }] }, { check: true })).rejects.toThrow(/3 serial numbers/);
+    await INV.startStock({ date: today, offset: "opening_equity", lines: [{ itemId: laptop, qty: 2, unitCost: 1000, serials: ["SN-A"] }] }, { check: true });
     const r = await INV.startStock({ date: today, offset: "opening_equity", lines: [{ itemId: laptop, qty: 2, unitCost: 1000, serials: ["SN-A", "SN-B"] }, { itemId: cable, qty: 10, unitCost: 5, serials: [] }] }, { check: true });
     expect(r).toMatchObject({ items: 2, units: 12, value: 2050 });
     expect(await startedOn()).toBeNull();
@@ -200,7 +201,7 @@ describe.skipIf(!live)("starting stock and adjusting it (throwaway organisation)
     const DATA = await import("@/lib/inventory/data");
     const b = await bill([{ qty: 2, unitCost: 1200, itemId: laptop, serials: ["SN-C", "SN-D"] }]);
     expect((await item(laptop)).onHand).toBe(3);
-    await expect(invoice([{ qty: 2, unitPrice: 1500, itemId: laptop, serials: ["SN-A"] }])).rejects.toThrow(/2 serial numbers/);
+    await expect(invoice([{ qty: 2, unitPrice: 1500, itemId: laptop, serials: ["SN-A", "SN-C", "SN-D"] }])).rejects.toThrow(/3 serial numbers/);
     const inv = await invoice([{ qty: 2, unitPrice: 1500, itemId: laptop, serials: ["SN-A", "SN-C"] }]);
     expect((await item(laptop)).onHand).toBe(1);
     const sold = await DATA.noteStockLines(orgId, "invoice", inv.id);

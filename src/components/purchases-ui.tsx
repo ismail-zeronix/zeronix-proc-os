@@ -1,8 +1,8 @@
 "use client";
 
-import { Ban, HandCoins, Pencil, Plus, Receipt, Save, Trash2, Undo2, Wallet } from "lucide-react";
+import { Ban, HandCoins, PackagePlus, Pencil, Plus, Receipt, Save, Trash2, TriangleAlert, Undo2, Wallet } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import {
   createBill,
@@ -14,7 +14,8 @@ import {
   voidSupplierPayment,
 } from "@/app/(app)/accounts/purchase-actions";
 import { AccountPicker, pickedAccount, type BankOption } from "@/components/account-picker";
-import { ItemChip, ItemPickButton, SerialsField, serialList, type PickedItem } from "@/components/item-picker";
+import { amount, ItemChip, ItemPickerDialog, Kbd, SerialsField, serialList, StockBadge, type PickedItem } from "@/components/item-picker";
+import { dialogOpen, ShortcutsButton } from "@/components/doc-shortcuts";
 import { NewSupplierDialog } from "@/components/party-pickers";
 import { SupplierDialog } from "@/components/supplier-form";
 import { Button } from "@/components/ui/button";
@@ -171,7 +172,9 @@ function SupplierSelect({ id, value, onChange, suppliers, allowNone }: { id: str
   );
 }
 
-export type Line = { description: string; qty: string; unitCost: string; taxCode: string; itemId?: number | null; itemSku?: string | null; trackSerials?: boolean; serials?: string };
+/** What a bill line knows of its item's stock: shown under the line (never saved). */
+export type BillLineStock = { trackStock: boolean; onHand: number; unit: string; avgCost?: number | null; reorderLevel?: number | null };
+export type Line = { description: string; qty: string; unitCost: string; taxCode: string; itemId?: number | null; itemSku?: string | null; trackSerials?: boolean; serials?: string; stock?: BillLineStock | null; key?: number };
 type PurchaseCode = (typeof PURCHASE_TAX_CODES)[number];
 const TAX_OPTIONS = taxCodeOptions(PURCHASE_TAX_CODES);
 
@@ -202,10 +205,20 @@ export interface BillEdit {
   request: { id: number; note: string; byName: string | null } | null;
 }
 
+const BILL_SHORTCUTS: [string[], string][] = [
+  [["Ctrl", "Enter"], "Save the bill"],
+  [["Alt", "N"], "Add a line and pick its item"],
+  [["F2"], "Pick an item for the line you are on"],
+  [["Alt", "L"], "Add a typed line"],
+  [["Alt", "Delete"], "Remove the line you are on"],
+  [["?"], "Show these shortcuts"],
+];
+
 /** The new-bill page: who, their invoice number, dates, the lines, VAT, and the sale it was bought for. With `edit`, a saved bill corrected by an admin. */
-export function BillForm({ suppliers, orders, invoices, projects = [], preset, edit = null }: { suppliers: SupplierOption[]; orders: OrderOption[]; invoices: OrderOption[]; projects?: OrderOption[]; preset: { orderId?: number; invoiceId?: number; projectDealId?: number; supplierId?: number; kind?: "bill" | "opening"; /** What a new bill starts as: goods for a trader, services for a service provider. */ category?: string }; edit?: BillEdit | null }) {
+export function BillForm({ suppliers, orders, invoices, projects = [], preset, edit = null, stockStart = null }: { suppliers: SupplierOption[]; orders: OrderOption[]; invoices: OrderOption[]; projects?: OrderOption[]; preset: { orderId?: number; invoiceId?: number; projectDealId?: number; supplierId?: number; kind?: "bill" | "opening"; /** What a new bill starts as: goods for a trader, services for a service provider. */ category?: string }; edit?: BillEdit | null; /** From this day item lines come into stock (null: stock not started). */ stockStart?: string | null }) {
   const [pending, run, router] = useRun();
   const today = dubaiToday();
+  const formRef = useRef<HTMLFormElement>(null);
   const [kind, setKind] = useState<"bill" | "opening">(preset.kind ?? "bill");
   const [supplierId, setSupplierId] = useState(preset.supplierId ? String(preset.supplierId) : "");
   const [supplierRef, setSupplierRef] = useState(edit?.supplierRef ?? "");
@@ -216,26 +229,98 @@ export function BillForm({ suppliers, orders, invoices, projects = [], preset, e
   const [vatOverride, setVatOverride] = useState(edit?.vatOverride != null ? String(edit.vatOverride) : "");
   const [notes, setNotes] = useState(edit?.notes ?? "");
   const [reason, setReason] = useState(edit?.request ? `As asked by ${edit.request.byName ?? "a colleague"}: ${edit.request.note}`.slice(0, 300) : "");
-  const [lines, setLines] = useState<Line[]>(edit?.lines.length ? edit.lines : [{ description: "", qty: "1", unitCost: "", taxCode: "SR" }]);
+  // line keys: the first lines are 1..n on the server and in the browser alike; lines added later count on from there
+  const seq = useRef(Math.max(edit?.lines.length ?? 0, 1));
+  const blankLine = (taxCode = "SR", key = ++seq.current): Line => ({ key, description: "", qty: "1", unitCost: "", taxCode });
+  const [lines, setLines] = useState<Line[]>(() => (edit?.lines.length ? edit.lines.map((l, i) => ({ ...l, key: i + 1 })) : [{ key: 1, description: "", qty: "1", unitCost: "", taxCode: "SR" }]));
+  const [current, setCurrent] = useState<number | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [pickQuery, setPickQuery] = useState("");
+  const target = useRef<number | null>(null);
   const opening = kind === "opening";
+  const goods = !opening && category === "cogs";
+  // item lines come into stock with this bill: stock has started by its date
+  const intoStock = !opening && !!stockStart && !!billDate && billDate >= stockStart;
   const parsed = lines
-    .map((l) => ({ description: l.description.trim(), qty: num(l.qty), unitCost: num(l.unitCost), taxCode: (opening ? "OS" : l.taxCode) as PurchaseCode, itemId: opening ? null : (l.itemId ?? null), serials: !opening && l.itemId && l.trackSerials ? serialList(l.serials ?? "") : [] }))
+    .map((l) => ({ description: l.description.trim(), qty: num(l.qty), unitCost: num(l.unitCost), taxCode: (opening ? "OS" : l.taxCode) as PurchaseCode, itemId: opening ? null : (l.itemId ?? null), serials: !opening && l.itemId && (l.stock?.trackStock || l.trackSerials) ? serialList(l.serials ?? "") : [] }))
     .filter((l) => l.description && l.qty > 0);
   const t = billTax(parsed, !opening && vatOverride.trim() ? num(vatOverride) : null);
   const charged = parsed.some((l) => l.taxCode === "SR");
-  const set = (i: number, k: keyof Line, v: string) => setLines(lines.map((l, j) => (j === i ? { ...l, [k]: v } : l)));
-  // a line from the item list: its name, last purchase price and VAT code; goods make it a goods bill
-  const pickItem = (i: number, it: PickedItem) => {
-    setLines(lines.map((l, j) => (j === i ? { ...l, description: it.name, unitCost: it.purchasePrice != null ? String(it.purchasePrice) : l.unitCost, taxCode: it.taxCode, itemId: it.id, itemSku: it.sku, trackSerials: it.trackSerials, serials: "" } : l)));
-    if (it.kind === "goods") setCategory("cogs");
+  const setLine = (key: number, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  // a line from the item list: its name, last purchase price, VAT code and stock; goods make it a goods bill
+  const fromItem = (it: PickedItem): Partial<Line> => ({ description: it.name, unitCost: it.purchasePrice != null ? String(it.purchasePrice) : "", taxCode: it.taxCode, itemId: it.id, itemSku: it.sku, trackSerials: it.trackSerials, serials: "", stock: { trackStock: it.trackStock, onHand: it.onHand, unit: it.unit, avgCost: it.avgCost ?? null, reorderLevel: it.reorderLevel ?? null } });
+  const focusLine = (key: number, field: "Quantity" | "Description" = "Quantity") =>
+    setTimeout(() => document.querySelector<HTMLInputElement>(`[data-bill-line="${key}"] [aria-label="${field}"]`)?.select(), 60);
+  const pickFor = (key: number | null) => {
+    const last = lines.at(-1);
+    const k = key ?? (last && !last.description.trim() && !last.itemId ? last.key! : null);
+    target.current = k;
+    const line = k != null ? lines.find((l) => l.key === k) : null;
+    setPickQuery(line && !line.itemId ? line.description.trim() : "");
+    setPicking(true);
   };
-  const can = !!supplierId && parsed.length > 0 && t.total > 0 && (opening || !!supplierRef.trim()) && (!edit || reason.trim().length >= 3);
+  const picked = (it: PickedItem, more: boolean) => {
+    const key = target.current ?? ++seq.current;
+    const patch = fromItem(it);
+    setLines((ls) => (ls.some((l) => l.key === key) ? ls.map((l) => (l.key === key ? { ...l, ...patch } : l)) : [...ls, { ...blankLine(ls.at(-1)?.taxCode), key, ...patch }]));
+    if (it.kind === "goods") setCategory("cogs");
+    target.current = more ? null : key;
+    if (!more) focusLine(key);
+  };
+  const addTyped = () => {
+    const l = blankLine(lines.at(-1)?.taxCode);
+    setLines((ls) => [...ls, l]);
+    focusLine(l.key!, "Description");
+  };
+  const remove = (key: number) => setLines((ls) => (ls.length > 1 ? ls.filter((x) => x.key !== key) : ls));
+  const tooManySerials = lines.some((l) => serialList(l.serials ?? "").length > num(l.qty));
+  const can = !!supplierId && parsed.length > 0 && t.total > 0 && (opening || !!supplierRef.trim()) && (!edit || reason.trim().length >= 3) && !tooManySerials;
+  const why = !supplierId ? "Pick the supplier" : !opening && !supplierRef.trim() ? "Type their invoice number" : tooManySerials ? "A line has more serial numbers than its quantity" : edit && reason.trim().length < 3 ? "Say why it is changed" : "Add at least one priced line";
+  // goods typed by hand: they reach the accounts but never the stock
+  const unlinked = goods ? lines.filter((l) => l.description.trim() && !l.itemId && num(l.qty) > 0) : [];
+  const stockUnits = parsed.filter((l) => l.itemId && lines.find((x) => x.itemId === l.itemId)?.stock?.trackStock).reduce((s, l) => s + l.qty, 0);
+
+  const keys = useRef({ can, why, pickFor, addTyped, remove, current, pending, opening });
+  useEffect(() => {
+    keys.current = { can, why, pickFor, addTyped, remove, current, pending, opening };
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (dialogOpen()) return;
+      const k = keys.current;
+      const key = e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && (e.key === "Enter" || key === "s")) {
+        e.preventDefault();
+        if (k.pending) return;
+        if (k.can) formRef.current?.requestSubmit();
+        else toast.error(k.why);
+      } else if (e.altKey && key === "n" && !k.opening) {
+        e.preventDefault();
+        k.pickFor(null);
+      } else if ((e.key === "F2" || (e.altKey && key === "i")) && !k.opening) {
+        e.preventDefault();
+        k.pickFor(k.current);
+      } else if (e.altKey && key === "l") {
+        e.preventDefault();
+        k.addTyped();
+      } else if (e.altKey && e.key === "Delete" && k.current != null) {
+        e.preventDefault();
+        k.remove(k.current);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const cols = opening ? "grid-cols-[minmax(0,1fr)_4rem_6rem_2rem] sm:grid-cols-[1.5rem_minmax(0,1fr)_5rem_8rem_8rem_2rem]" : "grid-cols-[minmax(0,1fr)_4rem_6rem_2rem] sm:grid-cols-[1.5rem_minmax(0,1fr)_11rem_5rem_8rem_8rem_2rem]";
 
   return (
     <form
-      className="grid gap-4"
+      ref={formRef}
+      className="grid gap-3"
       onSubmit={(e) => {
         e.preventDefault();
+        if (!can) return;
         if (edit) {
           run(
             () =>
@@ -284,26 +369,32 @@ export function BillForm({ suppliers, orders, invoices, projects = [], preset, e
         </p>
       )}
       {edit && (
-        <div className="grid gap-1.5">
+        <div className="grid gap-1.5 rounded-xl border bg-card p-3">
           <Label htmlFor="b-why">Why is it changed?</Label>
           <Input id="b-why" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="e.g. Wrong unit cost on line 1" />
         </div>
       )}
-      {!edit && <div className="inline-flex w-fit rounded-lg border bg-muted/50 p-0.5" role="radiogroup" aria-label="What is it">
-        {(
-          [
-            ["bill", "Supplier bill"],
-            ["opening", "Unpaid from before (opening balance)"],
-          ] as const
-        ).map(([k, label]) => (
-          <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)} className={`h-7 rounded-md px-3 text-xs font-medium ${kind === k ? "bg-background shadow-sm" : "text-muted-foreground"}`}>
-            {label}
-          </button>
-        ))}
-      </div>}
+      <div className="flex flex-wrap items-center gap-2">
+        {!edit && (
+          <div className="inline-flex w-fit rounded-lg border bg-muted/50 p-0.5" role="radiogroup" aria-label="What is it">
+            {(
+              [
+                ["bill", "Supplier bill"],
+                ["opening", "Unpaid from before (opening balance)"],
+              ] as const
+            ).map(([k, label]) => (
+              <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)} className={`h-7 rounded-md px-3 text-xs font-medium ${kind === k ? "bg-background shadow-sm" : "text-muted-foreground"}`}>
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+        <span className="ml-auto" />
+        <ShortcutsButton list={BILL_SHORTCUTS} />
+      </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="grid gap-1.5 sm:col-span-2">
+      <section className="grid gap-3 rounded-xl border bg-card p-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Supplier and dates">
+        <div className="grid content-start gap-1.5 sm:col-span-2">
           <Label htmlFor="b-sup">Supplier</Label>
           <SupplierSelect
             id="b-sup"
@@ -315,24 +406,25 @@ export function BillForm({ suppliers, orders, invoices, projects = [], preset, e
             }}
           />
         </div>
-        <div className="grid gap-1.5">
+        <div className="grid content-start gap-1.5">
           <Label htmlFor="b-ref">Their invoice no.{opening ? "" : " (required)"}</Label>
           <Input id="b-ref" value={supplierRef} onChange={(e) => setSupplierRef(e.target.value)} maxLength={60} placeholder="as printed on the bill" />
         </div>
-        <div className="grid gap-1.5">
+        <div className="grid content-start gap-1.5">
           <Label htmlFor="b-date">Bill date</Label>
           <Input id="b-date" type="date" max={today} value={billDate} onChange={(e) => setBillDate(e.target.value)} />
+          {!opening && stockStart && <span className="text-xs text-muted-foreground">{intoStock ? "Item lines come into stock." : "Before the stock start: no stock moves."}</span>}
         </div>
-        <div className="grid gap-1.5">
+        <div className="grid content-start gap-1.5">
           <Label htmlFor="b-terms">Pay within</Label>
           <TermsSelect id="b-terms" value={termsDays} onChange={setTermsDays} />
           <span className="text-xs text-muted-foreground">Due {longDay(dueDateFor(billDate, termsDays))}</span>
         </div>
-        <div className="grid gap-1.5">
+        <div className="grid content-start gap-1.5">
           <Label htmlFor="b-cat">Category</Label>
           <CategorySelect id="b-cat" value={category} onChange={setCategory} />
         </div>
-        <div className="grid gap-1.5 sm:col-span-2">
+        <div className="grid content-start gap-1.5 sm:col-span-2">
           <Label htmlFor="b-order">Bought for a project or sale</Label>
           <SaleSelect
             id="b-order"
@@ -346,55 +438,105 @@ export function BillForm({ suppliers, orders, invoices, projects = [], preset, e
             }}
           />
         </div>
-      </div>
+      </section>
 
-      <div className="grid gap-1.5">
-        <div className={`hidden gap-2 text-xs text-muted-foreground sm:grid ${opening ? "grid-cols-[minmax(0,1fr)_5rem_8rem_8rem_2rem]" : "grid-cols-[minmax(0,1fr)_12rem_5rem_8rem_8rem_2rem]"}`}>
-          <span>{opening ? "What is still owed (one line is enough)" : "Item"}</span>
+      <section className="grid gap-1.5 rounded-xl border bg-card p-3" aria-label="Lines">
+        <div className={`hidden gap-2 border-b pb-1.5 text-xs text-muted-foreground sm:grid ${cols}`}>
+          <span>#</span>
+          <span>{opening ? "What is still owed (one line is enough)" : "Item and description"}</span>
           {!opening && <span>VAT</span>}
           <span className="text-right">Qty</span>
           <span className="text-right">Unit cost</span>
           <span className="text-right">Total</span>
           <span />
         </div>
-        {lines.map((l, i) => (
-          <div key={i} className={`grid items-center gap-2 ${opening ? "grid-cols-[minmax(0,1fr)_4rem_6rem_2rem] sm:grid-cols-[minmax(0,1fr)_5rem_8rem_8rem_2rem]" : "grid-cols-[minmax(0,1fr)_4rem_6rem_2rem] sm:grid-cols-[minmax(0,1fr)_12rem_5rem_8rem_8rem_2rem]"}`}>
-            <div className="grid min-w-0 gap-0.5">
-              <div className="flex items-center gap-1">
-                {!opening && <ItemPickButton onPick={(it) => pickItem(i, it)} />}
-                <Input aria-label="Description" value={l.description} onChange={(e) => set(i, "description", e.target.value)} placeholder={opening ? `Opening balance ${supplierRef}`.trim() : "e.g. Lenovo E14 laptops"} />
+        {lines.map((l, i) => {
+          const key = l.key!;
+          const typedGoods = goods && !l.itemId && !!l.description.trim();
+          const cost = num(l.unitCost);
+          const avg = l.stock?.avgCost ?? null;
+          return (
+            <div key={key} data-bill-line={key} onFocusCapture={() => setCurrent(key)} className={`grid items-start gap-2 rounded-md py-1 ${cols} ${current === key ? "bg-muted/40" : ""}`}>
+              <span className="hidden pt-2 text-xs text-muted-foreground tabular-nums sm:block">{i + 1}</span>
+              <div className="grid min-w-0 gap-1">
+                <div className="flex items-center gap-1">
+                  {!opening && (
+                    <Button type="button" variant="ghost" size="icon-sm" aria-label="Pick an item" title="Pick an item (F2)" onClick={() => pickFor(key)}>
+                      <PackagePlus />
+                    </Button>
+                  )}
+                  <Input aria-label="Description" value={l.description} onChange={(e) => setLine(key, { description: e.target.value })} placeholder={opening ? `Opening balance ${supplierRef}`.trim() : "Type, or pick an item (F2)"} />
+                </div>
+                {!opening && (l.itemSku || typedGoods) && (
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1">
+                    {l.itemSku && <ItemChip sku={l.itemSku} onClear={() => setLine(key, { itemId: null, itemSku: null, trackSerials: false, serials: "", stock: null })} />}
+                    {l.itemId && l.stock?.trackStock && (
+                      <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                        Now <StockBadge item={{ ...l.stock, kind: "goods" }} />
+                        {intoStock && num(l.qty) > 0 && <span className="text-emerald-700 dark:text-emerald-400">→ +{num(l.qty)} into stock</span>}
+                      </span>
+                    )}
+                    {l.itemId && l.stock && !l.stock.trackStock && <span className="text-xs text-muted-foreground">Keeps no stock</span>}
+                    {avg != null && avg > 0 && cost > 0 && (
+                      <span className={`text-xs tabular-nums ${cost > avg * 1.05 ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground"}`} title="The average cost of what is in stock now">
+                        Avg cost {amount(avg)}
+                      </span>
+                    )}
+                    {typedGoods && (
+                      <button type="button" className="inline-flex items-center gap-1 text-xs text-amber-700 hover:underline dark:text-amber-400" onClick={() => pickFor(key)}>
+                        <TriangleAlert className="size-3.5" /> Not an item: it won&apos;t go into stock. Link or add it
+                      </button>
+                    )}
+                  </span>
+                )}
+                {!opening && l.itemId && (l.stock?.trackStock || l.trackSerials) && <SerialsField qty={num(l.qty)} value={l.serials ?? ""} onChange={(v) => setLine(key, { serials: v })} label="Serial numbers received" open={!!l.trackSerials} />}
               </div>
-              {!opening && l.itemSku && (
-                <span className="px-1">
-                  <ItemChip sku={l.itemSku} onClear={() => setLines(lines.map((x, j) => (j === i ? { ...x, itemId: null, itemSku: null, trackSerials: false, serials: "" } : x)))} />
+              {!opening && (
+                <span className="col-span-4 row-start-2 sm:col-span-1 sm:row-start-auto">
+                  <TaxCodeSelect value={l.taxCode} onChange={(v) => setLine(key, { taxCode: v })} />
                 </span>
               )}
-              {!opening && l.itemId && l.trackSerials && <SerialsField qty={num(l.qty)} value={l.serials ?? ""} onChange={(v) => set(i, "serials", v)} label="Serial numbers received" />}
+              <Input aria-label="Quantity" inputMode="decimal" className="text-right" value={l.qty} onChange={(e) => setLine(key, { qty: e.target.value })} />
+              <Input aria-label="Unit cost before VAT" inputMode="decimal" className="text-right" value={l.unitCost} onChange={(e) => setLine(key, { unitCost: e.target.value })} placeholder="AED" />
+              <span className="hidden pt-2 text-right text-sm tabular-nums sm:block">{money(lineCost({ qty: num(l.qty), unitCost: cost }))}</span>
+              <Button type="button" variant="ghost" size="icon-sm" aria-label="Remove line" title="Remove line (Alt+Delete)" disabled={lines.length === 1} onClick={() => remove(key)}>
+                <Trash2 />
+              </Button>
             </div>
-            {!opening && (
-              <span className="col-span-4 row-start-2 sm:col-span-1 sm:row-start-auto">
-                <TaxCodeSelect value={l.taxCode} onChange={(v) => set(i, "taxCode", v)} />
-              </span>
-            )}
-            <Input aria-label="Quantity" inputMode="decimal" className="text-right" value={l.qty} onChange={(e) => set(i, "qty", e.target.value)} />
-            <Input aria-label="Unit cost before VAT" inputMode="decimal" className="text-right" value={l.unitCost} onChange={(e) => set(i, "unitCost", e.target.value)} placeholder="AED" />
-            <span className="hidden text-right text-sm tabular-nums sm:block">{money(lineCost({ qty: num(l.qty), unitCost: num(l.unitCost) }))}</span>
-            <Button type="button" variant="ghost" size="icon-sm" aria-label="Remove line" disabled={lines.length === 1} onClick={() => setLines(lines.filter((_, j) => j !== i))}>
-              <Trash2 />
+          );
+        })}
+        <div className="mt-1 flex flex-wrap items-center gap-2 border-t pt-2">
+          {!opening && (
+            <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => pickFor(null)} title="Alt+N">
+              <PackagePlus /> Add item
             </Button>
-          </div>
-        ))}
-        <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => setLines([...lines, { description: "", qty: "1", unitCost: "", taxCode: lines.at(-1)?.taxCode ?? "SR" }])}>
-          <Plus /> Line
-        </Button>
-      </div>
-
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="grid w-full max-w-md gap-1.5">
-          <Label htmlFor="b-notes">Note</Label>
-          <Textarea id="b-notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={1000} placeholder="optional" />
+          )}
+          <Button type="button" variant={opening ? "outline" : "ghost"} size="sm" className="w-fit" onClick={addTyped} title="Alt+L">
+            <Plus /> {opening ? "Line" : "Typed line"}
+          </Button>
+          {!opening && (
+            <span className="ml-auto hidden items-center gap-1 text-xs text-muted-foreground md:inline-flex">
+              <Kbd>Alt</Kbd>+<Kbd>N</Kbd> add item · <Kbd>F2</Kbd> pick for this line · <Kbd>Ctrl</Kbd>+<Kbd>Enter</Kbd> save
+            </span>
+          )}
         </div>
-        <div className="ml-auto grid w-full max-w-80 gap-1 text-sm">
+        {unlinked.length > 0 && intoStock && (
+          <p className="mt-1 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs">
+            {unlinked.length === 1 ? "One goods line is" : `${unlinked.length} goods lines are`} typed, not picked from Items: the cost goes to the accounts but nothing comes into stock. Click “Link or add it” under the line to pick the item, or add it as a new item.
+          </p>
+        )}
+      </section>
+
+      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <section className="grid content-start gap-1.5 rounded-xl border bg-card p-3" aria-label="Note">
+          <Label htmlFor="b-notes">Note</Label>
+          <Textarea id="b-notes" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={1000} placeholder="Optional, for us (not printed for the supplier)" />
+        </section>
+        <section className="grid content-start gap-1 rounded-xl border bg-card p-3 text-sm" aria-label="Totals">
+          <div className="text-xs text-muted-foreground">
+            {parsed.length} line{parsed.length === 1 ? "" : "s"}
+            {intoStock && stockUnits > 0 ? ` · ${stockUnits.toLocaleString("en-US", { maximumFractionDigits: 2 })} unit${stockUnits === 1 ? "" : "s"} into stock` : ""}
+          </div>
           <div className="flex justify-between">
             <span className="text-muted-foreground">Subtotal</span>
             <span className="tabular-nums">{money(t.subtotal)}</span>
@@ -411,15 +553,18 @@ export function BillForm({ suppliers, orders, invoices, projects = [], preset, e
               <span className="tabular-nums">{money(t.selfAssessed)}</span>
             </div>
           )}
-          <div className="flex justify-between border-t pt-1 font-semibold">
-            <span>Total</span>
-            <span className="tabular-nums">{money(t.total)}</span>
+          <div className="mt-1 flex items-baseline justify-between border-t pt-2">
+            <span className="font-semibold">Total</span>
+            <span className="text-lg font-semibold tabular-nums">{money(t.total)}</span>
           </div>
-          <Button type="submit" className="mt-2" pending={pending} disabled={!can}>
+          <Button type="submit" className="mt-2" pending={pending} disabled={!can} title={can ? "Ctrl+Enter" : why}>
             <Save /> {edit ? "Save changes" : "Save bill"}
           </Button>
-        </div>
+          {!can && <span className="text-center text-xs text-muted-foreground">{why}</span>}
+        </section>
       </div>
+
+      <ItemPickerDialog open={picking} onOpenChange={setPicking} onPick={picked} mode="purchase" multi initialQuery={pickQuery} />
     </form>
   );
 }

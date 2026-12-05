@@ -1097,6 +1097,9 @@ export const invoices = pgTable(
     /** Our name, address, TRN and bank as they were when it was issued (lib/seller.ts); null on older documents. */
     sellerSnapshot: jsonb("seller_snapshot").$type<SellerSnapshot>(),
     customerRef: text("customer_ref").notNull().default(""),
+    /** Printed under the totals: a note to the customer, and the terms and conditions (one per line). New invoices start from the invoice_notes / invoice_terms settings. */
+    notes: text("notes").notNull().default(""),
+    terms: text("terms").notNull().default(""),
     vatPct: numeric("vat_pct", { precision: 5, scale: 2, mode: "number" }).notNull(),
     subtotal: numeric("subtotal", { precision: 14, scale: 2, mode: "number" }).notNull(),
     vatAmount: numeric("vat_amount", { precision: 14, scale: 2, mode: "number" }).notNull(),

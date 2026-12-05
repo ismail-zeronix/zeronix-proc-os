@@ -304,6 +304,30 @@ export async function saveDocumentDetails(input: z.input<typeof documentSchema>)
   refresh();
 }
 
+const invoiceTextSchema = z.object({
+  invoice_notes: z.string().trim().max(1000),
+  invoice_terms: z.string().trim().max(4000),
+});
+
+/** What a new invoice prints under its totals: a note to the customer and the terms (one per line). Each invoice can change its own. */
+export async function saveInvoiceText(input: z.input<typeof invoiceTextSchema>) {
+  const me = await assertAccountant();
+  const d = parseOr(invoiceTextSchema, input, "Check the notes and terms.");
+  const before = await getSettings();
+  const changed = Object.entries(d).filter(([k, v]) => before[k as keyof typeof before] !== v);
+  if (!changed.length) return;
+  for (const [k, v] of changed) await setSetting(k as "invoice_notes", v);
+  await audit(db, {
+    userId: me.id,
+    action: "settings.documents",
+    entity: "settings",
+    summary: `Invoice ${changed.map(([k]) => (k === "invoice_notes" ? "note" : "terms")).join(" and ")} changed`,
+    before: Object.fromEntries(changed.map(([k]) => [k, before[k as keyof typeof before]])),
+    after: Object.fromEntries(changed),
+  });
+  refresh();
+}
+
 /**
  * The look of the customer documents (Templates page): one style for all, and a separate one for quotations when
  * `quote` is given. Cleaned through normalizeDocStyle, so whatever is saved always prints.

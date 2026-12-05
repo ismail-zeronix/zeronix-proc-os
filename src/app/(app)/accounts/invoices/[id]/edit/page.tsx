@@ -35,13 +35,15 @@ export default async function EditInvoicePage({ params, searchParams }: PageProp
     : [];
   const orgId = await currentOrgId();
   const itemIds = inv.items.map((l) => l.itemId).filter((x): x is number => !!x);
-  const [ourTrn, skus, stockStart, stock, rules, deal] = await Promise.all([
+  const [ourTrn, skus, stockStart, stock, rules, deal, notes, terms] = await Promise.all([
     getSetting("quote_trn"),
     itemIds.length ? db.select({ id: schema.items.id, sku: schema.items.sku }).from(schema.items).where(inArray(schema.items.id, itemIds)) : Promise.resolve([]),
     access.trader ? stockStartOf(orgId) : Promise.resolve(null),
     access.trader ? lineStockOf(orgId, itemIds) : Promise.resolve(new Map()),
     invoiceLineRules(orgId),
     invoiceDealOf(inv.dealId),
+    getSetting("invoice_notes"),
+    getSetting("invoice_terms"),
   ]);
   const sku = new Map(skus.map((s) => [s.id, s.sku]));
 
@@ -51,6 +53,7 @@ export default async function EditInvoicePage({ params, searchParams }: PageProp
       ourTrn={ourTrn}
       stockStart={stockStart}
       rules={rules}
+      defaults={{ notes, terms }}
       edit={{ id: inv.id, number: inv.number, issueDate: inv.issueDate, customerRef: inv.customerRef, customerLocked: !!inv.orderId || !!inv.quoteId, request: request ?? null }}
       initial={{
         company: { id: inv.companyId, name: inv.customerName },
@@ -58,6 +61,8 @@ export default async function EditInvoicePage({ params, searchParams }: PageProp
         trn: inv.customerTrn,
         quote: null,
         deal,
+        notes: inv.notes,
+        terms: inv.terms,
         termsDays: inv.termsDays,
         vatPct: inv.vatPct,
         lines: inv.items.map((l) => ({ description: l.description, qty: l.qty, unitPrice: l.unitPrice, lineKind: l.lineKind, taxCode: l.taxCode, itemId: l.itemId, itemSku: l.itemId ? (sku.get(l.itemId) ?? null) : null, stock: l.itemId ? (stock.get(l.itemId) ?? null) : null, serials: l.serials })),
