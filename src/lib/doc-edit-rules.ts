@@ -113,4 +113,5 @@ export const FIELD_LABELS: Record<string, string> = {
   reason: "Reason",
   memo: "Memo",
   date: "Date",
+  bookedTo: "Booked to (project / order)",
 };
