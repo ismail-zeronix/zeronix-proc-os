@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { FolderKanban, Handshake, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SuggestInput } from "@/components/suggest-input";
 import { stageLabel } from "@/lib/sales";
 
 export interface DealHit {
@@ -62,33 +62,28 @@ export function DealPicker({ id, kind, companyId, value, onChange, locked = fals
   }
   const list = hits.data?.deals ?? [];
   return (
-    <div className="grid gap-1">
-      <Input
-        id={id}
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        onFocus={() => setFocused(true)}
-        placeholder={kind === "project" ? "Project name, ZPJ number or company…" : "Optional: company, deal or contact…"}
-        autoComplete="off"
-      />
-      {list.map((d) => (
-        <button
-          key={d.id}
-          type="button"
-          className="grid rounded-md px-2.5 py-1.5 text-left leading-tight hover:bg-muted"
-          onClick={() => {
-            onChange({ id: d.id, title: d.title, kind: d.kind, companyId: d.companyId, companyName: d.companyName, projectNumber: d.projectNumber });
-            setQ("");
-          }}
-        >
-          <span className="truncate text-sm">
+    <SuggestInput
+      id={id}
+      value={q}
+      onValueChange={setQ}
+      onFocus={() => setFocused(true)}
+      items={list}
+      itemKey={(d) => d.id}
+      renderItem={(d) => (
+        <>
+          <span className="truncate">
             {d.projectNumber ? `${d.projectNumber} · ` : ""}
             {d.title}
           </span>
           <span className="truncate text-xs text-muted-foreground">{[d.companyName, d.contactName, stageLabel(d.stage)].filter(Boolean).join(" · ")}</span>
-        </button>
-      ))}
-      {hits.data && !list.length && (debounced.length >= 2 || companyId) && <p className="px-1 text-xs text-muted-foreground">{kind === "project" ? "No open project found." : "No open deal found. The invoice works without one."}</p>}
-    </div>
+        </>
+      )}
+      onPick={(d) => {
+        onChange({ id: d.id, title: d.title, kind: d.kind, companyId: d.companyId, companyName: d.companyName, projectNumber: d.projectNumber });
+        setQ("");
+      }}
+      empty={hits.data && (debounced.length >= 2 || companyId) ? (kind === "project" ? "No open project found." : "No open deal found. The invoice works without one.") : null}
+      placeholder={kind === "project" ? "Project name, ZPJ number or company…" : "Optional: company, deal or contact…"}
+    />
   );
 }
