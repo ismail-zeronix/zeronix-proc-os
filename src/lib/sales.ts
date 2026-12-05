@@ -71,10 +71,23 @@ export const ACTIVITY_TYPES = [
   { key: "note", label: "Note" },
 ] as const;
 
-export type ActivityType = (typeof ACTIVITY_TYPES)[number]["key"] | "stage" | "created";
+export type ActivityType = (typeof ACTIVITY_TYPES)[number]["key"] | "stage" | "created" | "owner" | "task" | "change";
 
 /** Activity types that are real contact with the customer (a note is not). */
 export const CONTACT_TYPES = ["call", "whatsapp", "email", "meeting"] as const;
+
+/**
+ * Timeline filters (deal page and CRM › Activity): what was said, and what was changed. Everything else (tasks done,
+ * notes from invoices and quotes) shows only under "All".
+ */
+export const TALK_TYPES = ["call", "whatsapp", "email", "meeting", "note"] as const;
+export const CHANGE_TYPES = ["stage", "change", "owner", "created"] as const;
+export const TIMELINE_FILTERS = [
+  { key: "talk", label: "Conversations", types: TALK_TYPES as readonly string[] },
+  { key: "changes", label: "Changes", types: CHANGE_TYPES as readonly string[] },
+  { key: "all", label: "All", types: null },
+] as const;
+export type TimelineFilter = (typeof TIMELINE_FILTERS)[number]["key"];
 /** Activity types that record how it went. A call must have one; a WhatsApp may. */
 export const OUTCOME_TYPES = ["call", "whatsapp"] as const;
 

@@ -19,6 +19,8 @@ import { audit } from "@/lib/audit";
 import { snapshotForQuote } from "@/lib/proposals-data";
 import { quoteDefaults } from "@/lib/quotes-data";
 import { stageLabel } from "@/lib/sales";
+import { workHours } from "@/lib/attendance-data";
+import { nextStepAt } from "@/lib/next-step";
 import { lineItems } from "@/lib/items-check";
 import { parseInput, UserError } from "@/lib/user-error";
 
@@ -257,7 +259,7 @@ export async function createQuote(dealId: number, input: z.input<typeof quoteInp
     // the deal is now worth what we quoted (before VAT)
     await tx.update(schema.deals).set({ valueAed: t.subtotal }).where(eq(schema.deals.id, dealId));
     await tx.insert(schema.activities).values({
-      type: "note",
+      type: "system",
       body: `Quote ${number} made: ${money(t.total)} with VAT (${items.length} item${items.length === 1 ? "" : "s"}).`,
       dealId,
       companyId: deal.companyId,
@@ -302,7 +304,7 @@ export async function reviseQuote(quoteId: number) {
       .where(eq(schema.quotes.id, quoteId));
     await tx.update(schema.deals).set({ valueAed: t.subtotal }).where(eq(schema.deals.id, dealId));
     await tx.insert(schema.activities).values({
-      type: "note",
+      type: "system",
       body: `Quote ${q.number} updated: ${money(round2(q.total))} to ${money(t.total)} with VAT (${items.length} item${items.length === 1 ? "" : "s"}).${q.status === "sent" ? " Send it to the customer again." : ""}`,
       dealId,
       companyId: deal.companyId,
@@ -358,7 +360,7 @@ export async function setQuoteStatus(quoteId: number, status: string) {
     if (q.status === next) return { dealId: q.dealId, stage: null as string | null, changed: false };
     await assertNotConverted(tx, quoteId);
     const note = () =>
-      tx.insert(schema.activities).values({ type: "note", body: `Quote ${q.number} marked ${quoteStatusLabel(next).toLowerCase()} (${money(round2(q.total))}).`, dealId: q.dealId, companyId: q.companyId, userId: me.id });
+      tx.insert(schema.activities).values({ type: "system", body: `Quote ${q.number} marked ${quoteStatusLabel(next).toLowerCase()} (${money(round2(q.total))}).`, dealId: q.dealId, companyId: q.companyId, userId: me.id });
     // accepted: the one rule every entry point uses (lib/quote-accept.ts)
     if (next === "accepted") {
       const r = await acceptQuote(tx, { quoteId, userId: me.id, allowRejected: true });
@@ -393,7 +395,7 @@ export async function setQuoteStatus(quoteId: number, status: string) {
     if (q.status === "accepted") movedTo = await unwinDeal(tx, { dealId: q.dealId, companyId: q.companyId, userId: me.id, why: `quote ${q.number} ${quoteStatusLabel(next).toLowerCase()}` });
     if (deal && q.dealId && next === "sent" && BEFORE_QUOTED.has(deal.stage)) {
       movedTo = "quoted";
-      await tx.update(schema.deals).set({ stage: movedTo, stageChangedAt: now, closedAt: null, lostReason: "" }).where(eq(schema.deals.id, q.dealId));
+      await tx.update(schema.deals).set({ stage: movedTo, stageChangedAt: now, closedAt: null, lostReason: "", followUpAt: nextStepAt("2days", await workHours()), nextStep: "Chase quote" }).where(eq(schema.deals.id, q.dealId));
       await tx.insert(schema.activities).values({
         type: "stage",
         body: `Moved from ${stageLabel(deal.stage)} to ${stageLabel(movedTo)} (quote ${q.number} ${quoteStatusLabel(next).toLowerCase()}).`,
@@ -529,7 +531,7 @@ export async function saveQuote(quoteId: number | null, input: SaveQuoteInput) {
     // the deal is now worth what we quoted (before VAT)
     if (dealId) await tx.update(schema.deals).set({ valueAed: t.subtotal }).where(eq(schema.deals.id, dealId));
     await tx.insert(schema.activities).values({
-      type: "note",
+      type: "system",
       body: before
         ? `Quote ${number} updated: ${money(round2(before.total))} to ${money(t.total)} with VAT (${d.lines.length} item${d.lines.length === 1 ? "" : "s"}).${before.status === "sent" ? " Send it to the customer again." : ""}`
         : `Quote ${number} made: ${money(t.total)} with VAT (${d.lines.length} item${d.lines.length === 1 ? "" : "s"})${dealId ? "" : ", an instant quote"}.`,

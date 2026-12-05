@@ -3,7 +3,10 @@
 import { ArrowRightLeft, Building2, CircleAlert, Trophy } from "lucide-react";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { markDealWon, moveDeal, wonCheck } from "@/app/(app)/crm/actions";
+import { markDealWon, moveDeal, type StageFill, wonCheck } from "@/app/(app)/crm/actions";
+import { NextActionPicker, type NextStep, NextStepPicker, nextStepTime } from "@/components/quick-log";
+import type { WorkHours } from "@/lib/attendance";
+import type { StageNeed } from "@/lib/next-step";
 import { Textarea } from "@/components/ui/textarea";
 import { money, quoteStatusLabel } from "@/lib/quotation";
 import { Button } from "@/components/ui/button";
@@ -12,7 +15,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { LOST_REASONS, STAGES } from "@/lib/sales";
+import { LOST_REASONS, OPEN_STAGES, STAGE_SHORT, STAGES, stageLabel } from "@/lib/sales";
 import { errorText } from "@/lib/user-error";
 
 /**
@@ -26,34 +29,68 @@ export function StageMenu({
   size = "sm",
   label,
   variant = "select",
+  days,
 }: {
   dealId: number;
   stage: string;
   size?: "sm" | "default";
   label?: string;
-  variant?: "select" | "icon";
+  variant?: "select" | "icon" | "path";
+  /** For the path: days at the current stage. */
+  days?: number;
 }) {
-  const [pending, start] = useTransition();
   const [asking, setAsking] = useState(false);
   const [reason, setReason] = useState<string>(LOST_REASONS[0]);
   const [other, setOther] = useState("");
-
-  const move = (to: string, why = "") =>
-    start(async () => {
-      try {
-        await moveDeal(dealId, to, why);
-        toast.success(to === "won" ? "Marked as won" : to === "lost" ? "Marked as lost" : "Stage updated");
-        setAsking(false);
-      } catch (e) {
-        toast.error(errorText(e));
-      }
-    });
+  const { pending, move: moveTo, dialog } = useStageMove(dealId);
+  const move = (to: string, why = "") => moveTo(to, why, undefined, () => setAsking(false));
   const [winning, setWinning] = useState(false);
   const choose = (to: string) => (to === "lost" ? setAsking(true) : to === "won" ? setWinning(true) : move(to));
 
+  const at = STAGES.findIndex((s) => s.key === stage);
+  // on a phone the path scrolls sideways: bring the current step into view (sideways only, the page stays put)
+  const pathRef = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    const ol = pathRef.current;
+    const cur = ol?.querySelector<HTMLElement>("[aria-current]");
+    if (ol && cur && ol.scrollWidth > ol.clientWidth) ol.scrollLeft = cur.offsetLeft - (ol.clientWidth - cur.offsetWidth) / 2;
+  }, [stage]);
   return (
     <>
-      {variant === "select" ? (
+      {variant === "path" ? (
+        // the pipeline as steps (Pipedrive style): done steps filled, the current one strong; Won and Lost at the end
+        <nav aria-label={label ?? "Deal stage"} className="flex min-w-0 flex-wrap items-stretch gap-1">
+          <ol ref={pathRef} className="relative flex min-w-0 flex-1 overflow-x-auto rounded-lg border p-0.5 text-xs">
+            {OPEN_STAGES.map((s, i) => {
+              const current = s.key === stage;
+              const done = at > i && stage !== "lost";
+              return (
+                <li key={s.key} className="min-w-fit flex-1">
+                  <button
+                    type="button"
+                    disabled={pending || current}
+                    onClick={() => choose(s.key)}
+                    title={s.hint}
+                    aria-current={current ? "step" : undefined}
+                    className={`w-full rounded-md px-2 py-1 whitespace-nowrap ${
+                      current ? "bg-primary font-medium text-primary-foreground" : done ? "bg-primary/15 text-foreground hover:bg-primary/25" : "text-muted-foreground hover:bg-muted"
+                    }`}
+                  >
+                    {STAGE_SHORT[s.key] ?? s.label}
+                    {current && days !== undefined && <span className="ml-1 opacity-80">· {days}d</span>}
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+          <Button size="sm" variant={stage === "won" ? "default" : "outline"} disabled={pending || stage === "won"} onClick={() => choose("won")} className={stage === "won" ? "bg-emerald-600 text-white" : ""}>
+            <Trophy /> Won
+          </Button>
+          <Button size="sm" variant={stage === "lost" ? "destructive" : "outline"} disabled={pending || stage === "lost"} onClick={() => choose("lost")}>
+            Lost
+          </Button>
+        </nav>
+      ) : variant === "select" ? (
         <NativeSelect size={size} aria-label={label ?? "Move to stage"} value={stage} disabled={pending} onChange={(e) => choose(e.target.value)}>
           {STAGES.map((s) => (
             <NativeSelectOption key={s.key} value={s.key}>
@@ -79,6 +116,7 @@ export function StageMenu({
         </DropdownMenu>
       )}
       {winning && <WonDialog dealId={dealId} onClose={() => setWinning(false)} />}
+      {dialog}
       <Dialog open={asking} onOpenChange={setAsking}>
         <DialogContent>
           <DialogHeader>
@@ -231,25 +269,110 @@ function WonDialog({ dealId, onClose }: { dealId: number; onClose: () => void })
 
 /** Lead → deal: moves it to Qualified (we know what, how many, by when), where it shows on CRM › Deals. */
 export function QualifyButton({ dealId }: { dealId: number }) {
-  const [pending, start] = useTransition();
+  const { pending, move, dialog } = useStageMove(dealId);
   return (
-    <Button
-      variant="outline"
-      size="xs"
-      pending={pending}
-      title="We know what, how many and by when: make it a deal"
-      onClick={() =>
-        start(async () => {
-          try {
-            await moveDeal(dealId, "requirement");
-            toast.success("Qualified: it is now a deal");
-          } catch (e) {
-            toast.error(errorText(e));
-          }
-        })
+    <>
+      <Button variant="outline" size="xs" pending={pending} title="We know what, how many and by when: make it a deal" onClick={() => move("requirement")}>
+        Qualify
+      </Button>
+      {dialog}
+    </>
+  );
+}
+
+/**
+ * Moving a deal to a stage it is not ready for (no next step, Quoted without a value, Negotiation without a close
+ * date): moveDeal changes nothing and says what is missing; this asks for exactly that and moves it in one go.
+ */
+function useStageMove(dealId: number) {
+  const [pending, start] = useTransition();
+  const [asked, setAsked] = useState<{ to: string; why: string; need: StageNeed[]; hours: WorkHours } | null>(null);
+  const move = (to: string, why = "", fill?: StageFill, after?: () => void) =>
+    start(async () => {
+      try {
+        const r = await moveDeal(dealId, to, why, fill);
+        if (r.need.length) {
+          setAsked({ to, why, need: r.need, hours: r.hours! });
+          after?.();
+          return;
+        }
+        toast.success(to === "won" ? "Marked as won" : to === "lost" ? "Marked as lost" : `Moved to ${stageLabel(to)}`);
+        setAsked(null);
+        after?.();
+      } catch (e) {
+        toast.error(errorText(e));
       }
-    >
-      Qualify
-    </Button>
+    });
+  const dialog = asked && <StageFillDialog key={`${asked.to}-${asked.need.join()}`} asked={asked} pending={pending} onClose={() => setAsked(null)} onMove={(fill) => move(asked.to, asked.why, fill)} />;
+  return { pending, move, dialog };
+}
+
+function StageFillDialog({
+  asked,
+  pending,
+  onClose,
+  onMove,
+}: {
+  asked: { to: string; need: StageNeed[]; hours: WorkHours };
+  pending: boolean;
+  onClose: () => void;
+  onMove: (fill: StageFill) => void;
+}) {
+  const [what, setWhat] = useState("");
+  const [next, setNext] = useState<NextStep>(null);
+  const [value, setValue] = useState("");
+  const [close, setClose] = useState("");
+  const needs = (n: StageNeed) => asked.need.includes(n);
+  const when = nextStepTime(next, asked.hours);
+  const amount = Number(value.replace(/,/g, ""));
+  const ready = (!needs("next") || (!!when && what.trim().length >= 2)) && (!needs("value") || amount > 0) && (!needs("close") || !!close);
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Before {stageLabel(asked.to)}</DialogTitle>
+          <DialogDescription>Every open deal has a next step, so nothing is forgotten. Fill in what is missing and it moves.</DialogDescription>
+        </DialogHeader>
+        <form
+          className="grid gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!ready) return;
+            onMove({
+              ...(needs("next") ? { followUpAt: when!.toISOString(), nextStep: what.trim() } : {}),
+              ...(needs("value") ? { valueAed: amount } : {}),
+              ...(needs("close") ? { expectedClose: close } : {}),
+            });
+          }}
+        >
+          {needs("next") && (
+            <div className="grid gap-1.5 rounded-md border p-2.5">
+              <NextActionPicker value={what} onChange={setWhat} required />
+              <NextStepPicker value={next} onChange={setNext} hours={asked.hours} required existing={null} />
+            </div>
+          )}
+          {needs("value") && (
+            <div className="grid gap-1.5">
+              <Label htmlFor="fill-value">Deal value (AED, before VAT)</Label>
+              <Input id="fill-value" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} autoFocus={!needs("next")} />
+            </div>
+          )}
+          {needs("close") && (
+            <div className="grid gap-1.5">
+              <Label htmlFor="fill-close">Expected close</Label>
+              <Input id="fill-close" type="date" value={close} onChange={(e) => setClose(e.target.value)} />
+            </div>
+          )}
+          <div className="flex gap-2">
+            <Button type="submit" pending={pending} disabled={!ready}>
+              Move to {stageLabel(asked.to)}
+            </Button>
+            <Button type="button" variant="ghost" onClick={onClose}>
+              Cancel
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }

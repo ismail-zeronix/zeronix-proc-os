@@ -166,7 +166,7 @@ export async function issueInvoice(orderId: number, input: IssueInput) {
     );
     await tx.update(schema.salesOrders).set({ status: "invoiced", termsDays: d.termsDays }).where(eq(schema.salesOrders.id, orderId));
     await tx.insert(schema.activities).values({
-      type: "note",
+      type: "system",
       body: `Invoice ${number} issued: ${money(o.total)} with VAT, ${termsLabel(d.termsDays).toLowerCase()}, due ${dueDate}.`,
       dealId: o.dealId,
       companyId: o.companyId,
@@ -222,14 +222,14 @@ export async function cancelInvoice(invoiceId: number, reason: string, opts: { g
       await assertOpeningOpen(tx, orgId);
       // an opening balance entered by mistake: no credit note, as the tax invoice itself lives in Zoho
       await tx.update(schema.invoices).set({ status: "cancelled" }).where(eq(schema.invoices.id, invoiceId));
-      await tx.insert(schema.activities).values({ type: "note", body: `Opening invoice ${inv.number} removed: ${why}`, companyId: inv.companyId, userId: me.id });
+      await tx.insert(schema.activities).values({ type: "system", body: `Opening invoice ${inv.number} removed: ${why}`, companyId: inv.companyId, userId: me.id });
       await audit(tx, { userId: me.id, action: "invoice.cancel", entity: "invoice", entityId: invoiceId, summary: `Opening invoice ${inv.number} removed: ${why}`, before: { status: inv.status, total: inv.total } });
       return { number: null, dealId: null, orderId: null, companyId: inv.companyId };
     }
     // everything still left on the invoice: the note also takes the order back and removes the collection task
     const { number } = await writeCreditNote(tx, orgId, me.id, inv, { date: today, reason: why, goodsBack: opts.goodsBack ?? true, lines: null });
     await tx.insert(schema.activities).values({
-      type: "note",
+      type: "system",
       body: `Invoice ${inv.number} cancelled with credit note ${number}: ${why}`,
       dealId: inv.dealId,
       companyId: inv.companyId,
@@ -341,7 +341,7 @@ async function saveReceipt(me: { id: number }, d: z.infer<typeof receiptSchema>)
     for (const x of parts) {
       if (x.after.key === "paid") await closeCollectTask(tx, x.inv.number);
       await tx.insert(schema.activities).values({
-        type: "note",
+        type: "system",
         body: `Payment ${number} received for invoice ${x.inv.number}: ${money(x.amount)} ${how}. ${x.after.key === "paid" ? "Invoice fully paid." : `Still owed: ${money(x.after.balance)}.`}`,
         dealId: x.inv.dealId,
         companyId: x.inv.companyId,
@@ -349,7 +349,7 @@ async function saveReceipt(me: { id: number }, d: z.infer<typeof receiptSchema>)
       });
     }
     const advance = fromMinor(toMinor(amount) - toMinor(setAgainst));
-    if (advance > 0) await tx.insert(schema.activities).values({ type: "note", body: `Advance ${number} received: ${money(advance)} ${how}, kept until it is applied to an invoice.`, companyId: d.companyId, userId: me.id });
+    if (advance > 0) await tx.insert(schema.activities).values({ type: "system", body: `Advance ${number} received: ${money(advance)} ${how}, kept until it is applied to an invoice.`, companyId: d.companyId, userId: me.id });
     await audit(tx, {
       userId: me.id,
       action: "payment.record",
@@ -420,7 +420,7 @@ export async function applyAdvance(input: z.input<typeof applySchema>) {
     await postAllocationDoc(tx, orgId, row.id, me.id);
     const after = invoiceState(inv, paid + amount, today);
     if (after.key === "paid") await closeCollectTask(tx, inv.number);
-    await tx.insert(schema.activities).values({ type: "note", body: `Advance ${p.number} applied to invoice ${inv.number}: ${money(amount)}. ${after.key === "paid" ? "Invoice fully paid." : `Still owed: ${money(after.balance)}.`}`, dealId: inv.dealId, companyId: inv.companyId, userId: me.id });
+    await tx.insert(schema.activities).values({ type: "system", body: `Advance ${p.number} applied to invoice ${inv.number}: ${money(amount)}. ${after.key === "paid" ? "Invoice fully paid." : `Still owed: ${money(after.balance)}.`}`, dealId: inv.dealId, companyId: inv.companyId, userId: me.id });
     await audit(tx, { userId: me.id, action: "payment.apply", entity: "payment", entityId: p.id, summary: `${money(amount)} of ${p.number} applied to ${inv.number}`, after: { allocationId: row.id, invoiceId: inv.id, amount, appliedOn: d.appliedOn } });
     return { allocationId: row.id, dealId: inv.dealId, orderId: inv.orderId, companyId: inv.companyId, invoiceId: inv.id };
   });
@@ -447,7 +447,7 @@ export async function removeAllocation(allocationId: number, reason: string) {
     await assertInLedgerPeriod(tx, orgId, row.appliedOn);
     await tx.update(a).set({ voidedAt: new Date() }).where(eq(a.id, allocationId));
     await postAllocationRemoved(tx, orgId, allocationId, why, me.id);
-    await tx.insert(schema.activities).values({ type: "note", body: `${money(row.amount)} of ${p.number} taken off invoice ${inv.number}, kept as an advance: ${why}`, dealId: inv.dealId, companyId: inv.companyId, userId: me.id });
+    await tx.insert(schema.activities).values({ type: "system", body: `${money(row.amount)} of ${p.number} taken off invoice ${inv.number}, kept as an advance: ${why}`, dealId: inv.dealId, companyId: inv.companyId, userId: me.id });
     await audit(tx, { userId: me.id, action: "payment.unapply", entity: "payment", entityId: p.id, summary: `${money(row.amount)} of ${p.number} taken off ${inv.number}: ${why}`, before: { allocationId, invoiceId: inv.id, amount: row.amount } });
     return { dealId: inv.dealId, orderId: inv.orderId, companyId: inv.companyId, invoiceId: inv.id };
   });
@@ -479,9 +479,9 @@ export async function voidPayment(paymentId: number, reason: string) {
     await tx.update(a).set({ voidedAt: now }).where(and(eq(a.paymentId, paymentId), isNull(a.voidedAt)));
     await reversePayment(tx, orgId, paymentId, `payment ${p.number} voided: ${why}`, me.id);
     for (const x of live) {
-      await tx.insert(schema.activities).values({ type: "note", body: `Payment ${p.number} (${money(x.amount)}) on invoice ${x.number} voided: ${why}`, dealId: x.dealId, companyId: x.companyId, userId: me.id });
+      await tx.insert(schema.activities).values({ type: "system", body: `Payment ${p.number} (${money(x.amount)}) on invoice ${x.number} voided: ${why}`, dealId: x.dealId, companyId: x.companyId, userId: me.id });
     }
-    if (!live.length) await tx.insert(schema.activities).values({ type: "note", body: `Advance ${p.number} (${money(p.amount)}) voided: ${why}`, companyId: p.companyId, userId: me.id });
+    if (!live.length) await tx.insert(schema.activities).values({ type: "system", body: `Advance ${p.number} (${money(p.amount)}) voided: ${why}`, companyId: p.companyId, userId: me.id });
     await audit(tx, {
       userId: me.id,
       action: "payment.void",
@@ -611,11 +611,11 @@ export async function createInvoice(input: DirectInvoiceInput) {
     const accepted = quote ? (await acceptQuote(tx, { quoteId: quote.id, userId: me.id, via: `invoice ${number}` })).changed : false;
     // invoiced against a deal with no quote: the deal is won by this invoice
     if (deal && !quote?.dealId && deal.stage !== "won") {
-      await tx.update(schema.deals).set({ stage: "won", stageChangedAt: new Date(), closedAt: new Date(), lostReason: "", valueAed: deal.valueAed ?? t.subtotal }).where(eq(schema.deals.id, deal.id));
+      await tx.update(schema.deals).set({ stage: "won", stageChangedAt: new Date(), closedAt: new Date(), lostReason: "", valueAed: deal.valueAed ?? t.subtotal, followUpAt: null, nextStep: "" }).where(eq(schema.deals.id, deal.id));
       await tx.insert(schema.activities).values({ type: "stage", body: `Moved from ${stageLabel(deal.stage)} to Won: invoiced ${number} (${money(t.total)}).`, dealId: deal.id, companyId: d.companyId, userId: me.id });
     }
     await tx.insert(schema.activities).values({
-      type: "note",
+      type: "system",
       body: `Invoice ${number} issued${quote ? ` from quote ${quote.number}` : ""}: ${money(t.total)} with VAT, ${termsLabel(d.termsDays).toLowerCase()}, due ${dueDate}.`,
       dealId,
       companyId: d.companyId,
@@ -748,7 +748,7 @@ export async function updateInvoice(invoiceId: number, input: InvoiceEditInput) 
         .update(schema.tasks)
         .set({ dueDate, notes: `${company.name}: ${money(t.total)} due ${dueDate}. Record the payment in Accounts when it arrives.` })
         .where(and(eq(schema.tasks.status, "open"), eq(schema.tasks.title, collectTitle(inv.number))));
-    await tx.insert(schema.activities).values({ type: "note", body: `Invoice ${inv.number} edited by an admin: ${d.reason}`, dealId: inv.dealId, companyId: d.companyId, userId: me.id });
+    await tx.insert(schema.activities).values({ type: "system", body: `Invoice ${inv.number} edited by an admin: ${d.reason}`, dealId: inv.dealId, companyId: d.companyId, userId: me.id });
     const done = await recordRevision(tx, { orgId, userId: me.id, docType: "invoice", docId: inv.id, docNumber: inv.number, reason: d.reason, before, after: invoiceSnapshot(updated, newLines), requestId: d.requestId });
     return { inv, done };
   });
@@ -808,7 +808,7 @@ export async function updateReceipt(paymentId: number, input: ReceiptEditInput) 
 
     await reverseDocument(tx, orgId, "receipt", p.id, `receipt ${p.number} edited: ${d.reason}`, me.id, { edit: true });
     await postReceiptDoc(tx, orgId, p.id, me.id);
-    await tx.insert(schema.activities).values({ type: "note", body: `Receipt ${p.number} edited by an admin: ${d.reason}`, companyId: p.companyId, userId: me.id });
+    await tx.insert(schema.activities).values({ type: "system", body: `Receipt ${p.number} edited by an admin: ${d.reason}`, companyId: p.companyId, userId: me.id });
     const done = await recordRevision(tx, { orgId, userId: me.id, docType: "receipt", docId: p.id, docNumber: p.number, reason: d.reason, before, after: await snap({ ...d, amount, bankAccountId }), requestId: d.requestId });
     return { p, allocs, done };
   });
@@ -917,7 +917,7 @@ export async function createOpeningInvoice(input: OpeningInput) {
       createdBy: me.id,
     })
     .returning({ id: schema.invoices.id });
-  await db.insert(schema.activities).values({ type: "note", body: `Opening balance from Zoho: invoice ${d.number}, ${money(total)} still owed.`, companyId: d.companyId, userId: me.id });
+  await db.insert(schema.activities).values({ type: "system", body: `Opening balance from Zoho: invoice ${d.number}, ${money(total)} still owed.`, companyId: d.companyId, userId: me.id });
   await audit(db, { userId: me.id, action: "invoice.opening", entity: "invoice", entityId: inv.id, summary: `Opening invoice ${d.number} for ${company.name}: ${money(total)}`, after: { number: d.number, issueDate: d.issueDate, total } });
   refresh({ companyId: d.companyId, invoiceId: inv.id });
   return { id: inv.id };

@@ -173,7 +173,7 @@ export async function createBill(input: BillInput) {
     );
     if (sale) {
       await tx.insert(schema.activities).values({
-        type: "note",
+        type: "system",
         body: `Supplier bill ${b.number} from ${supplier.name}${d.supplierRef ? ` (${d.supplierRef})` : ""} for ${sale.label}: ${money(t.subtotal)} before VAT.`,
         dealId: sale.dealId,
         companyId: sale.companyId,
@@ -527,7 +527,7 @@ export async function voidBill(billId: number, reason: string) {
     });
     if (b.dealId) {
       const [o] = b.orderId ? await tx.select({ companyId: schema.salesOrders.companyId }).from(schema.salesOrders).where(eq(schema.salesOrders.id, b.orderId)) : [];
-      await tx.insert(schema.activities).values({ type: "note", body: `Supplier bill ${b.number} (${categoryLabel(b.category)}, ${money(b.subtotal)}) voided: ${why}`, dealId: b.dealId, companyId: o?.companyId ?? null, userId: me.id });
+      await tx.insert(schema.activities).values({ type: "system", body: `Supplier bill ${b.number} (${categoryLabel(b.category)}, ${money(b.subtotal)}) voided: ${why}`, dealId: b.dealId, companyId: o?.companyId ?? null, userId: me.id });
     }
     return { billId, supplierId: b.supplierId, orderId: b.orderId, dealId: b.dealId };
   });

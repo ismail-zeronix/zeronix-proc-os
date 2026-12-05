@@ -589,6 +589,13 @@
       "when": 1796427111159,
       "tag": "0083_phones_items_only",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1796438323503,
+      "tag": "0084_deal_next_step",
+      "breakpoints": true
     }
   ]
 }

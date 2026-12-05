@@ -1,9 +1,9 @@
 "use client";
 
-import { BookOpen, Trash2 } from "lucide-react";
+import { BookOpen, CalendarCheck, Mail, MessageCircle, Phone, StickyNote, Trash2 } from "lucide-react";
 import { AppLink } from "@/components/app-link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { MentionTextarea, useMentionPeople, useMentions } from "@/components/mention-textarea";
 import { TempBadge } from "@/components/sales-bits";
@@ -15,9 +15,11 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea";
 import { ACTIVITY_TYPES, type CallOutcome, type Checks, CHECKS, SOURCES } from "@/lib/sales";
 import type { WorkHours } from "@/lib/attendance";
-import { formatFollowUp, needsNextStep, type NextStep, NextStepPicker, nextStepTime, OutcomeChips, takesOutcome } from "@/components/quick-log";
+import { formatFollowUp, needsNextStep, NextActionPicker, type NextStep, NextStepPicker, nextStepTime, OutcomeChips, takesOutcome } from "@/components/quick-log";
 import { deleteDeal, logActivity, setAssignees, setChecks, setDealKind, updateDeal } from "../../actions";
 import { errorText } from "@/lib/user-error";
+
+const LOG_ICON: Record<string, typeof Phone> = { call: Phone, whatsapp: MessageCircle, email: Mail, meeting: CalendarCheck, note: StickyNote };
 
 function useRun() {
   const [pending, start] = useTransition();
@@ -106,17 +108,27 @@ export function ActivityForm({
   followUpAt: string | null;
   hours: WorkHours;
 }) {
-  const [type, setType] = useState<string>("call");
+  // closed until a type is picked: one row of buttons, so the timeline starts high on the page
+  const [picked, setPicked] = useState<string | null>(null);
+  const type = picked ?? "call";
+  const setType = setPicked;
+  // "Log it" on the next-step card opens this form
+  useEffect(() => {
+    const open = (e: Event) => setPicked((e as CustomEvent<string>).detail || "call");
+    window.addEventListener("deal-log", open);
+    return () => window.removeEventListener("deal-log", open);
+  }, []);
   const [body, setBody] = useState("");
   const [outcome, setOutcome] = useState<CallOutcome | null>(null);
   const [next, setNext] = useState<NextStep>(null);
+  const [what, setWhat] = useState("");
   const [pending, run] = useRun();
   const mentions = useMentions(`deal:${dealId}`);
   const team = useMentionPeople(`deal:${dealId}`, "cannot see this deal");
   const blocked = team.blocked(mentions.mentioned(body));
   const withOutcome = takesOutcome(type);
   const needNext = needsNextStep({ type, outcome: withOutcome ? outcome : null, stage, followUpAt });
-  const ready = (type !== "call" || !!outcome) && (!!body.trim() || (withOutcome && !!outcome)) && (!needNext || !!next);
+  const ready = (type !== "call" || !!outcome) && (!!body.trim() || (withOutcome && !!outcome)) && (!needNext || !!next) && (!next || what.trim().length >= 2);
   return (
     <form
       className="grid gap-2"
@@ -125,32 +137,42 @@ export function ActivityForm({
         const when = nextStepTime(next, hours);
         const lost = withOutcome && outcome === "not_interested";
         run(
-          () => logActivity(dealId, { type, body: mentions.toTokens(body), outcome: withOutcome ? (outcome ?? undefined) : undefined, followUpAt: when?.toISOString() }),
-          when ? `Logged. Next follow-up ${formatFollowUp(when)}` : "Added to the timeline",
+          () => logActivity(dealId, { type, body: mentions.toTokens(body), outcome: withOutcome ? (outcome ?? undefined) : undefined, followUpAt: when?.toISOString(), nextStep: when ? what.trim() : "" }),
+          when ? `Logged. Next: ${what.trim()}, ${formatFollowUp(when)}` : "Added to the timeline",
           () => {
             setBody("");
             setOutcome(null);
             setNext(null);
+            setWhat("");
+            setPicked(null);
             mentions.reset();
             if (lost) toast.info("Not interested: if the deal is over, mark it lost from the stage menu.");
           },
         );
       }}
     >
-      <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="Type of activity">
-        {ACTIVITY_TYPES.map((t) => (
-          <button
-            key={t.key}
-            type="button"
-            role="radio"
-            aria-checked={type === t.key}
-            onClick={() => setType(t.key)}
-            className={`rounded-full border px-2.5 py-0.5 text-xs ${type === t.key ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted"}`}
-          >
-            {t.label}
-          </button>
-        ))}
+      <div id="deal-log" className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="Log an activity">
+        <span className="mr-0.5 text-xs text-muted-foreground">Log</span>
+        {ACTIVITY_TYPES.map((t) => {
+          const Icon = LOG_ICON[t.key];
+          const on = picked === t.key;
+          return (
+            <button
+              key={t.key}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              onClick={() => setType(on ? null : t.key)}
+              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs [&_svg]:size-3.5 ${on ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted"}`}
+            >
+              {Icon && <Icon />}
+              {t.label}
+            </button>
+          );
+        })}
       </div>
+      {picked && (
+        <>
       <MentionTextarea
         mentions={mentions}
         people={team.people}
@@ -184,28 +206,40 @@ export function ActivityForm({
       )}
       {withOutcome && <OutcomeChips value={outcome} onChange={setOutcome} required={type === "call"} />}
       <div className="flex flex-wrap items-center gap-2">
-        {type !== "note" && <NextStepPicker value={next} onChange={setNext} hours={hours} required={needNext} existing={followUpAt} />}
+        {type !== "note" && (
+          <div className="grid flex-1 gap-1.5">
+            <NextActionPicker value={what} onChange={setWhat} required={needNext || !!next} />
+            <NextStepPicker value={next} onChange={setNext} hours={hours} required={needNext} existing={followUpAt} />
+          </div>
+        )}
         <Button type="submit" size="sm" className="ml-auto" pending={pending} disabled={!ready}>
           Add to timeline
         </Button>
+        <Button type="button" size="sm" variant="ghost" onClick={() => setPicked(null)}>
+          Cancel
+        </Button>
       </div>
+        </>
+      )}
     </form>
   );
 }
 
-export function DetailsPanel({
-  deal,
-  contacts,
-}: {
-  deal: { id: number; title: string; valueAed: number | null; expectedClose: string | null; followUpAt: string | null; source: string; contactId: number | null };
-  contacts: { id: number; name: string; jobTitle: string }[];
-}) {
+export interface DetailsDeal {
+  id: number;
+  title: string;
+  valueAed: number | null;
+  expectedClose: string | null;
+  source: string;
+  contactId: number | null;
+}
+
+/** Title, value, close date, contact and source. The next step has its own card at the top of the deal. */
+export function DetailsPanel({ deal, contacts, onSaved }: { deal: DetailsDeal; contacts: { id: number; name: string; jobTitle: string }[]; onSaved?: () => void }) {
   const [f, setF] = useState({
     title: deal.title,
     value: deal.valueAed != null ? String(deal.valueAed) : "",
     expectedClose: deal.expectedClose ?? "",
-    // shown and typed in UAE time (UTC+4), whatever the browser's time zone
-    followUp: deal.followUpAt ? new Date(Date.parse(deal.followUpAt) + 4 * 3600_000).toISOString().slice(0, 16) : "",
     source: deal.source,
     contactId: deal.contactId ?? 0,
   });
@@ -213,8 +247,7 @@ export function DetailsPanel({
   const save = () => {
     const v = f.value.trim() ? Number(f.value.replace(/,/g, "")) : null;
     if (v !== null && !Number.isFinite(v)) return void toast.error("The value must be a number.");
-    const followUpAt = f.followUp ? new Date(`${f.followUp}:00+04:00`).toISOString() : "";
-    run(() => updateDeal(deal.id, { title: f.title, valueAed: v, expectedClose: f.expectedClose, followUpAt, source: f.source, contactId: f.contactId || null }), "Deal updated");
+    run(() => updateDeal(deal.id, { title: f.title, valueAed: v, expectedClose: f.expectedClose, source: f.source, contactId: f.contactId || null }), "Deal updated", onSaved);
   };
   return (
     <div className="grid gap-3 sm:grid-cols-2">
@@ -229,11 +262,6 @@ export function DetailsPanel({
       <div className="grid gap-1.5">
         <Label htmlFor="d-close">Expected close</Label>
         <Input id="d-close" type="date" value={f.expectedClose} onChange={(e) => setF({ ...f, expectedClose: e.target.value })} />
-      </div>
-      <div className="grid gap-1.5">
-        <Label htmlFor="d-follow">Next follow-up (UAE time)</Label>
-        <Input id="d-follow" type="datetime-local" value={f.followUp} onChange={(e) => setF({ ...f, followUp: e.target.value })} />
-        <span className="text-xs text-muted-foreground">You get an alert before it. Logging a call, message, email or meeting clears it.</span>
       </div>
       <div className="grid gap-1.5">
         <Label htmlFor="d-contact">Contact person</Label>

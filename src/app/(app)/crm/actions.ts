@@ -35,7 +35,9 @@ import {
   type StageKey,
 } from "@/lib/sales";
 import { workHours } from "@/lib/attendance-data";
-import { dayToFollowUp } from "@/lib/next-step";
+import { dayToFollowUp, NEED_LABEL, nextStepAt, nextStepText, stageNeeds, type StageNeed } from "@/lib/next-step";
+import { checkChanges, dealChanges, type DealFields } from "@/lib/deal-changes";
+import type { WorkHours } from "@/lib/attendance";
 import { addDays } from "@/lib/quotation";
 import { parseInput, UserError } from "@/lib/user-error";
 import { isCountryCode } from "@/lib/countries";
@@ -123,13 +125,14 @@ export async function createCompany(input: CompanyInput) {
 
 export async function updateCompany(companyId: number, input: CompanyInput) {
   // billing details (TRN, address) are also kept up from Sales › Customers
-  await assertAnyApp("crm", "sales", "accounts");
+  const user = await assertAnyApp("crm", "sales", "accounts");
   const v = await assertCompany(companyId, true);
   const d = parseInput(companySchema, input);
   const dup = await duplicateCompany(d.name, companyId);
   if (dup) throw new UserError(`"${dup.name}" already exists. Two companies cannot have the same name.`);
   const ph = await checkPartyPhone("customer", d.phone, d.country, { exceptId: companyId });
   const handOver = v.seesAll && d.ownerId !== undefined;
+  const [was] = await db.select({ ownerId: schema.companies.ownerId, owner: schema.users.name }).from(schema.companies).leftJoin(schema.users, eq(schema.users.id, schema.companies.ownerId)).where(eq(schema.companies.id, companyId));
   await db.transaction(async (tx) => {
     // only admins and "All data" users hand a company to someone else
     // (left out of the form = keep the owner; the edit dialog does not send one)
@@ -142,6 +145,11 @@ export async function updateCompany(companyId: number, input: CompanyInput) {
       // the new main owner goes first, the other owners stay
       const rest = (await companyOwners(companyId)).map((o) => o.id).filter((i) => i !== d.ownerId);
       await saveCompanyOwners(tx, companyId, d.ownerId ? [d.ownerId, ...rest] : rest);
+      // a handover shows on the company timeline (and CRM › Activity)
+      if ((d.ownerId ?? null) !== (was?.ownerId ?? null)) {
+        const [now] = d.ownerId ? await tx.select({ name: schema.users.name }).from(schema.users).where(eq(schema.users.id, d.ownerId)) : [];
+        await tx.insert(schema.activities).values({ type: "change", body: `Customer owner ${was?.owner || "none"} → ${now?.name || "none"}`, companyId, userId: user.id });
+      }
     }
   });
   refresh();
@@ -230,6 +238,9 @@ const dealSchema = z.object({
   /** "project" also opens a project (Projects app) of `projectType`. */
   kind: z.enum(["product", "project"]).default("product"),
   projectType: text(40),
+  /** The first next step; "First contact" within two working hours when left out. */
+  nextStep: text(200),
+  followUpAt: z.string().datetime({ offset: true }).optional(),
 });
 export type DealInput = z.input<typeof dealSchema>;
 
@@ -245,6 +256,10 @@ export async function createDeal(input: DealInput) {
   if (d.companyId) await assertCompany(d.companyId);
   const ownerId = ownerIds[0] ?? me.id;
   const startStage: StageKey = d.stage && isStage(d.stage) && isOpen(d.stage) ? d.stage : "new";
+  // every open deal has a next step from the start (what and when)
+  const firstAt = d.followUpAt ? new Date(d.followUpAt) : nextStepAt("later", await workHours());
+  if (firstAt.getTime() < Date.now() - 5 * 60_000) throw new UserError("The first follow-up must be in the future.");
+  const firstStep = d.nextStep || (startStage === "new" ? "First contact" : "Follow up");
 
   const result = await db.transaction(async (tx) => {
     let companyId = d.companyId;
@@ -291,14 +306,14 @@ export async function createDeal(input: DealInput) {
     const title = (d.title || `${companyName}${firstLine ? ` - ${firstLine}` : " - new deal"}`).slice(0, 160);
     const [deal] = await tx
       .insert(schema.deals)
-      .values({ title, companyId: companyId!, contactId, stage: startStage, kind: d.kind, source: d.source, requirement: d.requirement, valueAed: d.valueAed ?? null, ownerId })
+      .values({ title, companyId: companyId!, contactId, stage: startStage, kind: d.kind, source: d.source, requirement: d.requirement, valueAed: d.valueAed ?? null, ownerId, followUpAt: firstAt, nextStep: firstStep })
       .returning({ id: schema.deals.id });
     await tx.insert(schema.dealAssignees).values(ownerIds.map((userId, position) => ({ dealId: deal.id, userId, position })));
     const project = d.kind === "project" ? await ensureProject(tx, deal.id, d.projectType, ownerId, me.id) : null;
 
     await tx.insert(schema.activities).values({
       type: "created",
-      body: `${project ? `Project deal added (${project.number})` : "Deal added"}${startStage !== "new" ? ` at ${stageLabel(startStage)}` : ""}${d.source ? ` (source: ${d.source})` : ""}.`,
+      body: `${project ? `Project deal added (${project.number})` : "Deal added"}${startStage !== "new" ? ` at ${stageLabel(startStage)}` : ""}${d.source ? ` (source: ${d.source})` : ""}. Next step: ${nextStepText(firstStep, firstAt)}.`,
       dealId: deal.id,
       companyId: companyId!,
       userId: me.id,
@@ -324,10 +339,16 @@ export async function createDeal(input: DealInput) {
 
 const dealPatch = z.object({
   title: z.string().trim().min(1, "The deal needs a title").max(160).optional(),
-  requirement: text(4000).optional(),
-  source: text(60).optional(),
+  // no .default() here: zod 4 fills a default in even when the field is left out, which blanked the requirement on
+  // every Details save (and the source on every requirement save)
+  requirement: z.string().trim().max(4000).optional(),
+  source: z.string().trim().max(60).optional(),
   valueAed: z.number().min(0).max(1e10).nullable().optional(),
-  expectedClose: day.optional(),
+  expectedClose: z
+    .string()
+    .trim()
+    .regex(/^(\d{4}-\d{2}-\d{2})?$/, "Pick a valid date")
+    .optional(),
   /** Next follow-up as an ISO date-time; "" clears it. */
   followUpAt: z
     .string()
@@ -335,23 +356,76 @@ const dealPatch = z.object({
     .refine((v) => v === "" || !Number.isNaN(Date.parse(v)), "Pick a valid date and time")
     .optional(),
   contactId: id.nullable().optional(),
+  /** What the next step is; "" clears it (refused on an open deal). */
+  nextStep: z.string().trim().max(200).optional(),
 });
 export type DealPatch = z.input<typeof dealPatch>;
 
+/** A deal's editable fields as the change log compares them. */
+async function dealFields(dealId: number) {
+  const [row] = await db
+    .select({
+      title: schema.deals.title,
+      requirement: schema.deals.requirement,
+      source: schema.deals.source,
+      valueAed: schema.deals.valueAed,
+      expectedClose: schema.deals.expectedClose,
+      followUpAt: schema.deals.followUpAt,
+      nextStep: schema.deals.nextStep,
+      contactId: schema.deals.contactId,
+      contact: schema.contacts.name,
+      stage: schema.deals.stage,
+      companyId: schema.deals.companyId,
+      checks: schema.deals.checks,
+    })
+    .from(schema.deals)
+    .leftJoin(schema.contacts, eq(schema.contacts.id, schema.deals.contactId))
+    .where(eq(schema.deals.id, dealId));
+  if (!row) throw new UserError("That deal no longer exists.");
+  return { ...row, contact: row.contact ?? "" };
+}
+
+/** Writes one "change" row (several edits joined) to the deal's timeline; nothing when nothing changed. */
+async function logChanges(tx: Pick<typeof db, "insert">, dealId: number, companyId: number, userId: number, lines: string[]) {
+  if (!lines.length) return;
+  await tx.insert(schema.activities).values({ type: "change", body: lines.join("\n"), dealId, companyId, userId });
+}
+
+/**
+ * Edits a deal's details. Every edit is written to the timeline as "old → new" (so the admin sees value, date and
+ * next-step changes, not only calls). An open deal always keeps its next step: clearing it is refused.
+ */
 export async function updateDeal(dealId: number, patch: DealPatch) {
-  await assertApp("crm");
+  const me = await assertApp("crm");
   await assertDeal(dealId);
   const d = parseInput(dealPatch, patch);
+  const before = await dealFields(dealId);
   const set: Partial<typeof schema.deals.$inferInsert> = {};
-  if (d.title !== undefined) set.title = d.title;
-  if (d.requirement !== undefined) set.requirement = d.requirement;
-  if (d.source !== undefined) set.source = d.source;
-  if (d.valueAed !== undefined) set.valueAed = d.valueAed;
-  if (d.expectedClose !== undefined) set.expectedClose = d.expectedClose || null;
-  if (d.followUpAt !== undefined) set.followUpAt = d.followUpAt ? new Date(d.followUpAt) : null;
-  if (d.contactId !== undefined) set.contactId = d.contactId;
+  const after: Partial<DealFields> = {};
+  if (d.title !== undefined) set.title = after.title = d.title;
+  if (d.requirement !== undefined) set.requirement = after.requirement = d.requirement;
+  if (d.source !== undefined) set.source = after.source = d.source;
+  if (d.valueAed !== undefined) set.valueAed = after.valueAed = d.valueAed;
+  if (d.expectedClose !== undefined) set.expectedClose = after.expectedClose = d.expectedClose || null;
+  if (d.followUpAt !== undefined) set.followUpAt = after.followUpAt = d.followUpAt ? new Date(d.followUpAt) : null;
+  if (d.nextStep !== undefined) set.nextStep = after.nextStep = d.nextStep;
+  if (d.contactId !== undefined) {
+    set.contactId = d.contactId;
+    const [c] = d.contactId ? await db.select({ name: schema.contacts.name, companyId: schema.contacts.companyId }).from(schema.contacts).where(eq(schema.contacts.id, d.contactId)) : [];
+    if (d.contactId && c?.companyId !== before.companyId) throw new UserError("That contact does not belong to this company.");
+    after.contact = c?.name ?? "";
+  }
   if (!Object.keys(set).length) return;
-  await db.update(schema.deals).set(set).where(eq(schema.deals.id, dealId));
+  if (isOpen(before.stage)) {
+    if (set.followUpAt === null || set.nextStep === "") throw new UserError("An open deal always has a next step. Change it instead of clearing it.");
+    const movedWhen = set.followUpAt && set.followUpAt.getTime() !== before.followUpAt?.getTime();
+    if (movedWhen && set.followUpAt!.getTime() < Date.now() - 5 * 60_000) throw new UserError("The next follow-up must be in the future.");
+  }
+  const lines = dealChanges(before, after);
+  await db.transaction(async (tx) => {
+    await tx.update(schema.deals).set(set).where(eq(schema.deals.id, dealId));
+    await logChanges(tx, dealId, before.companyId, me.id, lines);
+  });
   refresh();
 }
 
@@ -372,7 +446,7 @@ export async function setDealKind(dealId: number, kind: "product" | "project", p
       const p = await ensureProject(tx, dealId, type, deal.ownerId, me.id);
       if (deal.kind !== "project") {
         await tx.update(schema.deals).set({ kind: "project" }).where(eq(schema.deals.id, dealId));
-        await tx.insert(schema.activities).values({ type: "note", body: `Marked as a project (${p.number}).`, dealId, companyId: deal.companyId, userId: me.id });
+        await tx.insert(schema.activities).values({ type: "change", body: `Marked as a project (${p.number}).`, dealId, companyId: deal.companyId, userId: me.id });
       }
       return { projectId: p.id as number | null };
     }
@@ -380,7 +454,7 @@ export async function setDealKind(dealId: number, kind: "product" | "project", p
     const [p] = await tx.select({ status: schema.projects.status }).from(schema.projects).where(eq(schema.projects.dealId, dealId));
     if (p && p.status !== "not_started") throw new UserError("The project work has started, so this deal stays a project.");
     await tx.update(schema.deals).set({ kind: "product" }).where(eq(schema.deals.id, dealId));
-    await tx.insert(schema.activities).values({ type: "note", body: "Changed to a product deal.", dealId, companyId: deal.companyId, userId: me.id });
+    await tx.insert(schema.activities).values({ type: "change", body: "Changed to a product deal.", dealId, companyId: deal.companyId, userId: me.id });
     return { projectId: null };
   });
   refresh();
@@ -424,41 +498,79 @@ export async function setAssignees(dealId: number, userIds: number[]) {
 
 /** Saves the genuine-lead checklist. Only the known tick boxes are kept. */
 export async function setChecks(dealId: number, checks: Record<string, boolean>) {
-  await assertApp("crm");
+  const me = await assertApp("crm");
   await assertDeal(dealId);
   const clean: Record<string, boolean> = {};
   for (const c of CHECKS) if (checks[c.key]) clean[c.key] = true;
-  await db.update(schema.deals).set({ checks: clean }).where(eq(schema.deals.id, dealId));
+  const before = await dealFields(dealId);
+  await db.transaction(async (tx) => {
+    await tx.update(schema.deals).set({ checks: clean }).where(eq(schema.deals.id, dealId));
+    await logChanges(tx, dealId, before.companyId, me.id, checkChanges(before.checks, clean));
+  });
   refresh();
 }
 
-/** Moves a deal to another stage and writes it to the timeline. "Lost" needs a reason. */
-export async function moveDeal(dealId: number, stage: string, lostReason = "") {
+const fillSchema = z.object({
+  followUpAt: z.string().datetime({ offset: true }).optional(),
+  nextStep: z.string().trim().max(200).optional(),
+  valueAed: z.number().min(0).max(1e10).optional(),
+  expectedClose: day.optional(),
+});
+/** What the stage dialog adds when a deal lacks something its new stage needs (see stageNeeds). */
+export type StageFill = z.input<typeof fillSchema>;
+
+/**
+ * The result of a move: `need` lists what the deal still lacks for that stage (nothing moved), with the working hours
+ * for the next-step chips; an empty list means it moved.
+ */
+export interface MoveResult {
+  need: StageNeed[];
+  hours?: WorkHours;
+}
+
+/**
+ * Moves a deal to another stage and writes it to the timeline. "Lost" needs a reason. An open stage needs a next step
+ * in the future, Quoted a value, Negotiation a value and a close date: when one is missing, nothing moves and `need`
+ * says what to ask (the stage dialog sends it back in `fill`). Won and lost clear the next step.
+ */
+export async function moveDeal(dealId: number, stage: string, lostReason = "", fill: StageFill = {}): Promise<MoveResult> {
   const me = await assertApp("crm");
   await assertDeal(dealId);
   if (!isStage(stage)) throw new UserError("Unknown stage.");
   const reason = lostReason.trim().slice(0, 200);
   if (stage === "lost" && !reason) throw new UserError("Pick the reason this deal was lost.");
-  const [deal] = await db.select({ stage: schema.deals.stage, companyId: schema.deals.companyId }).from(schema.deals).where(eq(schema.deals.id, dealId));
-  if (!deal) throw new UserError("That deal no longer exists.");
-  if (deal.stage === stage) return;
+  const f = parseInput(fillSchema, fill);
+  const deal = await dealFields(dealId);
+  if (deal.stage === stage) return { need: [] };
   // the deal page asks through Mark as won (markDealWon); a plain move to Won still flags missing customer details
   // a deal with a live order or invoice stays Won: cancel those first (moving it to Lost would leave a sale nobody counts)
   if (deal.stage === "won" || stage === "lost") {
     const sale = await liveSaleOfDeal(db, dealId);
     if (sale) throw new UserError(`This deal has ${sale}. Cancel it first, then move the deal.`);
   }
+  const after: Partial<DealFields> = {};
+  if (f.followUpAt) after.followUpAt = new Date(f.followUpAt);
+  if (f.nextStep) after.nextStep = f.nextStep;
+  if (f.valueAed !== undefined && f.valueAed > 0) after.valueAed = f.valueAed;
+  if (f.expectedClose) after.expectedClose = f.expectedClose;
+  const need = stageNeeds(stage, { ...deal, ...after });
+  if (need.length) return { need, hours: await workHours() };
+  const closing = !isOpen(stage);
   const won = stage === "won" ? await customerOf(dealId) : null;
   await db.transaction(async (tx) => {
     await tx
       .update(schema.deals)
       .set({
+        ...after,
+        // a closed deal has no next step
+        ...(closing ? { followUpAt: null, nextStep: "" } : {}),
         stage,
         stageChangedAt: new Date(),
-        closedAt: isOpen(stage) ? null : new Date(),
+        closedAt: closing ? new Date() : null,
         lostReason: stage === "lost" ? reason : "",
       })
       .where(eq(schema.deals.id, dealId));
+    await logChanges(tx, dealId, deal.companyId, me.id, dealChanges(deal, after));
     await tx.insert(schema.activities).values({
       type: "stage",
       body: `Moved from ${stageLabel(deal.stage)} to ${stageLabel(stage)}${stage === "lost" ? `. Reason: ${reason}` : ""}.`,
@@ -475,11 +587,17 @@ export async function moveDeal(dealId: number, stage: string, lostReason = "") {
         .where(and(eq(schema.quotes.dealId, dealId), eq(schema.quotes.status, "accepted")))
         .returning({ number: schema.quotes.number });
       if (reopened.length) {
-        await tx.insert(schema.activities).values({ type: "note", body: `Quote ${reopened.map((r) => r.number).join(", ")} marked ${stage === "lost" ? "rejected" : "sent"}: the deal is no longer won.`, dealId, companyId: deal.companyId, userId: me.id });
+        await tx.insert(schema.activities).values({ type: "system", body: `Quote ${reopened.map((r) => r.number).join(", ")} marked ${stage === "lost" ? "rejected" : "sent"}: the deal is no longer won.`, dealId, companyId: deal.companyId, userId: me.id });
       }
     }
   });
   refresh();
+  return { need: [] };
+}
+
+/** For callers that cannot ask (bulk moves, Claude): a missing requirement is a plain refusal. */
+function needError(need: StageNeed[], stage: string) {
+  return new UserError(`Before ${stageLabel(stage)}, set ${need.map((n) => NEED_LABEL[n]).join(" and ")} on the deal.`);
 }
 
 const logSchema = z.object({
@@ -490,13 +608,15 @@ const logSchema = z.object({
   /** The next follow-up: an exact time (from the quick chips) or a day (that morning). */
   followUpAt: z.string().datetime({ offset: true }).optional(),
   followUp: day.optional(),
+  /** What the next step is ("Send quote"...); required with a follow-up time. */
+  nextStep: z.string().trim().max(200).default(""),
   contactId: id.nullish(),
 });
 
 /**
- * Adds a call / message / email / meeting / note to the timeline. Contact with the customer on an open deal must set
- * the next step (deals.follow_up_at, alerted by the deal_follow_up rule), unless the deal already has a later one or the
- * outcome ends it (not interested, wrong number). That one date is the deal's follow-up: no separate task is made.
+ * Adds a call / message / email / meeting / note to the timeline. Contact with the customer on an open deal always sets
+ * the next step, what and when (deals.next_step + follow_up_at, alerted by the deal_follow_up rule), unless the outcome
+ * ends it (not interested, wrong number). That is the deal's follow-up: no separate task is made.
  */
 export async function logActivity(dealId: number, input: z.input<typeof logSchema>) {
   const me = await assertApp("crm");
@@ -521,13 +641,12 @@ export async function logActivity(dealId: number, input: z.input<typeof logSchem
   if (d.followUpAt) next = new Date(d.followUpAt);
   else if (d.followUp) next = dayToFollowUp(d.followUp, await workHours());
   if (next && next.getTime() < now - 5 * 60_000) throw new UserError("The next follow-up must be in the future.");
-  // talking to the customer on (or after) the planned follow-up day counts as the follow-up done
-  const clearsOld = contact && !!deal.followUpAt && deal.followUpAt.getTime() <= now + 12 * 3600_000;
-  const keepsLater = !!deal.followUpAt && !clearsOld;
   const ends = outcome != null && NO_NEXT_STEP_OUTCOMES.includes(outcome);
-  if (contact && isOpen(deal.stage) && !next && !keepsLater && !ends) {
+  if (contact && isOpen(deal.stage) && !next && !ends) {
     throw new UserError("Set the next step: when will you follow up with them?");
   }
+  if (next && d.nextStep.length < 2) throw new UserError("Say what the next step is (call back, send quote...).");
+  const stepLine = next ? `\nNext step: ${nextStepText(d.nextStep, next)}` : "";
 
   let contactId = deal.contactId;
   if (d.contactId) {
@@ -538,10 +657,9 @@ export async function logActivity(dealId: number, input: z.input<typeof logSchem
   const activityId = await db.transaction(async (tx) => {
     const [row] = await tx
       .insert(schema.activities)
-      .values({ type: d.type, body, outcome, dealId, companyId: deal.companyId, contactId, userId: me.id })
+      .values({ type: d.type, body: `${body}${stepLine}`, outcome, dealId, companyId: deal.companyId, contactId, userId: me.id })
       .returning({ id: schema.activities.id });
-    if (next) await tx.update(schema.deals).set({ followUpAt: next }).where(eq(schema.deals.id, dealId));
-    else if (clearsOld) await tx.update(schema.deals).set({ followUpAt: null }).where(eq(schema.deals.id, dealId));
+    if (next) await tx.update(schema.deals).set({ followUpAt: next, nextStep: d.nextStep }).where(eq(schema.deals.id, dealId));
     // talking to a customer about a brand-new deal means it has been contacted
     if (deal.stage === "new" && d.type !== "note") {
       await tx.update(schema.deals).set({ stage: "contacted", stageChangedAt: new Date() }).where(eq(schema.deals.id, dealId));
@@ -558,12 +676,14 @@ export async function logActivity(dealId: number, input: z.input<typeof logSchem
   // people @mentioned in the entry get a card for the deal in their chat Activity
   if (d.body) await notifyMentions({ authorId: me.id, body: d.body, event: d.type, record: { type: "deal", id: dealId }, source: "activity", sourceId: activityId });
   refresh();
-  return { followUpAt: next?.toISOString() ?? (keepsLater ? deal.followUpAt!.toISOString() : null) };
+  return { followUpAt: next?.toISOString() ?? deal.followUpAt?.toISOString() ?? null };
 }
 
 const moveSchema = z.object({
   followUpAt: z.string().datetime({ offset: true }),
   reason: z.string().trim().min(3, "Say why it moves (a few words)").max(300),
+  /** A new "what", when it changes too. */
+  nextStep: z.string().trim().max(200).optional(),
 });
 
 /**
@@ -576,13 +696,12 @@ export async function moveFollowUp(dealId: number, input: z.input<typeof moveSch
   const d = parseInput(moveSchema, input);
   const at = new Date(d.followUpAt);
   if (at.getTime() < Date.now()) throw new UserError("The new follow-up must be in the future.");
-  const [deal] = await db.select({ companyId: schema.deals.companyId, stage: schema.deals.stage }).from(schema.deals).where(eq(schema.deals.id, dealId));
-  if (!deal) throw new UserError("That deal no longer exists.");
+  const deal = await dealFields(dealId);
   if (!isOpen(deal.stage)) throw new UserError("The deal is closed.");
-  const when = at.toLocaleString("en-GB", { timeZone: "Asia/Dubai", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const what = d.nextStep || deal.nextStep || "Follow up";
   await db.transaction(async (tx) => {
-    await tx.update(schema.deals).set({ followUpAt: at }).where(eq(schema.deals.id, dealId));
-    await tx.insert(schema.activities).values({ type: "note", body: `Follow-up moved to ${when}: ${d.reason}`, dealId, companyId: deal.companyId, userId: me.id });
+    await tx.update(schema.deals).set({ followUpAt: at, nextStep: what }).where(eq(schema.deals.id, dealId));
+    await tx.insert(schema.activities).values({ type: "change", body: `Next step moved to ${nextStepText(what, at)}: ${d.reason}`, dealId, companyId: deal.companyId, userId: me.id });
   });
   refresh();
 }
@@ -688,7 +807,7 @@ export async function markDealWon(dealId: number, input: z.input<typeof wonSchem
       // the same acceptance rule as the quote page (lib/quote-accept.ts): other open quotes rejected, deal Won at the quoted amount
       changed = (await acceptQuote(tx, { quoteId: quote.id, userId: me.id, note: gapNote })).changed;
     } else {
-      await tx.update(schema.deals).set({ stage: "won", stageChangedAt: new Date(), closedAt: new Date(), lostReason: "" }).where(eq(schema.deals.id, dealId));
+      await tx.update(schema.deals).set({ stage: "won", stageChangedAt: new Date(), closedAt: new Date(), lostReason: "", followUpAt: null, nextStep: "" }).where(eq(schema.deals.id, dealId));
       await tx.insert(schema.activities).values({ type: "stage", body: `Moved from ${stageLabel(deal.stage)} to Won. Agreed: ${d.terms}${gapNote ? ` ${gapNote}` : ""}`, dealId, companyId: company.id, userId: me.id });
     }
     await followUpGaps(tx, dealId, company.name, gaps, deal.ownerId, me.id);
@@ -746,7 +865,10 @@ const companyName = async (companyId: number) =>
 export async function bulkMoveDeals(ids: number[], stage: string, lostReason = ""): Promise<BulkResult> {
   if (!isStage(stage) || stage === "won") return { done: 0, skipped: [], error: "Pick a stage." };
   if (stage === "lost" && !lostReason.trim()) return { done: 0, skipped: [], error: "Pick the reason these deals were lost." };
-  return eachOf(ids, dealName, (dealId) => moveDeal(dealId, stage, lostReason));
+  return eachOf(ids, dealName, async (dealId) => {
+    const r = await moveDeal(dealId, stage, lostReason);
+    if (r.need.length) throw needError(r.need, stage);
+  });
 }
 
 /** Adds one person to the team of each ticked deal (admins and "All data" users, as on a single deal). */

@@ -9,6 +9,7 @@ import { audit } from "@/lib/audit";
 import { runAsClaude } from "@/lib/auth/session";
 import { ACTIVITY_TYPES, OUTCOME_KEYS, SOURCES, STAGES } from "@/lib/sales";
 import { ingestMessages, pushedMessageSchema } from "@/lib/procurement/intake";
+import { NEED_LABEL } from "@/lib/next-step";
 import { UserError } from "@/lib/user-error";
 import { link } from "./read-tools";
 import { app, defineTool, type McpCtx, type McpTool } from "./tool";
@@ -65,7 +66,7 @@ const addNote = defineTool({
   write: true,
   needs: app("crm", "sales", "projects"),
   description:
-    "Add an entry to a deal's timeline (note, call, whatsapp, email, meeting), or a note on a customer. A call needs an outcome. Contact (call, whatsapp, email, meeting) on an open deal needs follow_up_date, which becomes the deal's next follow-up, unless the deal already has a later one or the outcome is not_interested / wrong_number. Logging contact on a 'new' deal moves it to 'contacted'. Ask the user before calling.",
+    "Add an entry to a deal's timeline (note, call, whatsapp, email, meeting), or a note on a customer. A call needs an outcome. Contact (call, whatsapp, email, meeting) on an open deal needs follow_up_date and next_step (what to do then), which become the deal's next step, unless the outcome is not_interested / wrong_number. Logging contact on a 'new' deal moves it to 'contacted'. Ask the user before calling.",
   input: z.object({
     deal_id: z.number().int().optional(),
     customer_id: z.number().int().optional().describe("For a customer note when there is no deal"),
@@ -73,11 +74,12 @@ const addNote = defineTool({
     text: z.string().trim().min(1).max(4000),
     outcome: z.enum(OUTCOME_KEYS).optional().describe("How a call or WhatsApp went; required for a call"),
     follow_up_date: day.optional().describe("YYYY-MM-DD; deals only"),
+    next_step: z.string().trim().max(200).optional().describe("What happens on follow_up_date, e.g. Call back, Send quote, Chase quote"),
   }),
   async run(a, c) {
     if (a.deal_id) {
       const dealId = a.deal_id;
-      await asUser(c, { action: "add_note", entity: "deal", summary: `${a.type} on deal ${dealId}` }, () => logActivity(dealId, { type: a.type, body: `${a.text}${VIA}`, outcome: a.outcome, followUp: a.follow_up_date }), () => dealId);
+      await asUser(c, { action: "add_note", entity: "deal", summary: `${a.type} on deal ${dealId}` }, () => logActivity(dealId, { type: a.type, body: `${a.text}${VIA}`, outcome: a.outcome, followUp: a.follow_up_date, nextStep: a.next_step ?? (a.follow_up_date ? "Follow up" : "") }), () => dealId);
       return { done: true, link: link.deal(c, dealId) };
     }
     if (a.customer_id) {
@@ -98,7 +100,7 @@ const updateDealTool = defineTool({
   write: true,
   needs: app("crm", "projects"),
   description:
-    "Change a deal's stage, value (AED before VAT), expected close date or next follow-up. Lost needs lost_reason. Won needs the winning quote_id or agreed_terms (when nothing was quoted in the portal); it accepts that quote like the 'Mark as won' button. Ask the user before calling.",
+    "Change a deal's stage, value (AED before VAT), expected close date or next step (follow_up_at + next_step). An open deal always keeps a next step (it cannot be cleared). Quoted needs a value, negotiation a value and expected_close, and any open stage a next step in the future: give them in the same call. Lost needs lost_reason. Won needs the winning quote_id or agreed_terms (when nothing was quoted in the portal); it accepts that quote like the 'Mark as won' button. Ask the user before calling.",
   input: z.object({
     deal_id: z.number().int(),
     stage: z.enum(STAGE_KEYS).optional(),
@@ -107,7 +109,8 @@ const updateDealTool = defineTool({
     agreed_terms: z.string().max(500).optional().describe("For stage won without a quote: amount, PO, terms"),
     value_aed: z.number().min(0).optional(),
     expected_close: day.optional(),
-    follow_up_at: z.string().optional().describe("ISO date-time of the next follow-up, '' to clear"),
+    follow_up_at: z.string().optional().describe("ISO date-time of the next follow-up"),
+    next_step: z.string().trim().max(200).optional().describe("What the next step is, e.g. Send quote"),
   }),
   async run(a, c) {
     const id = a.deal_id;
@@ -125,13 +128,25 @@ const updateDealTool = defineTool({
       patch.followUpAt = a.follow_up_at;
       changes.push(`follow-up ${a.follow_up_at || "cleared"}`);
     }
+    if (a.next_step !== undefined) {
+      patch.nextStep = a.next_step;
+      changes.push(`next step ${a.next_step || "cleared"}`);
+    }
     if (!changes.length && !a.stage) throw new UserError("Nothing to change: give a stage or a field.");
     if (changes.length) await asUser(c, { action: "update_deal", entity: "deal", summary: `deal ${id}: ${changes.join(", ")}` }, () => updateDeal(id, patch), () => id);
     if (a.stage === "won") {
       await asUser(c, { action: "update_deal", entity: "deal", summary: `deal ${id} marked won` }, () => markDealWon(id, { quoteId: a.quote_id ?? null, terms: a.agreed_terms ? `${a.agreed_terms}${VIA}` : "" }), () => id);
     } else if (a.stage) {
       const stage = a.stage;
-      await asUser(c, { action: "update_deal", entity: "deal", summary: `deal ${id} moved to ${stage}` }, () => moveDeal(id, stage, a.lost_reason ?? ""), () => id);
+      await asUser(
+        c,
+        { action: "update_deal", entity: "deal", summary: `deal ${id} moved to ${stage}` },
+        async () => {
+          const r = await moveDeal(id, stage, a.lost_reason ?? "");
+          if (r.need.length) throw new UserError(`Before ${stage}, the deal needs ${r.need.map((n) => NEED_LABEL[n]).join(" and ")}. Give them in the same call (follow_up_at + next_step, value_aed, expected_close).`);
+        },
+        () => id,
+      );
     }
     const [d] = await db.select({ stage: schema.deals.stage, valueAed: schema.deals.valueAed, expectedClose: schema.deals.expectedClose }).from(schema.deals).where(eq(schema.deals.id, id));
     return { done: true, deal: d, link: link.deal(c, id) };

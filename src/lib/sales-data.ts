@@ -32,6 +32,9 @@ export interface DealRow {
   stageChangedAt: Date;
   createdAt: Date;
   closedAt: Date | null;
+  /** The next step: when (deals.follow_up_at) and what (deals.next_step). Every open deal should have both. */
+  followUpAt: Date | null;
+  nextStep: string;
   /** Earliest open follow-up task due date for this deal (YYYY-MM-DD). */
   nextDue: string | null;
   lastActivityAt: Date | null;
@@ -56,6 +59,8 @@ const dealColumns = {
   stageChangedAt: schema.deals.stageChangedAt,
   createdAt: schema.deals.createdAt,
   closedAt: schema.deals.closedAt,
+  followUpAt: schema.deals.followUpAt,
+  nextStep: schema.deals.nextStep,
   // the earlier of the deal's follow-up day and its first open task
   nextDue: sql<string | null>`(SELECT least(min(t.due_date), (${schema.deals.followUpAt} AT TIME ZONE 'Asia/Dubai')::date)::text FROM tasks t WHERE t.related_type = 'deal' AND t.related_id = ${schema.deals.id} AND t.status = 'open')`,
   lastActivityAt: sql<string | null>`(SELECT max(a.at) FROM activities a WHERE a.deal_id = ${schema.deals.id})`,
@@ -87,8 +92,23 @@ export interface DealFilter {
   /** Only the deals this person is assigned to. */
   memberId?: number;
   kind?: "product" | "project";
+  /** Only the deals that need attention (lib/deal-attention.ts): no next step, late, quiet longer than this many days, or missing value / close date. */
+  attentionQuietDays?: number;
   /** Only these stages. */
   stages?: StageKey[];
+}
+
+/**
+ * An open deal that needs someone (the SQL twin of lib/deal-attention.ts attentionOf): no next step, the next step is
+ * late, nothing logged for `quietDays`, or Quoted / Negotiation without a value, or Negotiation without a close date.
+ */
+export function needsAttentionSql(quietDays: number): SQL {
+  const d = schema.deals;
+  return sql`(${d.stage} NOT IN ('won', 'lost') AND (
+    ${d.followUpAt} IS NULL OR ${d.nextStep} = '' OR ${d.followUpAt} < now()
+    OR coalesce((SELECT max(a.at) FROM activities a WHERE a.deal_id = ${d.id}), ${d.createdAt}) < now() - make_interval(days => ${quietDays})
+    OR (${d.stage} IN ('quoted', 'negotiation') AND coalesce(${d.valueAed}, 0) <= 0)
+    OR (${d.stage} = 'negotiation' AND ${d.expectedClose} IS NULL)))`;
 }
 
 /** The WHERE for a deal list; it only touches `deals`, so the per-stage totals can use it without the joins. */
@@ -99,6 +119,7 @@ function dealWhere(v: Viewer, f: DealFilter): SQL | undefined {
     where.push(sql`EXISTS (SELECT 1 FROM deal_assignees a WHERE a.deal_id = ${schema.deals.id} AND a.user_id = ${f.memberId})`);
   }
   if (f.stages) where.push(f.stages.length ? inArray(schema.deals.stage, f.stages) : sql`false`);
+  if (f.attentionQuietDays !== undefined) where.push(needsAttentionSql(f.attentionQuietDays));
   return and(...where);
 }
 
@@ -141,7 +162,7 @@ async function getDealUncached(id: number, v: Viewer) {
   const [row] = await dealQuery().where(and(eq(schema.deals.id, id), dealVisible(v, schema.deals.id)));
   if (!row) return null;
   const [full] = await db
-    .select({ requirement: schema.deals.requirement, source: schema.deals.source, lostReason: schema.deals.lostReason, followUpAt: schema.deals.followUpAt })
+    .select({ requirement: schema.deals.requirement, lostReason: schema.deals.lostReason })
     .from(schema.deals)
     .where(eq(schema.deals.id, id));
   return { ...toRow(row), ...full };

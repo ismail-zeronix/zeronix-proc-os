@@ -112,12 +112,12 @@ export async function myDay(userId: number, opts: { coldCalls: boolean }, now = 
     dayCounts(userId, now),
     // open deals with a follow-up due by tonight, brand-new leads, and deals with no next step at all
     db.execute(sql`
-      SELECT d.id, d.title, d.stage, d.follow_up_at, d.created_at, c.name AS company, coalesce(ct.name, '') AS contact,
+      SELECT d.id, d.title, d.stage, d.follow_up_at, d.next_step, d.created_at, c.name AS company, coalesce(ct.name, '') AS contact,
         coalesce(nullif(ct.phone, ''), c.phone, '') AS phone, coalesce(nullif(ct.whatsapp, ''), ct.phone, '') AS whatsapp,
         (SELECT max(a.at) FROM activities a WHERE a.deal_id = d.id AND a.type IN ${CONTACT}) AS last_contact
       FROM deals d JOIN companies c ON c.id = d.company_id LEFT JOIN contacts ct ON ct.id = d.contact_id
       WHERE d.stage NOT IN ('won', 'lost') AND ${mine}
-        AND (d.follow_up_at < ${endOfDay} OR d.stage = 'new' OR d.follow_up_at IS NULL)`),
+        AND (d.follow_up_at < ${endOfDay} OR d.stage = 'new' OR d.follow_up_at IS NULL OR d.next_step = '')`),
     // quotes sent 2+ days ago with no call, message or meeting since, and no follow-up planned
     db.execute(sql`
       SELECT q.id, q.number, q.sent_at, d.id AS deal_id, d.title, d.stage, d.follow_up_at, c.name AS company,
@@ -159,23 +159,24 @@ export async function myDay(userId: number, opts: { coldCalls: boolean }, now = 
     const last = r.last_contact ? new Date(r.last_contact as string) : null;
     const id = Number(r.id);
     const common = { ...base(r), dealId: id, prospectId: null, quoteId: null, title: str(r.title), stage: str(r.stage), followUpAt: iso(r.follow_up_at) };
+    const what = str(r.next_step);
     let kind: ItemKind;
     let why: string;
     let at: string | null;
     if (follow && follow < now) {
       kind = "overdue";
-      why = `Follow-up was ${fmt.format(follow)}`;
+      why = `${what || "Follow-up"} was due ${fmt.format(follow)}`;
       at = follow.toISOString();
     } else if (follow && follow < endOfDay) {
       kind = "today";
-      why = `Follow up at ${time.format(follow)}`;
+      why = `${what || "Follow up"} at ${time.format(follow)}`;
       at = follow.toISOString();
     } else if (r.stage === "new") {
       const created = new Date(r.created_at as string);
       kind = "new_lead";
       why = `New lead, not contacted yet · came in ${days(created, now) ? `${plural(days(created, now), "day")} ago` : `at ${time.format(created)}`}`;
       at = created.toISOString();
-    } else if (!follow) {
+    } else if (!follow || !what) {
       kind = "no_step";
       why = last ? `No next follow-up · last contact ${plural(days(last, now), "day")} ago` : "No next follow-up · never contacted";
       at = (last ?? new Date(r.created_at as string)).toISOString();

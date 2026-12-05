@@ -153,12 +153,31 @@ export async function teamOpen() {
  */
 export async function sendTeamDay(day: string): Promise<{ emails: number; people: number }> {
   const { teamToday } = await import("@/lib/sales-kpis");
-  const [rows, admins, from] = await Promise.all([
+  const { dealsWorked, feedPeople } = await import("@/lib/crm-feed");
+  const { quietDays } = await import("@/lib/crm-quiet");
+  const [rows, admins, from, worked0, people] = await Promise.all([
     teamToday(),
     db.select({ id: schema.users.id, email: schema.users.email }).from(schema.users).where(and(eq(schema.users.isActive, true), eq(schema.users.role, "admin"))),
     sender(),
+    dealsWorked(day, day),
+    quietDays().then((q) => feedPeople({ from: day, to: day }, q)),
   ]);
   if (!rows.length || !admins.length) return { emails: 0, people: 0 };
+  const DID: Record<string, string> = { call: "call", whatsapp: "WhatsApp", email: "email", meeting: "meeting", note: "note", stage: "stage moved", change: "edited", created: "added" };
+  // what each person actually did, deal by deal (CRM › Activity has the full text)
+  const dealList = (userId: number) => {
+    const list = worked0.get(userId) ?? [];
+    if (!list.length) return `<div style="margin-top:4px;color:#b45309;font-size:12px">No deal worked on today.</div>`;
+    const shown = list
+      .slice(0, 8)
+      .map((d) => `<li><a href="${portal()}/crm/deals/${d.dealId}" style="color:#111827">${esc(d.title)}</a> <span style="color:#6b7280">(${d.did.map((t) => DID[t] ?? t).join(", ")})</span></li>`)
+      .join("");
+    return `<div style="margin-top:4px;font-size:12px">Deals worked (${list.length}):<ul style="margin:2px 0 0 16px;padding:0">${shown}</ul>${list.length > 8 ? `<div style="color:#6b7280">and ${list.length - 8} more</div>` : ""}</div>`;
+  };
+  const attention = (userId: number) => {
+    const p = people.find((x) => x.userId === userId);
+    return p?.attention ? `<div style="font-size:12px;color:#b91c1c">${p.attention} open deals need attention (${p.noStep} with no next step)</div>` : "";
+  };
   const hm = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString("en-GB", { timeZone: "Asia/Dubai", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) : "-");
   const amber = (bad: boolean, s: string) => (bad ? `<span style="color:#b45309">${s}</span>` : s);
   const worked = rows.filter((r) => r.status !== "away");
@@ -183,7 +202,7 @@ export async function sendTeamDay(day: string): Promise<{ emails: number; people
       const report = r.report
         ? `<div style="margin-top:4px">${esc(r.report.note).replace(/\n/g, "<br>")}</div>${r.report.behindReason ? `<div style="color:#b45309;font-size:12px">Behind: ${esc(r.report.behindReason)}</div>` : ""}`
         : `<div style="margin-top:4px;color:#b45309">No end-of-day report.</div>`;
-      return `${head}<tr><td colspan="2" style="padding:4px 0;font-size:13px">${nums}${report}<div style="font-size:12px"><a href="${portal()}/crm/team/${r.id}?day=${day}" style="color:#0284c7">Their day, minute by minute</a></div></td></tr>`;
+      return `${head}<tr><td colspan="2" style="padding:4px 0;font-size:13px">${nums}${report}${dealList(r.id)}${attention(r.id)}<div style="font-size:12px"><a href="${portal()}/crm/activity?user=${r.id}&day=${day}" style="color:#0284c7">What they did</a> · <a href="${portal()}/crm/team/${r.id}?day=${day}" style="color:#0284c7">Their day, minute by minute</a></div></td></tr>`;
     })
     .join("");
   const title = `Team day: ${calls} calls, ${reports} of ${worked.length} reports`;

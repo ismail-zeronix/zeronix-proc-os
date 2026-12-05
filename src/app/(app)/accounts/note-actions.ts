@@ -55,7 +55,7 @@ export async function createCreditNote(invoiceId: number, input: CreditNoteInput
     if (d.eventDate && d.eventDate < inv.issueDate) throw new UserError("The return date cannot be before the invoice.");
     await assertInLedgerPeriod(tx, orgId, d.issueDate);
     const note = await writeCreditNote(tx, orgId, me.id, inv, { date: d.issueDate, eventDate: d.eventDate, reason: d.reason, goodsBack: d.goodsBack, goodsCost: d.goodsBack ? (d.goodsCost ?? 0) : null, lines: d.lines });
-    await tx.insert(schema.activities).values({ type: "note", body: `Credit note ${note.number} on invoice ${inv.number}, ${money(note.total)}: ${d.reason}`, dealId: inv.dealId, companyId: inv.companyId, userId: me.id });
+    await tx.insert(schema.activities).values({ type: "system", body: `Credit note ${note.number} on invoice ${inv.number}, ${money(note.total)}: ${d.reason}`, dealId: inv.dealId, companyId: inv.companyId, userId: me.id });
     await audit(tx, { userId: me.id, action: "credit_note.create", entity: "invoice", entityId: inv.id, summary: `${note.number} on ${inv.number}, ${money(note.total)}: ${d.reason}`, after: { number: note.number, subtotal: note.subtotal, vat: note.vat, total: note.total, toAdvance: note.toAdvance } });
     return { ...note, dealId: inv.dealId, orderId: inv.orderId, companyId: inv.companyId };
   });
