@@ -1,12 +1,13 @@
 "use client";
 
-import { Ban, HandCoins, PackagePlus, Pencil, Plus, Receipt, Save, Trash2, TriangleAlert, Undo2, Wallet } from "lucide-react";
+import { Ban, FolderInput, HandCoins, PackagePlus, Pencil, Plus, Receipt, Save, Trash2, TriangleAlert, Undo2, Wallet } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import {
   createBill,
   createExpense,
+  moveBillSale,
   recordSupplierPayment,
   updateBill,
   updateExpense,
@@ -790,6 +791,53 @@ export function VoidSupplierPaymentButton({ paymentId, number }: { paymentId: nu
     >
       <Undo2 />
     </Button>
+  );
+}
+
+/**
+ * Books a saved bill or expense to another project, order or invoice (or off one). Works once it is paid or its items
+ * are in stock: only what the cost is booked against changes.
+ */
+export function MoveBillDialog({ billId, number, current, orders, invoices, projects }: { billId: number; number: string; /** "p185", "o12", "i34" or "". */ current: string; orders: OrderOption[]; invoices: OrderOption[]; projects: OrderOption[] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger
+        render={
+          <Button variant="outline" size="sm" title="Book it to a project, order or invoice">
+            <FolderInput /> Move
+          </Button>
+        }
+      />
+      <DialogContent className="sm:max-w-md">{open && <MoveBillBody billId={billId} number={number} current={current} orders={orders} invoices={invoices} projects={projects} onDone={() => setOpen(false)} />}</DialogContent>
+    </Dialog>
+  );
+}
+
+function MoveBillBody({ billId, number, current, orders, invoices, projects, onDone }: { billId: number; number: string; current: string; orders: OrderOption[]; invoices: OrderOption[]; projects: OrderOption[]; onDone: () => void }) {
+  const [pending, run] = useRun();
+  const [sale, setSale] = useState(current);
+  const [reason, setReason] = useState("");
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>Move {number}</DialogTitle>
+        <DialogDescription>Books its cost to another project, order or invoice. Amounts, payments and stock stay as they are.</DialogDescription>
+      </DialogHeader>
+      <div className="grid gap-1.5">
+        <Label htmlFor="mb-sale">Booked to</Label>
+        <SaleSelect id="mb-sale" value={sale} onChange={setSale} orders={orders} invoices={invoices} projects={projects} />
+      </div>
+      <div className="grid gap-1.5">
+        <Label htmlFor="mb-reason">Why</Label>
+        <Input id="mb-reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. bought for the biometric project" maxLength={300} />
+      </div>
+      <DialogFooter>
+        <Button pending={pending} disabled={sale === current || reason.trim().length < 3} onClick={() => run(() => moveBillSale(billId, { ...saleOf(sale), reason }), `${number} moved`, onDone)}>
+          <FolderInput /> Move
+        </Button>
+      </DialogFooter>
+    </>
   );
 }
 

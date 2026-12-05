@@ -22,6 +22,9 @@ import { assertInLedgerPeriod, assertOpeningDate, assertOpeningOpen, pickPayment
 import { currentOrgId, setTxOrg } from "@/lib/org";
 import { lineItems } from "@/lib/items-check";
 import { voidBillStock } from "@/lib/ledger/stock-docs";
+import { liveEntry } from "@/lib/ledger/period";
+import { postEntry, reverseEntry } from "@/lib/ledger/post";
+import { linkEntry } from "@/lib/inventory/engine";
 import type { Tx } from "@/lib/tx";
 import { parseInput, UserError } from "@/lib/user-error";
 import { saveSupplierRecord, supplierRecord, type SupplierInput } from "@/lib/supplier-save";
@@ -558,7 +561,9 @@ async function lockForEdit(tx: Tx, orgId: number, billId: number, days: string[]
   if (b.kind === "opening") throw new UserError("An opening bill from Zoho is not edited: void it and enter it again.");
   if (b.creditedTotal > 0) throw new UserError("This bill has a debit note. Edits would no longer match it: issue another debit note instead.");
   const sourceType = b.kind === "expense" ? "expense" : "bill";
-  await assertNoStockMoves(tx, orgId, sourceType, b.id, b.number);
+  await assertNoStockMoves(tx, orgId, sourceType, b.id, b.number).catch((e: unknown) => {
+    throw e instanceof UserError ? new UserError(`${e.message} To book it to a project or order, use "Move" on its page.`) : e;
+  });
   await assertEditableDates(tx, orgId, [b.billDate, ...days]);
   return { b, sourceType };
 }
@@ -618,6 +623,77 @@ export async function updateBill(billId: number, input: BillEditInput) {
   if (r.done.request) await notifyDecided({ requestId: r.done.request.id, requestedBy: r.done.request.requestedBy, docType: "bill", docId: billId, docNumber: r.b.number, approved: true, actorId: me.id });
   refresh({ billId, supplierId: d.supplierId, orderId: sale?.orderId ?? r.b.orderId, dealId: sale?.dealId ?? r.b.dealId });
   if (r.b.supplierId && r.b.supplierId !== d.supplierId) refresh({ supplierId: r.b.supplierId });
+  return { id: billId, number: r.b.number };
+}
+
+const moveSchema = z.object({ orderId: id.nullable().optional(), invoiceId: id.nullable().optional(), projectDealId: id.nullable().optional() }).extend(editSchema.shape);
+export type MoveBillInput = z.input<typeof moveSchema>;
+
+/** What a bill or expense was bought for, in words ("project ZPJ-2026-0001", "order SO-…", or "nothing"). */
+async function saleLabel(tx: Tx, b: { orderId: number | null; invoiceId: number | null; dealId: number | null }) {
+  if (b.orderId) return `order ${(await tx.select({ n: schema.salesOrders.number }).from(schema.salesOrders).where(eq(schema.salesOrders.id, b.orderId)))[0]?.n ?? b.orderId}`;
+  if (b.invoiceId) return `invoice ${(await tx.select({ n: schema.invoices.number }).from(schema.invoices).where(eq(schema.invoices.id, b.invoiceId)))[0]?.n ?? b.invoiceId}`;
+  if (b.dealId) {
+    const [p] = await tx.select({ n: schema.projects.number, t: schema.deals.title }).from(schema.deals).leftJoin(schema.projects, eq(schema.projects.dealId, schema.deals.id)).where(eq(schema.deals.id, b.dealId));
+    return p?.n ? `project ${p.n}` : `deal ${p?.t ?? b.dealId}`;
+  }
+  return "nothing in particular";
+}
+
+/**
+ * An admin moves a saved bill or expense to another project, order or invoice (or off one), and nothing else. Unlike a
+ * full edit this is allowed once it is paid or its items came into stock: amounts, stock and payments stay as they are,
+ * only what the costs are booked against changes. Its entries are reversed as an edit and posted again with the new
+ * project/order on them; the stock entry is re-tagged the same way so the cost sitting in stock does not count twice.
+ */
+export async function moveBillSale(billId: number, input: MoveBillInput) {
+  const me = await requireAdmin();
+  const d = parseInput(moveSchema, input);
+  const sale = await saleLink(d.orderId, d.invoiceId, d.projectDealId);
+  const orgId = await currentOrgId();
+
+  const r = await db.transaction(async (tx) => {
+    await setTxOrg(tx, orgId);
+    const [b] = await tx.select().from(schema.bills).where(eq(schema.bills.id, billId)).for("update");
+    if (!b) throw new UserError("That bill no longer exists.");
+    if (b.status === "void") throw new UserError("This is voided: it cannot be moved.");
+    if (b.kind === "opening") throw new UserError("An opening bill from Zoho is not booked to a project or order.");
+    const next = { orderId: sale?.orderId ?? null, invoiceId: sale?.invoiceId ?? null, dealId: sale?.dealId ?? null };
+    if (next.orderId === b.orderId && next.invoiceId === b.invoiceId && next.dealId === b.dealId) throw new UserError("It is already booked there.");
+    await assertEditableDates(tx, orgId, [b.billDate]);
+    const sourceType = b.kind === "expense" ? "expense" : "bill";
+    const before = { ...(await billSnapshot(tx, b)), bookedTo: await saleLabel(tx, b) };
+
+    const [updated] = await tx.update(schema.bills).set(next).where(eq(schema.bills.id, b.id)).returning();
+    const why = `${b.number} moved: ${d.reason}`;
+    await reverseDocument(tx, orgId, sourceType, b.id, why, me.id, { edit: true });
+    // the items it brought into stock: same amounts, booked against the new project/order
+    const stock = await liveEntry(tx, orgId, sourceType, b.id, "stock");
+    if (stock && !stock.reversedBy) {
+      const [e] = await tx.select().from(schema.journalEntries).where(eq(schema.journalEntries.id, stock.id));
+      const lines = await tx.select().from(schema.journalLines).where(eq(schema.journalLines.entryId, stock.id)).orderBy(asc(schema.journalLines.lineNo));
+      await reverseEntry(tx, { orgId, entryId: stock.id, reason: why, createdBy: me.id, edit: true });
+      const posted = await postEntry(tx, {
+        orgId,
+        date: e.date,
+        sourceType,
+        sourceId: b.id,
+        purpose: "stock",
+        memo: e.memo,
+        createdBy: me.id,
+        lines: lines.map((l) => ({ account: l.accountId, debit: l.debit, credit: l.credit, description: l.description, partyType: l.partyType, partyId: l.partyId, orderId: next.orderId, dealId: next.dealId, projectId: l.projectId })),
+      });
+      const moves = await tx.select({ id: schema.stockMoves.id }).from(schema.stockMoves).where(eq(schema.stockMoves.entryId, stock.id));
+      await linkEntry(tx, moves.map((m) => m.id), posted.id);
+    }
+    await postBillDoc(tx, orgId, b.id, me.id);
+    const done = await recordRevision(tx, { orgId, userId: me.id, docType: sourceType, docId: b.id, docNumber: b.number, reason: d.reason, before, after: { ...(await billSnapshot(tx, updated)), bookedTo: await saleLabel(tx, updated) }, requestId: d.requestId });
+    return { b, done };
+  });
+  if (r.done.request) await notifyDecided({ requestId: r.done.request.id, requestedBy: r.done.request.requestedBy, docType: r.b.kind === "expense" ? "expense" : "bill", docId: billId, docNumber: r.b.number, approved: true, actorId: me.id });
+  refresh({ billId, supplierId: r.b.supplierId, orderId: r.b.orderId, dealId: r.b.dealId });
+  refresh({ orderId: sale?.orderId, dealId: sale?.dealId });
+  revalidatePath("/projects", "layout");
   return { id: billId, number: r.b.number };
 }
 

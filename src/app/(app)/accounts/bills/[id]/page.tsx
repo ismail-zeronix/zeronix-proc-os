@@ -5,7 +5,7 @@ import { BackButton } from "@/components/back-button";
 import { ApplyAdvanceDialog, RefundAdvanceDialog, RemoveAllocationButton } from "@/components/allocation-ui";
 import { NoteDialog } from "@/components/note-ui";
 import { InvoiceStateBadge } from "@/components/order-bits";
-import { ExpenseDialog, PayBillDialog, VoidBillButton, VoidSupplierPaymentButton } from "@/components/purchases-ui";
+import { ExpenseDialog, MoveBillDialog, PayBillDialog, VoidBillButton, VoidSupplierPaymentButton } from "@/components/purchases-ui";
 import { ChangeRequestStrip, HistoryButton, NoteEditDialog, RequestChangeButton } from "@/components/doc-change-ui";
 import { docChangeState, notesEditState } from "@/lib/doc-edit";
 import { StatStrip } from "@/components/stat-strip";
@@ -77,6 +77,9 @@ export default async function BillPage({ params, searchParams }: PageProps<"/acc
           },
         }
       : null;
+  // a paid bill, or one whose items are in stock, can still be booked to a project or order
+  const moveOptions = isAdmin && b.status !== "void" && b.kind !== "opening" ? await Promise.all([orderOptions(), directInvoiceOptions(), projectOptions()]) : null;
+  const booked = b.orderId ? `o${b.orderId}` : b.invoiceId ? `i${b.invoiceId}` : b.dealId ? `p${b.dealId}` : "";
   const advances = !expense && b.status !== "void" && (b.state.balance > 0 || b.debitNotes.length > 0) && b.supplierId ? await supplierAdvances(b.supplierId) : [];
 
   return (
@@ -103,6 +106,7 @@ export default async function BillPage({ params, searchParams }: PageProps<"/acc
           </Button>
         )}
         {expenseEdit && <ExpenseDialog suppliers={expenseEdit.options[0]} orders={expenseEdit.options[1]} invoices={expenseEdit.options[2]} projects={expenseEdit.options[3]} accounts={accounts} edit={expenseEdit.edit} defaultOpen={!!expenseEdit.edit.request} />}
+        {moveOptions && <MoveBillDialog billId={b.id} number={b.number} current={booked} orders={moveOptions[0]} invoices={moveOptions[1]} projects={moveOptions[2]} />}
         {editable && !isAdmin && <RequestChangeButton docType={expense ? "expense" : "bill"} docId={b.id} number={b.number} />}
         {b.debitNotes.length > 0 && advances.length > 0 && <RefundAdvanceDialog party="supplier" advances={advances} accounts={accounts} />}
         {advances.length > 0 && b.state.balance > 0 && <ApplyAdvanceDialog party="supplier" advances={advances} documents={[{ id: b.id, number: b.number, issueDate: b.billDate, balance: b.state.balance }]} />}

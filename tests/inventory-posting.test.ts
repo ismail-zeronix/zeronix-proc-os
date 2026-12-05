@@ -108,11 +108,13 @@ describe.skipIf(!live)("item stock moves with bills, invoices and notes (throwaw
       await tx.execute(sql`DELETE FROM journal_entries WHERE organization_id = ${orgId}`);
       await tx.execute(sql`DELETE FROM debit_notes WHERE bill_id IN (SELECT id FROM bills WHERE supplier_id = ${supplierId})`);
       await tx.execute(sql`DELETE FROM supplier_payment_allocations WHERE bill_id IN (SELECT id FROM bills WHERE supplier_id = ${supplierId})`);
+      await tx.execute(sql`DELETE FROM supplier_payments WHERE supplier_id = ${supplierId}`);
       await tx.execute(sql`DELETE FROM bills WHERE supplier_id = ${supplierId}`);
       await tx.execute(sql`DELETE FROM credit_notes WHERE invoice_id IN (SELECT id FROM invoices WHERE company_id = ${companyId})`);
       await tx.execute(sql`DELETE FROM invoices WHERE company_id = ${companyId}`);
       await tx.execute(sql`DELETE FROM tasks WHERE created_by = ${accountant}`);
       await tx.execute(sql`DELETE FROM activities WHERE company_id = ${companyId}`);
+      await tx.execute(sql`DELETE FROM deals WHERE company_id = ${companyId}`);
       await tx.execute(sql`DELETE FROM companies WHERE id = ${companyId}`);
       await tx.execute(sql`DELETE FROM suppliers WHERE id = ${supplierId}`);
       await tx.execute(sql`DELETE FROM stock_adjustments WHERE organization_id = ${orgId}`);
@@ -120,7 +122,7 @@ describe.skipIf(!live)("item stock moves with bills, invoices and notes (throwaw
       await tx.execute(sql`DELETE FROM audit_log WHERE user_id = ${accountant}`);
       await tx.execute(sql`DELETE FROM attendance_punches WHERE user_id = ${accountant}`);
       await tx.execute(sql`DELETE FROM users WHERE id = ${accountant}`);
-      for (const t of ["tax_code_components", "tax_codes", "bank_accounts", "accounts", "accounting_settings", "doc_series", "audit_log"]) await tx.execute(sql.raw(`DELETE FROM ${t} WHERE organization_id = ${orgId}`));
+      for (const t of ["document_revisions", "tax_code_components", "tax_codes", "bank_accounts", "accounts", "accounting_settings", "doc_series", "audit_log"]) await tx.execute(sql.raw(`DELETE FROM ${t} WHERE organization_id = ${orgId}`));
       await tx.execute(sql`DELETE FROM organizations WHERE id = ${orgId}`);
     });
   });
@@ -250,6 +252,42 @@ describe.skipIf(!live)("item stock moves with bills, invoices and notes (throwaw
     });
     expect(await item(laptop)).toMatchObject({ onHand: 5, stockValue: 5000 });
     expect(Math.round((await balance("stock_adjustments")) - adj0)).toBe(-2000);
+  });
+
+  it("a paid bill whose items are in stock can still be moved to a project: only what its cost is booked to changes", async () => {
+    const reader = (await IA.saveItem({ name: `${tag} Face reader`, trackStock: true })).id;
+    const b = await bill([{ qty: 3, unitCost: 100, itemId: reader }], "services");
+    await P.recordSupplierPayment(b.id, { paidOn: today, amount: 315, method: "cash", reference: "", notes: "" });
+    const [deal] = await db.insert(schema.deals).values({ title: `${tag} Biometric`, companyId, stage: "won", kind: "project", ownerId: accountant }).returning({ id: schema.deals.id });
+    /** The project's profit in the ledger: its income less its costs. */
+    const projectProfit = async () =>
+      Number((await db.execute<{ p: number }>(D.sql`SELECT coalesce(sum(l.credit - l.debit), 0)::float p FROM journal_lines l JOIN accounts a ON a.id = l.account_id WHERE l.organization_id = ${orgId} AND l.deal_id = ${deal.id} AND a.type IN ('income', 'expense')`)).rows[0].p);
+    await expect(P.moveBillSale(b.id, { projectDealId: deal.id, reason: "for the project" })).rejects.toThrow(/Admin/);
+    await db.update(schema.users).set({ role: "admin" }).where(D.eq(schema.users.id, accountant));
+    try {
+      // the full edit still refuses it, and says what to do instead
+      await expect(P.updateBill(b.id, { supplierId, supplierRef: "x", billDate: today, termsDays: 30, category: "services", lines: [{ description: "Goods", qty: 3, unitCost: 100, itemId: reader }], vatPct: 5, projectDealId: deal.id, reason: "for the project" })).rejects.toThrow(/use "Move"/);
+      const items0 = await balance("inventory_items");
+      await P.moveBillSale(b.id, { projectDealId: deal.id, reason: "bought for the biometric project" });
+      const [moved] = await db.select().from(schema.bills).where(D.eq(schema.bills.id, b.id));
+      expect(moved).toMatchObject({ dealId: deal.id, orderId: null, invoiceId: null, total: 315 });
+      expect(await item(reader)).toMatchObject({ onHand: 3, stockValue: 300 });
+      expect(await balance("inventory_items")).toBe(items0);
+      // its cost is in stock, so the project shows none of it yet (the stock entry was re-tagged with the bill)
+      expect(await projectProfit()).toBe(0);
+      const moves = await E.movesOf(db as never, orgId, "bill", b.id);
+      const [stockEntry] = await db.select().from(schema.journalLines).where(D.eq(schema.journalLines.entryId, moves[0].entryId as number));
+      expect(stockEntry.dealId).toBe(deal.id);
+      await expect(P.moveBillSale(b.id, { projectDealId: deal.id, reason: "again" })).rejects.toThrow(/already booked/);
+      // and back off it
+      await P.moveBillSale(b.id, { reason: "not for the project after all" });
+      expect((await db.select().from(schema.bills).where(D.eq(schema.bills.id, b.id)))[0].dealId).toBeNull();
+      expect(await projectProfit()).toBe(0);
+      const revs = await db.select().from(schema.documentRevisions).where(D.and(D.eq(schema.documentRevisions.organizationId, orgId), D.eq(schema.documentRevisions.docId, b.id)));
+      expect(revs.map((r) => (r.after as { bookedTo: string }).bookedTo)).toEqual([`deal ${tag} Biometric`, "nothing in particular"]);
+    } finally {
+      await db.update(schema.users).set({ role: "sales" }).where(D.eq(schema.users.id, accountant));
+    }
   });
 
   it("item stock always equals its account, the cache equals its moves, and posting again adds nothing", async () => {
