@@ -24,6 +24,7 @@ import { lineItems } from "@/lib/items-check";
 import { voidBillStock } from "@/lib/ledger/stock-docs";
 import type { Tx } from "@/lib/tx";
 import { parseInput, UserError } from "@/lib/user-error";
+import { saveSupplierRecord, supplierRecord, type SupplierInput } from "@/lib/supplier-save";
 
 const day = dayString("Pick a valid date");
 const id = z.number().int().positive();
@@ -58,6 +59,8 @@ const billSchema = z.object({
   orderId: id.nullable().optional(),
   /** Bought for a direct invoice (one with no order). */
   invoiceId: id.nullable().optional(),
+  /** Bought for a project (its deal), before or besides an order. */
+  projectDealId: id.nullable().optional(),
   lines: z.array(lineSchema).min(1, "Add at least one line").max(200),
   vatPct: z.number().min(0).max(100).default(5),
   /** Only when the supplier's invoice shows a different VAT amount (rounding). */
@@ -81,8 +84,24 @@ async function insertBill(
   return { id: b.id, number };
 }
 
-/** The sale a cost was bought for: a customer order, or a direct invoice with no order. */
-async function saleLink(orderId: number | null | undefined, invoiceId: number | null | undefined) {
+/**
+ * The sale a cost was bought for: a customer order, a direct invoice with no order, or a project (its deal) before it has
+ * either. An order or invoice of another project than the one picked is refused.
+ */
+async function saleLink(orderId: number | null | undefined, invoiceId: number | null | undefined, projectDealId?: number | null) {
+  const sale = await orderOrInvoice(orderId, invoiceId);
+  if (!projectDealId) return sale;
+  const [p] = await db
+    .select({ dealId: schema.deals.id, kind: schema.deals.kind, title: schema.deals.title, companyId: schema.deals.companyId, number: schema.projects.number })
+    .from(schema.deals)
+    .leftJoin(schema.projects, eq(schema.projects.dealId, schema.deals.id))
+    .where(eq(schema.deals.id, projectDealId));
+  if (!p || p.kind !== "project") throw new UserError("That project no longer exists.");
+  if (sale && sale.dealId !== p.dealId) throw new UserError(`${sale.label} is not part of project ${p.number ?? p.title}.`);
+  return sale ?? { orderId: null, invoiceId: null, number: p.number ?? "", dealId: p.dealId, companyId: p.companyId, label: `project ${p.number ?? p.title}` };
+}
+
+async function orderOrInvoice(orderId: number | null | undefined, invoiceId: number | null | undefined) {
   if (orderId && invoiceId) throw new UserError("Pick the order or the invoice, not both.");
   if (orderId) {
     const [o] = await db.select({ id: schema.salesOrders.id, number: schema.salesOrders.number, dealId: schema.salesOrders.dealId, companyId: schema.salesOrders.companyId }).from(schema.salesOrders).where(eq(schema.salesOrders.id, orderId));
@@ -117,7 +136,7 @@ export async function createBill(input: BillInput) {
       .where(and(eq(schema.bills.supplierId, d.supplierId), eq(schema.bills.supplierRef, d.supplierRef), ne(schema.bills.status, "void")));
     if (dup) throw new UserError(`${supplier.name} invoice ${d.supplierRef} is already entered as ${dup.number}.`);
   }
-  const sale = await saleLink(d.orderId, d.invoiceId);
+  const sale = await saleLink(d.orderId, d.invoiceId, d.projectDealId);
   // an opening balance was reported in Zoho's VAT returns already
   const coded = d.lines.map((l) => ({ ...l, taxCode: d.kind === "opening" ? "OS" : (l.taxCode ?? purchaseTaxCode(d.vatPct)) }));
   const t = billTax(coded, d.kind === "opening" ? null : d.vatAmount);
@@ -191,6 +210,8 @@ const expenseSchema = z.object({
   bankAccountId: id.nullable().optional(),
   orderId: id.nullable().optional(),
   invoiceId: id.nullable().optional(),
+  /** Spent on a project (its deal). */
+  projectDealId: id.nullable().optional(),
   notes: z.string().trim().max(1000).default(""),
 });
 export type ExpenseInput = z.input<typeof expenseSchema>;
@@ -206,7 +227,7 @@ export async function createExpense(input: ExpenseInput) {
     ? (await db.select({ id: schema.suppliers.id, name: schema.suppliers.name }).from(schema.suppliers).where(eq(schema.suppliers.id, d.supplierId)))[0]
     : null;
   if (d.supplierId && !supplier) throw new UserError("That supplier no longer exists.");
-  const sale = await saleLink(d.orderId, d.invoiceId);
+  const sale = await saleLink(d.orderId, d.invoiceId, d.projectDealId);
   const lines = [{ description: d.description, qty: 1, unitCost: d.amount, taxCode: d.taxCode ?? purchaseTaxCode(d.vatPct) }];
   const t = billTax(lines);
   const year = Number(d.paidOn.slice(0, 4));
@@ -554,7 +575,7 @@ export async function updateBill(billId: number, input: BillEditInput) {
   const d = parseInput(billEditSchema, input);
   if (d.billDate > dubaiToday()) throw new UserError("The bill date cannot be in the future.");
   if (!d.supplierRef) throw new UserError("Enter the supplier's invoice number, so the same bill is never entered twice.");
-  const sale = await saleLink(d.orderId, d.invoiceId);
+  const sale = await saleLink(d.orderId, d.invoiceId, d.projectDealId);
   const coded = d.lines.map((l) => ({ ...l, taxCode: l.taxCode ?? purchaseTaxCode(d.vatPct) }));
   const t = billTax(coded, d.vatAmount);
   if (t.total <= 0) throw new UserError("The bill total must be above zero.");
@@ -610,7 +631,7 @@ export async function updateExpense(billId: number, input: ExpenseEditInput) {
   if (d.paidOn > dubaiToday()) throw new UserError("The date cannot be in the future.");
   if (!d.supplierId && !d.paidTo) throw new UserError("Say who was paid: pick a supplier or type a name.");
   if (d.method === "bank" && !d.reference) throw new UserError("Add the bank reference (transfer number) so the payment can be found on the statement.");
-  const sale = await saleLink(d.orderId, d.invoiceId);
+  const sale = await saleLink(d.orderId, d.invoiceId, d.projectDealId);
   const lines = [{ description: d.description, qty: 1, unitCost: d.amount, taxCode: d.taxCode ?? purchaseTaxCode(d.vatPct) }];
   const t = billTax(lines);
   const orgId = await currentOrgId();
@@ -717,34 +738,6 @@ export async function updateSupplierPayment(paymentId: number, input: VoucherEdi
   return { id: paymentId, number: r.p.number };
 }
 
-const supplierBillingSchema = z.object({
-  trn: z.string().trim().max(30).default(""),
-  email: z.string().trim().max(200).default(""),
-  address: z.string().trim().max(300).default(""),
-  termsDays: z.number().int().min(0).max(365),
-  bankName: z.string().trim().max(120).default(""),
-  iban: z.string().trim().max(40).default(""),
-});
-export type SupplierBillingInput = z.input<typeof supplierBillingSchema>;
-
-/** The details Accounts needs to pay a supplier (TRN, terms, bank). Name, contact and prices stay in Procurement. */
-export async function updateSupplierBilling(supplierId: number, input: SupplierBillingInput) {
-  const me = await assertFinance();
-  const d = parseInput(supplierBillingSchema, input);
-  await db.transaction(async (tx) => {
-    const [before] = await tx
-      .select({ name: schema.suppliers.name, trn: schema.suppliers.trn, termsDays: schema.suppliers.termsDays, bankName: schema.suppliers.bankName, iban: schema.suppliers.iban })
-      .from(schema.suppliers)
-      .where(eq(schema.suppliers.id, supplierId));
-    if (!before) throw new UserError("That supplier no longer exists.");
-    await tx.update(schema.suppliers).set(d).where(eq(schema.suppliers.id, supplierId));
-    // bank details changing is what auditors look for first (payment fraud)
-    await audit(tx, { userId: me.id, action: "supplier.billing", entity: "supplier", entityId: supplierId, summary: `Billing details of ${before.name} changed`, before, after: d });
-  });
-  revalidatePath(`/procurement/suppliers/${supplierId}`);
-  refresh({ supplierId });
-}
-
 /** A supplier's unpaid bills and unused advances, for the new voucher form. */
 export async function supplierOpenItems(supplierId: number) {
   await assertFinance();
@@ -752,30 +745,24 @@ export async function supplierOpenItems(supplierId: number) {
   return { items, advance: round2(advances.reduce((s, a) => s + a.left, 0)) };
 }
 
-const newSupplierSchema = z.object({
-  name: z.string().trim().min(2, "Enter the supplier name").max(160),
-  termsDays: z.number().int().min(0).max(365).default(30),
-  trn: z.string().trim().max(30).default(""),
-  email: z.string().trim().max(200).default(""),
-  address: z.string().trim().max(300).default(""),
-  bankName: z.string().trim().max(120).default(""),
-  iban: z.string().trim().max(40).default(""),
-});
-export type NewSupplierInput = z.input<typeof newSupplierSchema>;
-
-/** A supplier added from Accounts (when the bill comes from someone Procurement never had), with what is needed to pay them. */
-export async function createSupplierFromAccounts(input: NewSupplierInput) {
+/** A supplier added (`id` null) or changed from Accounts: the same record and form as Procurement (lib/supplier-save.ts). */
+export async function saveSupplierFromAccounts(id: number | null, input: SupplierInput) {
   const me = await assertFinance();
-  const parsed = newSupplierSchema.safeParse(input);
-  if (!parsed.success) throw new UserError(parsed.error.issues[0]?.message ?? "Check the supplier.");
-  const d = parsed.data;
-  const { name } = d;
-  const [dup] = await db.select({ id: schema.suppliers.id }).from(schema.suppliers).where(sql`lower(${schema.suppliers.name}) = lower(${name})`);
-  if (dup) throw new UserError(`"${name}" is already a supplier. Pick it from the list.`);
-  const [s] = await db.insert(schema.suppliers).values(d).returning({ id: schema.suppliers.id });
-  await audit(db, { userId: me.id, action: "supplier.create", entity: "supplier", entityId: s.id, summary: `Supplier ${name} added`, after: d });
-  refresh({ supplierId: s.id });
+  const saved = await saveSupplierRecord(me.id, id, input);
+  refresh({ supplierId: saved });
   revalidatePath("/procurement/suppliers");
-  return s.id;
+  revalidatePath(`/procurement/suppliers/${saved}`);
+  return saved;
+}
+
+/** A supplier added from Accounts (when the bill comes from someone Procurement never had). */
+export async function createSupplierFromAccounts(input: SupplierInput) {
+  return saveSupplierFromAccounts(null, input);
+}
+
+/** The whole supplier, for the edit form. */
+export async function supplierForEdit(id: number) {
+  await assertFinance();
+  return supplierRecord(id);
 }
 

@@ -191,16 +191,16 @@ describe.skipIf(!live)("sales actions (needs the dev database)", () => {
 
   it("does not allow the same company twice, even with different punctuation", async () => {
     await as(seller, "seller");
-    const id = await A.createCompany({ name: `${tag} Zeta Contracting` });
-    await expect(A.createCompany({ name: `${tag} zeta contracting llc` })).rejects.toThrow(/already/i);
-    const other = await A.createCompany({ name: `${tag} Eta Contracting` });
+    const id = await A.createCompany({ phone: `+97150${1000000 + Math.floor(Math.random() * 8999999)}`, name: `${tag} Zeta Contracting` });
+    await expect(A.createCompany({ phone: `+97150${1000000 + Math.floor(Math.random() * 8999999)}`, name: `${tag} zeta contracting llc` })).rejects.toThrow(/already/i);
+    const other = await A.createCompany({ phone: `+97150${1000000 + Math.floor(Math.random() * 8999999)}`, name: `${tag} Eta Contracting` });
     await expect(A.updateCompany(other, { name: `${tag} Zeta Contracting` })).rejects.toThrow(/already exists/i);
-    await A.updateCompany(id, { name: `${tag} Zeta Contracting`, emirate: "Sharjah" }); // saving itself is fine
+    await A.updateCompany(id, { phone: `+97150${1000000 + Math.floor(Math.random() * 8999999)}`, name: `${tag} Zeta Contracting`, emirate: "Sharjah" }); // saving itself is fine
   });
 
   it("rejects a bad email on a contact", async () => {
     await as(seller, "seller");
-    const cid = await A.createCompany({ name: `${tag} Theta` });
+    const cid = await A.createCompany({ phone: `+97150${1000000 + Math.floor(Math.random() * 8999999)}`, name: `${tag} Theta` });
     await expect(A.createContact(cid, { name: "Bad", email: "not-an-email" })).rejects.toThrow(/email/i);
     await A.createContact(cid, { name: "Good", email: "good@theta.test", isDecisionMaker: true });
   });
@@ -208,7 +208,7 @@ describe.skipIf(!live)("sales actions (needs the dev database)", () => {
   it("blocks everything for a user without the Sales app", async () => {
     await as(outsider, "outsider");
     await expect(A.createDeal({ companyName: `${tag} Nope`, requirement: "x" })).rejects.toThrow(/access/i);
-    await expect(A.createCompany({ name: `${tag} Nope2` })).rejects.toThrow(/access/i);
+    await expect(A.createCompany({ phone: `+97150${1000000 + Math.floor(Math.random() * 8999999)}`, name: `${tag} Nope2` })).rejects.toThrow(/access/i);
     await expect(A.moveDeal(1, "won")).rejects.toThrow(/access/i);
     await expect(T.createTask({ title: "x", related: { type: "deal", id: 1 } })).rejects.toThrow(/access/i);
   });
@@ -227,7 +227,7 @@ describe.skipIf(!live)("sales actions (needs the dev database)", () => {
 
   it("lets only an admin delete a company", async () => {
     await as(seller, "seller");
-    const cid = await A.createCompany({ name: `${tag} Kappa` });
+    const cid = await A.createCompany({ phone: `+97150${1000000 + Math.floor(Math.random() * 8999999)}`, name: `${tag} Kappa` });
     await expect(A.deleteCompany(cid)).rejects.toThrow(/admin/i);
     await as(boss, "boss", "admin");
     await A.deleteCompany(cid);

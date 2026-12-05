@@ -299,7 +299,7 @@ describe.skipIf(!live)("goods, services and the opening balances through the rea
   });
 
   it("writes a new supplier in the audit trail", async () => {
-    const id = await P.createSupplierFromAccounts({ name: `${tag} New Supplier` });
+    const id = await P.createSupplierFromAccounts({ phone: `+97150${1000000 + Math.floor(Math.random() * 8999999)}`, name: `${tag} New Supplier` });
     const rows = await db.select().from(schema.auditLog).where(D.and(D.eq(schema.auditLog.action, "supplier.create"), D.eq(schema.auditLog.entityId, id)));
     expect(rows).toHaveLength(1);
   });

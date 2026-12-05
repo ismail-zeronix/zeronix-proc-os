@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { cancelInvoice, issueInvoice, orderStockLines, recordPayment, voidPayment } from "@/app/(app)/accounts/actions";
 import { cancelOrder, convertQuoteToOrder, markDelivered, updateOrder } from "@/app/(app)/sales/order-actions";
 import { AccountPicker, pickedAccount, type BankOption } from "@/components/account-picker";
-import { SerialsField, serialList } from "@/components/item-picker";
+import { ItemChip, ItemPickButton, SerialsField, serialList, type PickedItem } from "@/components/item-picker";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -297,10 +297,18 @@ export function IssueInvoiceDialog({
   // stock lines of the order (loaded when the dialog opens): serial numbers to pick and shortages to warn about
   const [stock, setStock] = useState<Awaited<ReturnType<typeof orderStockLines>> | null>(null);
   const [serials, setSerials] = useState<Record<number, string>>({});
+  // typed order lines linked to an item here (Inventory: invoice lines from Items only)
+  const [links, setLinks] = useState<Record<number, PickedItem>>({});
   const due = dueDateFor(f.issueDate || dubaiToday(), f.termsDays);
   const moves = !!stock?.stockStart && !!f.issueDate && f.issueDate >= stock.stockStart;
-  const serialLines = moves ? (stock?.lines.filter((l) => l.trackSerials) ?? []) : [];
-  const shortLines = moves ? (stock?.lines.filter((l) => l.qty > l.onHand) ?? []) : [];
+  const linkedStock = (stock?.unlinked ?? []).flatMap((l) => {
+    const it = links[l.id];
+    return it?.trackStock ? [{ id: l.id, description: l.description, qty: l.qty, trackSerials: it.trackSerials, onHand: it.onHand, unit: it.unit }] : [];
+  });
+  const stockLines = [...(stock?.lines ?? []), ...linkedStock];
+  const serialLines = moves ? stockLines.filter((l) => l.trackSerials) : [];
+  const shortLines = moves ? stockLines.filter((l) => l.qty > l.onHand) : [];
+  const toLink = (stock?.unlinked ?? []).filter((l) => !links[l.id]).length;
   return (
     <Dialog
       open={open}
@@ -310,12 +318,13 @@ export function IssueInvoiceDialog({
           setF({ issueDate: dubaiToday(), termsDays, customerAddress: address });
           setStock(null);
           setSerials({});
+          setLinks({});
           orderStockLines(orderId)
             .then((s) => {
               setStock(s);
               setSerials(Object.fromEntries(s.lines.map((l) => [l.id, l.serials.join("\n")])));
             })
-            .catch(() => setStock({ stockStart: null, lines: [] }));
+            .catch(() => setStock({ stockStart: null, lines: [], unlinked: [], allowNew: false }));
         }
         setOpen(o);
       }}
@@ -353,6 +362,26 @@ export function IssueInvoiceDialog({
           </p>
         )}
         {!customerTrn && <p className="text-xs text-amber-700 dark:text-amber-400">The customer has no TRN saved. Fine if they are not VAT registered; otherwise add it on the company first.</p>}
+        {(stock?.unlinked.length ?? 0) > 0 && (
+          <div className="grid gap-1.5 rounded-md border border-amber-500/40 bg-amber-500/5 p-2">
+            <p className="text-xs">Inventory asks for invoice lines from Items. Pick the item for each typed line:</p>
+            {stock!.unlinked.map((l) => (
+              <div key={l.id} className="grid gap-0.5">
+                <span className="truncate text-xs text-muted-foreground" title={l.description}>
+                  {l.qty} × {l.description.split("\n")[0]}
+                </span>
+                {links[l.id] ? (
+                  <span className="flex items-center gap-2 text-sm">
+                    <ItemChip sku={links[l.id].sku} onClear={() => setLinks(Object.fromEntries(Object.entries(links).filter(([k]) => Number(k) !== l.id)))} />
+                    <span className="truncate">{links[l.id].name}</span>
+                  </span>
+                ) : (
+                  <ItemPickButton text="Search items…" allowNew={stock!.allowNew} onPick={(it) => setLinks({ ...links, [l.id]: it })} />
+                )}
+              </div>
+            ))}
+          </div>
+        )}
         {shortLines.length > 0 && (
           <p className="text-xs text-amber-700 dark:text-amber-400">
             Not enough in stock: {shortLines.map((l) => `${l.description.split("\n")[0]} (${Math.max(l.onHand, 0)} of ${l.qty} ${l.unit})`).join("; ")}.
@@ -370,10 +399,10 @@ export function IssueInvoiceDialog({
         )}
         <DialogFooter>
           <Button
-            pending={pending || (open && !stock)} disabled={!f.issueDate || !ourTrn}
+            pending={pending || (open && !stock)} disabled={!f.issueDate || !ourTrn || toLink > 0} title={toLink ? "Pick the item for every typed line" : undefined}
             onClick={() =>
               run(
-                () => issueInvoice(orderId, { ...f, serials: Object.fromEntries(serialLines.map((l) => [String(l.id), serialList(serials[l.id] ?? "")])) }),
+                () => issueInvoice(orderId, { ...f, serials: Object.fromEntries(serialLines.map((l) => [String(l.id), serialList(serials[l.id] ?? "")])), links: Object.fromEntries(Object.entries(links).map(([k, it]) => [k, it.id])) }),
                 inAccounts ? "Invoice issued" : "Invoice issued. It is on this sales order's Invoice tab.",
                 (r) => {
                   setOpen(false);

@@ -169,7 +169,7 @@ describe.skipIf(!live)("Accounts levels (needs the dev database)", () => {
     const [deal] = await db.select({ companyId: schema.deals.companyId }).from(schema.deals).where(D.eq(schema.deals.id, dealId));
     const [before] = await db.select().from(schema.companies).where(D.eq(schema.companies.id, deal.companyId));
     await as(accountant);
-    await S.updateCompany(deal.companyId, { name: before.name, trn: "100200300400500", address: "Office 12, Al Quoz 3, Dubai" });
+    await S.updateCompany(deal.companyId, { phone: `+97150${1000000 + Math.floor(Math.random() * 8999999)}`, name: before.name, trn: "100200300400500", address: "Office 12, Al Quoz 3, Dubai" });
     const [after] = await db.select().from(schema.companies).where(D.eq(schema.companies.id, deal.companyId));
     expect(after).toMatchObject({ trn: "100200300400500", address: "Office 12, Al Quoz 3, Dubai", ownerId: before.ownerId });
     await as(colleague);

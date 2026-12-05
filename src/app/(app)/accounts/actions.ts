@@ -27,8 +27,12 @@ import { duplicateCompany } from "@/lib/sales-data";
 import { getSetting } from "@/lib/settings";
 import { assertInLedgerPeriod, assertOpeningDate, assertOpeningOpen, pickPaymentAccount, postAllocationDoc, postAllocationRemoved, postInvoiceDoc, postReceiptDoc, reverseDocument, reversePayment } from "@/lib/ledger/documents";
 import { currentOrgId, setTxOrg, withOrg } from "@/lib/org";
-import { lineItems } from "@/lib/items-check";
+import { invoiceItemsOnly, invoiceLinesRule, lineItems } from "@/lib/items-check";
+import { stageLabel } from "@/lib/sales";
+import { currentViewer, dealVisible } from "@/lib/auth/visibility";
 import type { Tx } from "@/lib/tx";
+import { isCountryCode } from "@/lib/countries";
+import { checkPartyPhone, phoneTakenError } from "@/lib/party-phone";
 import { parseInput, UserError } from "@/lib/user-error";
 
 const day = dayString("Pick a valid date");
@@ -49,28 +53,36 @@ const issueSchema = z.object({
   customerAddress: z.string().trim().max(500).default(""),
   /** Serial numbers sold, by order line id (lines of items with serials, once stock has started). */
   serials: z.record(z.string(), z.array(z.string().trim().min(1).max(80)).max(1000)).default({}),
+  /** Items for lines typed by hand, by order line id (when invoices take lines from Items only). */
+  links: z.record(z.string(), z.number().int().positive()).default({}),
 });
 export type IssueInput = z.input<typeof issueSchema>;
 
 /**
  * The stock side of an order's lines, for the Issue invoice dialog: which lines are stock items, what is on hand and
- * which need serial numbers, and the day stock started (before it, nothing is asked).
+ * which need serial numbers, and the day stock started (before it, nothing is asked). `unlinked`: typed lines to link to
+ * an item first, when Inventory asks for invoice lines from Items only (not on a project's order).
  */
 export async function orderStockLines(orderId: number) {
   const access = await loadAccess();
-  if (!access?.finance) return { stockStart: null, lines: [] };
+  if (!access?.finance) return { stockStart: null, lines: [], unlinked: [], allowNew: false };
   const orgId = await currentOrgId();
-  const [stockStart, rows] = await Promise.all([
+  const [stockStart, rows, rules, [order]] = await Promise.all([
     stockStartOf(orgId),
     db
       .select({ id: schema.salesOrderItems.id, description: schema.salesOrderItems.description, qty: schema.salesOrderItems.qty, itemId: schema.salesOrderItems.itemId, serials: schema.salesOrderItems.serials })
       .from(schema.salesOrderItems)
       .where(eq(schema.salesOrderItems.orderId, orderId))
       .orderBy(asc(schema.salesOrderItems.position), asc(schema.salesOrderItems.id)),
+    db.select({ itemsOnly: schema.accountingSettings.invoiceItemsOnly, negativeStock: schema.accountingSettings.negativeStock }).from(schema.accountingSettings).where(eq(schema.accountingSettings.organizationId, orgId)),
+    db.select({ kind: schema.deals.kind }).from(schema.salesOrders).leftJoin(schema.deals, eq(schema.deals.id, schema.salesOrders.dealId)).where(eq(schema.salesOrders.id, orderId)),
   ]);
   const stock = await lineStockOf(orgId, rows.map((r) => r.itemId));
+  const linkFirst = !!rules[0]?.itemsOnly && order?.kind !== "project";
   return {
     stockStart,
+    unlinked: linkFirst ? rows.filter((r) => !r.itemId).map((r) => ({ id: r.id, description: r.description, qty: r.qty })) : [],
+    allowNew: (rules[0]?.negativeStock ?? "allow") === "allow",
     lines: rows.flatMap((r) => {
       const s = r.itemId ? stock.get(r.itemId) : undefined;
       return s?.trackStock ? [{ id: r.id, description: r.description, qty: r.qty, serials: r.serials, ...s }] : [];
@@ -139,11 +151,18 @@ export async function issueInvoice(orderId: number, input: IssueInput) {
       .returning({ id: schema.invoices.id });
     // an order's lines are of one kind: a project deal is services, everything else products
     const [dealKind] = o.dealId ? await tx.select({ kind: schema.deals.kind }).from(schema.deals).where(eq(schema.deals.id, o.dealId)) : [];
-    const lineKind: "product" | "service" = dealKind?.kind === "project" ? "service" : "product";
+    const project = dealKind?.kind === "project";
+    // a typed order line linked to an item now (Items only): the order line keeps the link too
+    const linked = items.map((i) => ({ ...i, itemId: i.itemId ?? d.links[String(i.id)] ?? null }));
+    const ruled = invoiceLinesRule(
+      linked.map((i) => ({ ...i, lineKind: (project ? "service" : "product") as "product" | "service" })),
+      { itemsOnly: await invoiceItemsOnly(tx, orgId), project },
+    );
     // a line picked from the item list follows its item (goods are product sales, services service sales)
-    const kinds = await lineItems(tx, items.map((i) => i.itemId), orgId);
+    const kinds = await lineItems(tx, ruled.map((i) => i.itemId), orgId);
+    for (const i of ruled) if (i.itemId && !items.find((x) => x.id === i.id)?.itemId) await tx.update(schema.salesOrderItems).set({ itemId: i.itemId }).where(eq(schema.salesOrderItems.id, i.id));
     await tx.insert(schema.invoiceItems).values(
-      items.map((i, position) => ({ invoiceId: inv.id, position, description: i.description, qty: i.qty, unitPrice: i.unitPrice, lineKind: (i.itemId && kinds.get(i.itemId)?.lineKind) || lineKind, taxCode: taxCodeForRate(o.vatPct), itemId: i.itemId, serials: i.itemId ? (d.serials[String(i.id)] ?? i.serials) : [] })),
+      ruled.map((i, position) => ({ invoiceId: inv.id, position, description: i.description, qty: i.qty, unitPrice: i.unitPrice, lineKind: (i.itemId && kinds.get(i.itemId)?.lineKind) || i.lineKind, taxCode: taxCodeForRate(o.vatPct), itemId: i.itemId, serials: i.itemId ? (d.serials[String(i.id)] ?? i.serials) : [] })),
     );
     await tx.update(schema.salesOrders).set({ status: "invoiced", termsDays: d.termsDays }).where(eq(schema.salesOrders.id, orderId));
     await tx.insert(schema.activities).values({
@@ -501,6 +520,10 @@ const directInvoiceSchema = z.object({
   vatPct: z.number().min(0).max(100),
   /** The quote it is made from, if any. */
   quoteId: z.number().int().positive().nullable().optional(),
+  /** A product sale, or a project's invoice (which may carry typed service lines). */
+  kind: z.enum(["product", "project"]).default("product"),
+  /** The CRM deal it is for (optional for a product sale; the project, for a project invoice). */
+  dealId: z.number().int().positive().nullable().optional(),
   lines: z.array(invoiceLineSchema).min(1, "Add at least one line").max(300),
 });
 export type DirectInvoiceInput = z.input<typeof directInvoiceSchema>;
@@ -543,8 +566,16 @@ export async function createInvoice(input: DirectInvoiceInput) {
       if (live) throw new UserError(`This quote is already invoice ${live.number}.`);
       quote = q;
     }
-    // a quote made for a deal keeps the deal informed; the sale is won now
-    const [deal] = quote?.dealId ? await tx.select().from(schema.deals).where(eq(schema.deals.id, quote.dealId)) : [];
+    // the deal: the quote's, or the one picked on the form; the sale is won now
+    if (quote?.dealId && d.dealId && d.dealId !== quote.dealId) throw new UserError(`Quote ${quote.number} belongs to another deal.`);
+    const dealId = quote?.dealId ?? d.dealId ?? null;
+    const [deal] = dealId ? await tx.select().from(schema.deals).where(and(eq(schema.deals.id, dealId), dealVisible(await currentViewer(true), schema.deals.id))).for("update") : [];
+    if (dealId && !deal) throw new UserError("That deal no longer exists, or is not yours to invoice.");
+    if (deal && deal.companyId !== d.companyId) throw new UserError(`The deal "${deal.title}" is for another customer.`);
+    const project = deal?.kind === "project";
+    if (!quote && d.kind === "project" && !project) throw new UserError("Pick the project this invoice is for.");
+    if (!quote && d.kind === "product" && project) throw new UserError(`"${deal!.title}" is a project: switch the invoice to Project.`);
+    const ruled = invoiceLinesRule(coded, { itemsOnly: await invoiceItemsOnly(tx, orgId), project });
 
     const number = await takeInvoiceNumber(tx);
     const dueDate = dueDateFor(d.issueDate, d.termsDays);
@@ -554,7 +585,7 @@ export async function createInvoice(input: DirectInvoiceInput) {
         sellerSnapshot: await sellerSnapshot(),
         number,
         quoteId: quote?.id ?? null,
-        dealId: quote?.dealId ?? null,
+        dealId,
         companyId: d.companyId,
         issueDate: d.issueDate,
         supplyDate: d.supplyDate ?? d.issueDate,
@@ -572,16 +603,21 @@ export async function createInvoice(input: DirectInvoiceInput) {
       })
       .returning({ id: schema.invoices.id });
     // a line picked from the item list follows its item (goods are product sales, services service sales)
-    const kinds = await lineItems(tx, coded.map((l) => l.itemId), orgId);
+    const kinds = await lineItems(tx, ruled.map((l) => l.itemId), orgId);
     await tx.insert(schema.invoiceItems).values(
-      coded.map((l, position) => ({ invoiceId: inv.id, position, description: l.description, qty: l.qty, unitPrice: round2(l.unitPrice), lineKind: (l.itemId && kinds.get(l.itemId)?.lineKind) || l.lineKind, taxCode: l.taxCode, itemId: l.itemId ?? null, serials: l.itemId ? l.serials : [] })),
+      ruled.map((l, position) => ({ invoiceId: inv.id, position, description: l.description, qty: l.qty, unitPrice: round2(l.unitPrice), lineKind: (l.itemId && kinds.get(l.itemId)?.lineKind) || l.lineKind, taxCode: l.taxCode, itemId: l.itemId ?? null, serials: l.itemId ? l.serials : [] })),
     );
     // the same acceptance rule as the quote page (lib/quote-accept.ts): other open quotes rejected, deal Won
     const accepted = quote ? (await acceptQuote(tx, { quoteId: quote.id, userId: me.id, via: `invoice ${number}` })).changed : false;
+    // invoiced against a deal with no quote: the deal is won by this invoice
+    if (deal && !quote?.dealId && deal.stage !== "won") {
+      await tx.update(schema.deals).set({ stage: "won", stageChangedAt: new Date(), closedAt: new Date(), lostReason: "", valueAed: deal.valueAed ?? t.subtotal }).where(eq(schema.deals.id, deal.id));
+      await tx.insert(schema.activities).values({ type: "stage", body: `Moved from ${stageLabel(deal.stage)} to Won: invoiced ${number} (${money(t.total)}).`, dealId: deal.id, companyId: d.companyId, userId: me.id });
+    }
     await tx.insert(schema.activities).values({
       type: "note",
       body: `Invoice ${number} issued${quote ? ` from quote ${quote.number}` : ""}: ${money(t.total)} with VAT, ${termsLabel(d.termsDays).toLowerCase()}, due ${dueDate}.`,
-      dealId: quote?.dealId ?? null,
+      dealId,
       companyId: d.companyId,
       userId: me.id,
     });
@@ -592,8 +628,8 @@ export async function createInvoice(input: DirectInvoiceInput) {
       priority: "normal",
       assignedTo: deal?.ownerId ?? quote?.ownerId ?? company.ownerId ?? me.id,
       createdBy: me.id,
-      relatedType: quote?.dealId ? "deal" : null,
-      relatedId: quote?.dealId ?? null,
+      relatedType: dealId ? "deal" : null,
+      relatedId: dealId,
     });
     await postInvoiceDoc(tx, orgId, inv.id, me.id);
     await audit(tx, {
@@ -602,9 +638,9 @@ export async function createInvoice(input: DirectInvoiceInput) {
       entity: "invoice",
       entityId: inv.id,
       summary: `${number} issued to ${company.name}${quote ? ` from ${quote.number}` : ""}: ${money(t.total)}`,
-      after: { number, quoteId: quote?.id ?? null, issueDate: d.issueDate, dueDate, subtotal: t.subtotal, vatAmount: t.vat, total: t.total },
+      after: { number, quoteId: quote?.id ?? null, dealId, issueDate: d.issueDate, dueDate, subtotal: t.subtotal, vatAmount: t.vat, total: t.total },
     });
-    return { id: inv.id, number, dealId: quote?.dealId ?? null, quoteId: quote?.id ?? null, accepted };
+    return { id: inv.id, number, dealId, quoteId: quote?.id ?? null, accepted };
   });
   if (result.accepted && result.quoteId) await quoteDecided(result.quoteId, "accepted", me.id);
   refresh({ dealId: result.dealId, invoiceId: result.id, companyId: d.companyId });
@@ -619,7 +655,7 @@ const editSchema = z.object({
   requestId: z.number().int().positive().nullable().optional(),
 });
 
-const invoiceEditSchema = directInvoiceSchema.omit({ quoteId: true }).extend(editSchema.shape);
+const invoiceEditSchema = directInvoiceSchema.omit({ quoteId: true, kind: true, dealId: true }).extend(editSchema.shape);
 export type InvoiceEditInput = z.input<typeof invoiceEditSchema>;
 
 /** What an invoice says, for its History (before and after an edit). */
@@ -694,8 +730,10 @@ export async function updateInvoice(invoiceId: number, input: InvoiceEditInput) 
       .where(eq(schema.invoices.id, inv.id))
       .returning();
     await tx.delete(schema.invoiceItems).where(eq(schema.invoiceItems.invoiceId, inv.id));
-    const kinds = await lineItems(tx, coded.map((l) => l.itemId), orgId);
-    const newLines = coded.map((l, position) => ({ invoiceId: inv.id, position, description: l.description, qty: l.qty, unitPrice: round2(l.unitPrice), lineKind: (l.itemId && kinds.get(l.itemId)?.lineKind) || l.lineKind, taxCode: l.taxCode, itemId: l.itemId ?? null, serials: l.itemId ? l.serials : [] }));
+    const [dealKind] = inv.dealId ? await tx.select({ kind: schema.deals.kind }).from(schema.deals).where(eq(schema.deals.id, inv.dealId)) : [];
+    const ruled = invoiceLinesRule(coded, { itemsOnly: await invoiceItemsOnly(tx, orgId), project: dealKind?.kind === "project" });
+    const kinds = await lineItems(tx, ruled.map((l) => l.itemId), orgId);
+    const newLines = ruled.map((l, position) => ({ invoiceId: inv.id, position, description: l.description, qty: l.qty, unitPrice: round2(l.unitPrice), lineKind: (l.itemId && kinds.get(l.itemId)?.lineKind) || l.lineKind, taxCode: l.taxCode, itemId: l.itemId ?? null, serials: l.itemId ? l.serials : [] }));
     await tx.insert(schema.invoiceItems).values(newLines);
 
     // the ledger: what it posted undone as an edit, then posted again as it is now
@@ -782,10 +820,12 @@ export async function updateReceipt(paymentId: number, input: ReceiptEditInput) 
 
 const customerSchema = z.object({
   name: z.string().trim().min(2, "Enter the customer name").max(200),
+  country: z.string().trim().refine(isCountryCode, "Pick the country").default("AE"),
   trn: z.string().trim().max(30).default(""),
   address: z.string().trim().max(500).default(""),
   emirate: z.string().trim().max(60).default(""),
   phone: z.string().trim().max(60).default(""),
+  email: z.string().trim().max(200).default(""),
 });
 export type NewCustomerInput = z.input<typeof customerSchema>;
 
@@ -812,16 +852,20 @@ export async function createCustomerFromAccounts(input: NewCustomerInput) {
   const d = parsed.data;
   const badTrn = trnProblem(d.trn);
   if (badTrn) throw new UserError(badTrn);
+  if (d.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email)) throw new UserError("Check the email address.");
   const dup = await duplicateCompany(d.name);
   if (dup) throw new UserError(`"${dup.name}" is already in the list. Pick it instead of adding it twice.`);
+  const ph = await checkPartyPhone("customer", d.phone, d.country);
+  const values = { ...d, ...ph, emirate: d.country === "AE" ? d.emirate : "Outside UAE" };
   const [row] = await db
     .insert(schema.companies)
-    .values({ ...d, nameNorm: normName(d.name), isCustomer: true, ownerId: me.id })
-    .returning({ id: schema.companies.id });
+    .values({ ...values, nameNorm: normName(d.name), isCustomer: true, ownerId: me.id })
+    .returning({ id: schema.companies.id })
+    .catch((e) => phoneTakenError(e, "customer", ph.phoneE164));
   await audit(db, { userId: me.id, action: "customer.create", entity: "company", entityId: row.id, summary: `Customer ${d.name} added`, after: d });
   refresh({ companyId: row.id });
   revalidatePath("/sales", "layout");
-  return { id: row.id, name: d.name, trn: d.trn, address: d.address, emirate: d.emirate };
+  return { id: row.id, name: d.name, trn: d.trn, address: d.address, emirate: values.emirate };
 }
 
 const openingSchema = z.object({

@@ -96,7 +96,7 @@ describe.skipIf(!live)("editing saved documents and change requests (throwaway o
     await db.insert(schema.settings).values({ key: "quote_trn", value: "100000000000003" }).onConflictDoUpdate({ target: schema.settings.key, set: { value: "100000000000003" } });
     await as(admin, "admin");
     await O.setCutover(day(40));
-    companyId = (await A.createCustomerFromAccounts({ name: `${tag} Customer`, address: "Dubai" })).id;
+    companyId = (await A.createCustomerFromAccounts({ phone: `+97150${1000000 + Math.floor(Math.random() * 8999999)}`, name: `${tag} Customer`, address: "Dubai" })).id;
   });
 
   afterAll(async () => {
@@ -212,7 +212,7 @@ describe.skipIf(!live)("editing saved documents and change requests (throwaway o
 
   const supplier = async () => {
     const P = await import("@/app/(app)/accounts/purchase-actions");
-    const id = await P.createSupplierFromAccounts({ name: `${tag} Supplier ${Math.random().toString(36).slice(2, 7)}` });
+    const id = await P.createSupplierFromAccounts({ phone: `+97150${1000000 + Math.floor(Math.random() * 8999999)}`, name: `${tag} Supplier ${Math.random().toString(36).slice(2, 7)}` });
     return { P, supplierId: id };
   };
 

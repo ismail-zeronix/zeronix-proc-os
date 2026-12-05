@@ -176,24 +176,29 @@ async function moveToCogs(tx: Tx, orgId: number, doc: GoodsDoc, inv: InvoiceRow,
   });
 }
 
-/** When a sale is invoiced, the goods bought for it (bills and expenses, for its order or for the invoice itself) leave stock. */
+/**
+ * When a sale is invoiced, the goods bought for it (bills and expenses, for its order or for the invoice itself, or booked
+ * to its project with neither) leave stock.
+ */
 async function postInvoiceCogs(tx: Tx, orgId: number, inv: InvoiceRow, userId: number | null) {
   const b = schema.bills;
+  const forProject = inv.dealId ? and(eq(b.dealId, inv.dealId), isNull(b.orderId), isNull(b.invoiceId)) : undefined;
   const docs = await tx
     .select({ id: b.id, number: b.number, kind: b.kind, billDate: b.billDate })
     .from(b)
-    .where(and(inv.orderId ? or(eq(b.orderId, inv.orderId), eq(b.invoiceId, inv.id)) : eq(b.invoiceId, inv.id), inArray(b.kind, ["bill", "expense"]), eq(b.category, "cogs"), ne(b.status, "void")));
+    .where(and(or(inv.orderId ? eq(b.orderId, inv.orderId) : undefined, eq(b.invoiceId, inv.id), forProject), inArray(b.kind, ["bill", "expense"]), eq(b.category, "cogs"), ne(b.status, "void")));
   for (const d of docs) await moveToCogs(tx, orgId, d, inv, userId);
 }
 
-/** A goods bill for a sale that is already invoiced, whatever date it carries, goes on to cost of goods sold at once. */
+/** A goods bill for a sale (or project) that is already invoiced, whatever date it carries, goes on to cost of goods sold at once. */
 async function postLateGoods(tx: Tx, orgId: number, b: typeof schema.bills.$inferSelect, userId: number | null) {
-  if (b.category !== "cogs" || (!b.orderId && !b.invoiceId)) return;
+  if (b.category !== "cogs" || (!b.orderId && !b.invoiceId && !b.dealId)) return;
   const i = schema.invoices;
   const [inv] = await tx
     .select()
     .from(i)
-    .where(and(b.invoiceId ? eq(i.id, b.invoiceId) : eq(i.orderId, b.orderId as number), eq(i.status, "issued"), eq(i.kind, "sale")))
+    .where(and(b.invoiceId ? eq(i.id, b.invoiceId) : b.orderId ? eq(i.orderId, b.orderId) : eq(i.dealId, b.dealId as number), eq(i.status, "issued"), eq(i.kind, "sale")))
+    .orderBy(asc(i.issueDate), asc(i.id))
     .limit(1);
   if (inv) await moveToCogs(tx, orgId, b, inv, userId);
 }

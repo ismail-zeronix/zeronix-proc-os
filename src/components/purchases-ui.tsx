@@ -10,21 +10,21 @@ import {
   recordSupplierPayment,
   updateBill,
   updateExpense,
-  updateSupplierBilling,
   voidBill,
   voidSupplierPayment,
 } from "@/app/(app)/accounts/purchase-actions";
 import { AccountPicker, pickedAccount, type BankOption } from "@/components/account-picker";
 import { ItemChip, ItemPickButton, SerialsField, serialList, type PickedItem } from "@/components/item-picker";
 import { NewSupplierDialog } from "@/components/party-pickers";
+import { SupplierDialog } from "@/components/supplier-form";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { dubaiToday } from "@/lib/dates";
-import { dueDateFor, PAYMENT_METHODS, termsLabel, TERMS_OPTIONS } from "@/lib/invoicing";
+import { dueDateFor, PAYMENT_METHODS, TERMS_OPTIONS } from "@/lib/invoicing";
 import { billTax, CATEGORIES, lineCost } from "@/lib/purchases";
 import { PURCHASE_TAX_CODES, taxCodeOptions } from "@/lib/tax/doc-tax";
 import { longDay, money } from "@/lib/quotation";
@@ -63,8 +63,8 @@ export interface OrderOption {
   companyName: string;
 }
 
-/** "o12" for a customer order, "i34" for a direct invoice with no order. */
-const saleOf = (value: string) => ({ orderId: value.startsWith("o") ? Number(value.slice(1)) : null, invoiceId: value.startsWith("i") ? Number(value.slice(1)) : null });
+/** "o12" for a customer order, "i34" for a direct invoice with no order, "p56" for a project (its deal id). */
+const saleOf = (value: string) => ({ orderId: value.startsWith("o") ? Number(value.slice(1)) : null, invoiceId: value.startsWith("i") ? Number(value.slice(1)) : null, projectDealId: value.startsWith("p") ? Number(value.slice(1)) : null });
 
 function MethodToggle({ value, onChange }: { value: "cash" | "bank"; onChange: (v: "cash" | "bank") => void }) {
   return (
@@ -110,20 +110,35 @@ function CategorySelect({ id, value, onChange }: { id: string; value: string; on
   );
 }
 
-function SaleSelect({ id, value, onChange, orders, invoices }: { id: string; value: string; onChange: (v: string) => void; orders: OrderOption[]; invoices: OrderOption[] }) {
+function SaleSelect({ id, value, onChange, orders, invoices, projects = [] }: { id: string; value: string; onChange: (v: string) => void; orders: OrderOption[]; invoices: OrderOption[]; projects?: OrderOption[] }) {
   return (
     <NativeSelect id={id} value={value} onChange={(e) => onChange(e.target.value)}>
       <NativeSelectOption value="">Not for a particular sale</NativeSelectOption>
-      {orders.map((o) => (
-        <NativeSelectOption key={`o${o.id}`} value={`o${o.id}`}>
-          {o.number} · {o.companyName}
-        </NativeSelectOption>
-      ))}
-      {invoices.map((i) => (
-        <NativeSelectOption key={`i${i.id}`} value={`i${i.id}`}>
-          {i.number} · {i.companyName}
-        </NativeSelectOption>
-      ))}
+      {projects.length > 0 && (
+        <NativeSelectOptGroup label="Projects">
+          {projects.map((p) => (
+            <NativeSelectOption key={`p${p.id}`} value={`p${p.id}`}>
+              {p.number} · {p.companyName}
+            </NativeSelectOption>
+          ))}
+        </NativeSelectOptGroup>
+      )}
+      <NativeSelectOptGroup label="Customer orders">
+        {orders.map((o) => (
+          <NativeSelectOption key={`o${o.id}`} value={`o${o.id}`}>
+            {o.number} · {o.companyName}
+          </NativeSelectOption>
+        ))}
+      </NativeSelectOptGroup>
+      {invoices.length > 0 && (
+        <NativeSelectOptGroup label="Invoices without an order">
+          {invoices.map((i) => (
+            <NativeSelectOption key={`i${i.id}`} value={`i${i.id}`}>
+              {i.number} · {i.companyName}
+            </NativeSelectOption>
+          ))}
+        </NativeSelectOptGroup>
+      )}
     </NativeSelect>
   );
 }
@@ -188,7 +203,7 @@ export interface BillEdit {
 }
 
 /** The new-bill page: who, their invoice number, dates, the lines, VAT, and the sale it was bought for. With `edit`, a saved bill corrected by an admin. */
-export function BillForm({ suppliers, orders, invoices, preset, edit = null }: { suppliers: SupplierOption[]; orders: OrderOption[]; invoices: OrderOption[]; preset: { orderId?: number; invoiceId?: number; supplierId?: number; kind?: "bill" | "opening"; /** What a new bill starts as: goods for a trader, services for a service provider. */ category?: string }; edit?: BillEdit | null }) {
+export function BillForm({ suppliers, orders, invoices, projects = [], preset, edit = null }: { suppliers: SupplierOption[]; orders: OrderOption[]; invoices: OrderOption[]; projects?: OrderOption[]; preset: { orderId?: number; invoiceId?: number; projectDealId?: number; supplierId?: number; kind?: "bill" | "opening"; /** What a new bill starts as: goods for a trader, services for a service provider. */ category?: string }; edit?: BillEdit | null }) {
   const [pending, run, router] = useRun();
   const today = dubaiToday();
   const [kind, setKind] = useState<"bill" | "opening">(preset.kind ?? "bill");
@@ -196,8 +211,8 @@ export function BillForm({ suppliers, orders, invoices, preset, edit = null }: {
   const [supplierRef, setSupplierRef] = useState(edit?.supplierRef ?? "");
   const [billDate, setBillDate] = useState(edit?.billDate ?? today);
   const [termsDays, setTermsDays] = useState(edit?.termsDays ?? suppliers.find((s) => s.id === preset.supplierId)?.termsDays ?? 30);
-  const [sale, setSale] = useState(preset.orderId ? `o${preset.orderId}` : preset.invoiceId ? `i${preset.invoiceId}` : "");
-  const [category, setCategory] = useState(edit?.category ?? (preset.orderId || preset.invoiceId ? "cogs" : (preset.category ?? "cogs")));
+  const [sale, setSale] = useState(preset.orderId ? `o${preset.orderId}` : preset.invoiceId ? `i${preset.invoiceId}` : preset.projectDealId ? `p${preset.projectDealId}` : "");
+  const [category, setCategory] = useState(edit?.category ?? (preset.orderId || preset.invoiceId || preset.projectDealId ? "cogs" : (preset.category ?? "cogs")));
   const [vatOverride, setVatOverride] = useState(edit?.vatOverride != null ? String(edit.vatOverride) : "");
   const [notes, setNotes] = useState(edit?.notes ?? "");
   const [reason, setReason] = useState(edit?.request ? `As asked by ${edit.request.byName ?? "a colleague"}: ${edit.request.note}`.slice(0, 300) : "");
@@ -318,12 +333,13 @@ export function BillForm({ suppliers, orders, invoices, preset, edit = null }: {
           <CategorySelect id="b-cat" value={category} onChange={setCategory} />
         </div>
         <div className="grid gap-1.5 sm:col-span-2">
-          <Label htmlFor="b-order">Bought for this sale</Label>
+          <Label htmlFor="b-order">Bought for a project or sale</Label>
           <SaleSelect
             id="b-order"
             value={sale}
             orders={orders}
             invoices={invoices}
+            projects={projects}
             onChange={(v) => {
               setSale(v);
               if (v) setCategory("cogs");
@@ -418,10 +434,10 @@ export interface ExpenseEdit {
 }
 
 /** Money spent on the spot: the expense and its payment in one step. With `edit`, a saved one corrected by an admin. */
-export function ExpenseDialog({ suppliers, orders, invoices, defaultOpen = false, accounts = [], edit = null }: { suppliers: SupplierOption[]; orders: OrderOption[]; invoices: OrderOption[]; defaultOpen?: boolean; accounts?: BankOption[]; edit?: ExpenseEdit | null }) {
+export function ExpenseDialog({ suppliers, orders, invoices, projects = [], defaultOpen = false, accounts = [], edit = null, presetProject = null }: { suppliers: SupplierOption[]; orders: OrderOption[]; invoices: OrderOption[]; projects?: OrderOption[]; /** A new expense for this project (its deal id). */ presetProject?: number | null; defaultOpen?: boolean; accounts?: BankOption[]; edit?: ExpenseEdit | null }) {
   const [open, setOpen] = useState(defaultOpen);
   const [pending, run] = useRun();
-  const blank = edit ? edit.values : { paidOn: dubaiToday(), category: "transport", supplierId: "", paidTo: "", description: "", amount: "", taxCode: "OS", method: "cash" as "cash" | "bank", reference: "", orderId: "", notes: "" };
+  const blank = edit ? edit.values : { paidOn: dubaiToday(), category: "transport", supplierId: "", paidTo: "", description: "", amount: "", taxCode: "OS", method: "cash" as "cash" | "bank", reference: "", orderId: presetProject ? `p${presetProject}` : "", notes: "" };
   const [f, setF] = useState(blank);
   const [bankAccountId, setBankAccountId] = useState<number | null>(edit?.bankAccountId ?? null);
   const firstReason = edit?.request ? `As asked by ${edit.request.byName ?? "a colleague"}: ${edit.request.note}`.slice(0, 300) : "";
@@ -518,8 +534,8 @@ export function ExpenseDialog({ suppliers, orders, invoices, defaultOpen = false
           </div>
         )}
         <div className="grid gap-1.5">
-          <Label htmlFor="ex-order">For this sale (optional)</Label>
-          <SaleSelect id="ex-order" value={f.orderId} orders={orders} invoices={invoices} onChange={(v) => setF({ ...f, orderId: v })} />
+          <Label htmlFor="ex-order">For a project or sale (optional)</Label>
+          <SaleSelect id="ex-order" value={f.orderId} orders={orders} invoices={invoices} projects={projects} onChange={(v) => setF({ ...f, orderId: v })} />
         </div>
         {edit && (
           <div className="grid gap-1.5">
@@ -661,68 +677,7 @@ export interface SupplierBilling {
   iban: string;
 }
 
-/** What Accounts needs to pay a supplier: TRN, address, credit terms and bank details. */
+/** Edits the supplier (the shared form: contact, phone, what they supply, TRN, terms, bank). */
 export function SupplierBillingDialog({ supplier }: { supplier: SupplierBilling }) {
-  const [open, setOpen] = useState(false);
-  const [pending, run] = useRun();
-  const [f, setF] = useState(supplier);
-  const set = (k: keyof SupplierBilling) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => {
-        setOpen(o);
-        if (o) setF(supplier);
-      }}
-    >
-      <DialogTrigger
-        render={
-          <Button variant="outline" size="sm" title="TRN, address, credit terms and bank details">
-            <Pencil /> Billing details
-          </Button>
-        }
-      />
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>{supplier.name}</DialogTitle>
-          <DialogDescription>Name, contact and prices are kept in Procurement.</DialogDescription>
-        </DialogHeader>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="grid gap-1.5">
-            <Label htmlFor="sb-trn">TRN</Label>
-            <Input id="sb-trn" value={f.trn} onChange={set("trn")} maxLength={30} />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="sb-terms">We pay within</Label>
-            <TermsSelect id="sb-terms" value={f.termsDays} onChange={(v) => setF({ ...f, termsDays: v })} />
-            <span className="text-xs text-muted-foreground">{termsLabel(f.termsDays)}</span>
-          </div>
-          <div className="grid gap-1.5 sm:col-span-2">
-            <Label htmlFor="sb-email">Accounts email</Label>
-            <Input id="sb-email" type="email" value={f.email} onChange={set("email")} maxLength={200} />
-          </div>
-          <div className="grid gap-1.5 sm:col-span-2">
-            <Label htmlFor="sb-addr">Address</Label>
-            <Textarea id="sb-addr" rows={2} value={f.address} onChange={set("address")} maxLength={300} />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="sb-bank">Bank</Label>
-            <Input id="sb-bank" value={f.bankName} onChange={set("bankName")} maxLength={120} />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="sb-iban">IBAN</Label>
-            <Input id="sb-iban" value={f.iban} onChange={set("iban")} maxLength={40} />
-          </div>
-        </div>
-        <DialogFooter>
-          <Button
-            pending={pending}
-            onClick={() => run(() => updateSupplierBilling(supplier.id, { trn: f.trn, email: f.email, address: f.address, termsDays: f.termsDays, bankName: f.bankName, iban: f.iban }), "Supplier details saved", () => setOpen(false))}
-          >
-            <Save /> Save
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
+  return <SupplierDialog mode="accounts" supplierId={supplier.id} />;
 }

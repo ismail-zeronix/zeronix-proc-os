@@ -6,7 +6,7 @@ import { db, schema } from "@/db";
 import { requireFinance } from "@/lib/auth/session";
 import { docTax } from "@/lib/tax/doc-tax";
 import { lineCost } from "@/lib/purchases";
-import { directInvoiceOptions, getBill, orderOptions, supplierOptions } from "@/lib/purchases-data";
+import { directInvoiceOptions, getBill, orderOptions, projectOptions, supplierOptions } from "@/lib/purchases-data";
 import { param } from "@/lib/sales-base";
 
 export async function generateMetadata({ params }: PageProps<"/accounts/bills/[id]/edit">) {
@@ -28,10 +28,11 @@ export default async function EditBillPage({ params, searchParams }: PageProps<"
   if (b.kind !== "bill" || b.status === "void") redirect(`/accounts/bills/${id}${requestId ? `?request=${requestId}` : ""}`);
   const c = schema.changeRequests;
   const itemIds = b.items.map((l) => l.itemId).filter((x): x is number => !!x);
-  const [suppliers, orders, invoices, [request], items] = await Promise.all([
+  const [suppliers, orders, invoices, projects, [request], items] = await Promise.all([
     supplierOptions(),
     orderOptions(),
     directInvoiceOptions(),
+    projectOptions(),
     requestId
       ? db.select({ id: c.id, note: c.note, byName: schema.users.name }).from(c).leftJoin(schema.users, eq(schema.users.id, c.requestedBy)).where(and(eq(c.id, requestId), eq(c.docType, "bill"), eq(c.docId, id), eq(c.status, "pending")))
       : Promise.resolve([]),
@@ -53,7 +54,8 @@ export default async function EditBillPage({ params, searchParams }: PageProps<"
           suppliers={suppliers}
           orders={orders}
           invoices={invoices}
-          preset={{ orderId: b.orderId ?? undefined, invoiceId: b.invoiceId ?? undefined, supplierId: b.supplierId ?? undefined, kind: "bill" }}
+          projects={projects}
+          preset={{ orderId: b.orderId ?? undefined, invoiceId: b.invoiceId ?? undefined, projectDealId: !b.orderId && !b.invoiceId && b.dealId ? b.dealId : undefined, supplierId: b.supplierId ?? undefined, kind: "bill" }}
           edit={{
             id: b.id,
             number: b.number,

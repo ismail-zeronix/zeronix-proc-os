@@ -17,7 +17,7 @@ import { noteStockLines, type NoteStock } from "@/lib/inventory/data";
 import { bankAccountOptions } from "@/lib/ledger/data";
 import { currentOrgId } from "@/lib/org";
 import { billKindLabel, categoryLabel, lineCost } from "@/lib/purchases";
-import { directInvoiceOptions, getBill, orderOptions, supplierAdvances, supplierOptions } from "@/lib/purchases-data";
+import { directInvoiceOptions, getBill, orderOptions, projectOptions, supplierAdvances, supplierOptions } from "@/lib/purchases-data";
 import { param } from "@/lib/sales-base";
 import { longDay, money, round2 } from "@/lib/quotation";
 import { docTax, taxCodeLabel } from "@/lib/tax/doc-tax";
@@ -55,7 +55,7 @@ export default async function BillPage({ params, searchParams }: PageProps<"/acc
   const expenseEdit =
     expense && editable && isAdmin && b.items[0]
       ? {
-          options: await Promise.all([supplierOptions(), orderOptions(), directInvoiceOptions()]),
+          options: await Promise.all([supplierOptions(), orderOptions(), directInvoiceOptions(), projectOptions()]),
           edit: {
             id: b.id,
             number: b.number,
@@ -69,7 +69,7 @@ export default async function BillPage({ params, searchParams }: PageProps<"/acc
               taxCode: b.items[0].taxCode,
               method: (voucher?.method === "bank" ? "bank" : "cash") as "cash" | "bank",
               reference: voucher?.reference ?? "",
-              orderId: b.orderId ? `o${b.orderId}` : b.invoiceId ? `i${b.invoiceId}` : "",
+              orderId: b.orderId ? `o${b.orderId}` : b.invoiceId ? `i${b.invoiceId}` : b.dealId ? `p${b.dealId}` : "",
               notes: b.notes ?? "",
             },
             bankAccountId: voucher?.bankAccountId ?? null,
@@ -102,7 +102,7 @@ export default async function BillPage({ params, searchParams }: PageProps<"/acc
             <Pencil /> Edit
           </Button>
         )}
-        {expenseEdit && <ExpenseDialog suppliers={expenseEdit.options[0]} orders={expenseEdit.options[1]} invoices={expenseEdit.options[2]} accounts={accounts} edit={expenseEdit.edit} defaultOpen={!!expenseEdit.edit.request} />}
+        {expenseEdit && <ExpenseDialog suppliers={expenseEdit.options[0]} orders={expenseEdit.options[1]} invoices={expenseEdit.options[2]} projects={expenseEdit.options[3]} accounts={accounts} edit={expenseEdit.edit} defaultOpen={!!expenseEdit.edit.request} />}
         {editable && !isAdmin && <RequestChangeButton docType={expense ? "expense" : "bill"} docId={b.id} number={b.number} />}
         {b.debitNotes.length > 0 && advances.length > 0 && <RefundAdvanceDialog party="supplier" advances={advances} accounts={accounts} />}
         {advances.length > 0 && b.state.balance > 0 && <ApplyAdvanceDialog party="supplier" advances={advances} documents={[{ id: b.id, number: b.number, issueDate: b.billDate, balance: b.state.balance }]} />}

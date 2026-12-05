@@ -5,6 +5,7 @@ import { db, schema } from "@/db";
 import { nextInvoiceNumber } from "@/lib/accounts-data";
 import { requireFinance } from "@/lib/auth/session";
 import { financeViewerOf } from "@/lib/auth/visibility";
+import { invoiceDealOf, invoiceLineRules } from "@/lib/invoice-deal";
 import { lineStockOf, stockStartOf } from "@/lib/inventory/data";
 import { currentOrgId } from "@/lib/org";
 import { invoiceOfQuote, orderOfQuote } from "@/lib/orders-data";
@@ -15,12 +16,13 @@ import { getSetting } from "@/lib/settings";
 
 export const metadata = { title: "New invoice · Zeronix Accounts" };
 
-/** A tax invoice with no sales order: typed directly, for a customer (`?company=`), or filled in from a quote (`?quote=`). */
+/** A tax invoice with no sales order: typed directly, for a customer (`?company=`) or a project (`?project=`, its deal id), or filled in from a quote (`?quote=`). */
 export default async function NewInvoicePage({ searchParams }: PageProps<"/accounts/invoices/new">) {
   const access = await requireFinance();
   const sp = await searchParams;
   const quoteId = Number(param(sp.quote)) || 0;
-  const companyParam = Number(param(sp.company)) || 0;
+  const projectDeal = await invoiceDealOf(Number(param(sp.project)) || 0);
+  const companyParam = projectDeal?.companyId ?? (Number(param(sp.company)) || 0);
   const [nextNumber, ourTrn, termsSetting, defaults] = await Promise.all([nextInvoiceNumber(), getSetting("quote_trn"), getSetting("default_terms_days"), quoteDefaults()]);
   const q = quoteId ? await getQuote(quoteId, financeViewerOf(access)) : null;
   if (quoteId && !q) notFound();
@@ -37,12 +39,15 @@ export default async function NewInvoicePage({ searchParams }: PageProps<"/accou
   const lineKind: "product" | "service" = project || !access.trader ? "service" : "product";
   const orgId = await currentOrgId();
   const [stockStart, stock] = access.trader ? await Promise.all([stockStartOf(orgId), lineStockOf(orgId, lines.map((l) => l.itemId))]) : [null, new Map()];
+  const [rules, quoteDeal] = await Promise.all([invoiceLineRules(orgId), invoiceDealOf(q?.dealId)]);
+  const deal = q ? quoteDeal : projectDeal;
 
   return (
     <InvoiceForm
       nextNumber={nextNumber}
       ourTrn={ourTrn}
       stockStart={stockStart}
+      rules={rules}
       initial={{
         company: company ? { id: company.id, name: company.name } : null,
         address: company ? company.address || (company.emirate ? `${company.emirate}, United Arab Emirates` : "") : "",
@@ -51,6 +56,8 @@ export default async function NewInvoicePage({ searchParams }: PageProps<"/accou
         termsDays: q?.termsDays ?? Math.max(0, Math.floor(Number(termsSetting)) || 0),
         vatPct: q?.vatPct ?? defaults.vatPct,
         lineKind,
+        kind: deal?.kind === "project" ? "project" : "product",
+        deal,
         lines: lines.map((l) => ({ description: l.description, qty: l.qty, unitPrice: l.unitPrice, lineKind, itemId: l.itemId, itemSku: l.itemSku, stock: l.itemId ? (stock.get(l.itemId) ?? null) : null })),
       }}
     />

@@ -24,11 +24,11 @@ export async function inventoryOverview(orgId: number) {
       .from(I)
       .where(eq(I.organizationId, orgId)),
     db
-      .select({ stockStart: schema.accountingSettings.stockStart, negativeStock: schema.accountingSettings.negativeStock })
+      .select({ stockStart: schema.accountingSettings.stockStart, negativeStock: schema.accountingSettings.negativeStock, invoiceItemsOnly: schema.accountingSettings.invoiceItemsOnly })
       .from(schema.accountingSettings)
       .where(eq(schema.accountingSettings.organizationId, orgId)),
   ]);
-  return { ...n, stockStart: s?.stockStart ?? null, negativeStock: s?.negativeStock ?? ("allow" as const) };
+  return { ...n, stockStart: s?.stockStart ?? null, negativeStock: s?.negativeStock ?? ("allow" as const), invoiceItemsOnly: !!s?.invoiceItemsOnly };
 }
 
 /* ---------- stock on hand ---------- */

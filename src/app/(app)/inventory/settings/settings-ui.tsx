@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { toast } from "sonner";
 import { errorText } from "@/lib/user-error";
-import { setNegativeStock } from "../actions";
+import { setInvoiceItemsOnly, setNegativeStock } from "../actions";
 
 const OPTIONS = [
   { key: "allow", label: "Allow", hint: "The invoice goes out and stock goes below zero; its cost is posted when the supplier bill comes in (good for back-to-back sales)." },
@@ -45,5 +45,37 @@ export function StockPolicy({ value, canChange }: { value: "allow" | "block"; ca
       ))}
       {!canChange && <p className="text-xs text-muted-foreground">Only an accountant can change this.</p>}
     </div>
+  );
+}
+
+/** Invoice lines from Items only (on) or typed lines allowed too (off). Only an accountant changes it. */
+export function ItemsOnlySwitch({ value, canChange }: { value: boolean; canChange: boolean }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  return (
+    <label className="flex items-start gap-2 text-sm aria-disabled:opacity-60" aria-disabled={!canChange || pending}>
+      <input
+        type="checkbox"
+        className="mt-1"
+        checked={value}
+        disabled={!canChange || pending}
+        onChange={(e) => {
+          const on = e.target.checked;
+          start(async () => {
+            try {
+              await setInvoiceItemsOnly(on);
+              toast.success("Saved");
+              router.refresh();
+            } catch (err) {
+              toast.error(errorText(err));
+            }
+          });
+        }}
+      />
+      <span className="grid leading-tight">
+        Invoice lines from Items only
+        <span className="text-xs text-muted-foreground">A product sale&apos;s lines are picked from Items, never typed, so stock and sales by item stay complete. A project&apos;s invoice may still add typed service lines (installation, labour). &ldquo;+ New item&rdquo; is offered on an invoice only when selling more than is in stock is allowed.</span>
+      </span>
+    </label>
   );
 }

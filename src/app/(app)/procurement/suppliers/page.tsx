@@ -1,7 +1,10 @@
 import { asc, sql } from "drizzle-orm";
 import Link from "next/link";
 import { db, schema } from "@/db";
+import { ListSearch } from "@/components/list-search";
 import { requireApp } from "@/lib/auth/session";
+import { matching } from "@/lib/list-params";
+import { phoneMatches } from "@/lib/phone";
 import { SUPPLIER_TYPES } from "@/lib/supplier-types";
 import { cn } from "@/lib/utils";
 import { SupplierDialog, SupplierTable } from "./supplier-ui";
@@ -19,6 +22,8 @@ export default async function SuppliersPage({ searchParams }: PageProps<"/procur
       name: schema.suppliers.name,
       contactName: schema.suppliers.contactName,
       phone: schema.suppliers.phone,
+      phoneE164: schema.suppliers.phoneE164,
+      supplies: schema.suppliers.supplies,
       location: schema.suppliers.location,
       type: schema.suppliers.type,
       defaultCurrency: schema.suppliers.defaultCurrency,
@@ -35,11 +40,13 @@ export default async function SuppliersPage({ searchParams }: PageProps<"/procur
 
   const counts = new Map<string, number>();
   for (const s of all) counts.set(s.type, (counts.get(s.type) ?? 0) + 1);
-  const rows = typeFilter ? all.filter((s) => s.type === typeFilter) : all;
+  const q = typeof sp.q === "string" ? sp.q : "";
+  const found = q ? all.filter((s) => matching([s], q, (x) => [x.name, x.contactName, x.phone, x.supplies, x.notes, x.location]).length || phoneMatches(q, s.phoneE164)) : all;
+  const rows = typeFilter ? found.filter((s) => s.type === typeFilter) : found;
   const chip = (key: string, label: string, n: number) => (
     <Link
       key={key || "all"}
-      href={key ? `/procurement/suppliers?type=${key}` : "/procurement/suppliers"}
+      href={`/procurement/suppliers?${new URLSearchParams({ ...(key ? { type: key } : {}), ...(q ? { q } : {}) })}`}
       className={cn(
         "inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium",
         typeFilter === key ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground",
@@ -58,6 +65,7 @@ export default async function SuppliersPage({ searchParams }: PageProps<"/procur
           {chip("", "All", all.length)}
           {SUPPLIER_TYPES.filter((t) => counts.get(t.key)).map((t) => chip(t.key, t.label, counts.get(t.key)!))}
         </nav>
+        <ListSearch placeholder="Search name, phone or brand" />
         <SupplierDialog />
       </div>
       <div className="overflow-x-auto rounded-lg border bg-card">

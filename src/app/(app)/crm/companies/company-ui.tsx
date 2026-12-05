@@ -4,6 +4,7 @@ import { Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
+import { CountryPicker, PhoneInput, phoneOk, phoneText, phoneValue, type PhoneValue } from "@/components/phone-input";
 import { Button } from "@/components/ui/button";
 import { MentionTextarea, useMentionPeople, useMentions } from "@/components/mention-textarea";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -12,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
+import { HOME_COUNTRY } from "@/lib/countries";
 import { EMIRATES, INDUSTRIES, SOURCES } from "@/lib/sales";
 import { addCompanyNote, createCompany, createContact, deleteCompany, deleteContact, updateCompany, updateContact } from "../actions";
 import { errorText } from "@/lib/user-error";
@@ -36,8 +38,10 @@ export interface CompanyData {
   name: string;
   industry: string;
   emirate: string;
+  country: string;
   website: string;
   phone: string;
+  email: string;
   tradeLicenseNo: string;
   trn: string;
   address: string;
@@ -45,7 +49,7 @@ export interface CompanyData {
   notes: string;
 }
 
-const blankCompany: CompanyData = { name: "", industry: "", emirate: "", website: "", phone: "", tradeLicenseNo: "", trn: "", address: "", source: "", notes: "" };
+const blankCompany: CompanyData = { name: "", industry: "", emirate: "", country: HOME_COUNTRY, website: "", phone: "", email: "", tradeLicenseNo: "", trn: "", address: "", source: "", notes: "" };
 
 function Select({ id, label, value, onChange, options }: { id: string; label: string; value: string; onChange: (v: string) => void; options: readonly string[] }) {
   return (
@@ -67,15 +71,29 @@ function Select({ id, label, value, onChange, options }: { id: string; label: st
 export function CompanyDialog({ company, trigger }: { company?: CompanyData; trigger: React.ReactElement }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [f, setF] = useState<CompanyData>(company ?? blankCompany);
+  const start = () => {
+    const c = company ?? blankCompany;
+    return { ...c, country: c.country || (c.emirate === "Outside UAE" ? "" : HOME_COUNTRY) };
+  };
+  const [f, setF] = useState<CompanyData>(start);
+  const [phone, setPhone] = useState<PhoneValue>(() => phoneValue(company?.phone, start().country || HOME_COUNTRY));
+  // the phone follows the country until someone picks its code by hand (or it already has a number)
+  const [phoneCountryPicked, setPhoneCountryPicked] = useState(!!company?.phone);
   const [pending, run] = useRun();
   const set = (k: keyof CompanyData) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
+  const uae = f.country === "AE";
+  const can = f.name.trim().length >= 2 && !!f.country && phoneOk(phone);
   return (
     <Dialog
       open={open}
       onOpenChange={(o) => {
         setOpen(o);
-        if (o) setF(company ?? blankCompany);
+        if (o) {
+          const s = start();
+          setF(s);
+          setPhone(phoneValue(company?.phone, s.country || HOME_COUNTRY));
+          setPhoneCountryPicked(!!company?.phone);
+        }
       }}
     >
       <DialogTrigger render={trigger} />
@@ -88,7 +106,8 @@ export function CompanyDialog({ company, trigger }: { company?: CompanyData; tri
           className="grid gap-3"
           onSubmit={(e) => {
             e.preventDefault();
-            const { id, ...data } = f;
+            const { id, ...rest } = f;
+            const data = { ...rest, phone: phoneText(phone), emirate: uae ? f.emirate : "" };
             run(
               async () => {
                 if (company?.id) await updateCompany(company.id, data);
@@ -109,14 +128,37 @@ export function CompanyDialog({ company, trigger }: { company?: CompanyData; tri
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <Select id="co-ind" label="Industry" value={f.industry} onChange={(v) => setF({ ...f, industry: v })} options={INDUSTRIES} />
-            <Select id="co-em" label="Emirate" value={f.emirate} onChange={(v) => setF({ ...f, emirate: v })} options={EMIRATES} />
+            <div className="grid gap-1.5">
+              <Label htmlFor="co-country">Country</Label>
+              <CountryPicker
+                id="co-country"
+                value={f.country}
+                onChange={(c) => {
+                  setF({ ...f, country: c });
+                  if (!phoneCountryPicked) setPhone({ ...phone, country: c });
+                }}
+              />
+            </div>
+            {uae ? <Select id="co-em" label="Emirate" value={f.emirate} onChange={(v) => setF({ ...f, emirate: v })} options={EMIRATES.filter((e) => e !== "Outside UAE")} /> : <div className="hidden sm:block" />}
+            <div className="grid gap-1.5">
+              <Label htmlFor="co-phone">Main phone / WhatsApp</Label>
+              <PhoneInput
+                id="co-phone"
+                required
+                value={phone}
+                onChange={(v) => {
+                  if (v.country !== phone.country) setPhoneCountryPicked(true);
+                  setPhone(v);
+                }}
+              />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="co-email">Email</Label>
+              <Input id="co-email" type="email" value={f.email} onChange={set("email")} maxLength={200} placeholder="accounts@example.ae" />
+            </div>
             <div className="grid gap-1.5">
               <Label htmlFor="co-web">Website</Label>
               <Input id="co-web" value={f.website} onChange={set("website")} placeholder="www.example.ae" />
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="co-phone">Main phone</Label>
-              <Input id="co-phone" value={f.phone} onChange={set("phone")} />
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="co-lic">Trade licence no.</Label>
@@ -136,7 +178,7 @@ export function CompanyDialog({ company, trigger }: { company?: CompanyData; tri
             <Label htmlFor="co-notes">Notes</Label>
             <Textarea id="co-notes" value={f.notes} onChange={set("notes")} />
           </div>
-          <Button type="submit" pending={pending} disabled={f.name.trim().length < 2}>
+          <Button type="submit" data-dialog-save pending={pending} disabled={!can} title={can ? undefined : "Enter the name, the country and a valid phone number"}>
             {company ? "Save" : "Add company"}
           </Button>
         </form>

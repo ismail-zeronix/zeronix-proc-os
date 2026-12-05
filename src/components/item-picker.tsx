@@ -17,9 +17,10 @@ export type { PickedItem };
 /**
  * The item button at the start of a document line: search the item list by SKU, part number, name or brand and pick
  * one; the line takes its name, price, unit and VAT code (the form decides which). Typing a line by hand still works.
- * `kind` is what a quick "add as new item" makes.
+ * `kind` is what a quick "add as new item" makes; `allowNew` false leaves that out (an invoice sells existing items
+ * only while selling short is blocked). With `text` the button is a full-width "search items" box instead of an icon.
  */
-export function ItemPickButton({ onPick, kind = "goods", label = "Pick an item" }: { onPick: (item: PickedItem) => void; kind?: "goods" | "service"; label?: string }) {
+export function ItemPickButton({ onPick, kind = "goods", label = "Pick an item", allowNew = true, text }: { onPick: (item: PickedItem) => void; kind?: "goods" | "service"; label?: string; allowNew?: boolean; text?: string }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [debounced, setDebounced] = useState("");
@@ -50,9 +51,15 @@ export function ItemPickButton({ onPick, kind = "goods", label = "Pick an item" 
         setOpen(o);
       }}
     >
-      <PopoverTrigger render={<Button type="button" variant="ghost" size="icon-sm" aria-label={label} title={label} />}>
-        <Package />
-      </PopoverTrigger>
+      {text ? (
+        <PopoverTrigger render={<Button type="button" variant="outline" className="w-full min-w-0 justify-start font-normal text-muted-foreground" aria-label={label} />}>
+          <Package /> <span className="truncate">{text}</span>
+        </PopoverTrigger>
+      ) : (
+        <PopoverTrigger render={<Button type="button" variant="ghost" size="icon-sm" aria-label={label} title={label} />}>
+          <Package />
+        </PopoverTrigger>
+      )}
       <PopoverContent align="start" className="w-80 p-2">
         <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="SKU, part number or name…" autoComplete="off" aria-label="Search items" />
         <div className="mt-1 grid max-h-72 overflow-y-auto">
@@ -68,7 +75,7 @@ export function ItemPickButton({ onPick, kind = "goods", label = "Pick an item" 
             </button>
           ))}
           {debounced && hits.data && !items.length && <p className="px-2 py-1.5 text-xs text-muted-foreground">No item matches “{debounced}”.</p>}
-          {debounced.length >= 2 && hits.data && !items.some((i) => i.name.toLowerCase() === debounced.toLowerCase()) && (
+          {allowNew && debounced.length >= 2 && hits.data && !items.some((i) => i.name.toLowerCase() === debounced.toLowerCase()) && (
             <Button
               type="button"
               variant="ghost"

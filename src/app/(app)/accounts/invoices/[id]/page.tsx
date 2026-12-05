@@ -28,6 +28,7 @@ import { longDay, money, round2 } from "@/lib/quotation";
 import { brandFor } from "@/lib/seller";
 import { quoteBrand } from "@/lib/quote-view";
 import { FitWidth } from "@/components/fit-width";
+import { invoiceDealOf } from "@/lib/invoice-deal";
 
 export async function generateMetadata({ params }: PageProps<"/accounts/invoices/[id]">) {
   const inv = await getInvoice(Number((await params).id)).catch(() => null);
@@ -47,7 +48,7 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
   const orgId = await currentOrgId();
   const isAdmin = user.role === "admin";
   const editable = inv.status !== "cancelled" && !opening;
-  const [brand, doc, files, advances, costs, accounts, soldCost, noteStock, changes] = await Promise.all([
+  const [brand, doc, files, advances, costs, accounts, soldCost, noteStock, changes, deal] = await Promise.all([
     quoteBrand().then((b) => brandFor(b, inv.sellerSnapshot)),
     invoiceDoc(inv),
     canFiles ? listFiles(financeViewerOf(access), { relatedType: "invoice", relatedId: inv.id, finance: true }) : Promise.resolve([]),
@@ -57,6 +58,7 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
     opening ? Promise.resolve(0) : withOrg(orgId, (tx) => soldCostOf(tx, orgId, inv.id)),
     opening || !access.trader ? Promise.resolve({}) : noteStockLines(orgId, "invoice", inv.id),
     docChangeState("invoice", inv.id, user.id),
+    invoiceDealOf(inv.dealId),
   ]);
   const sp = await searchParams;
   const notes = inv.credits.length ? await notesEditState("credit_note", inv.id, inv.status !== "cancelled", user.id) : {};
@@ -146,6 +148,30 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
           )}
         </section>
         <aside className="grid gap-3">
+          {!opening && (
+            <section className="rounded-xl border bg-card" aria-label="Sale">
+              <h2 className="flex items-center gap-2 border-b px-3 py-2 text-sm font-medium">
+                <span className="shrink-0">{deal?.kind === "project" ? "Project invoice" : "Product sale"}</span>
+                {deal && (
+                  <Link href={deal.kind === "project" ? `/accounts/projects/${deal.id}` : `/crm/deals/${deal.id}`} className="ml-auto min-w-0 truncate text-xs font-normal text-primary hover:underline" title={deal.title}>
+                    {deal.projectNumber ? `${deal.projectNumber} · ` : ""}
+                    {deal.title}
+                  </Link>
+                )}
+              </h2>
+              <ul className="divide-y text-sm">
+                {inv.lines.map((l) => (
+                  <li key={l.id} className="flex items-center gap-2 px-3 py-1.5">
+                    <span className={`shrink-0 rounded px-1.5 text-[11px] font-medium ${l.lineKind === "service" ? "bg-violet-500/10 text-violet-700 dark:text-violet-300" : "bg-sky-500/10 text-sky-700 dark:text-sky-300"}`}>{l.lineKind === "service" ? "Service" : "Product"}</span>
+                    <span className="min-w-0 flex-1 truncate" title={l.description}>
+                      {l.description.split("\n")[0]}
+                    </span>
+                    <span className="shrink-0 tabular-nums text-muted-foreground">{money(round2(l.qty * l.unitPrice))}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <section className="rounded-xl border bg-card">
             <h2 className="border-b px-3 py-2 text-sm font-medium">Payments</h2>
             {inv.payments.length ? (

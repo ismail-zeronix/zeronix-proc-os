@@ -42,7 +42,7 @@ export default async function CompanyPage({ params }: PageProps<"/crm/companies/
           <Plus /> Deal
         </Button>
         <CompanyDialog
-          company={{ id: c.id, name: c.name, industry: c.industry, emirate: c.emirate, website: c.website, phone: c.phone, tradeLicenseNo: c.tradeLicenseNo, trn: c.trn, address: c.address, source: c.source, notes: c.notes }}
+          company={{ id: c.id, name: c.name, industry: c.industry, emirate: c.emirate, country: c.country, website: c.website, phone: c.phone, email: c.email, tradeLicenseNo: c.tradeLicenseNo, trn: c.trn, address: c.address, source: c.source, notes: c.notes }}
           trigger={
             <Button variant="ghost" size="icon-sm" aria-label="Edit company" title="Edit company">
               <Pencil />
