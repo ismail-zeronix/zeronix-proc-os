@@ -10,6 +10,7 @@ import { SITE_URL } from "@/lib/defaults";
 import { formatPrice } from "@/lib/price";
 import { VC_NAMES, VC_PARENT, VC_SUBS } from "@/lib/seo-categories";
 import { EMIRATE_PAGES, emiratePage } from "@/lib/seo-emirates";
+import { fitTitle } from "@/lib/seo";
 
 export const revalidate = 600;
 export const dynamicParams = false;
@@ -21,8 +22,19 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: PageProps<"/video-conferencing/[place]">): Promise<Metadata> {
   const e = emiratePage((await params).place);
   if (!e) return {};
-  return { title: e.title, description: e.description, alternates: { canonical: `/video-conferencing/${e.slug}` } };
+  return { title: fitTitle(e.title), description: e.description, alternates: { canonical: `/video-conferencing/${e.slug}` } };
 }
+
+/**
+ * The four kinds of room system people search for with a place name (Search Console, 2026-12-06: "conference room video
+ * system", "meeting room control system", "wireless presentation system", "room scheduling display").
+ */
+const SYSTEMS = [
+  { name: "Conference room video systems", text: "A camera, microphones and speakers sized to the room: a video bar for small rooms, PTZ or speaker-tracking cameras with table or ceiling microphones for boardrooms." },
+  { name: "Meeting room control systems", text: "A touch panel on the table to start, join and end meetings in one tap, so nobody needs a keyboard or IT help." },
+  { name: "Wireless presentation (BYOD) systems", text: "A button or app that shares a laptop screen to the display without cables or joining your network, for staff and visitors." },
+  { name: "Room scheduling displays", text: "A panel outside the door that shows whether the room is free and lets people book it on the spot." },
+];
 
 /**
  * Video conferencing per emirate ("video conferencing systems Dubai"): its own headline, intro and questions
@@ -57,6 +69,17 @@ export default async function EmirateVcPage({ params }: PageProps<"/video-confer
         }
       />
       <BuyingLead paragraphs={e.intro.slice(1)} />
+      <section className="container-site py-4 sm:py-6">
+        <h2 className="text-h2">Meeting room systems we supply in {e.place}</h2>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          {SYSTEMS.map((x) => (
+            <div key={x.name} className="rounded-card border border-line/70 bg-panel p-4">
+              <h3 className="font-semibold">{x.name}</h3>
+              <p className="mt-1 text-sm text-muted-ink">{x.text}</p>
+            </div>
+          ))}
+        </div>
+      </section>
       <section className="container-site grid gap-4 py-4 sm:py-6 lg:grid-cols-2">
         <div className="rounded-card border border-line/70 bg-panel p-4 sm:p-6">
           <h2 className="text-h2">Meeting rooms we equip in {e.place}</h2>

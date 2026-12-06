@@ -16,6 +16,8 @@ export async function generateMetadata({ params }: PageProps<"/brands/[slug]">):
     title: `${b.name} business IT in Dubai, UAE`,
     description: `${b.name} business laptops, desktops and more in Dubai with Middle East part numbers, local warranty, VAT invoice and B2B pricing.`.slice(0, 155),
     alternates: { canonical: `/brands/${b.slug}` },
+    // a brand with no products on the site yet stays out of search (SEO, 2026-12-06)
+    ...(b.products.length ? {} : { robots: { index: false, follow: true } }),
   };
 }
 

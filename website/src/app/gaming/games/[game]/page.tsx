@@ -4,6 +4,7 @@ import { gameFaq, GamePageView } from "@/components/gaming/game-page";
 import { getSettings } from "@/lib/api";
 import { GAMES, gameBySlug } from "@/lib/gaming";
 import { loadBuilds } from "@/lib/gaming-data";
+import { fitTitle } from "@/lib/seo";
 
 export const revalidate = 600;
 
@@ -15,7 +16,7 @@ export async function generateMetadata({ params }: PageProps<"/gaming/games/[gam
   const g = gameBySlug((await params).game);
   if (!g) return {};
   return {
-    title: { absolute: `${g.title} PC Requirements & Best Gaming PC in UAE | Zeronix Tech` },
+    title: fitTitle(`${g.title} PC Requirements & Gaming PCs in UAE`),
     description: `What ${g.title} needs from your processor, graphics card and RAM, with the estimated FPS of every Zeronix Custom PC at 1080p, 1440p and 4K.`,
     alternates: { canonical: `/gaming/games/${g.slug}` },
   };

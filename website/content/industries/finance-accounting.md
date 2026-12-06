@@ -60,7 +60,7 @@ Accounting work is screen-heavy and deadline-driven. Spreadsheets with hundreds 
 | Auditors | Light 14" laptop | Battery, weight, encryption |
 | Payroll and AP/AR | Compact desktop + scanner | Two screens, bilingual keyboard |
 
-Finance teams often standardise on the [HP EliteBook 840 G11](/products/laptops/hp-elitebook-840-g11) or [Lenovo ThinkPad T14 Gen 5](/products/laptops/lenovo-thinkpad-t14-gen-5) for managers and auditors, the [HP ProBook 440 G11](/products/laptops/hp-probook-440-g11) where budget matters, and a mini PC such as the [Dell Pro Micro](/products/desktops/dell-pro-micro-qcm1250-desktop-computer-qcm1250) for desk-based accountants.
+Finance teams often standardise on the [HP EliteBook 840 G11](/products/laptops/hp-elitebook-840-g11-a6sz5ut) or Lenovo ThinkPad T14 Gen 5 for managers and auditors, the [HP ProBook 440 G11](/products/laptops/hp-probook-440-g11) where budget matters, and a mini PC such as the Dell Pro Micro for desk-based accountants.
 
 ## Specs that matter
 

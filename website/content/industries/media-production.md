@@ -60,7 +60,7 @@ Editing and 3D need specific components. The **GPU** accelerates playback, effec
 | Producers and on-set | Mobile workstation or MacBook | Portability, external storage |
 | Social and content teams | Powerful [laptop](/products/laptops) | Colour-accurate screen |
 
-Teams often pair the [Lenovo ThinkStation P3 Tower Gen 2](/products/workstations/lenovo-thinkstation-p3-tower-gen-2) for editing bays with the [MacBook Air 13 (M5)](/products/laptops/apple-macbook-air-13-m5) for producers and social teams, or a mobile workstation such as the [Dell Pro Max 16](/products/workstations/dell-pro-max-16) for on-set edits.
+Teams often pair the [Lenovo ThinkStation P3 Tower Gen 2](/products/workstations/lenovo-thinkstation-p3-tower-gen-2) for editing bays with the MacBook Air 13 (M5) for producers and social teams, or a mobile workstation such as the Dell Pro Max 16 for on-set edits.
 
 ## Sizing for your software
 

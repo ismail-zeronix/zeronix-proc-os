@@ -60,7 +60,7 @@ Consumer gaming PCs look attractive on paper: strong graphics for the price. But
 | Interior and graphic designers | Workstation + colour monitor | Wide-gamut, calibrated [monitor](/products/monitors) |
 | Admin and project management | Business [desktop](/products/desktops) or [laptop](/products/laptops) | Reliable, easy to manage |
 
-Studio favourites include the [Lenovo ThinkStation P3 Tower Gen 2](/products/workstations/lenovo-thinkstation-p3-tower-gen-2) for modellers, and the [Lenovo ThinkPad P16s Gen 3](/products/workstations/lenovo-thinkpad-p16s-gen-3) or [Dell Pro Max 16](/products/workstations/dell-pro-max-16) for architects who present and work on site.
+Studio favourites include the [Lenovo ThinkStation P3 Tower Gen 2](/products/workstations/lenovo-thinkstation-p3-tower-gen-2) for modellers, and the Lenovo ThinkPad P16s Gen 3 or Dell Pro Max 16 for architects who present and work on site.
 
 ## Sizing a workstation for your software
 

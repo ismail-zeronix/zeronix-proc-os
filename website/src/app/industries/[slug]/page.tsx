@@ -8,6 +8,7 @@ import { CtaStrip, Faq, JsonLd, PageHero, ProductGrid, quoteLink } from "@/compo
 import { ChipLinks } from "@/components/catalog/seo-blocks";
 import { getIndustries, getIndustry, getPosts, getSettings } from "@/lib/api";
 import { SITE_URL } from "@/lib/defaults";
+import { fitTitle } from "@/lib/seo";
 
 export const revalidate = 600;
 
@@ -17,7 +18,7 @@ export async function generateMetadata({ params }: PageProps<"/industries/[slug]
   const x = await getIndustry((await params).slug);
   if (!x) return {};
   return {
-    title: x.seo.title || `${x.heroTitle || `IT for ${x.name}`} in the UAE`,
+    title: fitTitle(x.seo.title || `${x.heroTitle || `IT for ${x.name}`} in the UAE`),
     description: x.seo.description || x.summary,
     alternates: { canonical: `/industries/${x.slug}` },
   };

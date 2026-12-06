@@ -19,12 +19,22 @@ export async function knownPaths(): Promise<Set<string>> {
   // video conferencing pages per emirate (website/src/lib/seo-emirates.ts)
   for (const p of ["/wholesale", "/export", "/gaming", "/search", "/compare"]) set.add(p);
   for (const e of ["uae", "dubai", "abu-dhabi", "sharjah", "ajman", "ras-al-khaimah", "fujairah"]) set.add(`/video-conferencing/${e}`);
+  // published only: a link to a draft product or post shows "not found" to visitors (2026-12-06: six industry pages
+  // linked to products that were never published, and this check let them through)
+  const I = siteSchema.siteIndustries;
+  const C = siteSchema.siteCategories;
+  const P = siteSchema.siteProducts;
+  const B = siteSchema.siteBrands;
   const [ind, cats, prods, brands, posts] = await Promise.all([
-    siteDb.select({ slug: siteSchema.siteIndustries.slug }).from(siteSchema.siteIndustries),
-    siteDb.select({ slug: siteSchema.siteCategories.slug }).from(siteSchema.siteCategories),
-    siteDb.select({ slug: siteSchema.siteProducts.slug, cat: siteSchema.siteCategories.slug }).from(siteSchema.siteProducts).innerJoin(siteSchema.siteCategories, eq(siteSchema.siteCategories.id, siteSchema.siteProducts.categoryId)),
-    siteDb.select({ slug: siteSchema.siteBrands.slug }).from(siteSchema.siteBrands),
-    siteDb.select({ slug: S.slug, type: S.type }).from(S),
+    siteDb.select({ slug: I.slug }).from(I).where(eq(I.status, "published")),
+    siteDb.select({ slug: C.slug }).from(C).where(eq(C.status, "published")),
+    siteDb
+      .select({ slug: P.slug, cat: C.slug })
+      .from(P)
+      .innerJoin(C, and(eq(C.id, P.categoryId), eq(C.status, "published")))
+      .where(eq(P.status, "published")),
+    siteDb.select({ slug: B.slug }).from(B).where(eq(B.status, "published")),
+    siteDb.select({ slug: S.slug, type: S.type }).from(S).where(eq(S.status, "published")),
   ]);
   for (const x of ind) set.add(`/industries/${x.slug}`);
   for (const x of cats) set.add(`/products/${x.slug}`);

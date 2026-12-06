@@ -60,7 +60,7 @@ Education devices face harder use than office machines and are managed by smalle
 | STEM, media and CAD labs | Higher-spec desktop or [workstation](/products/workstations) | GPU and memory for the software |
 | Admin and finance | Business desktop + 2 screens | Reliability, school information system |
 
-The [Lenovo ThinkPad T14 Gen 5](/products/laptops/lenovo-thinkpad-t14-gen-5) and [HP ProBook 440 G11](/products/laptops/hp-probook-440-g11) are popular teacher laptops, and compact desktops such as the [Lenovo ThinkCentre M70q Gen 5](/products/desktops/lenovo-thinkcentre-m70q-gen-5) save space in labs and offices.
+The Lenovo ThinkPad T14 Gen 5 and [HP ProBook 440 G11](/products/laptops/hp-probook-440-g11) are popular teacher laptops, and compact desktops such as the [Lenovo ThinkCentre M70q Gen 5](/products/desktops/lenovo-thinkcentre-m70q-gen-5) save space in labs and offices.
 
 ## Specs that matter for schools
 

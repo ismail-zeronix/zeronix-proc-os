@@ -60,7 +60,7 @@ Most problems come from buying per project. Each site buys whatever is in stock,
 | Quantity surveyors | [Desktop](/products/desktops) + 2–3 screens | Take-offs and BOQs side by side |
 | Site office | Compact desktop | Quiet, small, easy to move |
 
-Popular picks include the [Dell Pro Max 16](/products/workstations/dell-pro-max-16) and [Lenovo ThinkPad P16s Gen 3](/products/workstations/lenovo-thinkpad-p16s-gen-3) mobile workstations for engineers who split time between office and site, and the [Dell Pro Micro](/products/desktops/dell-pro-micro-qcm1250-desktop-computer-qcm1250) mini desktop for site cabins.
+Popular picks include the Dell Pro Max 16 and Lenovo ThinkPad P16s Gen 3 mobile workstations for engineers who split time between office and site, and the Dell Pro Micro mini desktop for site cabins.
 
 ## Specs that matter on site
 

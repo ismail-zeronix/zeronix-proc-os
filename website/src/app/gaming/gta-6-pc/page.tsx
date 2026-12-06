@@ -3,6 +3,7 @@ import { gameFaq, GamePageView, type SpecRow } from "@/components/gaming/game-pa
 import { getSettings } from "@/lib/api";
 import { GTA6 } from "@/lib/gaming";
 import { loadBuilds } from "@/lib/gaming-data";
+import { fitTitle } from "@/lib/seo";
 
 export const revalidate = 600;
 
@@ -12,7 +13,7 @@ export const revalidate = 600;
  * 2026-11-22; reports point to early 2027 for the PC release). Update GAMES in lib/gaming.ts when they do.
  */
 export const metadata: Metadata = {
-  title: { absolute: "GTA 6 PC Requirements & GTA VI Ready Gaming PCs in UAE | Zeronix Tech" },
+  title: fitTitle("GTA 6 PC Requirements & GTA VI Ready Gaming PCs in UAE"),
   description: "Predicted GTA 6 PC requirements for 1080p, 1440p and 4K, the estimated FPS of every Zeronix Custom PC, and the build we recommend. Delivered across the UAE.",
   alternates: { canonical: "/gaming/gta-6-pc" },
 };

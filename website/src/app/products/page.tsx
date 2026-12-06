@@ -4,11 +4,12 @@ import { ChevronRight } from "lucide-react";
 import { CategoryGlyph } from "@/components/home/category-icons";
 import { CtaStrip, PageHero, quoteLink } from "@/components/catalog/page-parts";
 import { getCategories, getSettings } from "@/lib/api";
+import { fitTitle } from "@/lib/seo";
 
 export const revalidate = 600;
 
 export const metadata: Metadata = {
-  title: "Business laptops, desktops, workstations and servers",
+  title: fitTitle("Business laptops, desktops, workstations and servers"),
   description: "Business-grade IT in stock in the UAE: business laptops, desktops, certified workstations and servers with local warranty and B2B pricing.",
   alternates: { canonical: "/products" },
 };

@@ -62,7 +62,7 @@ The fix is simple: choose one laptop for people on the move, one desktop for peo
 | Marketing and listings | High-memory laptop or [workstation](/products/workstations) | Colour-accurate screen, 32 GB memory |
 | Reception | Small desktop or all-in-one | Tidy desk, quiet, always on |
 
-For agents, popular choices are the [HP EliteBook 840 G11](/products/laptops/hp-elitebook-840-g11), the [Lenovo ThinkPad X1 Carbon Gen 13](/products/laptops/lenovo-thinkpad-x1-carbon-gen-13) and the [MacBook Air 13 (M5)](/products/laptops/apple-macbook-air-13-m5). For admin desks, a mini PC such as the [Dell Pro Micro](/products/desktops/dell-pro-micro-qcm1250-desktop-computer-qcm1250) mounts behind the monitor and keeps the counter clear.
+For agents, popular choices are the [HP EliteBook 840 G11](/products/laptops/hp-elitebook-840-g11-a6sz5ut), the [Lenovo ThinkPad X1 Carbon Gen 13](/products/laptops/lenovo-thinkpad-x1-carbon-gen-13) and the MacBook Air 13 (M5). For admin desks, a mini PC such as the Dell Pro Micro mounts behind the monitor and keeps the counter clear.
 
 ## Specs that matter for agents
 

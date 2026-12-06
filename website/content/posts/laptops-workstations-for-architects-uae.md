@@ -98,7 +98,7 @@ Screen space saves more time than most upgrades. Two 27-inch monitors at 2560x14
 
 - **Project architects (6):** mobile workstations with 32 GB of RAM and an 8 GB RTX GPU, a Thunderbolt dock and two 27-inch monitors at the desk.
 - **BIM coordinator and visualiser (2):** tower workstations with 64–128 GB of RAM and a stronger RTX GPU.
-- **Admin and accounts (2):** standard business laptops such as the [ThinkPad T14 Gen 5](/products/laptops/lenovo-thinkpad-t14-gen-5).
+- **Admin and accounts (2):** standard business laptops such as the ThinkPad T14 Gen 5.
 - **Shared:** a file server or cloud workspace for central models, a UPS for the towers, and a large-format plotter.
 
 ## UAE buying notes
