@@ -1,9 +1,9 @@
 "use client";
 
-import { ImageDown, PauseCircle, RotateCw } from "lucide-react";
+import { ImageDown, MousePointerClick, PauseCircle, RotateCw } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { nextLook, type PictureQueueStatus } from "@/lib/website/picture-queue-core";
@@ -38,34 +38,35 @@ export function PictureProgress({ initial }: { initial: PictureQueueStatus }) {
 
   const active = s.waiting > 0;
   const [failures, setFailures] = useState(0);
+
+  /** One question to the server; news (a product done, e.g. sent by the picture helper) refreshes the table too. */
+  const lookOnce = useCallback(async () => {
+    const res = await pictureQueueAction().catch(() => null);
+    setNow(Date.now());
+    if (!res || res.error !== undefined) return void setFailures((f) => f + 1);
+    setFailures(0);
+    setS(res.value);
+    const key = `${res.value.done}/${res.value.failed}/${res.value.waiting}`;
+    if (key !== seen.current) {
+      seen.current = key;
+      router.refresh();
+    }
+  }, [router]);
+
+  // the next look while the queue moves; a hidden tab asks nothing (the look on return below takes over)
   useEffect(() => {
     const delay = failures ? Math.min(30_000 * failures, 5 * 60_000) : nextLook(s, Date.now());
     if (delay === null) return; // paused or nothing waiting: quiet until Retry or a reload
-    let stopped = false;
-    const look = async () => {
-      if (stopped) return;
-      // a hidden tab asks nothing; it looks once when it is shown again
-      if (document.hidden) return void document.addEventListener("visibilitychange", look, { once: true });
-      const res = await pictureQueueAction().catch(() => null);
-      if (stopped) return;
-      setNow(Date.now());
-      if (!res || res.error !== undefined) return void setFailures((f) => f + 1);
-      setFailures(0);
-      setS(res.value);
-      // a product finished: the table's Pictures column follows
-      const key = `${res.value.done}/${res.value.failed}/${res.value.waiting}`;
-      if (key !== seen.current) {
-        seen.current = key;
-        router.refresh();
-      }
-    };
-    const t = setTimeout(look, delay);
-    return () => {
-      stopped = true;
-      clearTimeout(t);
-      document.removeEventListener("visibilitychange", look);
-    };
-  }, [s, failures, router]);
+    const t = setTimeout(() => !document.hidden && void lookOnce(), delay);
+    return () => clearTimeout(t);
+  }, [s, failures, lookOnce]);
+
+  // back on this tab (for example after sending pictures with the picture helper): one look, even while paused
+  useEffect(() => {
+    const onShow = () => !document.hidden && void lookOnce();
+    document.addEventListener("visibilitychange", onShow);
+    return () => document.removeEventListener("visibilitychange", onShow);
+  }, [lookOnce]);
 
   const paused = s.pausedUntil && Date.parse(s.pausedUntil) > now ? s.pausedUntil : null;
   if (!active && !s.failedAll) return null;
@@ -114,6 +115,11 @@ export function PictureProgress({ initial }: { initial: PictureQueueStatus }) {
           </span>
         )}
         <span className="order-last w-full min-w-0 truncate text-muted-foreground sm:order-none sm:w-auto sm:flex-1">{line}</span>
+        {(s.failedAll > 0 || paused) && (
+          <Button size="xs" variant="outline" nativeButton={false} render={<Link href="/website/products/helper" />} title="The shop refuses our server: send the pictures from the shop page in your own browser">
+            <MousePointerClick /> Use your browser instead
+          </Button>
+        )}
         {(s.failedAll > 0 || paused) && (
           <Button size="xs" variant="outline" onClick={retry} disabled={pending} title={paused ? "Lift the pause and try now. If the shop still refuses, the queue pauses again, for longer." : "Put the failed products back in the queue"}>
             <RotateCw className={pending ? "animate-spin" : ""} /> {s.failedAll ? `Retry ${s.failedAll} failed` : "Retry now"}
