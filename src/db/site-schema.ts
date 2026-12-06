@@ -479,6 +479,7 @@ export const siteKeywordRanks = pgTable(
 /**
  * Pictures waiting to be fetched for an imported product (Website › Products › Import listing): the listing's product
  * page is read by the worker, its gallery pictures are saved under our own names and set on the product.
+ * "fetching" is the one product the worker is on right now (picture-queue.ts); the queue's pause lives in site_settings.
  */
 export const sitePictureQueue = pgTable(
   "site_picture_queue",
@@ -487,9 +488,16 @@ export const sitePictureQueue = pgTable(
       .primaryKey()
       .references(() => siteProducts.id, { onDelete: "cascade" }),
     pageUrl: text("page_url").notNull(),
-    status: text("status", { enum: ["queued", "done", "failed"] }).notNull().default("queued"),
+    status: text("status", { enum: ["queued", "fetching", "done", "failed"] }).notNull().default("queued"),
+    /** Pictures saved so far (while fetching) or in all (done). */
     pictures: integer("pictures").notNull().default(0),
+    /** Pictures found on the product page (at most MAX_PICTURES), for "picture 2 of 4". */
+    found: integer("found").notNull().default(0),
+    /** Failed tries (network errors, server errors); the shop refusing us does not count. */
+    attempts: integer("attempts").notNull().default(0),
     error: text("error").notNull().default(""),
+    /** When it was (re)queued: the progress bar's run starts at the oldest one still waiting. */
+    queuedAt: timestamp("queued_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("site_picture_queue_status_idx").on(t.status, t.updatedAt)],

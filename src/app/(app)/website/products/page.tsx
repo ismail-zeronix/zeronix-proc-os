@@ -9,7 +9,9 @@ import { getStore } from "@/lib/website/store";
 import { ProductBulkActions, ProductFilters } from "../bulk-actions";
 import { DataTable } from "@/components/data-table";
 import { StatusBadge } from "../status-badge";
+import { pictureQueueStatus } from "@/lib/website/picture-queue";
 import { ListingImport } from "./listing-import";
+import { PictureProgress } from "./picture-progress";
 import { ProductUpload } from "./product-upload";
 import { LIST_PAGE } from "@/components/list-page";
 
@@ -28,7 +30,7 @@ export default async function ProductsPage({ searchParams }: PageProps<"/website
     status: STATUSES.find((s) => s === one(sp.status)),
     categoryId: category !== "" && Number.isInteger(Number(category)) && Number(category) >= 0 ? Number(category) : undefined,
   };
-  const [{ rows, total }, store, categories] = await Promise.all([listProducts({ ...filter, page, pageSize: PAGE_SIZE }), getStore(), listCategories()]);
+  const [{ rows, total }, store, categories, pictures] = await Promise.all([listProducts({ ...filter, page, pageSize: PAGE_SIZE }), getStore(), listCategories(), pictureQueueStatus()]);
   const categoryOptions = categories.map((c) => ({ id: c.id, name: c.name }));
 
   return (
@@ -44,6 +46,7 @@ export default async function ProductsPage({ searchParams }: PageProps<"/website
         </Button>
       </div>
       <ProductFilters categories={categoryOptions} />
+      <PictureProgress key={`${pictures.done}-${pictures.failed}-${pictures.waiting}-${pictures.failedAll}-${pictures.pausedUntil}`} initial={pictures} />
       <DataTable
         noun="product"
         total={total}
@@ -83,9 +86,13 @@ export default async function ProductsPage({ searchParams }: PageProps<"/website
               <span key="i" className="tabular-nums">
                 {r.images}
               </span>
-            ) : r.pictureStatus === "queued" ? (
-              <span key="i" className="text-muted-foreground" title={r.pictureError || "The worker fetches them within a few minutes"}>
+            ) : r.pictureStatus === "fetching" ? (
+              <span key="i" className="animate-pulse text-muted-foreground">
                 Fetching…
+              </span>
+            ) : r.pictureStatus === "queued" ? (
+              <span key="i" className="text-muted-foreground" title={r.pictureError || "Waiting its turn in the picture queue (see the bar above the list)"}>
+                Queued
               </span>
             ) : r.pictureStatus === "failed" ? (
               <span key="i" className="text-red-700 dark:text-red-400" title={r.pictureError ?? ""}>

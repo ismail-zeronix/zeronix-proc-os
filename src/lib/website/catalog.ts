@@ -298,7 +298,7 @@ export async function listProducts(opts: ProductFilter & { page?: number; pageSi
       images: sql<number>`jsonb_array_length(${siteSchema.siteProducts.images})`,
       priceMode: siteSchema.siteProducts.priceMode,
       listPrice: siteSchema.siteProducts.listPrice,
-      pictureStatus: sql<"queued" | "done" | "failed" | null>`(select q.status from site_picture_queue q where q.product_id = ${siteSchema.siteProducts.id})`,
+      pictureStatus: sql<"queued" | "fetching" | "done" | "failed" | null>`(select q.status from site_picture_queue q where q.product_id = ${siteSchema.siteProducts.id})`,
       pictureError: sql<string | null>`(select q.error from site_picture_queue q where q.product_id = ${siteSchema.siteProducts.id})`,
       specs: sql<number>`(select count(*)::int from jsonb_object_keys(${siteSchema.siteProducts.specs}))`,
       industries: sql<number>`(select count(*)::int from site_product_links l where l.product_id = ${siteSchema.siteProducts.id})`,
@@ -518,7 +518,8 @@ async function queuePictures(productId: number, pageUrl: string): Promise<number
   await siteDb
     .insert(Q)
     .values({ productId, pageUrl })
-    .onConflictDoUpdate({ target: Q.productId, set: { pageUrl, status: "queued", error: "", updatedAt: new Date() } });
+    // the product the worker is on right now is left to finish
+    .onConflictDoUpdate({ target: Q.productId, set: { pageUrl, status: "queued", pictures: 0, found: 0, attempts: 0, error: "", queuedAt: new Date(), updatedAt: new Date() }, setWhere: sql`${Q.status} <> 'fetching'` });
   return 1;
 }
 

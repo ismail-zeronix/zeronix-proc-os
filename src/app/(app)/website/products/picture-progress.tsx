@@ -1,0 +1,118 @@
+"use client";
+
+import { ImageDown, PauseCircle, RotateCw } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import type { PictureQueueStatus } from "@/lib/website/picture-queue-core";
+import { pictureQueueAction, retryPicturesAction } from "../catalog-actions";
+
+const POLL_MS = 4000;
+
+/** "14:30 (in 2 h 5 min)" for a time ahead, in the viewer's own clock. */
+function until(iso: string, now: number): string {
+  const at = new Date(iso);
+  const min = Math.max(1, Math.round((at.getTime() - now) / 60_000));
+  const span = min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ""}`;
+  return `${at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} (in ${span})`;
+}
+
+/**
+ * The picture queue above the Products table: how many imported products have their pictures, which one the worker is
+ * on (picture 2 of 4), a pause when the shop refuses us, and Retry. Polls while products wait; quiet otherwise.
+ * The page keys it on the server's numbers, so a re-render with news (import, retry) starts it afresh.
+ */
+export function PictureProgress({ initial }: { initial: PictureQueueStatus }) {
+  const router = useRouter();
+  const [s, setS] = useState(initial);
+  const [now, setNow] = useState(() => Date.now());
+  const [pending, start] = useTransition();
+  // clock times only in the browser: the server runs on UTC, the viewer on their own time
+  const inBrowser = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
+  const seen = useRef(`${initial.done}/${initial.failed}/${initial.waiting}`);
+
+  const active = s.waiting > 0;
+  useEffect(() => {
+    if (!active) return;
+    const t = setInterval(async () => {
+      const res = await pictureQueueAction().catch(() => null);
+      setNow(Date.now());
+      if (!res || res.error !== undefined) return;
+      setS(res.value);
+      // a product finished: the table's Pictures column follows
+      const key = `${res.value.done}/${res.value.failed}/${res.value.waiting}`;
+      if (key !== seen.current) {
+        seen.current = key;
+        router.refresh();
+      }
+    }, POLL_MS);
+    return () => clearInterval(t);
+  }, [active, router]);
+
+  const paused = s.pausedUntil && Date.parse(s.pausedUntil) > now ? s.pausedUntil : null;
+  if (!active && !s.failedAll) return null;
+
+  const retry = () =>
+    start(async () => {
+      const res = await retryPicturesAction();
+      if (res.error !== undefined) return void toast.error(res.error);
+      toast.success(res.value.requeued ? `${res.value.requeued} product(s) back in the queue` : "The queue tries again within a minute");
+      router.refresh();
+    });
+
+  const finished = s.done + s.failed;
+  const pct = s.total ? Math.round((finished / s.total) * 100) : 0;
+  const next = s.nextAt && Date.parse(s.nextAt) > now ? s.nextAt : null;
+
+  let line: React.ReactNode;
+  if (!active) line = <span className="text-red-700 dark:text-red-400">{s.failedAll} product(s) could not get their pictures. Hover &ldquo;Failed&rdquo; in the list for the reason.</span>;
+  else if (s.current)
+    line = (
+      <>
+        Now:{" "}
+        <Link href={`/website/products/${s.current.productId}`} className="font-medium text-foreground hover:underline">
+          {s.current.name}
+        </Link>{" "}
+        · {s.current.found ? `picture ${Math.min(s.current.pictures + 1, s.current.found)} of ${s.current.found}` : "reading the product page"}
+      </>
+    );
+  else if (paused)
+    line = (
+      <span className="text-amber-700 dark:text-amber-500">
+        Paused{inBrowser ? ` until ${until(paused, now)}` : ""}: {s.reason || "the shop refused us"}. The queue waits instead of working around it.
+      </span>
+    );
+  else if (next) line = <>Next product {inBrowser ? `at ${until(next, now)}` : "in a few minutes"}. One product every 2–3 minutes, so the shop is never overloaded.</>;
+  else line = "Starting within a minute.";
+
+  return (
+    <div className="rounded-md border px-3 py-2 text-xs" aria-live="polite">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        {paused && !s.current ? <PauseCircle className="size-3.5 text-amber-600" /> : <ImageDown className={`size-3.5 text-muted-foreground ${s.current ? "animate-pulse" : ""}`} />}
+        {active && (
+          <span className="font-medium tabular-nums">
+            Pictures {finished} of {s.total} products
+            {s.failed ? <span className="text-red-700 dark:text-red-400"> · {s.failed} failed</span> : null}
+          </span>
+        )}
+        <span className="order-last w-full min-w-0 truncate text-muted-foreground sm:order-none sm:w-auto sm:flex-1">{line}</span>
+        {(s.failedAll > 0 || paused) && (
+          <Button size="xs" variant="outline" onClick={retry} disabled={pending} title={paused ? "Lift the pause and try now. If the shop still refuses, the queue pauses again, for longer." : "Put the failed products back in the queue"}>
+            <RotateCw className={pending ? "animate-spin" : ""} /> {s.failedAll ? `Retry ${s.failedAll} failed` : "Retry now"}
+          </Button>
+        )}
+      </div>
+      {active && (
+        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuemin={0} aria-valuemax={s.total} aria-valuenow={finished} aria-label="Pictures fetched">
+          <div className={`h-full rounded-full transition-[width] duration-500 ${paused && !s.current ? "bg-amber-500" : "bg-primary"}`} style={{ width: `${Math.max(pct, 2)}%` }} />
+        </div>
+      )}
+    </div>
+  );
+}
