@@ -27,6 +27,8 @@ import {
 import { SITE_ICONS } from "@/lib/website/contract";
 import { AVAILABILITY } from "@/lib/website/store-core";
 import type { ListingItem } from "@/lib/website/listing-import";
+import { pictureQueueStatus, retryPictureQueue } from "@/lib/website/picture-queue";
+import type { PictureQueueStatus } from "@/lib/website/picture-queue-core";
 import { revalidateSite } from "@/lib/website/revalidate";
 import type { SiteImage } from "@/lib/website/types";
 import { parseInput } from "@/lib/user-error";
@@ -208,6 +210,24 @@ export async function importListingAction(items: ListingItem[]): Promise<Result<
     });
     await done("/website/products", ["catalog", "nav"]);
     return res;
+  });
+}
+
+/** The picture queue's progress, polled by the bar above the Products table while products wait for pictures. */
+export async function pictureQueueAction(): Promise<Result<PictureQueueStatus>> {
+  return attempt(async () => {
+    await assertApp("website");
+    return pictureQueueStatus();
+  });
+}
+
+/** Retry: failed products back in the picture queue, and a pause lifted so the worker tries within a minute. */
+export async function retryPicturesAction(): Promise<Result<{ requeued: number }>> {
+  return attempt(async () => {
+    await assertApp("website");
+    const requeued = await retryPictureQueue();
+    revalidatePath("/website/products");
+    return { requeued };
   });
 }
 
