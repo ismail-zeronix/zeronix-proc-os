@@ -15,6 +15,8 @@ export async function proxy(req: NextRequest) {
   if (pathname.startsWith("/unsubscribe/") || pathname.startsWith("/api/newsletter/unsubscribe/")) return NextResponse.next();
   // the Claude connector: its sign-in metadata, registration and token endpoints, and /api/mcp, which checks its own bearer token
   if (pathname.startsWith("/.well-known/oauth-") || pathname.startsWith("/api/oauth/") || pathname === "/api/mcp") return NextResponse.next();
+  // the browser picture helper: checks its own helper key (api/website/picture-drop)
+  if (pathname === "/api/website/picture-drop") return NextResponse.next();
 
   const user = await verifySession(req.cookies.get(SESSION_COOKIE)?.value);
   const isLogin = pathname === "/login";

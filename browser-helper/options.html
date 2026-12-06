@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Zeronix picture helper</title>
+    <style>
+      body { font: 14px/1.5 system-ui, sans-serif; max-width: 560px; margin: 32px auto; padding: 0 16px; color: #0b1530; }
+      label { display: block; margin: 14px 0 4px; font-weight: 600; }
+      input[type="text"] { width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid #c8cfdd; border-radius: 8px; font: 13px ui-monospace, monospace; }
+      .choice { font-weight: 400; display: flex; gap: 6px; align-items: center; margin: 4px 0; }
+      button { margin-top: 16px; padding: 8px 16px; border: 0; border-radius: 8px; background: #0b1530; color: #fff; font: inherit; cursor: pointer; }
+      .note { color: #5b6680; font-size: 13px; }
+      #status { margin-left: 10px; color: #0a7a52; }
+    </style>
+  </head>
+  <body>
+    <h1>Zeronix picture helper</h1>
+    <p class="note">
+      On a shop product page, the helper's button sends that page's first 4 pictures to the matching product in Zeronix OS. It works only when you click it. Create your key in Website › Products › Picture helper.
+    </p>
+    <label>Portal address</label>
+    <div class="choice"><input type="radio" name="portal" value="https://zeronixos.online" id="p1" /><label for="p1" class="choice">https://zeronixos.online</label></div>
+    <div class="choice"><input type="radio" name="portal" value="http://localhost:3100" id="p2" /><label for="p2" class="choice">http://localhost:3100 (local testing)</label></div>
+    <label for="key">Helper key</label>
+    <input type="text" id="key" placeholder="zph_…" autocomplete="off" spellcheck="false" />
+    <button id="save">Save</button><span id="status"></span>
+    <script src="options.js"></script>
+  </body>
+</html>

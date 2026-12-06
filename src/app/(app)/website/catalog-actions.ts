@@ -27,6 +27,7 @@ import {
 import { SITE_ICONS } from "@/lib/website/contract";
 import { AVAILABILITY } from "@/lib/website/store-core";
 import type { ListingItem } from "@/lib/website/listing-import";
+import { createHelperKey } from "@/lib/website/picture-helper";
 import { pictureQueueStatus, retryPictureQueue } from "@/lib/website/picture-queue";
 import type { PictureQueueStatus } from "@/lib/website/picture-queue-core";
 import { revalidateSite } from "@/lib/website/revalidate";
@@ -228,6 +229,16 @@ export async function retryPicturesAction(): Promise<Result<{ requeued: number }
     const requeued = await retryPictureQueue();
     revalidatePath("/website/products");
     return { requeued };
+  });
+}
+
+/** Picture helper: a new personal key for the browser helper (shown once; the old one stops working). */
+export async function createHelperKeyAction(): Promise<Result<{ key: string }>> {
+  return attempt(async () => {
+    const me = await assertApp("website");
+    const key = await createHelperKey(me.id);
+    revalidatePath("/website/products/helper");
+    return { key };
   });
 }
 

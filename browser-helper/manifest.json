@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "Zeronix picture helper",
+  "version": "1.0.0",
+  "description": "Sends a product's pictures from the shop page you opened to Zeronix OS. Only when you click its button.",
+  "permissions": ["storage"],
+  "host_permissions": ["https://uae.microless.com/*", "https://cdn.microless.com/*", "https://zeronixos.online/*", "http://localhost:3100/*"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [{ "matches": ["https://uae.microless.com/product/*"], "js": ["content.js"], "run_at": "document_idle" }],
+  "options_page": "options.html",
+  "action": { "default_title": "Zeronix picture helper: settings" },
+  "icons": { "128": "icon.png" }
+}
