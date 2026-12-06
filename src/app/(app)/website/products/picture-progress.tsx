@@ -6,10 +6,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import type { PictureQueueStatus } from "@/lib/website/picture-queue-core";
+import { nextLook, type PictureQueueStatus } from "@/lib/website/picture-queue-core";
 import { pictureQueueAction, retryPicturesAction } from "../catalog-actions";
-
-const POLL_MS = 4000;
 
 /** "14:30 (in 2 h 5 min)" for a time ahead, in the viewer's own clock. */
 function until(iso: string, now: number): string {
@@ -21,7 +19,8 @@ function until(iso: string, now: number): string {
 
 /**
  * The picture queue above the Products table: how many imported products have their pictures, which one the worker is
- * on (picture 2 of 4), a pause when the shop refuses us, and Retry. Polls while products wait; quiet otherwise.
+ * on (picture 2 of 4), a pause when the shop refuses us, and Retry. Asks the server only while the queue is moving
+ * (nextLook); paused, finished or in a hidden tab it asks nothing.
  * The page keys it on the server's numbers, so a re-render with news (import, retry) starts it afresh.
  */
 export function PictureProgress({ initial }: { initial: PictureQueueStatus }) {
@@ -38,12 +37,20 @@ export function PictureProgress({ initial }: { initial: PictureQueueStatus }) {
   const seen = useRef(`${initial.done}/${initial.failed}/${initial.waiting}`);
 
   const active = s.waiting > 0;
+  const [failures, setFailures] = useState(0);
   useEffect(() => {
-    if (!active) return;
-    const t = setInterval(async () => {
+    const delay = failures ? Math.min(30_000 * failures, 5 * 60_000) : nextLook(s, Date.now());
+    if (delay === null) return; // paused or nothing waiting: quiet until Retry or a reload
+    let stopped = false;
+    const look = async () => {
+      if (stopped) return;
+      // a hidden tab asks nothing; it looks once when it is shown again
+      if (document.hidden) return void document.addEventListener("visibilitychange", look, { once: true });
       const res = await pictureQueueAction().catch(() => null);
+      if (stopped) return;
       setNow(Date.now());
-      if (!res || res.error !== undefined) return;
+      if (!res || res.error !== undefined) return void setFailures((f) => f + 1);
+      setFailures(0);
       setS(res.value);
       // a product finished: the table's Pictures column follows
       const key = `${res.value.done}/${res.value.failed}/${res.value.waiting}`;
@@ -51,9 +58,14 @@ export function PictureProgress({ initial }: { initial: PictureQueueStatus }) {
         seen.current = key;
         router.refresh();
       }
-    }, POLL_MS);
-    return () => clearInterval(t);
-  }, [active, router]);
+    };
+    const t = setTimeout(look, delay);
+    return () => {
+      stopped = true;
+      clearTimeout(t);
+      document.removeEventListener("visibilitychange", look);
+    };
+  }, [s, failures, router]);
 
   const paused = s.pausedUntil && Date.parse(s.pausedUntil) > now ? s.pausedUntil : null;
   if (!active && !s.failedAll) return null;

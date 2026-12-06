@@ -98,3 +98,22 @@ export interface PictureQueueStatus {
   reason: string;
   nextAt: string | null;
 }
+
+// ---------- the progress bar: how often the browser asks ----------
+
+/** While a product's pictures are downloading. */
+const BUSY_MS = 4000;
+/** Queue waiting to start (after an import or Retry) and no gap known yet. */
+const STARTING_MS = 15_000;
+
+/**
+ * When to ask the server again, or null to stop asking. Paused (the shop refused us, cooling off): stop until someone
+ * presses Retry, which re-renders the bar and starts it again. Between products: once, when the gap is over.
+ */
+export function nextLook(s: PictureQueueStatus, now: number): number | null {
+  if (!s.waiting) return null;
+  if (s.current) return BUSY_MS;
+  if (s.pausedUntil && Date.parse(s.pausedUntil) > now) return null;
+  if (s.nextAt && Date.parse(s.nextAt) > now) return Math.min(Date.parse(s.nextAt) - now + 5_000, 5 * 60_000);
+  return STARTING_MS;
+}

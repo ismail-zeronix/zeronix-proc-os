@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FIRST_PAUSE_MS, MAX_PAUSE_MS, MAX_PICTURES, judge, pauseMs, readState, retryAfterMs, withJitter } from "@/lib/website/picture-queue-core";
+import { FIRST_PAUSE_MS, MAX_PAUSE_MS, MAX_PICTURES, judge, nextLook, pauseMs, readState, retryAfterMs, withJitter } from "@/lib/website/picture-queue-core";
 import { galleryLinks } from "@/lib/website/listing-import";
 
 const h = (o: Record<string, string> = {}) => ({ get: (k: string) => o[k.toLowerCase()] ?? null });
@@ -46,6 +46,22 @@ describe("picture queue rules", () => {
   it("reads a stored state defensively", () => {
     expect(readState(undefined)).toEqual({ pausedUntil: null, reason: "", refusals: 0, nextAt: null });
     expect(readState({ pausedUntil: "2026-12-06T10:00:00.000Z", reason: "x", refusals: 2, nextAt: "nope" })).toEqual({ pausedUntil: "2026-12-06T10:00:00.000Z", reason: "x", refusals: 2, nextAt: null });
+  });
+
+  it("asks the server only while the queue moves: never while paused, finished or idle", () => {
+    const now = Date.parse("2026-12-06T10:00:00Z");
+    const base = { total: 62, done: 0, failed: 0, waiting: 62, failedAll: 0, current: null, pausedUntil: null, reason: "", nextAt: null };
+    const at = (min: number) => new Date(now + min * 60_000).toISOString();
+    // cooling off after a Cloudflare check: silent until Retry
+    expect(nextLook({ ...base, pausedUntil: at(30), nextAt: at(2) }, now)).toBeNull();
+    expect(nextLook({ ...base, waiting: 0 }, now)).toBeNull();
+    // downloading: every few seconds, even if a pause is on record
+    expect(nextLook({ ...base, current: { productId: 1, name: "x", pictures: 1, found: 4 }, pausedUntil: at(30) }, now)).toBe(4000);
+    // between products: once, just after the gap
+    expect(nextLook({ ...base, nextAt: at(2) }, now)).toBe(2 * 60_000 + 5_000);
+    expect(nextLook({ ...base, nextAt: at(60) }, now)).toBe(5 * 60_000);
+    // the pause is over or just lifted by Retry: look again soon
+    expect(nextLook({ ...base, pausedUntil: at(-1) }, now)).toBe(15_000);
   });
 
   it("keeps at most 4 gallery pictures", () => {
