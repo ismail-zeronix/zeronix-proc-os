@@ -10,7 +10,7 @@ import { GamingButton } from "./gaming-button";
 import { SeoCategoriesButton } from "./seo-button";
 import { SEO_CATEGORY_SLUGS } from "@/lib/website/seo-starter";
 import { DataTable } from "@/components/data-table";
-import { StatusBadge } from "../status-badge";
+import { ProductCount, StatusBadge } from "../status-badge";
 import { LIST_PAGE } from "@/components/list-page";
 
 export const metadata = { title: "Categories · Zeronix Website" };
@@ -41,22 +41,23 @@ export default async function CategoriesPage({ searchParams }: PageProps<"/websi
         empty="No categories yet."
         actions={<StatusBulkActions list="categories" noun="category" />}
         pager={<Pager path="/website/categories" params={sp} page={page} total={all.length} showSingle />}
-        columns={[{ label: "Name" }, { label: "Web address" }, { label: "Spec fields", className: "text-right" }, { label: "Products", className: "text-right" }, { label: "Status" }]}
+        columns={[{ label: "Name" }, { label: "Web address" }, { label: "Spec fields", className: "text-right" }, { label: "Products on site / all", className: "text-right" }, { label: "Status" }]}
         rows={rows.map((r) => ({
           id: r.id,
           cells: [
-            <Link key="n" href={`/website/categories/${r.id}`} className="font-medium hover:underline">
-              {r.name}
-            </Link>,
+            <span key="n" className="grid">
+              <Link href={`/website/categories/${r.id}`} className="font-medium hover:underline">
+                {r.name}
+              </Link>
+              {r.parentId && <span className="text-xs text-muted-foreground">in {all.find((c) => c.id === r.parentId)?.name ?? "another category"}</span>}
+            </span>,
             <span key="a" className="text-muted-foreground">
               /products/{r.slug}
             </span>,
             <span key="f" className="tabular-nums">
               {r.specTemplate.groups.reduce((n, g) => n + g.fields.length, 0)}
             </span>,
-            <span key="p" className="tabular-nums">
-              {r.products}
-            </span>,
+            <ProductCount key="p" href={`/website/products?category=${r.id}`} live={r.live} all={r.products} />,
             <StatusBadge key="s" status={r.status} />,
           ],
         }))}

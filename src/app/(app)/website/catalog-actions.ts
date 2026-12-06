@@ -269,6 +269,8 @@ const productFilter = z.object({
   q: z.string().trim().max(120).optional(),
   status: status.optional(),
   categoryId: z.number().int().min(0).optional(),
+  // must stay in step with ProductFilter: a key missing here is stripped, and "select all" would widen to every brand
+  brandId: z.number().int().positive().optional(),
 });
 const productTarget = z.union([z.object({ ids: z.array(z.number().int().positive()).min(1).max(500) }), z.object({ filter: productFilter })]);
 const productChange = z.union([

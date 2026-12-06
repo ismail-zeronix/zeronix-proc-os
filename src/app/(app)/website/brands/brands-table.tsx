@@ -10,9 +10,9 @@ import { saveBrandAction } from "../catalog-actions";
 import { Field, StatusSelect, useLocal, useSave } from "../catalog-ui";
 import { StatusBulkActions } from "../bulk-actions";
 import { DataTable } from "@/components/data-table";
-import { StatusBadge } from "../status-badge";
+import { ProductCount, StatusBadge } from "../status-badge";
 
-type Row = BrandInput & { id: number; products: number };
+type Row = BrandInput & { id: number; products: number; live: number };
 const blank: BrandInput = { slug: "", name: "", website: "", uaeWarrantyNote: "", sort: 0, status: "draft" };
 
 /** Brands are small records, so they are edited in a dialog right on the list; ticked ones publish or archive together. */
@@ -31,7 +31,7 @@ export function BrandsTable({ rows, total, pager }: { rows: Row[]; total: number
         empty="No brands yet."
         actions={<StatusBulkActions list="brands" noun="brand" />}
         pager={pager}
-        columns={[{ label: "Name" }, { label: "Website", className: "max-w-56 truncate" }, { label: "UAE warranty", className: "max-w-64 truncate" }, { label: "Products", className: "text-right" }, { label: "Status" }, { label: "", className: "w-10 text-right" }]}
+        columns={[{ label: "Name" }, { label: "Website", className: "max-w-56 truncate" }, { label: "UAE warranty", className: "max-w-64 truncate" }, { label: "Products on site / all", className: "text-right" }, { label: "Status" }, { label: "", className: "w-10 text-right" }]}
         rows={rows.map((r) => ({
           id: r.id,
           cells: [
@@ -44,9 +44,7 @@ export function BrandsTable({ rows, total, pager }: { rows: Row[]; total: number
             <span key="u" className="text-muted-foreground">
               {r.uaeWarrantyNote}
             </span>,
-            <span key="p" className="tabular-nums">
-              {r.products}
-            </span>,
+            <ProductCount key="p" href={`/website/products?brand=${r.id}`} live={r.live} all={r.products} />,
             <StatusBadge key="s" status={r.status} />,
             <Button key="e" size="icon-sm" variant="ghost" aria-label={`Edit ${r.name}`} onClick={() => setEditing(r)}>
               <Pencil />

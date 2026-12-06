@@ -83,24 +83,40 @@ export const APP_NAV: Partial<Record<AppKey, NavGroup[]>> = {
         { href: "/website", label: "Overview", icon: LayoutDashboard, exact: true },
         { href: "/website/content", label: "Content", icon: Newspaper },
         { href: "/website/seo", label: "SEO plan", icon: SearchCheck },
+      ],
+    },
+    {
+      // what visitors send in: pricing requests, web orders, carts left behind
+      label: "Sales",
+      items: [
         { href: "/website/leads", label: "Leads", icon: Inbox, badge: "leads" },
         { href: "/website/orders", label: "Orders", icon: ShoppingCart, badge: "orders" },
         { href: "/website/carts", label: "Abandoned carts", icon: ShoppingBasket, badge: "carts" },
-        { href: "/website/pages", label: "Pages", icon: FileText },
       ],
     },
     {
       label: "Catalog",
       items: [
         { href: "/website/products", label: "Products", icon: Boxes },
-        { href: "/website/industries", label: "Industries", icon: Factory },
         { href: "/website/categories", label: "Categories", icon: Tags },
         { href: "/website/brands", label: "Brands", icon: BadgeCheck },
+        { href: "/website/industries", label: "Industries", icon: Factory },
       ],
     },
     {
       label: "Setup",
-      items: [{ href: "/website/settings", label: "Settings", icon: SlidersHorizontal }],
+      items: [
+        // was "Pages": it only ever edited the home page and the header/footer links
+        { href: "/website/pages", label: "Home page", icon: LayoutTemplate },
+        { href: "/website/settings", label: "Settings", icon: SlidersHorizontal },
+      ],
+    },
+    {
+      // the pictures and logos used in posts live in Admin › Media library (admin-only); a shortcut for admins here
+      label: "Admin",
+      need: "admin",
+      hideLabel: true,
+      items: [{ href: "/admin/media", label: "Media library", icon: Images }],
     },
   ],
   // Outreach (Prospecting with Newsletter inside, Phase 5): salesmen get Work; the rest is for admins and "All data" users

@@ -7,7 +7,7 @@ import { getGsc, pageStats, queryStats } from "@/lib/website/gsc";
 import { listKeywords, type KeywordView } from "@/lib/website/keywords";
 import { dubaiDay } from "@/lib/website/traffic";
 import { getDfs, rankOverview } from "@/lib/website/dataforseo";
-import { marketName } from "@/lib/website/dataforseo-core";
+import { ESTIMATE_USD, marketName } from "@/lib/website/dataforseo-core";
 import { AddGapIdea, DfsButtons, KeywordDelete, KeywordImport, KeywordState } from "./seo-controls";
 import { PhoneCards } from "@/components/phone-cards";
 import { Pager, pageParam } from "@/components/pager";
@@ -324,6 +324,12 @@ async function Rankings({ admin, market }: { admin: boolean; market: string }) {
   };
   return (
     <div className="grid gap-3">
+      {!(dfs.budgetUsd > 0) && (
+        // a saved login with no budget skips every Monday check without a word (production, 2026-12-06)
+        <p className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
+          <CircleAlert className="size-4 shrink-0" aria-hidden /> The monthly budget is $0, so the Monday ranking check does not run. Set a budget in Website › Settings › DataForSEO (each tracked keyword costs about {`$${ESTIMATE_USD.serp}`} per weekly check).
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-3">
         <MarketChips markets={markets} current={market} tab="rankings" />
         <span className="text-xs text-muted-foreground">
