@@ -1,10 +1,10 @@
-import { Plus } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import Link from "next/link";
 import { Pager, PAGE_SIZE, pageParam } from "@/components/pager";
 import { Button } from "@/components/ui/button";
 import { requireApp } from "@/lib/auth/session";
 import { ago } from "@/lib/format";
-import { listCategories, listProducts, type ProductFilter } from "@/lib/website/catalog";
+import { listBrands, listCategories, listProducts, type ProductFilter } from "@/lib/website/catalog";
 import { getStore } from "@/lib/website/store";
 import { ProductBulkActions, ProductFilters } from "../bulk-actions";
 import { DataTable } from "@/components/data-table";
@@ -29,8 +29,13 @@ export default async function ProductsPage({ searchParams }: PageProps<"/website
     q: one(sp.q).trim().slice(0, 120) || undefined,
     status: STATUSES.find((s) => s === one(sp.status)),
     categoryId: category !== "" && Number.isInteger(Number(category)) && Number(category) >= 0 ? Number(category) : undefined,
+    // from the Brands list's product counts
+    brandId: Number.isInteger(Number(one(sp.brand))) && Number(one(sp.brand)) > 0 ? Number(one(sp.brand)) : undefined,
   };
-  const [{ rows, total }, store, categories, pictures] = await Promise.all([listProducts({ ...filter, page, pageSize: PAGE_SIZE }), getStore(), listCategories(), pictureQueueStatus()]);
+  const [{ rows, total }, store, categories, pictures, brands] = await Promise.all([listProducts({ ...filter, page, pageSize: PAGE_SIZE }), getStore(), listCategories(), pictureQueueStatus(), filter.brandId ? listBrands() : Promise.resolve([])]);
+  const brandName = brands.find((b) => b.id === filter.brandId)?.name;
+  // the URL without the brand, for the chip's remove button
+  const withoutBrand = new URLSearchParams(Object.entries(sp).flatMap(([k, v]) => (k === "brand" || k === "page" || typeof v !== "string" ? [] : [[k, v]])));
   const categoryOptions = categories.map((c) => ({ id: c.id, name: c.name }));
 
   return (
@@ -45,12 +50,19 @@ export default async function ProductsPage({ searchParams }: PageProps<"/website
           <Plus /> New product
         </Button>
       </div>
-      <ProductFilters categories={categoryOptions} />
+      <div className="flex flex-wrap items-center gap-2">
+        <ProductFilters categories={categoryOptions} />
+        {filter.brandId && (
+          <Link href={`/website/products${withoutBrand.size ? `?${withoutBrand}` : ""}`} className="inline-flex items-center gap-1 rounded-md border bg-muted px-2 py-1 text-xs hover:bg-muted/70" title="Show every brand">
+            Brand: {brandName ?? filter.brandId} <X className="size-3" aria-hidden />
+          </Link>
+        )}
+      </div>
       <PictureProgress key={`${pictures.done}-${pictures.failed}-${pictures.waiting}-${pictures.failedAll}-${pictures.pausedUntil}`} initial={pictures} />
       <DataTable
         noun="product"
         total={total}
-        empty={filter.q || filter.status || filter.categoryId !== undefined ? "No products match these filters." : "No products yet. Import a listing or upload a product .md."}
+        empty={filter.q || filter.status || filter.categoryId !== undefined || filter.brandId ? "No products match these filters." : "No products yet. Import a listing or upload a product .md."}
         actions={<ProductBulkActions filter={filter} categories={categoryOptions} canDelete={user.role === "admin"} />}
         pager={<Pager path="/website/products" params={sp} page={page} total={total} showSingle />}
         columns={[

@@ -7,7 +7,7 @@ import { remindableCount } from "@/lib/website/carts";
 import { orderCounts } from "@/lib/website/store";
 
 export default async function WebsiteLayout({ children }: LayoutProps<"/website">) {
-  await requireApp("website");
+  const { user } = await requireApp("website");
   // Everything in this app reads the website's own database. When it is missing or down, say so here instead of
   // failing page by page; the rest of ZeronixOS does not use it and carries on as normal.
   const leads = await quoteCounts().then(
@@ -45,7 +45,7 @@ export default async function WebsiteLayout({ children }: LayoutProps<"/website"
     remindableCount().catch(() => 0),
   ]);
   return (
-    <AppShell app="website" badges={{ leads, orders, carts }}>
+    <AppShell app="website" badges={{ leads, orders, carts }} perms={{ admin: user.role === "admin" }}>
       {children}
     </AppShell>
   );

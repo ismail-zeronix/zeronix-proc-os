@@ -170,7 +170,11 @@ export const listCategories = () =>
       status: siteSchema.siteCategories.status,
       sort: siteSchema.siteCategories.sort,
       specTemplate: siteSchema.siteCategories.specTemplate,
-      products: sql<number>`(select count(*)::int from site_products p where p.category_id = ${siteSchema.siteCategories.id})`,
+      parentId: siteSchema.siteCategories.parentId,
+      // the outer table is named in full: a bare "id" inside the subquery means p.id (the counts all showed 0).
+      // A parent category counts its subcategories' products too, as its page on the site shows them.
+      products: sql<number>`(select count(*)::int from site_products p join site_categories pc on pc.id = p.category_id where "site_categories"."id" in (pc.id, pc.parent_id))`,
+      live: sql<number>`(select count(*)::int from site_products p join site_categories pc on pc.id = p.category_id where "site_categories"."id" in (pc.id, pc.parent_id) and p.status = 'published')`,
     })
     .from(siteSchema.siteCategories)
     .orderBy(asc(siteSchema.siteCategories.sort), asc(siteSchema.siteCategories.name));
@@ -211,7 +215,9 @@ export const listBrands = () =>
       uaeWarrantyNote: siteSchema.siteBrands.uaeWarrantyNote,
       sort: siteSchema.siteBrands.sort,
       status: siteSchema.siteBrands.status,
-      products: sql<number>`(select count(*)::int from site_products p where p.brand_id = ${siteSchema.siteBrands.id})`,
+      // outer table named in full: a bare "id" inside the subquery would mean p.id
+      products: sql<number>`(select count(*)::int from site_products p where p.brand_id = "site_brands"."id")`,
+      live: sql<number>`(select count(*)::int from site_products p where p.brand_id = "site_brands"."id" and p.status = 'published')`,
     })
     .from(siteSchema.siteBrands)
     .orderBy(asc(siteSchema.siteBrands.sort), asc(siteSchema.siteBrands.name));
@@ -270,12 +276,14 @@ export interface ProductFilter {
   q?: string;
   status?: Status;
   categoryId?: number;
+  brandId?: number;
 }
 
 function productWhere(opts: ProductFilter) {
   return and(
     opts.status ? eq(siteSchema.siteProducts.status, opts.status) : undefined,
-    opts.categoryId === 0 ? isNull(siteSchema.siteProducts.categoryId) : opts.categoryId ? eq(siteSchema.siteProducts.categoryId, opts.categoryId) : undefined,
+    opts.categoryId === 0 ? isNull(siteSchema.siteProducts.categoryId) : opts.categoryId ? sql`${siteSchema.siteProducts.categoryId} in (select c.id from site_categories c where c.id = ${opts.categoryId} or c.parent_id = ${opts.categoryId})` : undefined,
+    opts.brandId ? eq(siteSchema.siteProducts.brandId, opts.brandId) : undefined,
     opts.q ? or(ilike(siteSchema.siteProducts.name, `%${opts.q}%`), ilike(siteSchema.siteProducts.mpn, `%${opts.q}%`)) : undefined,
   );
 }
