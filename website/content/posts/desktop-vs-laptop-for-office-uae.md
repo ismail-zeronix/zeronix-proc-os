@@ -9,6 +9,9 @@ primary_keyword: "desktop vs laptop for office"
 keywords: [desktop vs laptop for office uae, office desktop or laptop dubai, mini pc for office uae, business desktop uae, desktop or laptop for company]
 industry: corporate-offices
 category: desktops
+blog_category: product-comparisons
+topics: [desktops, business-laptops]
+brands: []
 products:
   - slug: lenovo-thinkcentre-m70q-gen-5
     label: "Best office desktop"

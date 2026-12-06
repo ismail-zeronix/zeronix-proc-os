@@ -400,17 +400,17 @@ describe("checklist for company pages", async () => {
   vi.doMock("@/db", () => ({ db: {}, schema: {} }));
   const { seoChecks } = await import("@/lib/website/post-parse");
   vi.doUnmock("@/db");
-  const base = { type: "page", slug: "privacy", title: "Privacy policy", metaTitle: "", metaDescription: "How we use information on zeronixtech.com: no cookies for analytics, details used only to answer your pricing or chat request.", excerpt: "", body: "## What we collect\n\n" + "word ".repeat(200) + "\n\n## Contact\n\nSee [contact](/contact) and [about](/about).", primaryKeyword: "", keywords: [], category: "", tags: [], industryId: null, categoryId: null, products: [], faq: [], schema: null, cover: null, ctaText: "", authorUserId: null, reviewNotes: "" } as const;
+  const base = { type: "page", slug: "privacy", title: "Privacy policy", metaTitle: "", metaDescription: "How we use information on zeronixtech.com: no cookies for analytics, details used only to answer your pricing or chat request.", excerpt: "", body: "## What we collect\n\n" + "word ".repeat(200) + "\n\n## Contact\n\nSee [contact](/contact) and [about](/about).", primaryKeyword: "", keywords: [], category: "", tags: [], blogCategory: "", topics: [], brands: [], takeaways: [], industryId: null, categoryId: null, products: [], faq: [], schema: null, cover: null, ctaText: "", authorUserId: null, reviewNotes: "" } as const;
 
   it("does not ask a privacy page for a keyword, 1000 words, a cover or an FAQ", () => {
-    const checks = seoChecks({ ...base, keywords: [], tags: [], products: [], faq: [] }, { known: new Set(["/contact", "/about"]), slugTaken: false });
+    const checks = seoChecks({ ...base, keywords: [], tags: [], topics: [], brands: [], takeaways: [], products: [], faq: [] }, { known: new Set(["/contact", "/about"]), slugTaken: false });
     expect(checks.filter((c) => c.level !== "ok")).toEqual([]);
     expect(checks.map((c) => c.key)).not.toContain("faq");
   });
 
   it("still holds a guide to the full list", () => {
-    const checks = seoChecks({ ...base, type: "guide", keywords: [], tags: [], products: [], faq: [] }, { known: new Set(["/contact", "/about"]), slugTaken: false });
-    expect(checks.filter((c) => c.level !== "ok").map((c) => c.key)).toEqual(expect.arrayContaining(["keyword", "length", "cover", "faq"]));
+    const checks = seoChecks({ ...base, type: "guide", keywords: [], tags: [], topics: [], brands: [], takeaways: [], products: [], faq: [] }, { known: new Set(["/contact", "/about"]), slugTaken: false });
+    expect(checks.filter((c) => c.level !== "ok").map((c) => c.key)).toEqual(expect.arrayContaining(["keyword", "length", "cover", "faq", "taxonomy"]));
   });
 });
 

@@ -8,6 +8,9 @@ excerpt: "When a small office needs its own server, how to size one (CPU, memory
 primary_keyword: "server for a small business"
 keywords: [server for small business uae, server supplier dubai, tower server dubai, file server for office uae, dell poweredge dubai, hpe proliant uae, lenovo thinksystem server uae]
 category: "Servers"
+blog_category: it-setup-advice
+topics: [servers]
+brands: []
 faq:
   - q: "Does a small business still need a server?"
     a: "Many small offices run well on cloud email, file sharing and accounting. A server still makes sense when you run software that must stay in the office (accounting or ERP databases, CCTV recording, design files too large to sync), when the internet is not reliable enough, or when data must stay on your premises."

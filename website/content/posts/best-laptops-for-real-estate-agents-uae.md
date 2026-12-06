@@ -9,6 +9,9 @@ primary_keyword: "laptops for real estate agents"
 keywords: [best laptops for real estate agents uae, best laptop for real estate agents dubai, laptops for property brokers dubai, real estate agent laptop uae]
 industry: real-estate
 category: laptops
+blog_category: buying-guides
+topics: [business-laptops]
+brands: [hp, apple]
 products:
   - slug: lenovo-thinkpad-x1-carbon-gen-13
     label: "Lightest premium pick"

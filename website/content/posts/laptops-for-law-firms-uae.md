@@ -9,6 +9,9 @@ primary_keyword: "laptops for law firms"
 keywords: [laptops for law firms uae, secure business laptop uae, uae data protection law laptops encryption, best laptop for lawyers dubai]
 industry: legal
 category: laptops
+blog_category: buying-guides
+topics: [business-laptops]
+brands: [hp, lenovo]
 products:
   - slug: lenovo-thinkpad-t14-gen-5
     label: "Best all-rounder"

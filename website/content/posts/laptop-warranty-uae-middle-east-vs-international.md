@@ -9,6 +9,9 @@ primary_keyword: "laptop warranty"
 keywords: [laptop warranty uae, laptop warranty dubai, middle east warranty laptop, international warranty laptop dubai, laptop warranty middle east vs international, on-site warranty laptop uae]
 industry: corporate-offices
 category: laptops
+blog_category: buying-guides
+topics: [business-laptops]
+brands: [hp, lenovo]
 products:
   - slug: lenovo-thinkpad-t14-gen-5
     label: "Standard office laptop"

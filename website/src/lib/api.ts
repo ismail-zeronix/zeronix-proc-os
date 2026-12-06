@@ -107,7 +107,7 @@ export const getProduct = (slug: string) => getOne<SiteProductPage>(`/products/$
 export const getBrand = (slug: string) => getOne<SiteBrandPage>(`/brands/${enc(slug)}`, ["catalog"]);
 export const getCompare = (slugs: string[]) => getOne<SiteCompareResponse>(`/compare?p=${slugs.map(enc).join(",")}`, ["catalog"]);
 
-export const getPosts = (q: { kind?: "guides" | "articles" | "services"; industry?: string; category?: string; author?: string; page?: number }) => {
+export const getPosts = (q: { kind?: "blog" | "guides" | "articles" | "services"; industry?: string; category?: string; author?: string; blogCategory?: string; topic?: string; brand?: string; page?: number }) => {
   const p = new URLSearchParams(Object.entries(q).flatMap(([k, v]) => (v ? [[k, String(v)]] : [])));
   return get<SitePostsResponse>(`/posts?${p}`, ["posts"], { contract: CONTRACT_VERSION, posts: [], total: 0 });
 };

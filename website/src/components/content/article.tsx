@@ -8,7 +8,9 @@ import { Breadcrumbs, CtaStrip, Faq, JsonLd, ProductTile, quoteLink, type Crumb 
 import type { SiteBrand, SitePostPage } from "@/lib/contract";
 import { SITE_URL } from "@/lib/defaults";
 import { cn } from "@/lib/utils";
-import { AuthorAvatar, Byline, coverSrc, PostGrid, TYPE_LABEL } from "./post-card";
+import { BlogAside } from "@/components/blog/blog-sidebar";
+import type { SiteTrending } from "@/lib/contract";
+import { AuthorAvatar, Byline, coverSrc, postDate, PostGrid, TYPE_LABEL } from "./post-card";
 
 const PROSE = "article-prose prose max-w-none prose-headings:scroll-mt-28 prose-headings:font-heading prose-headings:font-semibold prose-a:text-brand-700 prose-strong:text-ink prose-img:rounded-card prose-th:text-left";
 
@@ -124,7 +126,13 @@ export interface ArticleProducts {
   cta: { label: string; href: string };
 }
 
-export function Article({ post, brand, crumbs, products, shop = [] }: { post: SitePostPage; brand: SiteBrand; crumbs: Crumb[]; products?: ArticleProducts; shop?: ShopLink[] }) {
+/** A real edit, not a typo fix on publish day: "Updated" shows when the post changed a week or more after it went out. */
+const updatedLater = (post: SitePostPage) => new Date(post.updatedAt).getTime() - new Date(post.publishedAt).getTime() > 7 * 86_400_000;
+
+export function Article({ post, brand, crumbs, products, shop = [], trending = [] }: { post: SitePostPage; brand: SiteBrand; crumbs: Crumb[]; products?: ArticleProducts; shop?: ShopLink[]; trending?: SiteTrending[] }) {
+  // blog posts and guides get the blog's side column (trending, contact form); service pages keep their own layout
+  const onBlog = post.type !== "service" && post.type !== "page";
+  const terms = [...(post.blogCategory ? [post.blogCategory] : []), ...(post.topics ?? []), ...(post.brands ?? [])];
   // a guide with picks shows its categories and brands to shop (ShopRange), not single models
   const byRange = shop.length > 0;
   const quote = products?.cta.href ?? quoteLink({ industry: post.industry?.slug, product: post.picks[0]?.slug });
@@ -140,7 +148,15 @@ export function Article({ post, brand, crumbs, products, shop = [] }: { post: Si
         <div className="container-site grid gap-2.5 py-4 sm:gap-6 sm:py-8">
           <Breadcrumbs items={crumbs} />
           <div className="flex flex-wrap gap-1.5 sm:gap-2">
-            <Tag>{TYPE_LABEL[post.type]}</Tag>
+            {terms.length ? (
+              terms.map((t) => (
+                <Link key={t.href} href={t.href}>
+                  <Tag className="hover:border-brand-700/40">{t.name}</Tag>
+                </Link>
+              ))
+            ) : (
+              <Tag>{TYPE_LABEL[post.type]}</Tag>
+            )}
             {post.industry && (
               <Link href={`/industries/${post.industry.slug}`}>
                 <Tag className="hover:border-brand-700/40">{post.industry.name}</Tag>
@@ -150,6 +166,11 @@ export function Article({ post, brand, crumbs, products, shop = [] }: { post: Si
           <h1 className="max-w-4xl text-h1 text-ink">{post.title}</h1>
           {post.excerpt && <p className="max-w-3xl text-lead text-muted-ink">{post.excerpt}</p>}
           <Byline author={post.author} date={post.publishedAt} minutes={post.readingMinutes} views={post.views} />
+          {updatedLater(post) && (
+            <p className="text-xs text-muted-ink">
+              Updated <time dateTime={post.updatedAt}>{postDate(post.updatedAt)}</time>
+            </p>
+          )}
           {products && (
             <div>
               <Action href={products.cta.href} size="lg" track="service-product-pricing">
@@ -194,7 +215,7 @@ export function Article({ post, brand, crumbs, products, shop = [] }: { post: Si
         </div>
       )}
 
-      <div className="container-site grid grid-cols-[minmax(0,1fr)] gap-4 py-4 sm:gap-6 sm:py-8 lg:grid-cols-[15rem_minmax(0,1fr)]">
+      <div className={cn("container-site grid grid-cols-[minmax(0,1fr)] gap-4 py-4 sm:gap-6 sm:py-8 lg:grid-cols-[15rem_minmax(0,1fr)]", onBlog && "xl:grid-cols-[13rem_minmax(0,1fr)_18rem]")}>
         {toc.length > 2 ? (
           <aside className="hidden lg:block">
             <nav aria-label="On this page" className="sticky top-16 grid gap-1 border-l border-line pl-4 text-sm">
@@ -211,6 +232,21 @@ export function Article({ post, brand, crumbs, products, shop = [] }: { post: Si
         )}
 
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 sm:gap-6">
+          {post.takeaways && post.takeaways.length > 0 && (
+            <section aria-labelledby="takeaways" className="rounded-card border border-line/70 bg-surface-soft p-4 sm:p-5">
+              <h2 id="takeaways" className="font-heading text-base font-semibold text-ink">
+                Key takeaways
+              </h2>
+              <ul className="mt-2 grid gap-1.5 text-sm text-ink">
+                {post.takeaways.map((t) => (
+                  <li key={t} className="flex gap-2">
+                    <Check className="mt-0.5 size-4 shrink-0 text-brand-700" aria-hidden />
+                    {t}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <div className={PROSE}>
             {post.blocks.map((b, i) =>
               b.kind === "html" ? (
@@ -257,6 +293,8 @@ export function Article({ post, brand, crumbs, products, shop = [] }: { post: Si
             </section>
           )}
         </div>
+
+        {onBlog && <BlogAside trending={trending} topic={`Article · ${post.title}`} className="lg:col-start-2 xl:col-start-3 xl:row-start-1" />}
       </div>
 
       <div id="faq" className="scroll-mt-28">
@@ -285,8 +323,11 @@ export function Article({ post, brand, crumbs, products, shop = [] }: { post: Si
           dateModified: post.updatedAt,
           mainEntityOfPage: url,
           keywords: post.keywords.join(", ") || undefined,
-          author: post.author ? { "@type": "Person", name: post.author.name, jobTitle: post.author.jobTitle || undefined, url: `${SITE_URL}/blog/author/${post.author.slug}` } : { "@type": "Organization", name: brand.name },
-          publisher: { "@type": "Organization", name: brand.name, url: SITE_URL },
+          author: post.author ? { "@type": "Person", name: post.author.name, jobTitle: post.author.jobTitle || undefined, url: `${SITE_URL}/blog/author/${post.author.slug}` } : { "@id": `${SITE_URL}/#organization` },
+          publisher: { "@id": `${SITE_URL}/#organization` },
+          isPartOf: onBlog ? { "@type": "Blog", "@id": `${SITE_URL}/blog#blog`, name: `${brand.name} blog`, url: `${SITE_URL}/blog` } : undefined,
+          about: post.topics?.length ? post.topics.map((t) => ({ "@type": "Thing", name: t.name })) : undefined,
+          mentions: post.brands?.length ? post.brands.map((b) => ({ "@type": "Brand", name: b.name })) : undefined,
           ...(post.schema ?? {}),
         }}
       />

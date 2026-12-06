@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
-import { getCategory, getPost, getSettings } from "@/lib/api";
+import { getCategory, getPost, getPosts, getSettings } from "@/lib/api";
 import { Article, type ArticleProducts, type ShopLink } from "./article";
 import { BRAND_SEO } from "@/lib/seo-brands";
 import { quoteLink } from "@/components/catalog/page-parts";
@@ -24,17 +24,20 @@ export async function postMetadata(slug: string): Promise<Metadata> {
 }
 
 export async function PostPage({ slug, section }: { slug: string; section: "guides" | "blog" | "services" }) {
-  const [p, { brand }] = await Promise.all([getPost(slug), getSettings()]);
+  // the blog list only for its trending searches (cached, shared with every blog page)
+  const [p, { brand }, blog] = await Promise.all([getPost(slug), getSettings(), section === "services" ? null : getPosts({ kind: "blog" })]);
   if (!p) notFound();
   if (!p.path.startsWith(`/${section}/`)) permanentRedirect(p.path);
-  const crumb = section === "guides" ? { href: "/guides", label: "Guides" } : section === "services" ? { href: "/services", label: "Services" } : { href: "/blog", label: "Blog" };
+  const crumb = section === "guides" ? { href: "/guides", label: "Buying guides" } : section === "services" ? { href: "/services", label: "Services" } : { href: "/blog", label: "Blog" };
+  // Home › Blog › Product comparisons › Title: the category's page sits between the blog and the post (guides: their hub)
+  const middle = section === "blog" && p.blogCategory && p.blogCategory.href.startsWith("/blog/") ? [{ href: p.blogCategory.href, label: p.blogCategory.name }] : [];
   // product links only to categories that exist (the meeting-room ones are created from Website › Categories)
   let products = SERVICE_PRODUCTS[p.slug];
   if (products) {
     const ok = await Promise.all(products.links.map((l) => (l.href.startsWith("/products/") ? getCategory(l.href.split("/")[2]).then(Boolean).catch(() => false) : true)));
     products = { ...products, links: products.links.filter((_, i) => ok[i]) };
   }
-  return <Article post={p} brand={brand} crumbs={[crumb, { href: p.path, label: p.title }]} products={products} shop={await shopLinks(p)} />;
+  return <Article post={p} brand={brand} crumbs={[crumb, ...middle, { href: p.path, label: p.title }]} products={products} shop={await shopLinks(p)} trending={blog?.trending ?? []} />;
 }
 
 /**

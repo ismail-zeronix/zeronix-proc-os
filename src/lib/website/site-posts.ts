@@ -1,9 +1,12 @@
 import "server-only";
-import { and, desc, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, ne, sql, type SQL } from "drizzle-orm";
 import { siteDb, siteSchema } from "@/db/site";
 import {
   CONTRACT_VERSION,
   type SiteAuthor,
+  type SiteBlogFacet,
+  type SiteBlogTerm,
+  type SiteBlogTermRef,
   type SiteAuthorPage,
   type SitePostBlock,
   type SitePostPage,
@@ -11,7 +14,10 @@ import {
   type SitePostSummary,
   type SiteSitemapResponse,
 } from "./contract";
+import { BLOG_BRANDS, BLOG_CATEGORIES, BLOG_TOPICS, blogTerm, blogTermPath, termIndexable, type BlogTermKind } from "./blog-terms";
+import { pickTrending } from "./blog-trending";
 import { slugify } from "./markdown";
+import { getBlogSettings, getBrand } from "./settings";
 import { MARKER, postPath, readingMinutes, tocOf } from "./post-parse";
 import { viewsByPath } from "./analytics";
 import { imageRef, productCards, publicCompare } from "./site-catalog";
@@ -34,6 +40,9 @@ const cols = {
   metaDescription: S.metaDescription,
   cover: S.cover,
   category: S.category,
+  blogCategory: S.blogCategory,
+  topics: S.topics,
+  brands: S.brands,
   publishedAt: S.publishedAt,
   body: S.body,
   industrySlug: I.slug,
@@ -47,7 +56,16 @@ type Row = { [K in keyof typeof cols]: (typeof cols)[K]["_"]["data"] | null };
 
 const author = (r: Row): SiteAuthor | null => (r.authorName && r.authorSlug ? { slug: r.authorSlug, name: r.authorName, jobTitle: r.authorTitle ?? "" } : null);
 
-function toSummary(r: Row): SitePostSummary {
+/** Catalog brands (slug and name), for brand filters the blog list in blog-terms.ts does not name. */
+type CatalogBrand = { slug: string; name: string };
+const catalogBrands = (): Promise<CatalogBrand[]> => siteDb.select({ slug: siteSchema.siteBrands.slug, name: siteSchema.siteBrands.name }).from(siteSchema.siteBrands);
+
+const ref = (kind: BlogTermKind, slug: string, brands: CatalogBrand[]): SiteBlogTermRef[] => {
+  const t = blogTerm(kind, slug, brands);
+  return t ? [{ slug: t.slug, name: t.name, href: blogTermPath(kind, t) }] : [];
+};
+
+function toSummary(r: Row, brands: CatalogBrand[] = []): SitePostSummary {
   return {
     slug: r.slug!,
     type: r.type!,
@@ -60,7 +78,51 @@ function toSummary(r: Row): SitePostSummary {
     author: author(r),
     publishedAt: (r.publishedAt ?? new Date()).toISOString(),
     readingMinutes: readingMinutes(r.body ?? ""),
+    blogCategory: ref("category", r.blogCategory ?? "", brands)[0] ?? null,
+    topics: (r.topics ?? []).flatMap((t) => ref("topic", t, brands)),
+    brands: (r.brands ?? []).flatMap((b) => ref("brand", b, brands)),
   };
+}
+
+/** The posts on the blog: articles and guides (company pages and services are not). */
+const BLOG_TYPES = ["article", ...GUIDE_TYPES] as const;
+const isBlog = (type: string | null) => (BLOG_TYPES as readonly string[]).includes(type ?? "");
+
+/** How many blog posts each category, topic and brand has (filters with none are left out). */
+function blogFacets(list: Pick<Row, "type" | "blogCategory" | "topics" | "brands">[], brands: CatalogBrand[]) {
+  const blog = list.filter((r) => isBlog(r.type));
+  const count = (kind: BlogTermKind, has: (r: (typeof blog)[number], slug: string) => boolean, slugs: string[]): SiteBlogFacet[] =>
+    slugs.flatMap((slug) => {
+      const t = blogTerm(kind, slug, brands);
+      const n = blog.filter((r) => has(r, slug)).length;
+      return t && n ? [{ slug, name: t.name, href: blogTermPath(kind, t), count: n, indexable: termIndexable(t, n) }] : [];
+    });
+  const used = (pick: (r: (typeof blog)[number]) => string[]) => [...new Set(blog.flatMap(pick))];
+  const byCount = (a: SiteBlogFacet, b: SiteBlogFacet) => b.count - a.count || a.name.localeCompare(b.name);
+  return {
+    total: blog.length,
+    // categories and topics keep the order of blog-terms.ts; brands go by post count
+    categories: count("category", (r, s) => r.blogCategory === s, BLOG_CATEGORIES.map((c) => c.slug)),
+    topics: count("topic", (r, s) => (r.topics ?? []).includes(s), BLOG_TOPICS.map((c) => c.slug)),
+    brands: count("brand", (r, s) => (r.brands ?? []).includes(s), [...new Set([...BLOG_BRANDS.map((b) => b.slug), ...used((r) => r.brands ?? [])])]).sort(byCount),
+  };
+}
+
+/** Google searches of the last 28 days that land on a blog post or an indexable blog page, plus the owner's pins. */
+async function trending(pages: Set<string>) {
+  const D = siteSchema.siteSearchDaily;
+  const since = new Date(Date.now() - 28 * 86_400_000).toISOString().slice(0, 10);
+  const [rows, settings, brand] = await Promise.all([
+    siteDb
+      .select({ query: D.query, page: D.page, impressions: sql<number>`sum(${D.impressions})::int`, clicks: sql<number>`sum(${D.clicks})::int` })
+      .from(D)
+      // searches made in the UAE: the blog is for UAE buyers, and other countries bring odd ones (Dutch, part numbers)
+      .where(and(gte(D.day, since), eq(D.country, "ARE")))
+      .groupBy(D.query, D.page),
+    getBlogSettings(),
+    getBrand(),
+  ]);
+  return pickTrending(rows, { pages, settings, brandWords: brand.name.split(/\s+/) });
 }
 
 /** The posts with their all-time page views (one query for the whole list). */
@@ -73,7 +135,8 @@ async function withViews(list: SitePostSummary[]): Promise<SitePostSummary[]> {
 export async function searchPosts(words: string[], limit = 8): Promise<SitePostSummary[]> {
   if (!words.length) return [];
   const hay = sql`lower(concat_ws(' ', ${S.title}, ${S.excerpt}, ${S.metaDescription}))`;
-  return (await rows(and(ne(S.type, "page"), ...words.map((w) => sql`${hay} like ${"%" + w + "%"}`)), limit)).map(toSummary);
+  const [found, brands] = await Promise.all([rows(and(ne(S.type, "page"), ...words.map((w) => sql`${hay} like ${"%" + w + "%"}`)), limit), catalogBrands()]);
+  return found.map((r) => toSummary(r, brands));
 }
 
 async function rows(where: SQL | undefined, limit = 24, offset = 0): Promise<Row[]> {
@@ -88,13 +151,36 @@ async function rows(where: SQL | undefined, limit = 24, offset = 0): Promise<Row
     .offset(offset);
 }
 
-/** List: `kind` guides (guides, comparisons, industry pages), articles or services; filters by industry slug, category or author slug. */
-export async function publicPosts(q: { kind?: string; industry?: string; category?: string; author?: string; page?: number }): Promise<SitePostsResponse> {
+/**
+ * List: `kind` blog (articles and guides), guides (guides, comparisons, industry pages), articles or services; filters
+ * by industry slug, category (old free-text) or author slug, and on the blog by one of blogCategory, topic or brand.
+ * Blog and guide lists also carry the filter sidebar, the landing page's words and the trending searches.
+ */
+export async function publicPosts(q: {
+  kind?: string;
+  industry?: string;
+  category?: string;
+  author?: string;
+  page?: number;
+  blogCategory?: string;
+  topic?: string;
+  brand?: string;
+}): Promise<SitePostsResponse> {
+  const blogList = q.kind === "blog" || q.kind === "guides";
   const filters: (SQL | undefined)[] = [
-    q.kind === "guides" ? inArray(S.type, [...GUIDE_TYPES]) : q.kind === "articles" ? eq(S.type, "article") : q.kind === "services" ? eq(S.type, "service") : undefined,
+    q.kind === "blog"
+      ? inArray(S.type, [...BLOG_TYPES])
+      : q.kind === "guides"
+        ? inArray(S.type, [...GUIDE_TYPES])
+        : q.kind === "articles"
+          ? eq(S.type, "article")
+          : q.kind === "services"
+            ? eq(S.type, "service")
+            : undefined,
     q.industry ? eq(I.slug, q.industry) : undefined,
   ];
-  let list = await rows(and(...filters), 500);
+  const [all, brands] = await Promise.all([rows(and(...filters), 500), catalogBrands()]);
+  let list = all;
   // the category tabs: every category among these posts, before the category filter, most posts first
   const tally = new Map<string, { slug: string; name: string; count: number }>();
   for (const r of list) {
@@ -109,13 +195,37 @@ export async function publicPosts(q: { kind?: string; industry?: string; categor
   // category and author pages use the slug of the name, so compare slugs
   if (q.category) list = list.filter((r) => slugify(r.category ?? "") === q.category);
   if (q.author) list = list.filter((r) => r.authorSlug === q.author);
+
+  let term: SiteBlogTerm | null = null;
+  let extras: Pick<SitePostsResponse, "facets" | "trending"> = {};
+  if (blogList) {
+    // the sidebar counts every blog post, whatever this list shows (one query, the guides hub shares it)
+    const blogRows = q.kind === "blog" ? all : await rows(inArray(S.type, [...BLOG_TYPES]), 500);
+    const facets = blogFacets(blogRows, brands);
+    const [kind, slug] = q.blogCategory ? (["category", q.blogCategory] as const) : q.topic ? (["topic", q.topic] as const) : q.brand ? (["brand", q.brand] as const) : [null, ""];
+    if (kind) {
+      const has = (r: Row) => (kind === "category" ? r.blogCategory === slug : kind === "topic" ? (r.topics ?? []).includes(slug) : (r.brands ?? []).includes(slug));
+      list = list.filter(has);
+      const t = blogTerm(kind, slug, brands);
+      if (t) {
+        const indexable = termIndexable(t, list.length);
+        term = { kind, slug: t.slug, name: t.name, href: blogTermPath(kind, t), lead: t.lead, intro: t.intro ?? "", title: t.title || `${t.name} articles`, description: t.description || t.lead, shop: t.shop, indexable };
+      }
+    }
+    const pages = new Set(blogRows.map((r) => postPath(r.type!, r.slug!)));
+    for (const f of [...facets.categories, ...facets.topics, ...facets.brands]) if (f.indexable) pages.add(f.href);
+    extras = { facets, trending: await trending(pages) };
+  }
+
+  const per = q.kind === "blog" ? 12 : 24;
   const page = Math.max(1, q.page ?? 1);
-  return { contract: CONTRACT_VERSION, total: list.length, posts: await withViews(list.slice((page - 1) * 24, page * 24).map(toSummary)), categories };
+  const posts = await withViews(list.slice((page - 1) * per, page * per).map((r) => toSummary(r, brands)));
+  return { contract: CONTRACT_VERSION, total: list.length, posts, categories, perPage: per, term, ...extras };
 }
 
 export async function publicPost(slug: string): Promise<SitePostPage | null> {
   const [r] = await siteDb
-    .select({ ...cols, bodyHtml: S.bodyHtml, faq: S.faq, products: S.products, keywords: S.keywords, ctaText: S.ctaText, schema: S.schema, metaTitle: S.metaTitle, updatedAt: S.updatedAt, industryId: S.industryId })
+    .select({ ...cols, bodyHtml: S.bodyHtml, faq: S.faq, products: S.products, keywords: S.keywords, ctaText: S.ctaText, schema: S.schema, metaTitle: S.metaTitle, updatedAt: S.updatedAt, industryId: S.industryId, takeaways: S.takeaways })
     .from(S)
     .leftJoin(U, eq(U.portalUserId, S.authorUserId))
     .leftJoin(I, eq(I.id, S.industryId))
@@ -149,8 +259,9 @@ export async function publicPost(slug: string): Promise<SitePostPage | null> {
     return [{ ...summary, rank: p.rank, label: p.label, verdict: p.verdict, pros: p.pros, cons: p.cons }];
   });
   const compare = picks.length >= 2 ? ((await publicCompare(picks.slice(0, 4).map((p) => p.slug)))?.groups ?? []) : [];
-  const related = await withViews((await rows(and(ne(S.id, r.id), r.industryId ? eq(S.industryId, r.industryId) : eq(S.type, r.type!)), 3)).map(toSummary));
-  const [self] = await withViews([toSummary(r)]);
+  const brands = await catalogBrands();
+  const related = await withViews((await relatedRows(r)).map((x) => toSummary(x, brands)));
+  const [self] = await withViews([toSummary(r, brands)]);
   // the cover's credit lives on the picture (Admin › Media library), so one edit there shows on every post using it
   const coverId = r.cover?.fileId;
   const [media] = coverId ? await siteDb.select({ source: siteSchema.siteMedia.source }).from(siteSchema.siteMedia).where(eq(siteSchema.siteMedia.id, coverId)) : [];
@@ -170,13 +281,39 @@ export async function publicPost(slug: string): Promise<SitePostPage | null> {
     seo: { title: r.metaTitle || undefined, description: r.metaDescription || undefined },
     related,
     coverSource: media?.source.trim() || undefined,
+    takeaways: r.takeaways,
   };
 }
 
+/**
+ * "Related" (three, one row): blog posts sharing a topic (3 points each), a brand (2), the category or the industry (1), best first; a
+ * service or company page keeps the old rule (same industry, else same type).
+ */
+async function relatedRows(r: Row & { id: number; industryId: number | null }, limit = 3): Promise<Row[]> {
+  if (!isBlog(r.type)) return rows(and(ne(S.id, r.id), r.industryId ? eq(S.industryId, r.industryId) : eq(S.type, r.type!)), 3);
+  const pool = await siteDb
+    .select({ ...cols, id: S.id, industryId: S.industryId })
+    .from(S)
+    .leftJoin(U, eq(U.portalUserId, S.authorUserId))
+    .leftJoin(I, eq(I.id, S.industryId))
+    .where(and(eq(S.status, "published"), inArray(S.type, [...BLOG_TYPES]), ne(S.id, r.id)))
+    .orderBy(desc(S.publishedAt))
+    .limit(500);
+  const overlap = (a: string[] | null, b: string[] | null) => (a ?? []).filter((x) => (b ?? []).includes(x)).length;
+  const score = (x: (typeof pool)[number]) =>
+    overlap(x.topics, r.topics) * 3 + overlap(x.brands, r.brands) * 2 + (x.blogCategory && x.blogCategory === r.blogCategory ? 1 : 0) + (x.industryId && x.industryId === r.industryId ? 1 : 0);
+  // newest first among equals (the pool is already newest first and sort is stable)
+  return pool
+    .map((x) => ({ x, s: score(x) }))
+    .sort((a, b) => b.s - a.s)
+    .slice(0, limit)
+    .map(({ x }) => x);
+}
+
 export async function publicAuthor(slug: string): Promise<SiteAuthorPage | null> {
-  const list = await rows(eq(U.slug, slug), 500);
+  const [list, brands] = await Promise.all([rows(eq(U.slug, slug), 500), catalogBrands()]);
   if (!list.length) return null;
-  return { contract: CONTRACT_VERSION, author: author(list[0])!, posts: await withViews(list.map(toSummary)) };
+  return { contract: CONTRACT_VERSION, author: author(list[0])!, posts: await withViews(list.map((r) => toSummary(r, brands))) };
 }
 
 /**
@@ -196,9 +333,9 @@ export async function publicSitemap(): Promise<SiteSitemapResponse> {
       .from(Prod)
       .innerJoin(Cat, and(eq(Cat.id, Prod.categoryId), eq(Cat.status, "published")))
       .where(eq(Prod.status, "published")),
-    siteDb.select({ id: Br.id, slug: Br.slug }).from(Br).where(eq(Br.status, "published")),
+    siteDb.select({ id: Br.id, slug: Br.slug, name: Br.name }).from(Br).where(eq(Br.status, "published")),
     siteDb
-      .select({ slug: S.slug, type: S.type, at: S.updatedAt, published: S.publishedAt, cover: S.cover, authorSlug: U.slug })
+      .select({ slug: S.slug, type: S.type, at: S.updatedAt, published: S.publishedAt, cover: S.cover, authorSlug: U.slug, blogCategory: S.blogCategory, topics: S.topics, brands: S.brands })
       .from(S)
       .leftJoin(U, eq(U.portalUserId, S.authorUserId))
       .where(eq(S.status, "published")),
@@ -220,6 +357,14 @@ export async function publicSitemap(): Promise<SiteSitemapResponse> {
   for (const c of cats) if (c.parentId && stocked.has(c.id)) stocked.add(c.parentId);
   const branded = new Set(prods.map((p) => p.brandId));
   const noindex = (empty: boolean) => (empty ? { noindex: true as const } : {});
+  // blog landing pages: each one with posts is a page (so it is never a 404), in search only when indexable
+  const facets = blogFacets(posts, brands);
+  const termAt = (href: string) => {
+    const [, , kind, slug] = href.split("/");
+    const on = posts.filter((p) => (kind === "category" ? p.blogCategory === slug : kind === "topic" ? p.topics.includes(slug) : p.brands.includes(slug)));
+    return iso(latest(on.map(postAt), everything));
+  };
+  const terms = [...facets.categories, ...facets.topics, ...facets.brands].filter((f) => f.href.startsWith("/blog/"));
   return {
     contract: CONTRACT_VERSION,
     entries: [
@@ -228,7 +373,8 @@ export async function publicSitemap(): Promise<SiteSitemapResponse> {
       { path: "/products", updatedAt: iso(latest(productAt, everything)) },
       { path: "/services", updatedAt: iso(latest(postsOf(["service"]).map(postAt), everything)) },
       { path: "/guides", updatedAt: iso(latest(postsOf(["guide", "comparison", "industry_page"]).map(postAt), everything)) },
-      { path: "/blog", updatedAt: iso(latest(postsOf(["article"]).map(postAt), everything)) },
+      { path: "/blog", updatedAt: iso(latest(postsOf([...BLOG_TYPES]).map(postAt), everything)) },
+      ...terms.map((f) => ({ path: f.href, updatedAt: termAt(f.href), ...noindex(!f.indexable) })),
       { path: "/contact", updatedAt: iso(everything) },
       ...ind.map((x) => ({ path: `/industries/${x.slug}`, updatedAt: iso(x.at) })),
       ...cats.map((x) => ({ path: `/products/${x.slug}`, updatedAt: iso(latest(prods.filter((p) => p.catId === x.id).map((p) => p.at), x.at)), ...noindex(!stocked.has(x.id)) })),

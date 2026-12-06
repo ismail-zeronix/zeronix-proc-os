@@ -9,6 +9,9 @@ primary_keyword: "laptops for accountants"
 keywords: [best laptops for accountants uae, laptops for finance teams dubai, best laptop for excel uae, accounting firm laptops uae]
 industry: finance-accounting
 category: laptops
+blog_category: buying-guides
+topics: [business-laptops]
+brands: [hp, lenovo]
 products:
   - slug: lenovo-thinkpad-t14-gen-5
     label: "Best for spreadsheets"

@@ -315,6 +315,34 @@ export interface SitePostSummary {
   readingMinutes: number;
   /** All-time page views (the site's own tracker); 0 for a new post. */
   views?: number;
+  /** The blog filters this post is in (blog-terms.ts); href is its landing page. */
+  blogCategory?: SiteBlogTermRef | null;
+  topics?: SiteBlogTermRef[];
+  brands?: SiteBlogTermRef[];
+}
+
+export interface SiteBlogTermRef {
+  slug: string;
+  name: string;
+  href: string;
+}
+
+/** One entry in the blog's filter sidebar. `indexable`: its landing page is in search (enough posts and its own intro). */
+export interface SiteBlogFacet extends SiteBlogTermRef {
+  count: number;
+  indexable: boolean;
+}
+
+/** The landing page a blog list is showing: /blog/category|topic|brand/<slug>. */
+export interface SiteBlogTerm extends SiteBlogTermRef {
+  kind: "category" | "topic" | "brand";
+  lead: string;
+  intro: string;
+  title: string;
+  description: string;
+  /** The matching shop page, e.g. /products/laptops. */
+  shop?: string;
+  indexable: boolean;
 }
 
 /** The body, cut at its shortcodes: HTML pieces and live components between them. */
@@ -344,6 +372,8 @@ export interface SitePostPage extends SitePostSummary {
   related: SitePostSummary[];
   /** Where the cover picture came from (Admin › Media library › Source), shown under it: "AI generated", a press kit. */
   coverSource?: string;
+  /** "Key takeaways" lines shown above the body. */
+  takeaways?: string[];
 }
 
 export interface SitePostsResponse {
@@ -352,6 +382,17 @@ export interface SitePostsResponse {
   total: number;
   /** Every category among the posts of this kind (before the category filter), for the blog category tabs. */
   categories?: { slug: string; name: string; count: number }[];
+  /** Blog lists (kind=blog): page size, the filter sidebar, the landing page shown, and trending searches. */
+  perPage?: number;
+  facets?: { total: number; categories: SiteBlogFacet[]; topics: SiteBlogFacet[]; brands: SiteBlogFacet[] };
+  term?: SiteBlogTerm | null;
+  trending?: SiteTrending[];
+}
+
+/** A search people make on Google that lands on one of our posts (or a pin the owner set), linked to that page. */
+export interface SiteTrending {
+  label: string;
+  href: string;
 }
 
 export interface SiteAuthorPage {

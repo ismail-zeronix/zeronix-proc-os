@@ -1,6 +1,7 @@
 import "server-only";
 import { eq } from "drizzle-orm";
 import { siteDb, siteSchema } from "@/db/site";
+import { BLOG_SETTINGS_DEFAULTS, type BlogSettings } from "./blog-trending";
 import type { SiteBrand, SiteHome } from "./contract";
 
 /** What the site shows before anyone has edited Website › Settings. */
@@ -127,4 +128,14 @@ export async function getHome(): Promise<SiteHome> {
 
 export async function saveHome(home: SiteHome, userId: number): Promise<void> {
   await write("home", { ...home }, userId);
+}
+
+/** Website › Settings › Blog: pinned and hidden trending searches (blog-trending.ts). */
+export async function getBlogSettings(): Promise<BlogSettings> {
+  const saved = ((await read("blog")) ?? {}) as Partial<BlogSettings>;
+  return { pins: Array.isArray(saved.pins) ? saved.pins : BLOG_SETTINGS_DEFAULTS.pins, hidden: Array.isArray(saved.hidden) ? saved.hidden : BLOG_SETTINGS_DEFAULTS.hidden };
+}
+
+export async function saveBlogSettings(value: BlogSettings, userId: number): Promise<void> {
+  await write("blog", { ...value }, userId);
 }

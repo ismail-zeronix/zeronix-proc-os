@@ -8,6 +8,9 @@ excerpt: "Why wholesale laptop prices are quoted, not listed; how to compare two
 primary_keyword: "laptops in bulk"
 keywords: [laptops in bulk, bulk laptops uae, wholesale laptops dubai, bulk laptops for business dubai, laptop wholesaler uae, corporate laptop supplier dubai, laptops in bulk price uae]
 category: "Business laptops"
+blog_category: wholesale-export
+topics: [business-laptops]
+brands: []
 industry: corporate-offices
 faq:
   - q: "Why don't wholesale suppliers show laptop prices online?"

@@ -9,6 +9,9 @@ primary_keyword: "laptops for schools"
 keywords: [laptops for schools uae, school laptops dubai, laptops for teachers uae, bulk laptops for schools dubai, education laptops uae, computer lab laptops uae]
 industry: education
 category: laptops
+blog_category: buying-guides
+topics: [business-laptops]
+brands: []
 products:
   - slug: lenovo-thinkpad-t14-gen-5
     label: "Best for teachers and staff"

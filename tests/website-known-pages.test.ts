@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { OLD_BLOG_CATEGORIES as PORTAL_OLD } from "@/lib/website/blog-terms";
+import { OLD_BLOG_CATEGORIES } from "../website/src/lib/blog-redirects";
 import { knownFromPaths, movedTo, pageExists, TOP_ROUTES } from "../website/src/lib/known-pages";
 
 const known = knownFromPaths([
@@ -18,6 +20,9 @@ const known = knownFromPaths([
   "/services/it-amc",
   "/privacy",
   "/blog/author/ismail",
+  "/blog/topic/business-laptops",
+  "/blog/category/product-comparisons",
+  "/blog/brand/lenovo",
 ]);
 
 describe("pages that exist (proxy 404s)", () => {
@@ -64,10 +69,28 @@ describe("pages that exist (proxy 404s)", () => {
     expect(pageExists("/robots.txt", known)).toBeNull();
     expect(pageExists("/.well-known/security.txt", known)).toBeNull();
     expect(pageExists("/media/123", known)).toBeNull();
-    expect(pageExists("/blog/category/networking", known)).toBeNull();
     expect(pageExists("/gaming/games/gta-vi", known)).toBeNull();
     expect(pageExists("/products/laptops/x/y", known)).toBeNull();
     expect(pageExists("/%E0%A4%A", known)).toBeNull();
+  });
+
+  it("knows the blog's landing pages and sends old category addresses on", () => {
+    expect(pageExists("/blog/topic/business-laptops", known)).toBe(true);
+    expect(pageExists("/blog/brand/lenovo", known)).toBe(true);
+    expect(pageExists("/blog/category/product-comparisons", known)).toBe(true);
+    expect(pageExists("/blog/topic/nope", known)).toBe(false);
+    expect(pageExists("/blog/brand/acme", known)).toBe(false);
+    expect(pageExists("/blog/tag/x", known)).toBeNull();
+    expect(movedTo("/blog/category/networking", known)).toBe("/blog/topic/networking");
+    expect(movedTo("/blog/category/buying-guides", known)).toBe("/guides");
+    expect(movedTo("/blog/category/export", known)).toBe("/blog/category/wholesale-export");
+    expect(movedTo("/blog/category/product-comparisons", known)).toBeNull();
+    // a new category that took an old name stays where it is
+    expect(movedTo("/blog/category/networking", knownFromPaths(["/blog/category/networking"]))).toBeNull();
+  });
+
+  it("keeps the site's old-category list in step with the portal's", () => {
+    expect(OLD_BLOG_CATEGORIES).toEqual(PORTAL_OLD);
   });
 
   it("gives the real address of a product or post asked for under the wrong place", () => {

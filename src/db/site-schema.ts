@@ -194,6 +194,12 @@ export const sitePosts = pgTable(
     keywords: text("keywords").array().notNull().default(sql`'{}'::text[]`),
     category: text("category").notNull().default(""),
     tags: text("tags").array().notNull().default(sql`'{}'::text[]`),
+    /** The blog filters (src/lib/website/blog-terms.ts): the kind of post, its product areas, the brands it is about. */
+    blogCategory: text("blog_category").notNull().default(""),
+    topics: text("topics").array().notNull().default(sql`'{}'::text[]`),
+    brands: text("brands").array().notNull().default(sql`'{}'::text[]`),
+    /** "Key takeaways": short factual lines shown above the body. */
+    takeaways: text("takeaways").array().notNull().default(sql`'{}'::text[]`),
     industryId: integer("industry_id").references(() => siteIndustries.id, { onDelete: "set null" }),
     categoryId: integer("category_id").references(() => siteCategories.id, { onDelete: "set null" }),
     products: jsonb("products").$type<SitePostProduct[]>().notNull().default([]),

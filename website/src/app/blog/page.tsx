@@ -1,30 +1,38 @@
 import type { Metadata } from "next";
-import { PostList } from "@/components/content/post-list";
-import { getPosts, getSettings } from "@/lib/api";
+import { notFound } from "next/navigation";
+import { BlogHub, pageHref } from "@/components/blog/blog-hub";
+import { pageOf } from "@/components/blog/term-page";
+import { getPosts } from "@/lib/api";
 
-export const metadata: Metadata = {
-  title: "Blog: business IT in the UAE",
-  description: "Practical advice on laptops, servers, networking, monitors, video conferencing and buying IT in bulk or for export, for UAE companies and resellers.",
-  alternates: { canonical: "/blog" },
-};
+const TITLE = "Blog: business IT in the UAE";
+const LEAD = "Buying advice, comparisons and setup notes on laptops, desktops, servers, networking and meeting rooms, for UAE companies and resellers.";
 
-/** The blog, with a tab for each product category it covers (owner 2026-11-29: a blog organised by our categories). */
+/** Each page number is its own canonical; other query strings are ignored (they never make a new page). */
+export async function generateMetadata({ searchParams }: PageProps<"/blog">): Promise<Metadata> {
+  const page = pageOf(await searchParams);
+  return {
+    title: page > 1 ? `${TITLE}, page ${page}` : TITLE,
+    description: LEAD,
+    alternates: { canonical: pageHref("/blog", page) },
+  };
+}
+
+/** The blog (owner 2026-12-06): every article and guide, filters left, trending and a contact form right. */
 export default async function BlogPage({ searchParams }: PageProps<"/blog">) {
-  const page = Number((await searchParams).page) || 1;
-  const [data, { brand }] = await Promise.all([getPosts({ kind: "articles", page }), getSettings()]);
-  const chips = [{ href: "/blog", label: `All (${data.total})`, active: true }, ...(data.categories ?? []).map((c) => ({ href: `/blog/category/${c.slug}`, label: `${c.name} (${c.count})`, active: false }))];
+  const page = pageOf(await searchParams);
+  const data = await getPosts({ kind: "blog", page });
+  if (page > 1 && page > Math.ceil(data.total / (data.perPage ?? 12))) notFound();
   return (
-    <PostList
-      brand={brand}
+    <BlogHub
       data={data}
       page={page}
       base="/blog"
       crumbs={[{ href: "/blog", label: "Blog" }]}
-      tag="Blog"
-      title="Notes on business IT"
-      lead="Practical advice on laptops, servers, networking, monitors and video conferencing, and on buying in bulk or for export from Dubai."
-      chips={chips}
+      title="Blog"
+      lead={LEAD}
+      active={{ kind: "all", slug: "" }}
       empty="The first posts are on their way."
+      topic="Blog"
     />
   );
 }

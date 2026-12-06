@@ -9,6 +9,9 @@ primary_keyword: "laptops for engineers"
 keywords: [laptops for engineers uae, best laptop for engineers dubai, engineering laptop uae, laptop for autocad uae, mobile workstation for engineers, civil engineer laptop uae]
 industry: engineering-construction
 category: workstations
+blog_category: buying-guides
+topics: [workstations, business-laptops]
+brands: [lenovo, dell]
 products:
   - slug: lenovo-thinkpad-p16s-gen-3
     label: "Best for site engineers"

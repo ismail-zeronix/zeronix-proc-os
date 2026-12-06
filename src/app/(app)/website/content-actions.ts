@@ -26,6 +26,10 @@ const postSchema = z.object({
   keywords: z.array(text(120)).max(20),
   category: text(80),
   tags: z.array(text(60)).max(12),
+  blogCategory: text(80).regex(/^[a-z0-9-]*$/),
+  topics: z.array(text(80).regex(/^[a-z0-9-]+$/)).max(3),
+  brands: z.array(text(80).regex(/^[a-z0-9-]+$/)).max(6),
+  takeaways: z.array(text(300)).max(6),
   industryId: z.number().int().positive().nullable(),
   categoryId: z.number().int().positive().nullable(),
   products: z
@@ -125,7 +129,7 @@ export async function newPostAction(): Promise<Result<number>> {
     const me = await assertApp("website");
     const slug = `draft-${Date.now().toString(36)}`;
     const id = await savePost(
-      { type: "article", slug, title: "Untitled post", metaTitle: "", metaDescription: "", excerpt: "", body: "", primaryKeyword: "", keywords: [], category: "", tags: [], industryId: null, categoryId: null, products: [], faq: [], schema: null, cover: null, ctaText: "", authorUserId: me.id, reviewNotes: "" },
+      { type: "article", slug, title: "Untitled post", metaTitle: "", metaDescription: "", excerpt: "", body: "", primaryKeyword: "", keywords: [], category: "", tags: [], blogCategory: "", topics: [], brands: [], takeaways: [], industryId: null, categoryId: null, products: [], faq: [], schema: null, cover: null, ctaText: "", authorUserId: me.id, reviewNotes: "" },
       me.id,
       undefined,
       "Created",

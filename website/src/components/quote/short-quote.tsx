@@ -13,8 +13,12 @@ const input = "h-11 w-full rounded-lg border border-line bg-panel px-3.5 text-sm
 /**
  * The short quote form on category and landing pages (SEO audit task 3): name, company, email, phone and what they
  * need, sent through the same /api/quote as the full form, so it lands in Website › Leads with the page and campaign.
+ * `sidebar`: one column in a narrow side column (the blog), instead of a full-width band.
  */
-export function ShortQuote({ title, text, cta, topic, placeholder }: { title: string; text: string; cta: string; topic: string; placeholder: string }) {
+export function ShortQuote({ title, text, cta, topic, placeholder, variant = "band" }: { title: string; text: string; cta: string; topic: string; placeholder: string; variant?: "band" | "sidebar" }) {
+  const side = variant === "sidebar";
+  // a single-column form must not span two columns, or the grid grows a second one
+  const span = side ? "" : "sm:col-span-2";
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState(false);
@@ -63,10 +67,10 @@ export function ShortQuote({ title, text, cta, topic, placeholder }: { title: st
   };
 
   return (
-    <section className="container-site py-4 sm:py-8">
-      <div className="grid gap-4 rounded-card border border-line/70 bg-panel p-4 sm:p-6 lg:grid-cols-[1fr_1.4fr] lg:gap-8">
+    <section className={side ? "" : "container-site py-4 sm:py-8"}>
+      <div className={side ? "grid gap-3 rounded-card border border-line/70 bg-panel p-4" : "grid gap-4 rounded-card border border-line/70 bg-panel p-4 sm:p-6 lg:grid-cols-[1fr_1.4fr] lg:gap-8"}>
         <div className="grid content-start gap-1.5">
-          <h2 className="text-h2">{title}</h2>
+          <h2 className={side ? "font-heading text-base font-semibold text-ink" : "text-h2"}>{title}</h2>
           <p className="text-sm text-muted-ink">{text}</p>
         </div>
         {done ? (
@@ -75,7 +79,7 @@ export function ShortQuote({ title, text, cta, topic, placeholder }: { title: st
             <p>Thank you, we have your request. Our team replies with pricing, usually within a working day.</p>
           </div>
         ) : (
-          <form onSubmit={submit} noValidate className="grid gap-3 sm:grid-cols-2">
+          <form onSubmit={submit} noValidate className={side ? "grid gap-2.5" : "grid gap-3 sm:grid-cols-2"}>
             <span className="grid gap-1">
               <input name="name" maxLength={120} autoComplete="name" placeholder="Name" aria-label="Name" className={input} {...invalidProps("name", errors.name)} />
               <ErrorText name="name" error={errors.name} />
@@ -92,8 +96,8 @@ export function ShortQuote({ title, text, cta, topic, placeholder }: { title: st
               <input name="phone" type="tel" maxLength={24} autoComplete="tel" placeholder="Phone or WhatsApp" aria-label="Phone or WhatsApp" className={input} {...invalidProps("phone", errors.phone)} />
               <ErrorText name="phone" error={errors.phone} />
             </span>
-            <textarea name="notes" rows={3} maxLength={3000} placeholder={placeholder} aria-label="What you need" className={`${input} h-auto py-3 sm:col-span-2`} />
-            <label className="flex items-start gap-3 text-sm sm:col-span-2">
+            <textarea name="notes" rows={3} maxLength={3000} placeholder={placeholder} aria-label="What you need" className={`${input} h-auto py-3 ${span}`} />
+            <label className={`flex items-start gap-3 text-sm ${span}`}>
               <input name="newsletter" type="checkbox" className="mt-0.5 size-4 shrink-0 accent-brand-700" />
               <span>
                 Send me Zeronix&apos;s weekly product news and offers. <span className="text-muted-ink">Unsubscribe anytime.</span>
@@ -101,8 +105,8 @@ export function ShortQuote({ title, text, cta, topic, placeholder }: { title: st
             </label>
             {/* bots fill this in; people never see it */}
             <input name="website" tabIndex={-1} autoComplete="off" aria-hidden className="absolute -left-[9999px] h-0 w-0 opacity-0" />
-            {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-800 sm:col-span-2">{error}</p>}
-            <div className="sm:col-span-2">
+            {error && <p className={`rounded-lg bg-red-50 p-3 text-sm text-red-800 ${span}`}>{error}</p>}
+            <div className={span}>
               <button type="submit" disabled={sending} className="group inline-flex h-12 items-center gap-3 rounded-full bg-cta pr-1.5 pl-6 font-semibold text-on-brand transition-colors hover:bg-cta-strong disabled:opacity-60">
                 {sending ? "Sending…" : cta}
                 <span className="grid size-9 place-items-center rounded-full bg-brand-900 text-on-brand">
