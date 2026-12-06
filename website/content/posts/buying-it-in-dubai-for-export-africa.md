@@ -8,6 +8,9 @@ excerpt: "Why Dubai, how an export order works step by step, and the details tha
 primary_keyword: "export to africa"
 keywords: [export to africa, buy laptops in dubai for export, laptop exporter dubai africa, it supplier dubai to kenya, wholesale laptops dubai africa, networking equipment export dubai, laptops dubai to tanzania, laptops dubai to ethiopia, laptops dubai to nigeria]
 category: "Export"
+blog_category: wholesale-export
+topics: [business-laptops, networking]
+brands: [mikrotik, ubiquiti]
 faq:
   - q: "Why do African resellers buy IT in Dubai?"
     a: "Dubai holds stock of most major brands, has frequent sea and air connections to East, West and Southern Africa, and has a large community of cargo agents who consolidate and ship small and large orders. Buyers can source laptops, desktops, monitors and networking in one place."

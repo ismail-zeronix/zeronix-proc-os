@@ -7,7 +7,8 @@ import { attempt, Problem, type Result } from "@/lib/prospecting/result";
 import type { SiteBrand } from "@/lib/website/contract";
 import { revalidateSite } from "@/lib/website/revalidate";
 import { importSearch, saveGsc, testGsc } from "@/lib/website/gsc";
-import { saveBrand } from "@/lib/website/settings";
+import { parsePins } from "@/lib/website/blog-trending";
+import { saveBlogSettings, saveBrand } from "@/lib/website/settings";
 import { saveStore } from "@/lib/website/store";
 import { EMIRATES, PAYMENT_METHODS, type StoreSettings } from "@/lib/website/store-core";
 import { dubaiDay } from "@/lib/website/traffic";
@@ -155,5 +156,21 @@ export async function regenerateMerchantAction(): Promise<Result<{ siteRefreshed
     const check = await checkMerchantFeed(me.id);
     revalidatePath("/website/settings", "layout");
     return { siteRefreshed, included: check.included, skipped: check.skipped.length, warnings: check.warnings.length };
+  });
+}
+
+// ---------- Blog: trending searches (owner 2026-12-06) ----------
+
+/** Pins ("label | /path" lines) and searches never shown. Admins only; the blog shows them at its next refresh. */
+export async function saveBlogSettingsAction(input: { pins: string; hidden: string }): Promise<Result<{ pins: number; hidden: number; siteRefreshed: boolean }>> {
+  return attempt(async () => {
+    const me = await assertApp("website");
+    if (me.role !== "admin") throw new Problem("Only an admin can change the blog settings.");
+    const v = parseInput(z.object({ pins: text(4000), hidden: text(4000) }), input);
+    const pins = parsePins(v.pins);
+    const hidden = [...new Set(v.hidden.split(/\r?\n/).map((h) => h.trim().toLowerCase()).filter(Boolean))].slice(0, 200);
+    await saveBlogSettings({ pins, hidden }, me.id);
+    revalidatePath("/website/settings", "layout");
+    return { pins: pins.length, hidden: hidden.length, siteRefreshed: await revalidateSite(["posts"]) };
   });
 }

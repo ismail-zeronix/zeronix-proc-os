@@ -8,6 +8,9 @@ excerpt: "What small internet providers and installers buy in Dubai for each par
 primary_keyword: "mikrotik wholesale"
 keywords: [mikrotik wholesale, mikrotik supplier dubai, mikrotik dubai price, mikrotik dealer dubai, ubiquiti supplier dubai, ubiquiti wholesale dubai, wisp equipment dubai, networking equipment export dubai, mikrotik for internet providers]
 category: "Networking"
+blog_category: wholesale-export
+topics: [networking]
+brands: [mikrotik, ubiquiti]
 faq:
   - q: "Can I buy MikroTik and Ubiquiti in Dubai for export?"
     a: "Yes. Dubai suppliers hold stock of both brands, and buyers from Africa, Iraq and the wider Middle East order there and ship through their own cargo agent. Send your list with part numbers and quantities to get a quotation from current stock."

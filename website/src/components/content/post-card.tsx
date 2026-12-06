@@ -56,7 +56,7 @@ export function PostCard({ post, className }: { post: SitePostSummary; className
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-1 py-0.5 pr-1 sm:gap-3 sm:px-3 sm:pt-4 sm:pb-3">
         <div className="flex items-start justify-between gap-3">
-          <Tag className="max-w-full truncate">{post.industry?.name ?? (post.category || TYPE_LABEL[post.type])}</Tag>
+          <Tag className="max-w-full truncate">{post.topics?.[0]?.name ?? post.industry?.name ?? (post.category || TYPE_LABEL[post.type])}</Tag>
           <ArrowCircle className="hidden sm:grid" />
         </div>
         <h3 className="line-clamp-2 text-[0.8125rem] leading-snug font-semibold sm:line-clamp-none sm:text-lg">
@@ -75,9 +75,10 @@ export function PostCard({ post, className }: { post: SitePostSummary; className
   );
 }
 
-export function PostGrid({ posts }: { posts: SitePostSummary[] }) {
+/** `narrow`: two columns at most, for a list beside side columns (the blog). */
+export function PostGrid({ posts, narrow = false }: { posts: SitePostSummary[]; narrow?: boolean }) {
   return (
-    <div className="grid gap-2 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
+    <div className={cn("grid gap-2 sm:grid-cols-2 sm:gap-4", !narrow && "lg:grid-cols-3")}>
       {posts.map((p) => (
         <PostCard key={p.slug} post={p} className="reveal" />
       ))}

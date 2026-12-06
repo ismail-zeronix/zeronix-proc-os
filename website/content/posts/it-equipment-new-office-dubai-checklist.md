@@ -9,6 +9,9 @@ primary_keyword: "it equipment for new office"
 keywords: [it equipment for new office dubai, office it setup checklist uae, new office it setup dubai, office setup checklist dubai, it setup for startup dubai]
 industry: corporate-offices
 category: laptops
+blog_category: it-setup-advice
+topics: [office-it-setup]
+brands: []
 products:
   - slug: lenovo-thinkpad-t14-gen-5
     label: "Standard laptop"

@@ -9,6 +9,14 @@ primary_keyword: "workstations for architects"
 keywords: [best laptop for architects uae, workstation for revit dubai, best laptop for autocad and revit uae, mobile workstation uae]
 industry: architecture-design
 category: workstations
+blog_category: buying-guides
+topics: [workstations]
+brands: [lenovo, dell]
+takeaways:
+  - "Revit and AutoCAD reward high single-core clock speed; rendering and exports use every core."
+  - "32 GB of memory is the working minimum for Revit; 64 GB or more for large or linked models."
+  - "Real-time rendering in Enscape, Twinmotion or Lumion needs a professional NVIDIA RTX GPU with 8 GB or more."
+  - "A tower gives the most power per dirham at the desk; a mobile workstation suits architects who present or work on site."
 products:
   - slug: dell-pro-max-16
     label: "Best mobile workstation"
@@ -49,6 +57,19 @@ Design studios in Dubai and Abu Dhabi live on deadlines: competition boards, cli
 - **Graphics:** a professional **NVIDIA RTX** GPU keeps 3D views smooth and runs real-time renderers. Enscape, Twinmotion and Lumion want **8 GB or more** of GPU memory for full projects.
 - **Storage:** a fast NVMe SSD (1 TB or more) shortens opening and saving; keep central models on a server or a cloud workspace.
 - **Screen:** 16-inch at 1920x1200 or better for laptops; for desks, two 27-inch monitors.
+
+## Workstation for architects: specs by type of work
+
+Match the workstation to the heaviest thing each person does every week, not the occasional job.
+
+| Work | Memory | Graphics | Machine |
+| --- | --- | --- | --- |
+| AutoCAD 2D, drawings and markups | 16 to 32 GB | Entry professional GPU | Light mobile workstation |
+| Revit on small and medium projects | 32 GB | NVIDIA RTX with 4 to 8 GB | Mobile workstation |
+| Revit on large or linked models, BIM coordination | 64 GB or more | NVIDIA RTX with 8 GB or more | Tower, or a high-end mobile workstation |
+| Real-time rendering and visualisation | 64 GB or more | NVIDIA RTX with as much GPU memory as the budget allows | Tower workstation |
+
+For any of them, add a fast 1 TB NVMe drive, and check the exact GPU and driver against Autodesk's certified hardware list.
 
 ## Laptop or tower: choosing workstations for architects
 

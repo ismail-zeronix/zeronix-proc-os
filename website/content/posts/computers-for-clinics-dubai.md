@@ -9,6 +9,9 @@ primary_keyword: "computers for clinics"
 keywords: [computers for clinics dubai, clinic it setup dubai nabidh, medical practice computers uae, best computer for clinic reception]
 industry: healthcare
 category: desktops
+blog_category: buying-guides
+topics: [desktops]
+brands: [lenovo]
 products:
   - slug: lenovo-thinkcentre-m70q-gen-5
     label: "Best for reception and doctors' rooms"

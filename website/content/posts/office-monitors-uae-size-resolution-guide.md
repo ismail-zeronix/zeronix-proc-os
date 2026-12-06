@@ -8,6 +8,9 @@ excerpt: "A 24 inch Full HD monitor suits most desks; 27 inch QHD suits finance 
 primary_keyword: "office monitors"
 keywords: [office monitors uae, business monitors dubai, usb-c monitor for laptop uae, 27 inch monitor for office, dual monitor setup office, monitors bulk dubai, dell monitors uae, hp monitors dubai]
 category: "Monitors"
+blog_category: it-setup-advice
+topics: [monitors]
+brands: []
 faq:
   - q: "What size monitor is best for office work?"
     a: "For most office staff a 24 inch Full HD (1920 x 1080) monitor is the best value. Staff who work in large spreadsheets, accounts or design benefit from 27 inch QHD (2560 x 1440). Very large or 4K screens suit design, engineering and video work."

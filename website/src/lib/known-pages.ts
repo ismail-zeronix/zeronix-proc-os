@@ -1,3 +1,4 @@
+import { BLOG_TERM_KINDS, OLD_BLOG_CATEGORIES } from "./blog-redirects";
 import { BRAND_SEO } from "./seo-brands";
 import { EMIRATE_PAGES } from "./seo-emirates";
 
@@ -54,17 +55,22 @@ export interface KnownPages {
   industries: Set<string>;
   brands: Set<string>;
   authors: Set<string>;
+  /** Blog landing pages with posts, as "kind/slug": "topic/business-laptops". */
+  blogTerms: Set<string>;
 }
+
+const isTermKind = (x: string | undefined) => (BLOG_TERM_KINDS as readonly string[]).includes(x ?? "");
 
 /** Reads the sitemap paths (portal /api/site/sitemap) into sets of slugs per kind of page. */
 export function knownFromPaths(paths: string[]): KnownPages {
-  const k: KnownPages = { categories: new Set(), products: new Map(), posts: new Map(), industries: new Set(), brands: new Set(), authors: new Set() };
+  const k: KnownPages = { categories: new Set(), products: new Map(), posts: new Map(), industries: new Set(), brands: new Set(), authors: new Set(), blogTerms: new Set() };
   for (const path of paths) {
     const s = path.split("/").filter(Boolean);
     if (s[0] === "products" && s.length === 2) k.categories.add(s[1]);
     else if (s[0] === "products" && s.length === 3) k.products.set(s[2], path);
     else if ((s[0] === "guides" || s[0] === "blog" || s[0] === "services") && s.length === 2) k.posts.set(s[1], path);
     else if (s[0] === "blog" && s[1] === "author" && s.length === 3) k.authors.add(s[2]);
+    else if (s[0] === "blog" && isTermKind(s[1]) && s.length === 3) k.blogTerms.add(`${s[1]}/${s[2]}`);
     else if (s[0] === "industries" && s.length === 2) k.industries.add(s[1]);
     else if (s[0] === "brands" && s.length === 2) k.brands.add(s[1]);
     else if (s.length === 1 && !TOP_ROUTES.has(s[0])) k.posts.set(s[0], path);
@@ -99,6 +105,7 @@ export function pageExists(pathname: string, k: KnownPages): boolean | null {
     case "blog":
       if (s.length === 2) return k.posts.has(b);
       if (s.length === 3 && b === "author") return k.authors.has(c);
+      if (s.length === 3 && isTermKind(b)) return k.blogTerms.has(`${b}/${c}`);
       return null;
     case "industries":
       return s.length === 2 ? k.industries.has(b) : null;
@@ -162,6 +169,8 @@ export function movedTo(pathname: string, k: KnownPages): string | null {
   }
   let to: string | undefined;
   if (s[0] === "products" && s.length === 3) to = k.products.get(s[2]);
+  // an old blog category (the categories were product areas until 2026-12-06), unless a new one took its name
+  else if (s[0] === "blog" && s[1] === "category" && s.length === 3 && !k.blogTerms.has(`category/${s[2]}`)) to = OLD_BLOG_CATEGORIES[s[2]];
   else if ((s[0] === "guides" || s[0] === "blog" || s[0] === "services") && s.length === 2) to = k.posts.get(s[1]);
   else if (s.length === 1 && !TOP_ROUTES.has(s[0]) && !s[0].includes(".")) to = k.posts.get(s[0]);
   return to && to !== "/" + s.join("/") ? to : null;

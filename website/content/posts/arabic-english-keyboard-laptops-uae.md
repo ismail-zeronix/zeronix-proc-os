@@ -9,6 +9,9 @@ primary_keyword: "arabic keyboard laptop"
 keywords: [arabic english keyboard laptop uae, arabic english keyboard laptop, arabic keyboard laptop dubai, laptop with arabic keyboard uae, hp abv keyboard arabic, business laptops arabic keyboard]
 industry: corporate-offices
 category: laptops
+blog_category: buying-guides
+topics: [business-laptops]
+brands: [hp]
 products:
   - slug: hp-elitebook-840-g11
     label: "Common with Arabic/English"

@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { ago } from "@/lib/format";
+import { BLOG_BRANDS, BLOG_CATEGORIES, BLOG_TOPICS } from "@/lib/website/blog-terms";
 import type { PostInput } from "@/lib/website/post-parse";
 import type { SiteCheck } from "@/lib/website/types";
 import { FaqRows, Field, ImagesField, LinesInput, Panel, Rows, useLocal } from "../../catalog-ui";
@@ -25,7 +26,32 @@ interface Props {
   categories: { id: number; name: string }[];
   products: { id: number; name: string; status: string }[];
   authors: { id: number; name: string; jobTitle: string }[];
+  /** Catalog brands, for the blog brand filter (beside the ones listed in blog-terms.ts). */
+  brands: { slug: string; name: string }[];
   isAdmin: boolean;
+}
+
+/** Pick-several chips (topics, brands); `max` stops adding past the limit. */
+function Chips({ options, value, onChange, max }: { options: { slug: string; name: string }[]; value: string[]; onChange: (v: string[]) => void; max: number }) {
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {options.map((o) => {
+        const on = value.includes(o.slug);
+        return (
+          <button
+            key={o.slug}
+            type="button"
+            aria-pressed={on}
+            disabled={!on && value.length >= max}
+            onClick={() => onChange(on ? value.filter((v) => v !== o.slug) : [...value, o.slug])}
+            className={`rounded-full border px-2.5 py-0.5 text-xs disabled:opacity-40 ${on ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted"}`}
+          >
+            {o.name}
+          </button>
+        );
+      })}
+    </div>
+  );
 }
 
 const ICON = { ok: CircleCheck, warn: TriangleAlert, fail: CircleAlert };
@@ -36,7 +62,8 @@ function Count({ n, min, max }: { n: number; min: number; max: number }) {
   return <span className={`text-xs tabular-nums ${n < min || n > max ? "text-amber-700" : "text-muted-foreground"}`}>{n}</span>;
 }
 
-export function PostEditor({ id, initial, status, publishAt, checks, revisions, industries, categories, products, authors, isAdmin }: Props) {
+export function PostEditor({ id, initial, status, publishAt, checks, revisions, industries, categories, products, authors, brands, isAdmin }: Props) {
+  const brandOptions = [...BLOG_BRANDS, ...brands.filter((b) => !BLOG_BRANDS.some((x) => x.slug === b.slug))];
   const router = useRouter();
   const [f, patch] = useLocal<PostInput>(initial);
   const [dirty, setDirty] = useState(false);
@@ -49,7 +76,7 @@ export function PostEditor({ id, initial, status, publishAt, checks, revisions, 
   };
 
   const save = async () => {
-    const res = await savePostAction({ ...f, keywords: f.keywords.filter(Boolean), tags: f.tags.filter(Boolean) }, id);
+    const res = await savePostAction({ ...f, keywords: f.keywords.filter(Boolean), tags: f.tags.filter(Boolean), takeaways: f.takeaways.map((t) => t.trim()).filter(Boolean) }, id);
     if (res.error !== undefined) {
       toast.error(res.error);
       return false;
@@ -254,13 +281,37 @@ export function PostEditor({ id, initial, status, publishAt, checks, revisions, 
               ))}
             </NativeSelect>
           </Field>
-          <Field id="cat" label="Blog category" hint="e.g. Buying advice, Security, News">
+          <Field id="cat" label="Label" hint="Free text, kept for older posts; the blog filters are below">
             <Input id="cat" value={f.category} onChange={(e) => edit({ category: e.target.value })} />
           </Field>
           <Field id="cta" label="Call-to-action text" hint="Empty = the site's default">
             <Input id="cta" value={f.ctaText} onChange={(e) => edit({ ctaText: e.target.value })} />
           </Field>
         </Panel>
+
+        {f.type !== "page" && f.type !== "service" && (
+          <Panel title="Blog filters" hint="Where the post shows on the blog: one category, up to 3 topics">
+            <Field id="bcat" label="Category">
+              <NativeSelect id="bcat" value={f.blogCategory} onChange={(e) => edit({ blogCategory: e.target.value })}>
+                <NativeSelectOption value="">None</NativeSelectOption>
+                {BLOG_CATEGORIES.map((c) => (
+                  <NativeSelectOption key={c.slug} value={c.slug}>
+                    {c.name}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </Field>
+            <Field id="topics" label="Topics">
+              <Chips options={BLOG_TOPICS} value={f.topics} onChange={(topics) => edit({ topics })} max={3} />
+            </Field>
+            <Field id="brands" label="Brands" hint="Only brands the post is really about">
+              <Chips options={brandOptions} value={f.brands} onChange={(v) => edit({ brands: v })} max={6} />
+            </Field>
+            <Field id="takeaways" label="Key takeaways" hint="One per line, up to 6; shown above the text">
+              <LinesInput id="takeaways" rows={3} value={f.takeaways} onChange={(takeaways) => edit({ takeaways })} />
+            </Field>
+          </Panel>
+        )}
 
         <Panel title="Cover picture" hint="16:9, also used when shared">
           <ImagesField value={f.cover ? [f.cover] : []} onChange={(v) => edit({ cover: v[0] ?? null })} altDefault={f.title} />

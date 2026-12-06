@@ -1,3 +1,4 @@
+import { taxonomyProblems } from "./blog-terms";
 import { faqList, parseMarkdownFile, renderMarkdown, slugify, str, strList } from "./markdown";
 import type { SiteCheck, SiteFaq, SiteImage, SitePostProduct } from "./types";
 
@@ -21,6 +22,11 @@ export interface PostInput {
   keywords: string[];
   category: string;
   tags: string[];
+  /** Blog filters (blog-terms.ts): one category slug, topic slugs, brand slugs; and the "Key takeaways" lines. */
+  blogCategory: string;
+  topics: string[];
+  brands: string[];
+  takeaways: string[];
   industryId: number | null;
   categoryId: number | null;
   products: SitePostProduct[];
@@ -95,6 +101,10 @@ export function postFromMarkdown(text: string, lookup: PostLookup): { input: Pos
       keywords: strList(data.keywords ?? data.secondarykeywords, 20),
       category: category?.name ?? categoryRaw,
       tags: strList(data.tags, 12),
+      blogCategory: slugify(str(data.blogcategory ?? data.format, 80)),
+      topics: strList(data.topics ?? data.topic, 3).map(slugify),
+      brands: strList(data.brands ?? data.brand, 6).map(slugify),
+      takeaways: strList(data.takeaways ?? data.keytakeaways, 6),
       industryId: industry?.id ?? null,
       categoryId: category?.id ?? null,
       products,
@@ -137,7 +147,7 @@ export function tocOf(html: string): { id: string; text: string }[] {
  * The checklist on every draft (WEBSITE-PLAN.md section 6). `known` holds the site's existing paths so internal links
  * can be checked; `slugTaken` is true when another post already uses this slug.
  */
-export function seoChecks(p: PostInput, ctx: { known: Set<string>; slugTaken: boolean }): SiteCheck[] {
+export function seoChecks(p: PostInput, ctx: { known: Set<string>; slugTaken: boolean; brands?: string[] }): SiteCheck[] {
   const checks: SiteCheck[] = [];
   const add = (key: string, label: string, level: SiteCheck["level"], detail?: string) => checks.push({ key, label, level, detail });
   const title = p.metaTitle || p.title;
@@ -184,6 +194,12 @@ export function seoChecks(p: PostInput, ctx: { known: Set<string>; slugTaken: bo
   add("links", "Internal links", internal.length >= 2 && !broken.length ? "ok" : broken.length ? "fail" : "warn", broken.length ? `Not found on the site: ${broken.slice(0, 4).join(", ")}` : `${internal.length} links to other pages (aim for 2+)`);
   const insecure = links.filter((u) => u.startsWith("http:"));
   if (insecure.length) add("http", "Insecure links", "warn", `${insecure.length} link(s) use http://`);
+
+  // the blog filters: guides and articles only (company and service pages are not on the blog)
+  if (p.type !== "page" && p.type !== "service") {
+    const problems = taxonomyProblems(p, ctx.brands);
+    add("taxonomy", "Blog filters", problems.length ? "warn" : "ok", problems.length ? `Fix: ${problems.join("; ")}` : [p.blogCategory, ...p.topics, ...p.brands].join(", "));
+  }
 
   if (p.type !== "article" && p.type !== "page" && p.type !== "service") {
     add("faq", "FAQ", p.faq.length >= 3 ? "ok" : "warn", `${p.faq.length} questions (3+ helps search and AI answers)`);

@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { BackButton } from "@/components/back-button";
 import { requireApp } from "@/lib/auth/session";
-import { industryOptions, listCategories, listProducts } from "@/lib/website/catalog";
+import { industryOptions, listBrands, listCategories, listProducts } from "@/lib/website/catalog";
 import { postPath, type PostInput } from "@/lib/website/post-parse";
 import { authorOptions, getPost } from "@/lib/website/posts";
 import { StatusBadge } from "../../status-badge";
@@ -14,7 +14,7 @@ export default async function PostPage({ params }: PageProps<"/website/content/[
   const { user } = await requireApp("website");
   const post = await getPost(Number((await params).id));
   if (!post) notFound();
-  const [industries, categories, products, authors] = await Promise.all([industryOptions(), listCategories(), listProducts({ pageSize: 1000 }).then((r) => r.rows), authorOptions()]);
+  const [industries, categories, products, authors, brands] = await Promise.all([industryOptions(), listCategories(), listProducts({ pageSize: 1000 }).then((r) => r.rows), authorOptions(), listBrands()]);
   const siteUrl = process.env.SITE_PUBLIC_URL ?? "https://zeronixtech.com";
   const input: PostInput = {
     type: post.type,
@@ -28,6 +28,10 @@ export default async function PostPage({ params }: PageProps<"/website/content/[
     keywords: post.keywords,
     category: post.category,
     tags: post.tags,
+    blogCategory: post.blogCategory,
+    topics: post.topics,
+    brands: post.brands,
+    takeaways: post.takeaways,
     industryId: post.industryId,
     categoryId: post.categoryId,
     products: post.products,
@@ -62,6 +66,7 @@ export default async function PostPage({ params }: PageProps<"/website/content/[
         categories={categories.map((c) => ({ id: c.id, name: c.name }))}
         products={products.map((p) => ({ id: p.id, name: p.name, status: p.status }))}
         authors={authors}
+        brands={brands.map((b) => ({ slug: b.slug, name: b.name }))}
         isAdmin={user.role === "admin"}
       />
     </div>

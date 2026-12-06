@@ -9,6 +9,9 @@ primary_keyword: "business laptops"
 keywords: [business laptops uae, business laptops for companies uae, corporate laptop supplier dubai, bulk laptops for business dubai]
 industry: corporate-offices
 category: laptops
+blog_category: buying-guides
+topics: [business-laptops]
+brands: [lenovo, hp]
 products:
   - slug: lenovo-thinkpad-t14-gen-5
     label: "Best standard laptop"

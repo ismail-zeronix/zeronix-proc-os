@@ -59,7 +59,8 @@ async function checksFor(input: PostInput, id?: number) {
     .from(S)
     .where(and(eq(S.slug, input.slug), id ? ne(S.id, id) : undefined))
     .limit(1);
-  return seoChecks(input, { known: await knownPaths(), slugTaken: Boolean(taken) });
+  const brands = await siteDb.select({ slug: siteSchema.siteBrands.slug }).from(siteSchema.siteBrands);
+  return seoChecks(input, { known: await knownPaths(), slugTaken: Boolean(taken), brands: brands.map((b) => b.slug) });
 }
 
 /** Saves a post (new or existing), renders its HTML, records a revision and refreshes the checklist. */
