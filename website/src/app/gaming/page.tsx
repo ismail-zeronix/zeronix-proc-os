@@ -13,12 +13,13 @@ import { bestResolution, GAMES, GAMING_CATEGORIES, GTA6, gamePath } from "@/lib/
 import { finderBuilds, loadBuilds } from "@/lib/gaming-data";
 import { formatPrice } from "@/lib/price";
 import { cn } from "@/lib/utils";
+import { fitTitle } from "@/lib/seo";
 
 export const revalidate = 600;
 
 export const metadata: Metadata = {
-  title: { absolute: "Gaming PCs in the UAE: Custom Builds, GTA VI Ready | Zeronix Tech" },
-  description: "Zeronix Custom Gaming PCs from 1080p esports to 4K max, with estimated FPS in GTA VI, Warzone, EA FC, CS2, Valorant and more. Gaming laptops, monitors and gear, delivered across the UAE.",
+  title: fitTitle("Gaming PCs in the UAE: Custom Builds, GTA VI Ready"),
+  description: "Custom gaming PCs from 1080p esports to 4K max, with estimated FPS in GTA VI, Warzone, CS2 and Valorant. Built to order, delivered across the UAE.",
   alternates: { canonical: "/gaming" },
 };
 

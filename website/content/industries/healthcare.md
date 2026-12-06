@@ -60,7 +60,7 @@ Clinics combine small rooms, long hours and sensitive data. Big tower PCs do not
 | Dental and imaging | Higher-spec desktop or [workstation](/products/workstations) | Vendor requirements, high-res screen |
 | Admin and management | Laptop or desktop | Reports, HR, finance |
 
-Clinics often standardise on the [Lenovo ThinkCentre M70q Gen 5](/products/desktops/lenovo-thinkcentre-m70q-gen-5) or [Dell Pro Micro](/products/desktops/dell-pro-micro-qcm1250-desktop-computer-qcm1250) for rooms and reception, and the [HP ProBook 440 G11](/products/laptops/hp-probook-440-g11) for doctors who move between rooms.
+Clinics often standardise on the [Lenovo ThinkCentre M70q Gen 5](/products/desktops/lenovo-thinkcentre-m70q-gen-5) or Dell Pro Micro for rooms and reception, and the [HP ProBook 440 G11](/products/laptops/hp-probook-440-g11) for doctors who move between rooms.
 
 ## Patient data and compliance
 

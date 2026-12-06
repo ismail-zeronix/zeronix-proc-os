@@ -60,7 +60,7 @@ Three things set legal work apart. First, **confidentiality**: a lost, unencrypt
 | Translators | Arabic/English keyboard | Comfortable full-size keys |
 | Reception and records | Small desktop + scanner | Intake and digitising files |
 
-Firms often standardise on the [Lenovo ThinkPad X1 Carbon Gen 13](/products/laptops/lenovo-thinkpad-x1-carbon-gen-13) for partners, and the [HP EliteBook 840 G11](/products/laptops/hp-elitebook-840-g11) or [Lenovo ThinkPad T14 Gen 5](/products/laptops/lenovo-thinkpad-t14-gen-5) for associates. All three are business series with long availability, so new joiners get the same machine.
+Firms often standardise on the [Lenovo ThinkPad X1 Carbon Gen 13](/products/laptops/lenovo-thinkpad-x1-carbon-gen-13) for partners, and the [HP EliteBook 840 G11](/products/laptops/hp-elitebook-840-g11-a6sz5ut) or Lenovo ThinkPad T14 Gen 5 for associates. All three are business series with long availability, so new joiners get the same machine.
 
 ## Security features to insist on
 

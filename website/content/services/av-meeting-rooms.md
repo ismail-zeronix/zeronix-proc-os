@@ -34,6 +34,10 @@ Every company knows the meeting that starts ten minutes late because nobody can 
 3. **Installation.** Screens mounted, cables hidden, everything configured and tested with a real call.
 4. **Training and support.** A short session for your staff, and support afterwards through an [IT support contract](/services/it-amc-support).
 
+## Meeting rooms in every emirate
+
+We supply and install meeting room systems across the UAE. See what we recommend for offices in [Dubai](/video-conferencing/dubai), [Abu Dhabi](/video-conferencing/abu-dhabi), [Sharjah](/video-conferencing/sharjah), [Ajman](/video-conferencing/ajman), [Ras Al Khaimah](/video-conferencing/ras-al-khaimah) and [Fujairah](/video-conferencing/fujairah), or [across the UAE](/video-conferencing/uae) for companies with several offices.
+
 ## Planning a new office?
 
 Meeting room power, network points and ceiling microphones are easiest to add during the fit-out. Plan them together with the [network](/services/networking-wifi) so each room has the cables it needs.

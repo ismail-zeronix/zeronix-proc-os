@@ -60,7 +60,7 @@ Buying ad hoc looks cheaper but costs more. Different models mean different dock
 | Executives | Premium ultralight | Battery, privacy screen, on-site warranty |
 | Office IT | Spares + management tools | Same models, fast swaps |
 
-Typical standards include the [Lenovo ThinkPad T14 Gen 5](/products/laptops/lenovo-thinkpad-t14-gen-5) or [HP EliteBook 840 G11](/products/laptops/hp-elitebook-840-g11) for staff, the [ThinkPad X1 Carbon Gen 13](/products/laptops/lenovo-thinkpad-x1-carbon-gen-13) for executives, and the [Lenovo ThinkCentre M70q Gen 5](/products/desktops/lenovo-thinkcentre-m70q-gen-5) for desks.
+Typical standards include the Lenovo ThinkPad T14 Gen 5 or [HP EliteBook 840 G11](/products/laptops/hp-elitebook-840-g11-a6sz5ut) for staff, the [ThinkPad X1 Carbon Gen 13](/products/laptops/lenovo-thinkpad-x1-carbon-gen-13) for executives, and the [Lenovo ThinkCentre M70q Gen 5](/products/desktops/lenovo-thinkcentre-m70q-gen-5) for desks.
 
 ## What a standard office laptop needs
 

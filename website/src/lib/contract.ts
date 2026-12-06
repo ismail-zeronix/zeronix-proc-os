@@ -362,8 +362,11 @@ export interface SiteAuthorPage {
 
 export interface SiteSitemapResponse {
   contract: number;
-  /** `images` are site paths (/media/<id>) shown on the page, for the image sitemap. */
-  entries: { path: string; updatedAt: string; images?: string[] }[];
+  /**
+   * `images` are site paths (/media/<id>) shown on the page, for the image sitemap. `noindex`: the page exists (the
+   * proxy must not 404 it) but stays out of sitemap.xml and search, e.g. a category or brand with no products yet.
+   */
+  entries: { path: string; updatedAt: string; images?: string[]; noindex?: true }[];
 }
 
 /** Everything published, in short form, for /llms.txt and /llms-full.txt (a map of the site for AI assistants). */

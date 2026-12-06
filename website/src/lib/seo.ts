@@ -6,6 +6,15 @@ import { LEGAL_NAME, SUPPORT_EMAIL, TRADE_LICENCE, VAT_TRN } from "./company";
  * Search and AI-assistant settings shared by robots.txt, llms.txt, the layout and IndexNow (website/SEO-PLAN.md).
  */
 
+/** What the layout's title template adds after a page title (" · Zeronix Tech"). */
+const TITLE_SUFFIX = 3 + "Zeronix Tech".length;
+
+/**
+ * A search title that fits Google's ~60 characters: the layout adds " · Zeronix Tech" when there is room, and leaves it
+ * off when there is not (Google shows the site name above the result anyway). SEO, 2026-12-06: 51 titles ran past 60.
+ */
+export const fitTitle = (title: string): string | { absolute: string } => (title.length + TITLE_SUFFIX > 60 ? { absolute: title } : title);
+
 /** The company's profiles from Website › Settings (schema.org sameAs). */
 export const profileLinks = (brand: SiteBrand) => (brand.profiles ?? "").split(/\s+/).filter((u) => /^https:\/\/\S+$/.test(u));
 

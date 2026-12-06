@@ -38,6 +38,9 @@ export async function generateMetadata({ params, searchParams }: PageProps<"/pro
   const page = pageOf(sp);
   const base = `/products/${c.slug}`;
   const filtered = Boolean(one(sp.brand) || one(sp.industry) || one(sp.sort));
+  // a category with nothing in it yet ("Models are being added") stays out of search until it has products; the
+  // meeting-room parent shows its kinds' products instead of its own (SEO, 2026-12-06)
+  const empty = !c.products.length && c.slug !== VC_PARENT;
   const title = c.seo.title || CATEGORY_SEO[c.slug]?.title || categoryTitle(c.name, c.brands.slice(0, 3).map((b) => b.name));
   return {
     title: page > 1 ? `${title} · Page ${page}` : title,
@@ -48,7 +51,7 @@ export async function generateMetadata({ params, searchParams }: PageProps<"/pro
       `Compare ${c.name.toLowerCase()} for business${c.brands.length ? ` from ${c.brands.slice(0, 3).map((b) => b.name).join(", ")}` : ""}. UAE stock, VAT invoice and B2B pricing from Dubai.`.slice(0, 155),
     // each numbered page is its own canonical; filtered views point at the plain category and stay out of the index
     alternates: { canonical: filtered ? base : listHref(base, { page }) },
-    ...(filtered ? { robots: { index: false, follow: true } } : {}),
+    ...(filtered || empty ? { robots: { index: false, follow: true } } : {}),
   };
 }
 

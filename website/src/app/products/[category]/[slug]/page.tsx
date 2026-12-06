@@ -60,7 +60,8 @@ export async function generateMetadata({ params }: PageProps<"/products/[categor
     title: { absolute: productTitle(p) },
     description: productDescription(p),
     alternates: { canonical: `/products/${p.categorySlug}/${p.slug}` },
-    openGraph: { images: p.image ? [p.image.src] : undefined },
+    // no picture yet: the site's share image, so a shared link still shows a card
+    openGraph: { images: [p.image ? p.image.src : "/opengraph-image"] },
   };
 }
 

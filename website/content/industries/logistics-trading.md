@@ -60,7 +60,7 @@ Logistics combines office work with harsh environments. Warehouse PCs face dust,
 | Accounts | Desktop + 2 screens | ERP, banking, VAT |
 | Management | Premium laptop + dock | Dashboards, meetings, travel |
 
-Trading companies often standardise on the [Lenovo ThinkCentre M70q Gen 5](/products/desktops/lenovo-thinkcentre-m70q-gen-5) for offices and warehouse desks, and the [HP ProBook 440 G11](/products/laptops/hp-probook-440-g11) or [Lenovo ThinkPad T14 Gen 5](/products/laptops/lenovo-thinkpad-t14-gen-5) for sales teams.
+Trading companies often standardise on the [Lenovo ThinkCentre M70q Gen 5](/products/desktops/lenovo-thinkcentre-m70q-gen-5) for offices and warehouse desks, and the [HP ProBook 440 G11](/products/laptops/hp-probook-440-g11) or Lenovo ThinkPad T14 Gen 5 for sales teams.
 
 ## Specs that matter
 

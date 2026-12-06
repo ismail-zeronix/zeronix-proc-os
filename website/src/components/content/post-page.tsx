@@ -5,6 +5,7 @@ import { Article, type ArticleProducts, type ShopLink } from "./article";
 import { BRAND_SEO } from "@/lib/seo-brands";
 import { quoteLink } from "@/components/catalog/page-parts";
 import { VC_NAMES, VC_PARENT, VC_SUBS } from "@/lib/seo-categories";
+import { fitTitle } from "@/lib/seo";
 
 /** Shared by /guides/[slug], /blog/[slug] and /services/[slug]: each post has one address, the others redirect to it. */
 
@@ -14,11 +15,11 @@ export async function postMetadata(slug: string): Promise<Metadata> {
   const title = p.seo.title || postTitle(p.type, p.title);
   const description = p.seo.description || postDescription(p.type, p.excerpt, p.title);
   return {
-    title,
+    title: fitTitle(title),
     description,
     keywords: p.keywords.length ? p.keywords : undefined,
     alternates: { canonical: p.path },
-    openGraph: { type: "article", title, description, publishedTime: p.publishedAt, modifiedTime: p.updatedAt, authors: p.author ? [p.author.name] : undefined, images: p.cover ? [p.cover.src] : undefined },
+    openGraph: { type: "article", title, description, publishedTime: p.publishedAt, modifiedTime: p.updatedAt, authors: p.author ? [p.author.name] : undefined, images: [p.cover ? p.cover.src : "/opengraph-image"] },
   };
 }
 

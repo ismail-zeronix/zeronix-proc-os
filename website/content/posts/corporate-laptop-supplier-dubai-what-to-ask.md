@@ -2,8 +2,8 @@
 type: guide
 title: "Corporate Laptop Supplier in Dubai: 12 Questions to Ask"
 slug: corporate-laptop-supplier-dubai-what-to-ask
-meta_title: "Corporate Laptop Supplier in Dubai: 12 Questions to Ask"
-meta_description: "How to choose a corporate laptop supplier in Dubai: 12 questions on warranty, stock, VAT invoices, keyboards, delivery and after-sales, before you order."
+meta_title: "Business Laptop Quote in Dubai: 12 Questions to Ask"
+meta_description: "Getting a business laptop quote in Dubai? 12 questions to ask a corporate laptop supplier on part numbers, warranty, VAT invoices, stock and delivery."
 excerpt: "Twelve questions that separate a real corporate laptop supplier from a shop that only sells boxes, and what a good answer looks like."
 primary_keyword: "corporate laptop supplier"
 keywords: [corporate laptop supplier dubai, corporate laptop supplier uae, bulk laptops for business dubai, laptop supplier for companies uae, b2b laptop supplier uae, business laptop supplier dubai]

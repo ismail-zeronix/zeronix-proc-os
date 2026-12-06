@@ -60,7 +60,7 @@ Hospitality combines public-facing counters, small spaces, long hours and many l
 | Finance, HR, purchasing | Desktop + 2 [monitors](/products/monitors) | Accounting and payroll systems |
 | Property systems | Server + network | PMS, files, backups |
 
-Groups often standardise on the [Lenovo ThinkCentre M70q Gen 5](/products/desktops/lenovo-thinkcentre-m70q-gen-5) for front desks and offices, and the [HP ProBook 440 G11](/products/laptops/hp-probook-440-g11) or [HP EliteBook 840 G11](/products/laptops/hp-elitebook-840-g11) for sales and managers.
+Groups often standardise on the [Lenovo ThinkCentre M70q Gen 5](/products/desktops/lenovo-thinkcentre-m70q-gen-5) for front desks and offices, and the [HP ProBook 440 G11](/products/laptops/hp-probook-440-g11) or [HP EliteBook 840 G11](/products/laptops/hp-elitebook-840-g11-a6sz5ut) for sales and managers.
 
 ## Specs that matter
 

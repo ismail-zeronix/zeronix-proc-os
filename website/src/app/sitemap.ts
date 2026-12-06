@@ -18,7 +18,8 @@ const SEO_UPDATED = "2026-11-25";
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const { entries } = await getSitemap();
-  const out: MetadataRoute.Sitemap = entries.map((e) => ({
+  // pages marked noindex (a category or brand with no products yet) exist but are not offered to search engines
+  const out: MetadataRoute.Sitemap = entries.filter((e) => !e.noindex).map((e) => ({
     url: `${SITE_URL}${e.path === "/" ? "" : e.path}`,
     lastModified: e.updatedAt,
     ...(e.images?.length ? { images: e.images.map((src) => `${SITE_URL}${src}`) } : {}),

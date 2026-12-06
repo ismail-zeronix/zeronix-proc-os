@@ -190,7 +190,7 @@ export async function publicSitemap(): Promise<SiteSitemapResponse> {
   const Br = siteSchema.siteBrands;
   const [ind, cats, prods, brands, posts] = await Promise.all([
     siteDb.select({ slug: I.slug, at: I.updatedAt }).from(I).where(eq(I.status, "published")),
-    siteDb.select({ id: Cat.id, slug: Cat.slug, at: Cat.createdAt }).from(Cat).where(eq(Cat.status, "published")),
+    siteDb.select({ id: Cat.id, slug: Cat.slug, parentId: Cat.parentId, at: Cat.createdAt }).from(Cat).where(eq(Cat.status, "published")),
     siteDb
       .select({ slug: Prod.slug, cat: Cat.slug, catId: Prod.categoryId, brandId: Prod.brandId, at: Prod.updatedAt, images: Prod.images })
       .from(Prod)
@@ -215,6 +215,11 @@ export async function publicSitemap(): Promise<SiteSitemapResponse> {
   const pics = (list: SiteImage[] | null | undefined) => (list ?? []).flatMap((i) => (i?.fileId ? [`/media/${i.fileId}`] : [])).slice(0, 10);
   const postsOf = (types: string[]) => posts.filter((p) => types.includes(p.type));
   const authors = [...new Set(posts.flatMap((p) => (p.authorSlug ? [p.authorSlug] : [])))];
+  // a category (with its sub-categories) or brand with nothing published yet is still a page, but not one for search
+  const stocked = new Set(prods.map((p) => p.catId));
+  for (const c of cats) if (c.parentId && stocked.has(c.id)) stocked.add(c.parentId);
+  const branded = new Set(prods.map((p) => p.brandId));
+  const noindex = (empty: boolean) => (empty ? { noindex: true as const } : {});
   return {
     contract: CONTRACT_VERSION,
     entries: [
@@ -226,9 +231,9 @@ export async function publicSitemap(): Promise<SiteSitemapResponse> {
       { path: "/blog", updatedAt: iso(latest(postsOf(["article"]).map(postAt), everything)) },
       { path: "/contact", updatedAt: iso(everything) },
       ...ind.map((x) => ({ path: `/industries/${x.slug}`, updatedAt: iso(x.at) })),
-      ...cats.map((x) => ({ path: `/products/${x.slug}`, updatedAt: iso(latest(prods.filter((p) => p.catId === x.id).map((p) => p.at), x.at)) })),
+      ...cats.map((x) => ({ path: `/products/${x.slug}`, updatedAt: iso(latest(prods.filter((p) => p.catId === x.id).map((p) => p.at), x.at)), ...noindex(!stocked.has(x.id)) })),
       ...prods.map((x) => ({ path: `/products/${x.cat}/${x.slug}`, updatedAt: iso(x.at), images: pics(x.images as SiteImage[]) })),
-      ...brands.map((x) => ({ path: `/brands/${x.slug}`, updatedAt: iso(latest(prods.filter((p) => p.brandId === x.id).map((p) => p.at), everything)) })),
+      ...brands.map((x) => ({ path: `/brands/${x.slug}`, updatedAt: iso(latest(prods.filter((p) => p.brandId === x.id).map((p) => p.at), everything)), ...noindex(!branded.has(x.id)) })),
       ...posts.map((p) => ({ path: postPath(p.type, p.slug), updatedAt: iso(postAt(p)), images: pics(p.cover ? [p.cover as SiteImage] : []) })),
       ...authors.map((a) => ({ path: `/blog/author/${a}`, updatedAt: iso(latest(posts.filter((p) => p.authorSlug === a).map(postAt), everything)) })),
     ],

@@ -88,6 +88,28 @@ DataForSEO fills in real UAE volumes and difficulty: Website › SEO › Ranking
 
 ---
 
+## 3b. Live-site check and fixes (2026-12-06)
+
+A crawl of all 290 sitemap pages plus phone-speed measurements.
+
+**Already in good shape:** every sitemap page answers 200, has its own canonical, one H1, a unique title and description, and alt text on images. Product pages carry full Product + Offer data (price with VAT, stock, shipping, 7-day returns). No layout shift (CLS 0).
+
+**Fixed:**
+- **Missing pages now answer 404, and moved pages a real 308.** Before, any address (even `/zz-nope`) answered "200 OK" with a not-found message, because the loading screens start the response before the page knows it does not exist; Search Console counts those as "soft 404s". The proxy (`src/proxy.ts`) now checks a list of published pages first (`src/lib/known-pages.ts`, loaded from the portal's sitemap data, refreshed every 5 minutes and once on a miss). If the list cannot be loaded, every page goes through as before.
+- **Broken links:** 11 industry pages and one guide linked to 6 products that were never published. Five links were removed (the model name stays as text), and the EliteBook 840 G11 now points at the live product. The portal's post checklist now counts only *published* pages as valid link targets.
+- **Empty pages kept out of search:** categories and brands with no products ("Models are being added": the five gaming categories, Microsoft) are now noindex and left out of the sitemap until they have products.
+- **Titles:** the " · Zeronix Tech" ending is added only when the whole title fits in 60 characters (`fitTitle` in `src/lib/seo.ts`). This fixes 51 titles.
+- **Share images:** products and posts with no picture now use the site's default share image.
+- `/industries` got a short "How we match IT to your industry" section (it had under 100 words), and the `/gaming` and one service description now fit 160 characters.
+
+**Still open:**
+- **Move the gaming models** (Legion, LOQ, OMEN and others, now under Laptops) **into the gaming categories**, so those pages fill and come back into search. This is a catalogue decision.
+- **Pictures:** 29 published products and 61 drafts have none. The supplier site blocks the server's IP but not the office connection, so fetch them from the office.
+- **Server response time:** about 0.5 s before each page starts, because pages render on every visit (the Docker build cannot reach the portal, so nothing is prerendered). Home-page LCP on a slow phone is 3.3 s; other pages are 2.5–2.7 s. Prerendering at deploy time would cut this, but it is a build change and needs its own plan.
+- **Off-site (owner):** Merchant Center review, Google Business Profile with hours and map, reviews, directory listings and links.
+
+---
+
 ## 4. What was built (2026-11-11)
 
 **Site (`website/`):**

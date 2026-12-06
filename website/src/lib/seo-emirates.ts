@@ -9,7 +9,7 @@ import type { Qa } from "./seo-categories";
 export interface EmiratePage {
   slug: string;
   place: string;
-  /** Without " · Zeronix Tech" (45 characters at most). */
+  /** Search title; fitTitle drops " · Zeronix Tech" when it would pass 60 characters. */
   title: string;
   description: string;
   h1: string;
@@ -23,9 +23,9 @@ export const EMIRATE_PAGES: EmiratePage[] = [
   {
     slug: "dubai",
     place: "Dubai",
-    title: "Video conferencing systems in Dubai",
+    title: "Video conferencing systems & equipment in Dubai",
     description: "Video conferencing systems for Dubai offices: Teams and Zoom room kits, cameras, speakerphones and displays, supplied and installed. Get pricing.",
-    h1: "Video conferencing systems in Dubai",
+    h1: "Video conferencing and meeting room systems in Dubai",
     intro: [
       "Dubai offices run on meetings that span time zones: head offices in Europe and Asia, clients across the GCC and teams split between Business Bay, DIFC, Dubai Internet City and home. A meeting room that works first time, every time, is now basic infrastructure, and so is a huddle room where two people can join a call without booking IT.",
       "We supply complete video conferencing systems for Dubai companies, from a single video bar for a huddle room to dual-display boardrooms with ceiling microphones and room booking panels. We quote certified Microsoft Teams Rooms and Zoom Rooms kits, size the camera, audio and display to each room, and our AV team installs them in free zone and mainland offices alike.",
@@ -42,9 +42,9 @@ export const EMIRATE_PAGES: EmiratePage[] = [
   {
     slug: "abu-dhabi",
     place: "Abu Dhabi",
-    title: "Video conferencing in Abu Dhabi",
+    title: "Video conferencing systems & equipment in Abu Dhabi",
     description: "Meeting room video conferencing for Abu Dhabi companies and government-linked offices: cameras, audio, displays and Teams Rooms kits. Get pricing.",
-    h1: "Video conferencing systems for Abu Dhabi offices",
+    h1: "Video conferencing and meeting room systems in Abu Dhabi",
     intro: [
       "Abu Dhabi organisations often hold formal meetings with many participants: board sessions, committees and project reviews that connect the capital with Dubai, the regions and international partners. These rooms need more than a webcam on a screen. They need cameras that frame a long table, microphones that pick up every seat, and content sharing that guests can use without help.",
       "We supply video conferencing equipment for Abu Dhabi offices, sized room by room, and deliver it to the capital and Al Ain. For large rooms we combine PTZ cameras with speaker tracking, ceiling or table microphone arrays and dual displays; for smaller rooms, certified video bars keep things simple. We document every room the same way, so IT teams can support them without surprises.",
@@ -61,9 +61,9 @@ export const EMIRATE_PAGES: EmiratePage[] = [
   {
     slug: "sharjah",
     place: "Sharjah",
-    title: "Video conferencing in Sharjah",
+    title: "Video conferencing systems & equipment in Sharjah",
     description: "Affordable video conferencing for Sharjah businesses: video bars, conference cameras, speakerphones and meeting room displays. Ask for pricing.",
-    h1: "Video conferencing systems in Sharjah",
+    h1: "Video conferencing and meeting room systems in Sharjah",
     intro: [
       "Many Sharjah businesses, from trading and manufacturing companies to schools and family offices, need meeting rooms that simply work, without the cost of a large AV project. The most useful upgrade is often the simplest: a video bar under a commercial display, a speakerphone that picks up the whole table, and a wireless sharing button so nobody hunts for cables.",
       "We supply video conferencing equipment to Sharjah companies with clear options at each budget. For a first room we usually suggest a USB video bar that works with any laptop and any platform; as more rooms are added, certified Teams Rooms or Zoom Rooms kits make them easier to run. We quote complete rooms with mounting and cabling, and install them on site.",
@@ -80,9 +80,9 @@ export const EMIRATE_PAGES: EmiratePage[] = [
   {
     slug: "ras-al-khaimah",
     place: "Ras Al Khaimah",
-    title: "Video conferencing in Ras Al Khaimah",
+    title: "Video conferencing systems & equipment in Ras Al Khaimah",
     description: "Video conferencing and meeting room hardware for Ras Al Khaimah companies, free zone offices and sites, delivered from Dubai. Get B2B pricing.",
-    h1: "Video conferencing for Ras Al Khaimah businesses",
+    h1: "Video conferencing and meeting room systems in Ras Al Khaimah",
     intro: [
       "Companies in Ras Al Khaimah often work at a distance: free zone businesses whose customers are in Dubai or abroad, industrial and hospitality operations whose management sits elsewhere, and site offices that need to report into head office every day. Good video conferencing turns those distances into a meeting room down the corridor.",
       "We supply meeting room cameras, audio, displays and room kits to Ras Al Khaimah companies and deliver from Dubai. Because a visit takes longer to arrange, we favour reliable, centrally manageable kits that work first time, standardise each room, and set them up so they can be supported remotely. Tell us the rooms and we quote complete systems, with installation on site.",
@@ -99,9 +99,9 @@ export const EMIRATE_PAGES: EmiratePage[] = [
   {
     slug: "ajman",
     place: "Ajman",
-    title: "Video conferencing in Ajman",
+    title: "Video conferencing systems & equipment in Ajman",
     description: "Video conferencing for Ajman companies and free zone offices: video bars, conference cameras, speakerphones and displays. Ask for B2B pricing.",
-    h1: "Video conferencing systems in Ajman",
+    h1: "Video conferencing and meeting room systems in Ajman",
     intro: [
       "Ajman is home to thousands of small and growing companies, many of them in the Ajman Free Zone, trading with customers and suppliers across the GCC, Asia and Africa. For these teams a video call is often the main way to meet a buyer or a partner, so the meeting room has to look and sound professional, even when it is small.",
       "We supply meeting room video conferencing equipment to Ajman businesses, chosen to fit compact rooms and sensible budgets. A video bar under a commercial display covers most small rooms; a speakerphone or expansion microphones fix rooms where people at the end of the table are not heard. We quote complete rooms with mounting and cabling, deliver from Dubai, and install on site.",
@@ -118,9 +118,9 @@ export const EMIRATE_PAGES: EmiratePage[] = [
   {
     slug: "fujairah",
     place: "Fujairah",
-    title: "Video conferencing in Fujairah",
+    title: "Video conferencing systems & equipment in Fujairah",
     description: "Video conferencing and meeting room hardware for Fujairah offices, port, logistics and hospitality businesses, delivered from Dubai. Get pricing.",
-    h1: "Video conferencing for Fujairah businesses",
+    h1: "Video conferencing and meeting room systems in Fujairah",
     intro: [
       "Fujairah's economy faces outward: shipping, port and oil storage operations, logistics companies and hotels on the east coast, most of them reporting to management in Dubai, Abu Dhabi or overseas. Daily calls between the coast and head office are part of the job, and a meeting room that works reliably saves hours of driving across the mountains.",
       "We supply meeting room cameras, audio, displays and room kits to Fujairah companies and deliver from Dubai. Because site visits take planning, we favour dependable kits with remote management, standardise each room and set them up so most issues can be checked without a visit. Send us the rooms and we quote complete systems, with installation on site.",
@@ -137,9 +137,9 @@ export const EMIRATE_PAGES: EmiratePage[] = [
   {
     slug: "uae",
     place: "the UAE",
-    title: "Video conferencing systems in the UAE",
+    title: "Video conferencing systems & equipment in the UAE",
     description: "Video conferencing hardware across the UAE: Teams and Zoom room kits, cameras, audio, wireless presentation and displays, quoted per room.",
-    h1: "Video conferencing systems across the UAE",
+    h1: "Video conferencing and meeting room systems across the UAE",
     intro: [
       "When a company has offices in more than one emirate, every meeting room should work the same way: the same touch panel, the same way to share a screen, and the same picture and sound quality whether the meeting starts in Dubai, Abu Dhabi or the northern emirates. That consistency is what makes hybrid meetings feel normal instead of a technical exercise.",
       "We supply video conferencing hardware to companies across all seven emirates and help them standardise: a small set of room designs (huddle, small, medium, boardroom), each with a defined camera, audio, display and control panel, rolled out wherever the company has space. One supplier and one set of part numbers keeps support simple. Send us the list of rooms and locations and we quote them together.",

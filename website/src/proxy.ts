@@ -1,5 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { acceptsMarkdown, linkHeader, markdownRoute } from "@/lib/agent";
+import { checkPage } from "@/lib/known-pages";
+
+/** Where a missing page is sent (inside, the address bar keeps the asked-for address): no page has this slug. */
+const NOT_FOUND_PATH = "/zz-page-not-found";
 
 /**
  * One address per page: www.zeronixtech.com moves permanently to zeronixtech.com (SITE_URL), so search engines never
@@ -9,7 +13,7 @@ import { acceptsMarkdown, linkHeader, markdownRoute } from "@/lib/agent";
  * /md (Markdown copy of the same page); the home page also carries a Link header that points to the sitemap, llms.txt
  * and the API catalog.
  */
-export function proxy(req: NextRequest) {
+export async function proxy(req: NextRequest) {
   const host = (req.headers.get("host") ?? "").toLowerCase();
   if (host.startsWith("www.")) {
     const site = new URL(process.env.SITE_URL || "https://zeronixtech.com");
@@ -28,6 +32,15 @@ export function proxy(req: NextRequest) {
     const to = req.nextUrl.clone();
     to.pathname = `/md${pathname.replace(/\.md$/, "").replace(/\/+$/, "") || "/"}`.replace(/\/$/, "");
     return NextResponse.rewrite(to);
+  }
+
+  // a product, post or other page that does not exist answers a real 404, and one asked for under the wrong category
+  // or section a real 308 (lib/known-pages.ts: a streamed page can no longer change its "200 OK" once it finds out)
+  if (req.method === "GET" || req.method === "HEAD") {
+    const page = await checkPage(pathname);
+    if (page === "missing") return NextResponse.rewrite(new URL(NOT_FOUND_PATH, req.url), { status: 404 });
+    // on the live host the address is built on SITE_URL (https), as the request inside Docker arrives over plain http
+    if (page) return NextResponse.redirect(new URL(page.to + req.nextUrl.search, host.split(":")[0] === live.hostname ? live : req.url), 308);
   }
 
   const res = NextResponse.next();
