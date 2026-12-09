@@ -121,9 +121,9 @@ export async function getOrder(id: number, v: Viewer) {
   };
 }
 
-/** The live invoice made straight from a quote, if any (for the quote page button). */
+/** The live invoice made straight from a quote, if any (for the quote page button). `stage`: a part of a project, the newest one. */
 export async function invoiceOfQuote(quoteId: number) {
-  const [i] = await db.select({ id: schema.invoices.id, number: schema.invoices.number }).from(schema.invoices).where(and(eq(schema.invoices.quoteId, quoteId), ne(schema.invoices.status, "cancelled")));
+  const [i] = await db.select({ id: schema.invoices.id, number: schema.invoices.number, stage: schema.invoices.stage }).from(schema.invoices).where(and(eq(schema.invoices.quoteId, quoteId), ne(schema.invoices.status, "cancelled"))).orderBy(desc(schema.invoices.id)).limit(1);
   return i ?? null;
 }
 

@@ -8,6 +8,8 @@ import { db, schema } from "@/db";
 import { audit } from "@/lib/audit";
 import { assertAccountant } from "@/lib/auth/session";
 import { dubaiToday } from "@/lib/dates";
+import { docEditorSchema, parseDocEditor } from "@/lib/doc-editor-settings";
+import { invoiceLineRules } from "@/lib/invoice-deal";
 import { invoiceNumber, TERMS_OPTIONS } from "@/lib/invoicing";
 import { ledgerInUse } from "@/lib/ledger/documents";
 import { MAPPABLE_KEYS, paymentMethodOf } from "@/lib/ledger/settings-rules";
@@ -304,28 +306,47 @@ export async function saveDocumentDetails(input: z.input<typeof documentSchema>)
   refresh();
 }
 
-const invoiceTextSchema = z.object({
+const transactionSchema = z.object({
+  editor: docEditorSchema,
+  itemsOnly: z.boolean(),
   invoice_notes: z.string().trim().max(1000),
   invoice_terms: z.string().trim().max(4000),
 });
+export type TransactionSettings = z.infer<typeof transactionSchema>;
 
-/** What a new invoice prints under its totals: a note to the customer and the terms (one per line). Each invoice can change its own. */
-export async function saveInvoiceText(input: z.input<typeof invoiceTextSchema>) {
+/**
+ * The Transactions page: how the document editor works, what a new invoice prints under its totals (each invoice can
+ * change its own), and whether a product sale's invoice lines must be picked from Items (a project's may still add
+ * typed services).
+ */
+export async function saveTransactionSettings(input: TransactionSettings) {
   const me = await assertAccountant();
-  const d = parseOr(invoiceTextSchema, input, "Check the notes and terms.");
-  const before = await getSettings();
-  const changed = Object.entries(d).filter(([k, v]) => before[k as keyof typeof before] !== v);
+  const d = parseOr(transactionSchema, input, "Check the settings.");
+  const orgId = await currentOrgId();
+  const [s, rules] = await Promise.all([getSettings(), invoiceLineRules(orgId)]);
+  const before: TransactionSettings = { editor: parseDocEditor(s.doc_editor), itemsOnly: rules.itemsOnly, invoice_notes: s.invoice_notes, invoice_terms: s.invoice_terms };
+  const LABELS = { editor: "screen", itemsOnly: "lines from Items only", invoice_notes: "invoice note", invoice_terms: "invoice terms" };
+  const changed = (Object.keys(LABELS) as (keyof typeof LABELS)[]).filter((k) => JSON.stringify(before[k]) !== JSON.stringify(d[k]));
   if (!changed.length) return;
-  for (const [k, v] of changed) await setSetting(k as "invoice_notes", v);
+  if (changed.includes("editor")) await setSetting("doc_editor", JSON.stringify(d.editor));
+  for (const k of ["invoice_notes", "invoice_terms"] as const) if (changed.includes(k)) await setSetting(k, d[k]);
+  if (changed.includes("itemsOnly"))
+    await withOrg(orgId, (tx) =>
+      tx
+        .insert(schema.accountingSettings)
+        .values({ organizationId: orgId, invoiceItemsOnly: d.itemsOnly, updatedBy: me.id })
+        .onConflictDoUpdate({ target: schema.accountingSettings.organizationId, set: { invoiceItemsOnly: d.itemsOnly, updatedAt: new Date(), updatedBy: me.id } }),
+    );
   await audit(db, {
     userId: me.id,
     action: "settings.documents",
     entity: "settings",
-    summary: `Invoice ${changed.map(([k]) => (k === "invoice_notes" ? "note" : "terms")).join(" and ")} changed`,
-    before: Object.fromEntries(changed.map(([k]) => [k, before[k as keyof typeof before]])),
-    after: Object.fromEntries(changed),
+    summary: `Transaction settings changed: ${changed.map((k) => LABELS[k]).join(", ")}`,
+    before: Object.fromEntries(changed.map((k) => [k, before[k]])),
+    after: Object.fromEntries(changed.map((k) => [k, d[k]])),
   });
   refresh();
+  revalidatePath("/sales", "layout");
 }
 
 /**

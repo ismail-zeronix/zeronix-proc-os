@@ -20,6 +20,8 @@ export interface QuoteDocData {
   company: { name: string; emirate: string; address: string; trn: string; phone: string };
   contact: { name: string; jobTitle: string; email: string; phone: string } | null;
   author: { name: string; email: string; jobTitle: string; phone: string; mobile: string } | null;
+  /** The big word over a quote printed before it is saved. */
+  stamp?: string;
 }
 
 /**
@@ -40,7 +42,7 @@ export function QuoteDocument({ q, brand }: { q: QuoteDocData; brand: QuoteBrand
     { label: "Amount (AED)", className: "w-28 text-right" },
   ]);
   return (
-    <DocSheet label={`Quotation ${q.number}`} brand={brand}>
+    <DocSheet label={`Quotation ${q.number}`} stamp={q.stamp} brand={brand}>
       <DocHeader brand={brand} title="QUOTATION" number={q.number} />
 
       <MetaStrip

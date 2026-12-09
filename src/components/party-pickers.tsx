@@ -1,13 +1,13 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Building2, Plus, Save, X } from "lucide-react";
+import { Building2, Plus, Replace, Save, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { createCustomerFromAccounts } from "@/app/(app)/accounts/actions";
 import { CountryPicker, PhoneInput, phoneOk, phoneText, phoneValue, type PhoneValue } from "@/components/phone-input";
-import { SuggestInput } from "@/components/suggest-input";
+import { Kbd } from "@/components/item-picker";
 import { SupplierDialog } from "@/components/supplier-form";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -19,13 +19,14 @@ import { HOME_COUNTRY } from "@/lib/countries";
 import { EMIRATES } from "@/lib/sales";
 import { errorText } from "@/lib/user-error";
 
-export type PickedCustomer = { id: number; name: string };
+/** A picked customer; the details come with a pick from the list (not from a saved document). */
+export type PickedCustomer = { id: number; name: string; address?: string; trn?: string; phone?: string };
 
 /**
  * A customer added in Accounts, with no lead or deal. `onAdded` keeps the person on the form they are filling in;
  * without it the new customer's page opens under `goTo`.
  */
-export function NewCustomerDialog({ onAdded, defaultOpen = false, goTo, trigger }: { onAdded?: (c: PickedCustomer) => void; defaultOpen?: boolean; goTo?: string; trigger?: React.ReactElement }) {
+export function NewCustomerDialog({ onAdded, defaultOpen = false, goTo, trigger, initialName = "" }: { onAdded?: (c: PickedCustomer) => void; defaultOpen?: boolean; goTo?: string; trigger?: React.ReactElement; /** What the name starts with (the search typed in the customer list). */ initialName?: string }) {
   const router = useRouter();
   const [open, setOpen] = useState(defaultOpen);
   const [pending, start] = useTransition();
@@ -35,7 +36,7 @@ export function NewCustomerDialog({ onAdded, defaultOpen = false, goTo, trigger 
   const [phoneCountryPicked, setPhoneCountryPicked] = useState(false);
   const set = (k: keyof typeof blank) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
   const reset = () => {
-    setF(blank);
+    setF({ ...blank, name: initialName });
     setPhone(phoneValue("", HOME_COUNTRY));
     setPhoneCountryPicked(false);
   };
@@ -47,7 +48,7 @@ export function NewCustomerDialog({ onAdded, defaultOpen = false, goTo, trigger 
         toast.success(`${c.name} added`);
         setOpen(false);
         reset();
-        if (onAdded) onAdded({ id: c.id, name: c.name });
+        if (onAdded) onAdded({ id: c.id, name: c.name, address: f.address, trn: f.trn, phone: phoneText(phone) });
         else {
           router.push(`${goTo ?? "/accounts/customers"}/${c.id}`);
           router.refresh();
@@ -144,56 +145,240 @@ export function NewCustomerDialog({ onAdded, defaultOpen = false, goTo, trigger 
   );
 }
 
-/** Search for a customer by name, or add a new one without leaving the form. */
-export function CustomerPicker({ id, value, onChange, locked = false }: { id: string; value: PickedCustomer | null; onChange: (c: PickedCustomer | null) => void; locked?: boolean }) {
-  const [q, setQ] = useState("");
-  const [debounced, setDebounced] = useState("");
+type CustomerHit = { id: number; name: string; emirate: string; address: string; trn: string; phone: string };
+
+/**
+ * The customer of a form. Nothing picked: a box that opens the customer list as a window (click, Enter, or just start
+ * typing). Picked: a card with the name, the address, the TRN and the phone, and Change. The same everywhere a customer
+ * is picked. `address`: the form keeps its own copy of the address (an invoice prints it), edited in the card.
+ */
+export function CustomerPicker({
+  id,
+  value,
+  onChange,
+  locked = false,
+  canAdd = true,
+  notFound = "No customer matches. Add them with New customer.",
+  placeholder = "Search customers by name…",
+  autoFocus = false,
+  address,
+  trn,
+}: {
+  id: string;
+  value: PickedCustomer | null;
+  onChange: (c: PickedCustomer | null) => void;
+  locked?: boolean;
+  /** Offer New customer in the list. */
+  canAdd?: boolean;
+  /** Said when nothing matches. */
+  notFound?: string;
+  placeholder?: string;
+  autoFocus?: boolean;
+  /** The address the document prints, edited in the card. */
+  address?: { value: string; onChange: (v: string) => void; label?: string };
+  /** The customer's TRN as the form knows it; "" warns that none is saved. */
+  trn?: string | null;
+}) {
+  const [open, setOpen] = useState(false);
+  // the letter typed on the closed box starts the search
+  const [seed, setSeed] = useState("");
+  const show = (q = "") => {
+    setSeed(q);
+    setOpen(true);
+  };
+  const list = (
+    <CustomerListDialog
+      open={open}
+      onOpenChange={setOpen}
+      seed={seed}
+      canAdd={canAdd}
+      notFound={notFound}
+      onPick={(c) => {
+        setOpen(false);
+        onChange(c);
+      }}
+    />
+  );
+  if (!value) {
+    return (
+      <>
+        <button
+          id={id}
+          type="button"
+          data-customer-picker=""
+          autoFocus={autoFocus}
+          onClick={() => show()}
+          onKeyDown={(e) => {
+            if (e.key.length === 1 && e.key !== " " && e.key !== "?" && !e.ctrlKey && !e.altKey && !e.metaKey) {
+              e.preventDefault();
+              show(e.key);
+            }
+          }}
+          className="flex h-8 w-full min-w-0 items-center gap-2 rounded-lg border border-input bg-transparent px-2.5 text-left text-sm text-muted-foreground transition-colors outline-none hover:bg-muted/40 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
+        >
+          <Search className="size-4 shrink-0" />
+          <span className="min-w-0 flex-1 truncate">{placeholder}</span>
+        </button>
+        {list}
+      </>
+    );
+  }
+  const shownTrn = trn ?? value.trn;
+  const shownAddress = address ? null : value.address;
+  return (
+    <div className="grid min-w-0 gap-1 rounded-lg border bg-muted/30 px-2.5 py-1.5 text-sm">
+      <div className="flex min-w-0 items-start gap-2">
+        <Building2 className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+        <span className="min-w-0 flex-1 font-medium break-words">{value.name}</span>
+        {!locked && (
+          <Button id={id} type="button" variant="ghost" size="xs" className="-my-0.5 shrink-0" data-customer-picker="picked" onClick={() => show()} title="Pick another customer">
+            <Replace /> Change
+          </Button>
+        )}
+      </div>
+      {address ? (
+        <Textarea
+          id={`${id}-addr`}
+          aria-label={address.label ?? "Address on the document"}
+          rows={1}
+          value={address.value}
+          onChange={(e) => address.onChange(e.target.value)}
+          maxLength={500}
+          placeholder="Address: a tax invoice needs it"
+          className="min-h-0 resize-none border-transparent bg-transparent py-0 pr-1 pl-6 text-xs! text-muted-foreground shadow-none hover:border-input focus-visible:bg-background focus-visible:text-foreground dark:bg-transparent"
+        />
+      ) : (
+        shownAddress && <p className="pl-6 text-xs whitespace-pre-line text-muted-foreground">{shownAddress}</p>
+      )}
+      {(shownTrn != null || value.phone) && (
+        <p className="flex flex-wrap gap-x-3 pl-6 text-xs">
+          {shownTrn ? <span className="text-muted-foreground">TRN {shownTrn}</span> : shownTrn === "" && trn != null ? <span className="text-amber-700 dark:text-amber-400">No TRN saved. Fine if they are not VAT registered.</span> : null}
+          {value.phone && <span className="text-muted-foreground">{value.phone}</span>}
+        </p>
+      )}
+      {list}
+    </div>
+  );
+}
+
+/** The customer list as a window: search by name, the full name, address, TRN and phone on each row; ↑↓ and Enter. */
+function CustomerListDialog({ open, onOpenChange, seed, canAdd, notFound, onPick }: { open: boolean; onOpenChange: (o: boolean) => void; seed: string; canAdd: boolean; notFound: string; onPick: (c: PickedCustomer) => void }) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="top-[6svh] flex max-h-[88svh] translate-y-0 flex-col gap-3 sm:max-w-3xl">
+        {/* mounted fresh on every open: no search left over */}
+        <CustomerListBody seed={seed} canAdd={canAdd} notFound={notFound} onPick={onPick} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function CustomerListBody({ seed, canAdd, notFound, onPick }: { seed: string; canAdd: boolean; notFound: string; onPick: (c: PickedCustomer) => void }) {
+  const [q, setQ] = useState(seed);
+  const [debounced, setDebounced] = useState(seed.trim());
+  const [active, setActive] = useState(0);
+  const listRef = useRef<HTMLUListElement>(null);
   useEffect(() => {
     const t = setTimeout(() => setDebounced(q.trim()), 200);
     return () => clearTimeout(t);
   }, [q]);
-  const hits = useQuery<{ companies: PickedCustomer[] }>({
-    queryKey: ["customer-picker", debounced],
-    queryFn: () => fetch(`/api/sales/search?kind=company&q=${encodeURIComponent(debounced)}`).then((r) => r.json()),
-    enabled: !value && debounced.length >= 2,
+  const searching = debounced.length >= 2;
+  const hits = useQuery<{ companies: CustomerHit[] }>({
+    queryKey: ["customer-picker", searching ? debounced : ""],
+    queryFn: () => fetch(`/api/sales/search?kind=company&q=${encodeURIComponent(searching ? debounced : "")}`).then((r) => r.json()),
   });
-  if (value) {
-    return (
-      <div className="flex items-center gap-2 rounded-md border bg-muted/30 px-2.5 py-1.5 text-sm">
-        <Building2 className="size-4 shrink-0 text-muted-foreground" />
-        <span className="min-w-0 flex-1 truncate font-medium" title={value.name}>
-          {value.name}
+  const rows = hits.data?.companies ?? [];
+  const act = Math.min(active, Math.max(rows.length - 1, 0));
+  useEffect(() => {
+    listRef.current?.querySelector<HTMLElement>(`[data-row="${act}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [act]);
+  const pick = (c: CustomerHit) => onPick({ id: c.id, name: c.name, address: c.address || (c.emirate ? `${c.emirate}, United Arab Emirates` : ""), trn: c.trn, phone: c.phone });
+  const onKey = (e: React.KeyboardEvent) => {
+    // keys from the New customer window (a portal, but still a React child) are not for this list
+    if (!e.currentTarget.contains(e.target as Node)) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setActive(Math.min(act + 1, Math.max(rows.length - 1, 0)));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setActive(Math.max(act - 1, 0));
+    } else if (e.key === "Enter" && rows[act]) {
+      e.preventDefault();
+      pick(rows[act]);
+    }
+  };
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-3" onKeyDown={onKey}>
+      <DialogHeader>
+        <DialogTitle>Pick a customer</DialogTitle>
+        <DialogDescription className="sr-only">Search by name. Arrow keys move, Enter picks.</DialogDescription>
+      </DialogHeader>
+      <div className="relative">
+        <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          autoFocus
+          value={q}
+          onChange={(e) => {
+            setQ(e.target.value);
+            setActive(0);
+          }}
+          onFocus={(e) => {
+            // the letter that opened the window stays, with the cursor after it
+            const n = e.currentTarget.value.length;
+            e.currentTarget.setSelectionRange(n, n);
+          }}
+          placeholder="Customer name…"
+          autoComplete="off"
+          aria-label="Search customers"
+          role="combobox"
+          aria-expanded
+          aria-controls="customer-list"
+          aria-activedescendant={rows[act] ? `customer-opt-${rows[act].id}` : undefined}
+          className="pl-8"
+        />
+      </div>
+      <div className="h-[min(56svh,26rem)] overflow-y-auto rounded-lg border">
+        {!searching && rows.length > 0 && <p className="sticky top-0 z-10 border-b bg-muted/80 px-3 py-1 text-xs text-muted-foreground backdrop-blur">Recently quoted or invoiced</p>}
+        <ul id="customer-list" ref={listRef} role="listbox" aria-label="Customers" className="divide-y">
+          {rows.map((c, i) => (
+            <li
+              key={c.id}
+              id={`customer-opt-${c.id}`}
+              data-row={i}
+              role="option"
+              aria-selected={i === act}
+              onMouseMove={() => setActive(i)}
+              onClick={() => pick(c)}
+              className={`grid cursor-pointer gap-0.5 px-3 py-2 ${i === act ? "bg-primary/10" : "hover:bg-muted/50"}`}
+            >
+              <div className="flex min-w-0 items-baseline gap-3">
+                <span className="min-w-0 flex-1 font-medium break-words">{c.name}</span>
+                {c.trn ? <span className="shrink-0 text-xs text-muted-foreground tabular-nums">TRN {c.trn}</span> : <span className="shrink-0 text-xs text-amber-700 dark:text-amber-400">No TRN</span>}
+              </div>
+              {c.address && <p className="line-clamp-2 text-xs whitespace-pre-line text-muted-foreground">{c.address}</p>}
+              {(c.phone || c.emirate) && <p className="text-xs text-muted-foreground">{[c.phone, c.emirate].filter(Boolean).join(" · ")}</p>}
+            </li>
+          ))}
+        </ul>
+        {hits.isFetching && !hits.data && <p className="px-3 py-8 text-center text-sm text-muted-foreground">Loading customers…</p>}
+        {hits.data && !rows.length && <p className="px-3 py-8 text-center text-sm text-muted-foreground">{searching ? notFound : q.trim() ? "Type at least 2 letters." : "Type the customer's name."}</p>}
+      </div>
+      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <span className="hidden flex-1 sm:inline">
+          <Kbd>↑</Kbd> <Kbd>↓</Kbd> move · <Kbd>Enter</Kbd> pick · <Kbd>Esc</Kbd> close
         </span>
-        {!locked && (
-          <Button variant="ghost" size="icon-xs" aria-label="Pick another customer" onClick={() => onChange(null)}>
-            <X />
-          </Button>
+        {canAdd && (
+          <NewCustomerDialog
+            initialName={q.trim()}
+            onAdded={onPick}
+            trigger={
+              <Button type="button" variant="outline" size="sm">
+                <Plus /> New customer
+              </Button>
+            }
+          />
         )}
       </div>
-    );
-  }
-  return (
-    <div className="flex gap-1.5">
-      <SuggestInput
-        id={id}
-        className="flex-1"
-        value={q}
-        onValueChange={setQ}
-        items={debounced.length >= 2 ? (hits.data?.companies ?? []) : []}
-        itemKey={(c) => c.id}
-        renderItem={(c) => <span className="truncate">{c.name}</span>}
-        onPick={(c) => onChange({ id: c.id, name: c.name })}
-        empty={debounced.length >= 2 && hits.data ? "Not found. Use + to add them." : null}
-        placeholder="Type the customer's name…"
-      />
-      <NewCustomerDialog
-        onAdded={onChange}
-        trigger={
-          <Button type="button" variant="outline" size="icon" title="Add a new customer" aria-label="Add a new customer">
-            <Plus />
-          </Button>
-        }
-      />
     </div>
   );
 }

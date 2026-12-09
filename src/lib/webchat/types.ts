@@ -190,6 +190,17 @@ export interface WebGeo {
 }
 
 /** Everything the portal's visitor panel shows beside a website chat. */
+export interface WebCart {
+  items: { name: string; href: string; price: string; qty: number }[];
+  /** AED with VAT, as the site showed it. */
+  total: string;
+  stage: "cart" | "checkout";
+  orderNumber: string;
+  /** Signed in with an email code. */
+  registered: boolean;
+  updatedAt: string;
+}
+
 export interface WebVisitorInfo {
   userAgent: string;
   ip: string;
@@ -221,6 +232,8 @@ export interface WebVisitorInfo {
   known: { chatId: number; name: string; email: string; phone: string; company: string; at: string } | null;
   /** Chats from the same IP or browser, how many of those they wrote in or left details in, and whether they are blocked. */
   record: { chats: number; engaged: number; blocked: boolean };
+  /** Their cart on zeronixtech.com, or the one they ordered (orderNumber); null = none. */
+  cart: WebCart | null;
   /** A company already in the CRM that matches their email, email domain or network. */
   crm: { companyId: number; companyName: string; contactName: string | null; how: "email" | "email domain" | "network"; deals: number; orders: number } | null;
 }

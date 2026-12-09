@@ -12,5 +12,5 @@ export function ago(iso: string | Date) {
   }
   if (days === 1) return "yesterday";
   if (days < 30) return `${days}d ago`;
-  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Dubai" });
 }

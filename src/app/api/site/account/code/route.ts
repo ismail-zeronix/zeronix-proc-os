@@ -3,12 +3,12 @@ import { allow } from "@/lib/webchat/public";
 import { guardSite, siteJson } from "@/lib/website/site-key";
 import { sendLoginCode, StoreProblem } from "@/lib/website/store";
 
-/** Emails a sign-in code. Limited per visitor IP here and per email in sendLoginCode. */
+/** Emails a sign-in code. Limited per visitor IP here (loosely: offices and mobile networks share one) and per email in sendLoginCode. */
 export async function POST(req: Request) {
   const denied = guardSite(req);
   if (denied) return denied;
   const ip = req.headers.get("x-visitor-ip") ?? "unknown";
-  if (!allow(`site-code:${ip}`, 8, 60 * 60_000)) return siteJson({ error: "Too many tries from your network. Please try again later." }, 429);
+  if (!allow(`site-code:${ip}`, 30, 60 * 60_000)) return siteJson({ error: "Too many tries from your network. Please try again later." }, 429);
   const body = z.object({ email: z.email("Please enter a valid email address").max(200) }).safeParse(await req.json().catch(() => null));
   if (!body.success) return siteJson({ error: body.error.issues[0]?.message ?? "Please enter your email" }, 400);
   try {

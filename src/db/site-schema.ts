@@ -366,6 +366,8 @@ export const siteKeywords = pgTable(
     targetPath: text("target_path").notNull().default(""),
     status: text("status", { enum: ["idea", "planned", "writing", "draft", "published"] }).notNull().default("idea"),
     plannedFor: date("planned_for"),
+    /** In the Monday ranking check: yes / no as chosen by the team, or null = the automatic rule (autoTracked). */
+    tracked: boolean("tracked"),
     notes: text("notes").notNull().default(""),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -464,7 +466,7 @@ export const siteAiChecks = pgTable(
 
 /**
  * One weekly Google check of a planned keyword (DataForSEO, UAE results, lib/website/dataforseo.ts): where our site
- * ranked (null = not in the top 100) and which domains held the top ten, for "who ranks above us".
+ * ranked (null = not in the top 30) and which domains held the top ten, for "who ranks above us".
  */
 export const siteKeywordRanks = pgTable(
   "site_keyword_ranks",
@@ -477,9 +479,70 @@ export const siteKeywordRanks = pgTable(
     position: integer("position"),
     url: text("url").notNull().default(""),
     top: jsonb("top").$type<{ position: number; domain: string; url: string }[]>().notNull().default([]),
+    /** Google's "People also ask" on that search, with the site that answers each one. */
+    questions: jsonb("questions").$type<{ question: string; domain: string; url: string }[]>().notNull().default([]),
+    /** What else the results page showed: ai_overview, local_pack, shopping… */
+    features: jsonb("features").$type<string[]>().notNull().default([]),
+    /** The sites Google's AI Overview links to, and whether we are one of them; null = no AI Overview. */
+    aiOverview: jsonb("ai_overview").$type<{ cited: boolean; domains: string[] }>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("site_keyword_ranks_day_uq").on(t.keywordId, t.checkedOn), index("site_keyword_ranks_day_idx").on(t.checkedOn)],
+);
+
+/**
+ * Ranking checks ordered from DataForSEO's standard queue and not answered yet. The worker collects each one when it is
+ * ready (usually minutes) and writes site_keyword_ranks.
+ */
+export const siteRankTasks = pgTable(
+  "site_rank_tasks",
+  {
+    taskId: text("task_id").primaryKey(),
+    keywordId: integer("keyword_id")
+      .notNull()
+      .references(() => siteKeywords.id, { onDelete: "cascade" }),
+    checkedOn: date("checked_on").notNull(),
+    postedAt: timestamp("posted_at", { withTimezone: true }).notNull().defaultNow(),
+    triedAt: timestamp("tried_at", { withTimezone: true }),
+  },
+  (t) => [index("site_rank_tasks_tried_idx").on(t.triedAt)],
+);
+
+/**
+ * Whether Google has each page of the sitemap in its index (Search Console's URL Inspection, free), re-read weekly by
+ * the worker (lib/website/index-check.ts).
+ */
+export const sitePageIndex = pgTable("site_page_index", {
+  path: text("path").primaryKey(),
+  indexed: boolean("indexed").notNull().default(false),
+  /** Google's own words: "Submitted and indexed", "Discovered - currently not indexed"… */
+  coverage: text("coverage").notNull().default(""),
+  lastCrawl: timestamp("last_crawl", { withTimezone: true }),
+  checkedAt: timestamp("checked_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * Website › SEO › Site check (lib/website/seo-audit.ts): one row per run of a site crawl, a page's speed test, our link
+ * profile or the Google Business Profile. The newest "done" row of a kind is what the page shows; older ones are history.
+ */
+export const siteSeoAudits = pgTable(
+  "site_seo_audits",
+  {
+    id: serial("id").primaryKey(),
+    kind: text("kind", { enum: ["crawl", "speed", "links", "profile"] }).notNull(),
+    /** The page path (speed), the domain (crawl, links) or the business name searched (profile). */
+    target: text("target").notNull().default(""),
+    status: text("status", { enum: ["running", "done", "failed"] }).notNull().default("running"),
+    /** DataForSEO's crawl id while it runs. */
+    taskId: text("task_id").notNull().default(""),
+    /** 0-100 where the kind has a score. */
+    score: real("score"),
+    data: jsonb("data").$type<Record<string, unknown>>().notNull().default({}),
+    error: text("error").notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [index("site_seo_audits_kind_idx").on(t.kind, t.createdAt)],
 );
 
 /**
@@ -511,7 +574,7 @@ export const sitePictureQueue = pgTable(
 
 // ---------- Shop (S.3): customers, sign-in codes, orders ----------
 
-/** A shopper who signed in with an email code. Guests who check out without signing in have no row here. */
+/** A shopper who signed in with an email code. Every checkout signs in first (2026-12-08); older guest orders have no row here. */
 export const siteCustomers = pgTable("site_customers", {
   id: serial("id").primaryKey(),
   /** Lower case. */
@@ -526,6 +589,33 @@ export const siteCustomers = pgTable("site_customers", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
 });
+
+/**
+ * A signed-in browser (2026-12-08): the cookie holds a random token, this row its hash, so a session can be ended here at
+ * any moment (Website › Customers, or the customer's "Sign out of all devices"). How long one lasts: store-core.ts.
+ */
+export const siteSessions = pgTable(
+  "site_sessions",
+  {
+    id: serial("id").primaryKey(),
+    customerId: integer("customer_id")
+      .notNull()
+      .references(() => siteCustomers.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull().unique(),
+    /** "Phone · iPhone · iOS · Safari" */
+    device: text("device").notNull().default(""),
+    country: text("country").notNull().default(""),
+    city: text("city").notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+    /** logout = signed out in that browser, all = the customer's "all devices", staff = ended in Website › Customers. */
+    endReason: text("end_reason", { enum: ["", "logout", "all", "staff"] }).notNull().default(""),
+    /** The ZeronixOS user who ended it (no foreign key: another database). */
+    endedBy: integer("ended_by"),
+  },
+  (t) => [index("site_sessions_customer_idx").on(t.customerId, t.lastSeenAt)],
+);
 
 /** 6-digit sign-in codes, stored hashed; valid 10 minutes, 5 tries. */
 export const siteLoginCodes = pgTable(
@@ -554,8 +644,10 @@ export const siteOrders = pgTable(
     phone: text("phone").notNull().default(""),
     company: text("company").notNull().default(""),
     trn: text("trn").notNull().default(""),
-    delivery: text("delivery", { enum: ["delivery", "pickup"] }).notNull().default("delivery"),
-    address: jsonb("address").$type<{ emirate: string; area: string; street: string }>().notNull().default({ emirate: "", area: "", street: "" }),
+    /** export = a buyer outside the UAE: VAT 0%, handed to their cargo agent in Dubai, paid after inspection there. */
+    delivery: text("delivery", { enum: ["delivery", "pickup", "export"] }).notNull().default("delivery"),
+    /** An export order has `country` (ISO code), the city in `area`, and the cargo agent once known. */
+    address: jsonb("address").$type<{ emirate: string; area: string; street: string; country?: string; agent?: { name: string; phone: string; address: string } }>().notNull().default({ emirate: "", area: "", street: "" }),
     payment: text("payment", { enum: ["request", "cod", "bank", "card"] }).notNull(),
     /** Online payment (payment "card"): the Nomod Hosted Checkout id of the latest attempt, and when it was paid. */
     paymentRef: text("payment_ref").notNull().default(""),

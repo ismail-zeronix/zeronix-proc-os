@@ -38,10 +38,10 @@ describe("the settings registry", () => {
     for (const key of Object.keys(SETTING_DEFAULTS) as SettingKey[]) expect(shown.has(key) || key in IN_PLACE, `setting ${key} has no screen`).toBe(true);
   });
 
-  it("shows a CRM + Sales service company nothing of Accounts, Inventory or Zeronix, and keeps the shared documents in Admin", () => {
+  it("shows a CRM + Sales service company nothing of Accounts or Zeronix, and keeps the shared documents in Admin", () => {
     const v = viewer({ apps: ["crm", "sales", "admin"] });
     const all = sectionsFor(v);
-    expect(all.some((s) => s.href.startsWith("/accounts/") || s.href.startsWith("/inventory/") || s.href.startsWith("/procurement/"))).toBe(false);
+    expect(all.some((s) => s.href.startsWith("/accounts/") || s.href.startsWith("/procurement/"))).toBe(false);
     expect(all.map((s) => s.key)).toEqual(expect.arrayContaining(["company", "templates", "letterhead", "numbering", "quotes", "terms"]));
     // CRM's only screen is Zeronix's sales routine
     expect(sectionsFor(v, "crm")).toEqual([]);
@@ -61,11 +61,16 @@ describe("the settings registry", () => {
   });
 
   it("shows Zeronix's own screens only on Zeronix's install, and stock only to traders", () => {
-    const apps: AppKey[] = ["crm", "sales", "accounts", "inventory", "procurement", "admin"];
+    const apps: AppKey[] = ["crm", "sales", "accounts", "procurement", "admin"];
     expect(sectionsFor(viewer({ apps, zeronix: false })).some((s) => s.need?.zeronix)).toBe(false);
     expect(sectionsFor(viewer({ apps, zeronix: true })).map((s) => s.key)).toContain("targets");
-    expect(sectionsFor(viewer({ apps, trader: false }), "inventory")).toEqual([]);
-    expect(sectionsFor(viewer({ apps, trader: true }), "inventory").map((s) => s.key)).toEqual(["stock"]);
+    const keys = (trader: boolean) => sectionsFor(viewer({ apps, trader }), "accounts").map((s) => s.key);
+    expect(keys(false)).not.toContain("stock");
+    expect(keys(true)).toContain("stock");
+    // the Stock pages of Accounts too
+    const groups = (trader: boolean) => navFor("accounts", { trader }).map((g) => g.label);
+    expect(groups(false)).not.toContain("Stock");
+    expect(groups(true)).toContain("Stock");
   });
 
   it("lets only admins into Admin settings, and accountants into Accounts settings", () => {

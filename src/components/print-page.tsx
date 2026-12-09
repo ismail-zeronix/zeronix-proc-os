@@ -5,7 +5,7 @@ import { PrintBar } from "@/components/print-bar";
  * the PDF's page numbers. Anything else in the body (the toaster) would open an extra blank page, so print shows only
  * the document.
  */
-const pageCss = (landscape: boolean) => `@page{size:A4${landscape ? " landscape" : ""};margin:12mm 12mm 14mm} @media print{html,body{background:#fff!important} body>:not(.zx-print){display:none!important}}`;
+export const pageCss = (landscape: boolean) => `@page{size:A4${landscape ? " landscape" : ""};margin:12mm 12mm 14mm} @media print{html,body{background:#fff!important} body>:not(.zx-print){display:none!important}}`;
 
 /** A document on its own A4 page with no menus, so printing or "Save as PDF" gives a clean file. */
 export function PrintPage({
@@ -20,7 +20,7 @@ export function PrintPage({
   number: string;
   pdfHref?: string;
   landscape?: boolean;
-  /** Choices shown in the bar before Print, e.g. the delivery note's Standard / Plain switch. */
+  /** Choices shown in the bar before Print, e.g. the delivery note's With / Without header switch. */
   options?: React.ReactNode;
   children: React.ReactNode;
 }) {

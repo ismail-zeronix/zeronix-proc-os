@@ -2,7 +2,7 @@ import "server-only";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { siteDb, siteSchema } from "@/db/site";
-import { allowedApps, appsForBusiness } from "@/lib/apps";
+import { allowedApps } from "@/lib/apps";
 import { saveSiteImageData } from "./catalog";
 import { HELPER_SHOP_HOST, hashHelperKey, mpnFromPageTitle, newHelperKey, userForKeyHash } from "./picture-helper-core";
 import { revalidateSite } from "./revalidate";
@@ -50,7 +50,7 @@ export async function helperUser(key: string): Promise<{ id: number; name: strin
     .where(eq(schema.users.id, id))
     .limit(1);
   if (!row?.isActive) return null;
-  const apps = appsForBusiness(allowedApps({ role: row.role, apps: row.apps, founder: row.isFounder }), row.businessType);
+  const apps = allowedApps({ role: row.role, apps: row.apps, founder: row.isFounder });
   return apps.includes("website") ? { id, name: row.name } : null;
 }
 

@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { asAdmin } from "./as-admin";
 import { journalProblem } from "@/lib/ledger/journal";
 import { advanceAppliedLines, advanceReturnedLines, invoiceLines, receiptLines, supplierAdvanceAppliedLines, supplierAdvanceReturnedLines, supplierPaymentLines } from "@/lib/ledger/rules";
 
@@ -183,7 +184,7 @@ describe.skipIf(!live)("working directly in Accounts, as a user with only the Ac
 
   it("gives a credit note on a direct invoice the same split", async () => {
     const i = await A.createInvoice({ companyId, issueDate: day(6), termsDays: 15, vatPct: 0, lines: [{ description: "P", qty: 1, unitPrice: 70, lineKind: "product" }, { description: "S", qty: 1, unitPrice: 30, lineKind: "service" }] });
-    const m = await moved(["ar", "sales_products", "sales_services"], () => A.cancelInvoice(i.id, "Typed wrong", { goodsBack: false }));
+    const m = await moved(["ar", "sales_products", "sales_services"], () => asAdmin(cookieValue, () => A.cancelInvoice(i.id, "Typed wrong", { goodsBack: false })));
     expect(m).toEqual({ ar: -100, sales_products: 70, sales_services: 30 });
     expect((await AD.getInvoice(i.id))!.state.key).toBe("cancelled");
   });
@@ -204,7 +205,7 @@ describe.skipIf(!live)("working directly in Accounts, as a user with only the Ac
     expect(after.status).toBe("accepted");
     await expect(A.createInvoice(input)).rejects.toThrow(/already invoice/);
     await expect(OA.convertQuoteToOrder(q.id, { termsDays: 0 })).rejects.toThrow(/already invoice/);
-    await A.cancelInvoice(i.id, "Typed wrong", { goodsBack: false });
+    await asAdmin(cookieValue, () => A.cancelInvoice(i.id, "Typed wrong", { goodsBack: false }));
     // cancelled, so the quote can be invoiced again
     expect((await A.createInvoice(input)).id).toBeGreaterThan(i.id);
   });
@@ -268,14 +269,14 @@ describe.skipIf(!live)("working directly in Accounts, as a user with only the Ac
   it("takes money that came with the receipt off an invoice, so the invoice can be cancelled", async () => {
     const i = await invoice(800);
     const r = await receipt(800, [{ invoiceId: i.id, amount: 800 }]);
-    await expect(A.cancelInvoice(i.id, "Wrong customer")).rejects.toThrow(/take them off/);
+    await expect(asAdmin(cookieValue, () => A.cancelInvoice(i.id, "Wrong customer"))).rejects.toThrow(/take them off/);
     const [alloc] = (await AD.getInvoice(i.id))!.payments;
     const m = await moved(["ar", "customer_advances"], () => A.removeAllocation(alloc.allocationId, "Wrong customer"));
     expect(m).toEqual({ ar: 800, customer_advances: -800 });
     expect((await AD.customerAdvances(companyId)).find((x) => x.id === r.id)?.left).toBe(800);
-    await A.cancelInvoice(i.id, "Wrong customer", { goodsBack: false });
+    await asAdmin(cookieValue, () => A.cancelInvoice(i.id, "Wrong customer", { goodsBack: false }));
     // voiding the receipt now undoes the money, the taking off and all
-    const v = await moved(["cash", "ar", "customer_advances"], () => A.voidPayment(r.id, "Never arrived"));
+    const v = await moved(["cash", "ar", "customer_advances"], () => asAdmin(cookieValue, () => A.voidPayment(r.id, "Never arrived")));
     expect(v).toEqual({ cash: -800, ar: 0, customer_advances: 800 });
   });
 
@@ -284,12 +285,12 @@ describe.skipIf(!live)("working directly in Accounts, as a user with only the Ac
     const r = await receipt(1000, [{ invoiceId: a.id, amount: 300 }, { invoiceId: b.id, amount: 400 }]);
     const c = await invoice(150, day(3));
     await A.applyAdvance({ paymentId: r.id, invoiceId: c.id, amount: 150, appliedOn: day(1) });
-    const m = await moved(["cash", "ar", "customer_advances"], () => A.voidPayment(r.id, "Cheque bounced"));
+    const m = await moved(["cash", "ar", "customer_advances"], () => asAdmin(cookieValue, () => A.voidPayment(r.id, "Cheque bounced")));
     expect(m).toEqual({ cash: -1000, ar: 850, customer_advances: 150 });
     expect([await owed(a.id), await owed(b.id), await owed(c.id)]).toEqual([300, 400, 150]);
     // the voided receipt still prints what it had paid
     expect((await AD.getPayment(r.id))?.documents.length).toBe(3);
-    await expect(A.voidPayment(r.id, "Again")).rejects.toThrow(/already voided/);
+    await expect(asAdmin(cookieValue, () => A.voidPayment(r.id, "Again"))).rejects.toThrow(/already voided/);
   });
 
   it("does all of that for suppliers too", async () => {
@@ -310,12 +311,12 @@ describe.skipIf(!live)("working directly in Accounts, as a user with only the Ac
     expect(await toPay(b.id)).toBe(500);
     expect(await moved(["ap", "supplier_advances"], () => P.removeSupplierAllocation(applied.allocationId, "Wrong bill"))).toEqual({ ap: -300, supplier_advances: 300 });
 
-    await expect(P.voidBill(a.id, "Wrong")).rejects.toThrow(/take them off/);
+    await expect(asAdmin(cookieValue, () => P.voidBill(a.id, "Wrong"))).rejects.toThrow(/take them off/);
     const [alloc] = (await PD.getBill(a.id))!.payments;
     expect(await moved(["ap", "supplier_advances"], () => P.removeSupplierAllocation(alloc.allocationId, "Wrong bill"))).toEqual({ ap: -1000, supplier_advances: 1000 });
     expect(await toPay(a.id)).toBe(1000);
 
-    expect(await moved(["cash", "ap", "supplier_advances"], () => P.voidSupplierPayment(v.id, "Bounced"))).toEqual({ cash: 2500, ap: -1200, supplier_advances: -1300 });
+    expect(await moved(["cash", "ap", "supplier_advances"], () => asAdmin(cookieValue, () => P.voidSupplierPayment(v.id, "Bounced")))).toEqual({ cash: 2500, ap: -1200, supplier_advances: -1300 });
     expect(await toPay(b.id)).toBe(2000);
   });
 
@@ -329,9 +330,9 @@ describe.skipIf(!live)("working directly in Accounts, as a user with only the Ac
     const row = list.find((x) => x.documents.some((d) => d.id === e.id))!;
     expect(row.isExpense).toBe(true);
     expect(row.advance).toBe(0);
-    await expect(P.voidSupplierPayment(row.id, "Nope")).rejects.toThrow(/void the expense/);
+    await expect(asAdmin(cookieValue, () => P.voidSupplierPayment(row.id, "Nope"))).rejects.toThrow(/void the expense/);
     await expect(P.removeSupplierAllocation(b!.payments[0].allocationId, "Nope")).rejects.toThrow(/void the expense/);
-    await P.voidBill(e.id, "Typed twice");
+    await asAdmin(cookieValue, () => P.voidBill(e.id, "Typed twice"));
     expect((await PD.getSupplierPayment(row.id))?.voidedAt).toBeTruthy();
   });
 

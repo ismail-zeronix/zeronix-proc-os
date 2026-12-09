@@ -30,17 +30,13 @@ export async function assertEditableDates(tx: Tx, orgId: number, days: readonly 
   }
 }
 
-/** Stock items moved by the document: once they have, an edit could leave stock and its cost wrong, so it is refused. */
-export async function assertNoStockMoves(tx: Tx, orgId: number, sourceType: string, sourceId: number, what: string): Promise<void> {
-  const m = schema.stockMoves;
-  const [row] = await tx.select({ n: count() }).from(m).where(and(eq(m.organizationId, orgId), eq(m.sourceType, sourceType), eq(m.sourceId, sourceId)));
-  if (row.n > 0) throw new UserError(`${what} moved stock items, so it cannot be edited. Fix it with a credit or debit note instead.`);
-}
+/** Documents with a History: the Accounts ones, and quotes and sales orders (no change requests). */
+export type RevisedDoc = DocType | "quote" | "order";
 
 export interface RevisionInput {
   orgId: number;
   userId: number;
-  docType: DocType;
+  docType: RevisedDoc;
   docId: number;
   docNumber: string;
   reason: string;
@@ -213,12 +209,16 @@ export async function docChangeState(docType: DocType, docId: number, meId: numb
   const [requests, revisions] = await Promise.all([pendingRequestsFor(docType, [docId]), revisionsOf(docType, docId)]);
   return {
     requests: requests.map((r) => ({ id: r.id, note: r.note, byName: r.byName, requestedAt: r.requestedAt.toISOString(), mine: r.requestedBy === meId })),
-    revisions: revisions.map((r) => ({ revision: r.revision, reason: r.reason, editedAt: r.editedAt.toISOString(), byName: r.byName, changes: diffSnapshots(r.before as Snapshot, r.after as Snapshot, FIELD_LABELS) })),
+    revisions: revisionViews(revisions),
   };
 }
 
+/** A document's edits as the History dialog shows them. */
+export const revisionViews = (rows: Awaited<ReturnType<typeof revisionsOf>>) =>
+  rows.map((r) => ({ revision: r.revision, reason: r.reason, editedAt: r.editedAt.toISOString(), byName: r.byName, changes: diffSnapshots(r.before as Snapshot, r.after as Snapshot, FIELD_LABELS) }));
+
 /** The edits of one document, newest first (History dialog). */
-export async function revisionsOf(docType: DocType, docId: number) {
+export async function revisionsOf(docType: RevisedDoc, docId: number) {
   const v = schema.documentRevisions;
   return db
     .select({ id: v.id, revision: v.revision, reason: v.reason, before: v.before, after: v.after, editedAt: v.editedAt, byName: schema.users.name })

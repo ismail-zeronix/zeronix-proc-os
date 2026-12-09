@@ -16,7 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { dubaiToday } from "@/lib/dates";
-import { DOC_LABEL, type DocType, type FieldChange } from "@/lib/doc-edit-rules";
+import { DOC_LABEL, isVoidRequest, type DocType, type FieldChange } from "@/lib/doc-edit-rules";
 import { PAYMENT_METHODS } from "@/lib/invoicing";
 import { longDay, money } from "@/lib/quotation";
 import { errorText } from "@/lib/user-error";
@@ -103,7 +103,8 @@ export function ChangeRequestStrip({ requests, isAdmin, number, editPath }: { re
   return (
     <div className="grid gap-1.5">
       {requests.map((r) => {
-        const href = editPath ? `${editPath}${editPath.includes("?") ? "&" : "?"}request=${r.id}` : null;
+        // a request to void it is answered with the Void button or a Reject, not with an edit
+        const href = editPath && !isVoidRequest(r.note) ? `${editPath}${editPath.includes("?") ? "&" : "?"}request=${r.id}` : null;
         return (
           <div key={r.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
             <MessageSquareWarning className="size-4 shrink-0 text-amber-700 dark:text-amber-400" />
@@ -176,7 +177,7 @@ export interface RevisionView {
 }
 
 /** "Edited 2×": who changed the document, when, why, and each field old → new. */
-export function HistoryButton({ revisions }: { revisions: RevisionView[] }) {
+export function HistoryButton({ revisions, text = "Each edit by an admin, newest first. The ledger keeps the old entries too, reversed." }: { revisions: RevisionView[]; text?: string }) {
   if (!revisions.length) return null;
   return (
     <Dialog>
@@ -186,7 +187,7 @@ export function HistoryButton({ revisions }: { revisions: RevisionView[] }) {
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>History</DialogTitle>
-          <DialogDescription>Each edit by an admin, newest first. The ledger keeps the old entries too, reversed.</DialogDescription>
+          <DialogDescription>{text}</DialogDescription>
         </DialogHeader>
         <ol className="grid gap-3">
           {revisions.map((r) => (

@@ -21,18 +21,18 @@ const I = schema.items;
 const C = schema.itemCategories;
 const B = schema.itemBrands;
 
-/** Items are kept from Sales, Accounts or Inventory. Purchase prices only by the accounts team (they are costs). */
+/** Items are kept from Sales or Accounts. Purchase prices only by the accounts team (they are costs). */
 async function itemAccess() {
   const access = await loadAccess();
-  if (!access || !["sales", "accounts", "inventory"].some((k) => access.apps.includes(k as "sales"))) throw new UserError("You do not have access to this");
+  if (!access || !["sales", "accounts"].some((k) => access.apps.includes(k as "sales"))) throw new UserError("You do not have access to this");
   if (!(await isPunchedIn(access.user.id))) throw new UserError(NOT_PUNCHED_IN);
   return { user: access.user, finance: access.finance, business: access.businessType, orgId: await currentOrgId() };
 }
 
 function refresh(itemId?: number) {
-  for (const base of ["/sales/items", "/accounts/items", "/inventory/items"]) revalidatePath(base);
-  revalidatePath("/inventory");
-  if (itemId) revalidatePath(`/inventory/items/${itemId}`);
+  for (const base of ["/sales/items", "/accounts/items"]) revalidatePath(base);
+  revalidatePath("/accounts/stock");
+  if (itemId) revalidatePath(`/accounts/stock/items/${itemId}`);
 }
 
 const money = z.number().min(0, "Prices cannot be below zero").max(99_999_999).nullable();
@@ -68,6 +68,21 @@ async function freeSku(tx: Tx, orgId: number): Promise<string> {
     if (!taken) return number;
   }
   throw new UserError("Could not find a free SKU. Type one in.");
+}
+
+/** "Keep in Items": a product typed on a document becomes a normal item, with an item number of its own. */
+export async function keepItem(id: number) {
+  const me = await itemAccess();
+  await db.transaction(async (tx) => {
+    await setTxOrg(tx, me.orgId);
+    const [it] = await tx.select({ name: I.name, oneOff: I.oneOff }).from(I).where(and(eq(I.id, id), eq(I.organizationId, me.orgId))).for("update");
+    if (!it) throw new UserError("That item no longer exists.");
+    if (!it.oneOff) return;
+    const sku = await freeSku(tx, me.orgId);
+    await tx.update(I).set({ oneOff: false, sku, updatedAt: new Date() }).where(eq(I.id, id));
+    await audit(tx, { userId: me.user.id, orgId: me.orgId, action: "item.keep", entity: "item", entityId: id, summary: `${it.name} kept in Items as ${sku}` });
+  });
+  refresh(id);
 }
 
 async function assertSkuFree(tx: Tx, orgId: number, sku: string, id?: number) {

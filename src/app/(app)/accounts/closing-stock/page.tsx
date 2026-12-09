@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireAccountant } from "@/lib/auth/session";
 import { dubaiToday } from "@/lib/dates";
+import { stockStartOf } from "@/lib/inventory/data";
 import { stockPosition } from "@/lib/ledger/data";
 import { amount } from "@/lib/ledger/journal";
 import { currentOrgId } from "@/lib/org";
@@ -23,12 +24,15 @@ export default async function ClosingStockPage({ searchParams }: PageProps<"/acc
   await requireAccountant();
   const asked = (await searchParams).date;
   const date = isDay(asked) ? asked : dubaiToday();
-  const { book, start, counts } = await stockPosition(await currentOrgId(), date);
+  const orgId = await currentOrgId();
+  const [{ book, start, counts }, stockStart] = await Promise.all([stockPosition(orgId, date), stockStartOf(orgId)]);
 
   return (
     <div className="grid max-w-4xl gap-3">
       <PageToolbar title="Closing stock" meta="What the stock is worth at month end" />
-      {start ? (
+      {stockStart ? (
+        <p className="rounded-lg border bg-card px-3 py-2 text-sm">Not used any more: since {longDay(stockStart)} every sale takes its cost from the items themselves. To correct a quantity or value, post a stock adjustment. Earlier counts are listed below.</p>
+      ) : start ? (
         <section className="grid gap-2 rounded-xl border bg-card p-4">
           <p className="text-sm text-muted-foreground">
             Count or value the stock, then enter what it is worth. The difference from the books goes to cost of goods sold, so profit is right without tracking every item.

@@ -45,6 +45,7 @@ export function FindPrice({
   defaultMargin,
   initialQuery,
   trigger,
+  label,
   title = "Find a supplier price",
 }: {
   dealId?: number;
@@ -53,6 +54,8 @@ export function FindPrice({
   initialQuery: string;
   /** The button that opens it, shown with a search icon (default: an outline "Find price" button). */
   trigger?: React.ReactElement;
+  /** Words after the icon in `trigger` (none: the icon alone). */
+  label?: string;
   title?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -110,6 +113,7 @@ export function FindPrice({
       {trigger ? (
         <DialogTrigger render={trigger}>
           <Search />
+          {label}
         </DialogTrigger>
       ) : (
         <DialogTrigger render={<Button variant="outline" size="sm" />}>

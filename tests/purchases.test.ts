@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { asAdmin } from "./as-admin";
 import { billState, billTax, categoryLabel, isCategory } from "@/lib/purchases";
 
 let cookieValue: string | undefined;
@@ -120,8 +121,8 @@ describe.skipIf(!live)("purchases (needs the dev database)", () => {
     await expect(P.recordSupplierPayment(b.id, { paidOn: today, amount: 100, method: "bank" })).rejects.toThrow(/bank reference/);
     const p2 = await P.recordSupplierPayment(b.id, { paidOn: today, amount: 450, method: "bank", reference: "FT123" });
     expect(p2.fullyPaid).toBe(true);
-    await expect(P.voidBill(b.id, "Wrong supplier")).rejects.toThrow(/Void them or take them off/);
-    await P.voidSupplierPayment(p2.id, "Typed twice");
+    await expect(asAdmin(cookieValue, () => P.voidBill(b.id, "Wrong supplier"))).rejects.toThrow(/Void them or take them off/);
+    await asAdmin(cookieValue, () => P.voidSupplierPayment(p2.id, "Typed twice"));
     expect((await PD.getBill(b.id))!.state).toMatchObject({ key: "part", balance: 450 });
   });
 
@@ -131,8 +132,8 @@ describe.skipIf(!live)("purchases (needs the dev database)", () => {
     expect(e.voucher).toMatch(/^ZPV-/);
     const full = await PD.getBill(e.id);
     expect(full).toMatchObject({ kind: "expense", total: 210, payee: `${tag} ENOC`, state: { key: "paid" } });
-    await expect(P.voidSupplierPayment(full!.payments[0].id, "x is wrong")).rejects.toThrow(/void the expense/);
-    await P.voidBill(e.id, "Entered twice");
+    await expect(asAdmin(cookieValue, () => P.voidSupplierPayment(full!.payments[0].id, "x is wrong"))).rejects.toThrow(/void the expense/);
+    await asAdmin(cookieValue, () => P.voidBill(e.id, "Entered twice"));
     const after = await PD.getBill(e.id);
     expect(after!.status).toBe("void");
     expect(after!.payments[0].voidedAt).not.toBeNull();

@@ -31,6 +31,16 @@ export async function sendStoreMail(store: StoreSettings, mail: { to: string; su
   }
 }
 
+/**
+ * Whether sign-in codes can go out: a store mailbox is chosen, connected and not paused. Without one the checkout takes
+ * orders without signing in, so a mailbox setting can never close the shop.
+ */
+export async function canSignIn(store: StoreSettings): Promise<boolean> {
+  if (!store.mailUserId) return false;
+  const [acc] = await db.select({ enabled: schema.mailAccounts.enabled }).from(schema.mailAccounts).where(eq(schema.mailAccounts.userId, store.mailUserId));
+  return acc?.enabled === true;
+}
+
 /** Portal users with a connected mailbox, for the "send store emails from" choice. */
 export async function storeMailboxes() {
   return db

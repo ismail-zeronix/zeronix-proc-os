@@ -38,6 +38,8 @@ export const SETTING_DEFAULTS = {
   /** Printed under the totals of a new invoice (changeable on each one): a note, and terms one per line. */
   invoice_notes: DEFAULT_INVOICE_NOTES,
   invoice_terms: DEFAULT_INVOICE_TERMS,
+  /** The quote / order / invoice / bill screen (lib/doc-editor-settings.ts): JSON; "{}" = the defaults. */
+  doc_editor: "{}",
   /** Receipts: prefix + running number (ZRNX-RCPT-117244). An empty prefix keeps the yearly ZRV-2026-0001 series. */
   receipt_prefix: "",
   receipt_next_number: "1",

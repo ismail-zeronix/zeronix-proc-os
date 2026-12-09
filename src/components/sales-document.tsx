@@ -1,4 +1,5 @@
-import { amt, cell, DocFooter, DocHeader, DocSheet, Label, LinesTable, MetaStrip, NumberedList, Parties, Party, type QuoteBrand, rowClass, SignOff, styleOf, TotalsBlock, withNumbers, zebra } from "@/components/doc-parts";
+import { Fragment } from "react";
+import { amt, cell, DocFooter, DocHeader, DocSheet, Label, LinesTable, MetaStrip, NumberedList, Parties, Party, type QuoteBrand, rowClass, SignOff, styleOf, tint, TotalsBlock, withNumbers, zebra } from "@/components/doc-parts";
 import { lineTotal, round2 } from "@/lib/quotation";
 import { chargedRate, lineVats, taxCodeLabel } from "@/lib/tax/doc-tax";
 import { aedInWords } from "@/lib/words";
@@ -22,7 +23,7 @@ export interface SalesDocData {
   to: { name: string; lines: string[]; trn?: string };
   /** Second address block, e.g. "Deliver to". */
   shipTo?: { label: string; lines: string[] };
-  items: { id: number; description: string; qty: number; unitPrice: number; taxCode?: string }[];
+  items: { id: number; description: string; qty: number; unitPrice: number; taxCode?: string; /** The heading it stands under. */ section?: string }[];
   /** Delivery notes show quantities only. */
   showPrices: boolean;
   /** Tax invoices and credit notes show the VAT rate and amount on every line. */
@@ -40,7 +41,7 @@ export interface SalesDocData {
   terms?: string[];
   bank?: BankDetails | null;
   /** Signature boxes at the bottom (delivery note). */
-  signatures?: [string, string];
+  signatures?: string[];
   /** Big diagonal word over the page, e.g. CANCELLED. */
   stamp?: string;
   preparedBy?: string;
@@ -108,8 +109,18 @@ export function SalesDocument({ d, brand }: { d: SalesDocData; brand: QuoteBrand
       <LinesTable head={head}>
         {d.items.map((i, n) => {
           const amount = lineTotal(i);
+          const heading = i.section && i.section !== d.items[n - 1]?.section;
           return (
-            <tr key={i.id} className={rowClass} style={zebra(n)}>
+            <Fragment key={i.id}>
+            {heading && (
+              // a section heading never ends a page on its own
+              <tr className="break-inside-avoid break-after-avoid">
+                <td colSpan={head.length} className="border-b px-2.5 pt-3 pb-1.5 text-[11.5px] font-bold" style={{ color: s.accent, borderColor: tint(s.accent, 35) }}>
+                  {i.section}
+                </td>
+              </tr>
+            )}
+            <tr className={rowClass} style={zebra(n)}>
               {s.showNumbers && <td className={`${cell} text-neutral-400 tabular-nums`}>{String(n + 1).padStart(2, "0")}</td>}
               <td className={`${cell} whitespace-pre-line text-neutral-900`}>{i.description}</td>
               <td className={`${cell} text-right whitespace-nowrap tabular-nums`}>{i.qty}</td>
@@ -118,6 +129,7 @@ export function SalesDocument({ d, brand }: { d: SalesDocData; brand: QuoteBrand
               {d.showPrices && d.vatPerLine && <td className={`${cell} text-right tabular-nums`}>{i.taxCode === "EX" ? "Exempt" : i.taxCode === "OS" ? "N/A" : `${rateOf(i)}%`}</td>}
               {d.showPrices && d.vatPerLine && <td className={`${cell} text-right tabular-nums`}>{amt(lineVat[n] ?? 0)}</td>}
             </tr>
+            </Fragment>
           );
         })}
         {!d.items.length && (

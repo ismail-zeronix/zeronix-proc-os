@@ -18,6 +18,13 @@ export async function ledgerStart(tx: Tx, orgId: number): Promise<string | null>
 
 export const posts = (start: string | null, date: string) => !!start && date >= start;
 
+/** A project's documents follow their own rules: what is bought for it is its cost and never general stock. */
+export async function isProject(tx: Tx, dealId: number | null | undefined): Promise<boolean> {
+  if (!dealId) return false;
+  const [d] = await tx.select({ kind: schema.deals.kind }).from(schema.deals).where(eq(schema.deals.id, dealId));
+  return d?.kind === "project";
+}
+
 /** This day, or the first day after the lock date when it is locked. */
 export async function firstOpenDay(tx: Tx, orgId: number, day: string): Promise<string> {
   const [s] = await tx.select({ lockDate: schema.accountingSettings.lockDate }).from(schema.accountingSettings).where(eq(schema.accountingSettings.organizationId, orgId));

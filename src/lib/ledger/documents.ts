@@ -8,7 +8,7 @@ import { lineCost } from "@/lib/purchases";
 import { docTax } from "@/lib/tax/doc-tax";
 import type { Tx } from "@/lib/tx";
 import { postEntry, reverseEntry } from "./post";
-import { advanceAppliedLines, advanceReturnedLines, billLines, cogsLines, creditNoteLines, customerRefundLines, debitNoteLines, supplierRefundLines, expenseLines, goodsBackLines, groupSaleParts, invoiceLines, receiptLines, supplierAdvanceAppliedLines, supplierAdvanceReturnedLines, supplierPaymentLines, type InvoiceFacts, type SalePart } from "./rules";
+import { advanceAppliedLines, advanceReturnedLines, billLines, cogsLines, creditNoteLines, customerRefundLines, debitNoteLines, supplierRefundLines, expenseLines, goodsBackLines, groupSaleParts, invoiceLines, receiptLines, supplierAdvanceAppliedLines, supplierAdvanceReturnedLines, supplierPaymentLines, type CostPart, type InvoiceFacts, type SalePart } from "./rules";
 import { paymentMethodOf } from "./settings-rules";
 import { ensureLedger } from "./setup";
 import { UserError } from "@/lib/user-error";
@@ -22,7 +22,7 @@ import { postBillStock, postCreditNoteStock, postDebitNoteStock, postInvoiceStoc
  */
 
 // the period helpers live in ./period (stock-docs uses them too); re-exported here for the many callers
-import { firstOpenDay, inStockOf, ledgerStart, liveEntry, posts } from "./period";
+import { firstOpenDay, inStockOf, isProject, ledgerStart, liveEntry, posts } from "./period";
 export { firstOpenDay, inStockOf, ledgerStart, liveEntry, posts } from "./period";
 
 /** The live opening entry (posted from Zoho and not reversed), if any. */
@@ -159,14 +159,14 @@ type InvoiceRow = typeof schema.invoices.$inferSelect;
  * identification), one entry per document so voids and cancellations undo exactly that. Dated like the invoice, or like
  * the bill when that arrived later, and never in a locked period.
  */
-async function moveToCogs(tx: Tx, orgId: number, doc: GoodsDoc, inv: InvoiceRow, userId: number | null) {
+async function moveToCogs(tx: Tx, orgId: number, doc: GoodsDoc, inv: InvoiceRow, userId: number | null, notBefore = "") {
   const sourceType = doc.kind === "expense" ? "expense" : "bill";
   // what it put into Inventory (its posting, if not reversed), less what has already moved out and stayed out
   const amount = await inStockOf(tx, orgId, sourceType, doc.id);
   if (amount <= 0 || (await liveEntry(tx, orgId, sourceType, doc.id, `cogs:${inv.id}`))) return;
   await postEntry(tx, {
     orgId,
-    date: await firstOpenDay(tx, orgId, inv.issueDate > doc.billDate ? inv.issueDate : doc.billDate),
+    date: await firstOpenDay(tx, orgId, [inv.issueDate, doc.billDate, notBefore].sort()[2]),
     sourceType,
     sourceId: doc.id,
     purpose: `cogs:${inv.id}`,
@@ -178,26 +178,28 @@ async function moveToCogs(tx: Tx, orgId: number, doc: GoodsDoc, inv: InvoiceRow,
 
 /**
  * When a sale is invoiced, the goods bought for it (bills and expenses, for its order or for the invoice itself, or booked
- * to its project with neither) leave stock.
+ * to its deal with neither) leave stock. A project's first invoice takes everything bought for the project so far.
  */
 async function postInvoiceCogs(tx: Tx, orgId: number, inv: InvoiceRow, userId: number | null) {
   const b = schema.bills;
-  const forProject = inv.dealId ? and(eq(b.dealId, inv.dealId), isNull(b.orderId), isNull(b.invoiceId)) : undefined;
+  const forProject = !inv.dealId ? undefined : (await isProject(tx, inv.dealId)) ? eq(b.dealId, inv.dealId) : and(eq(b.dealId, inv.dealId), isNull(b.orderId), isNull(b.invoiceId));
   const docs = await tx
     .select({ id: b.id, number: b.number, kind: b.kind, billDate: b.billDate })
     .from(b)
-    .where(and(or(inv.orderId ? eq(b.orderId, inv.orderId) : undefined, eq(b.invoiceId, inv.id), forProject), inArray(b.kind, ["bill", "expense"]), eq(b.category, "cogs"), ne(b.status, "void")));
+    .where(and(or(inv.orderId ? eq(b.orderId, inv.orderId) : undefined, eq(b.invoiceId, inv.id), forProject), inArray(b.kind, ["bill", "expense"]), ne(b.status, "void")));
+  // one with no goods has nothing in Inventory, so nothing moves
   for (const d of docs) await moveToCogs(tx, orgId, d, inv, userId);
 }
 
 /** A goods bill for a sale (or project) that is already invoiced, whatever date it carries, goes on to cost of goods sold at once. */
 async function postLateGoods(tx: Tx, orgId: number, b: typeof schema.bills.$inferSelect, userId: number | null) {
-  if (b.category !== "cogs" || (!b.orderId && !b.invoiceId && !b.dealId)) return;
+  if (!b.orderId && !b.invoiceId && !b.dealId) return;
   const i = schema.invoices;
+  const project = await isProject(tx, b.dealId);
   const [inv] = await tx
     .select()
     .from(i)
-    .where(and(b.invoiceId ? eq(i.id, b.invoiceId) : b.orderId ? eq(i.orderId, b.orderId) : eq(i.dealId, b.dealId as number), eq(i.status, "issued"), eq(i.kind, "sale")))
+    .where(and(project ? eq(i.dealId, b.dealId as number) : b.invoiceId ? eq(i.id, b.invoiceId) : b.orderId ? eq(i.orderId, b.orderId) : eq(i.dealId, b.dealId as number), eq(i.status, "issued"), eq(i.kind, "sale")))
     .orderBy(asc(i.issueDate), asc(i.id))
     .limit(1);
   if (inv) await moveToCogs(tx, orgId, b, inv, userId);
@@ -234,11 +236,17 @@ export async function postCreditNoteDoc(tx: Tx, orgId: number, creditNoteId: num
   const e = schema.journalEntries;
   const rev = alias(schema.journalEntries, "rev");
   const cogs = await tx
-    .select({ id: e.id })
+    .select({ id: e.id, billId: e.sourceId })
     .from(e)
     .leftJoin(rev, eq(rev.reversalOfId, e.id))
     .where(and(eq(e.organizationId, orgId), inArray(e.sourceType, ["bill", "expense"]), eq(e.purpose, `cogs:${inv.id}`), isNull(rev.id)));
   for (const c of cogs) await reverseEntry(tx, { orgId, entryId: c.id, reason: `invoice ${inv.number} cancelled (${cn.number})`, date: cn.issueDate, createdBy: userId });
+  // a project with another invoice: what was bought for it stays its cost, now under that one
+  if (!cogs.length || !(await isProject(tx, inv.dealId))) return;
+  const i = schema.invoices;
+  const [next] = await tx.select().from(i).where(and(eq(i.dealId, inv.dealId as number), ne(i.id, inv.id), eq(i.status, "issued"), eq(i.kind, "sale"))).orderBy(asc(i.issueDate), asc(i.id)).limit(1);
+  const b = schema.bills;
+  if (next) for (const d of await tx.select({ id: b.id, number: b.number, kind: b.kind, billDate: b.billDate }).from(b).where(and(inArray(b.id, cogs.map((c) => c.billId as number)), ne(b.status, "void")))) await moveToCogs(tx, orgId, d, next, userId, cn.issueDate);
 }
 
 /**
@@ -341,9 +349,17 @@ export async function reversePayment(tx: Tx, orgId: number, paymentId: number, r
   for (const r of rows) await reverseDocument(tx, orgId, "payment_allocation", r.id, reason, userId);
 }
 
-/** A document's lines as what the ledger needs per VAT code. */
-function billParts(lines: { qty: number; unitCost: number; taxCode: string }[], subtotal: number) {
-  return fitToSubtotal(docTax(lines.map((l) => ({ net: lineCost(l), code: l.taxCode }))).parts.filter((p) => p.net > 0), subtotal);
+/** A document's lines as what the ledger needs per VAT code, "Other cost" lines apart under their own category. */
+function billParts(lines: { qty: number; unitCost: number; taxCode: string; category?: string | null }[], subtotal: number): CostPart[] {
+  const parts: CostPart[] = fitToSubtotal(docTax(lines.map((l) => ({ net: lineCost(l), code: l.taxCode }))).parts.filter((p) => p.net > 0), subtotal);
+  return parts.flatMap((p) => {
+    const other = new Map<string, number>();
+    for (const l of lines) if (l.category && l.taxCode === p.code) other.set(l.category, (other.get(l.category) ?? 0) + toMinor(lineCost(l)));
+    if (!other.size) return [p];
+    const main = toMinor(p.net) - sumMinor([...other.values()]);
+    // the VAT we account for ourselves is per code: on the first part only
+    return [...(main !== 0 ? [{ code: p.code, net: fromMinor(main), category: null as string | null }] : []), ...[...other].filter(([, v]) => v > 0).map(([category, v]) => ({ code: p.code, net: fromMinor(v), category }))].map((x, i) => ({ ...x, selfAssessed: i === 0 ? p.selfAssessed : 0 }));
+  });
 }
 
 
@@ -358,10 +374,11 @@ export async function postDebitNoteDoc(tx: Tx, orgId: number, debitNoteId: numbe
   if (!b || !posts(await ledgerStart(tx, orgId), d.issueDate)) return;
   const purpose = `debit:${d.id}`;
   if (await liveEntry(tx, orgId, "bill", b.id, purpose)) return postDebitNoteStock(tx, orgId, d.id, userId);
-  const items = await tx.select().from(schema.debitNoteItems).where(eq(schema.debitNoteItems.debitNoteId, d.id));
+  const categories = new Map((await tx.select({ id: schema.billItems.id, category: schema.billItems.category }).from(schema.billItems).where(eq(schema.billItems.billId, b.id))).map((l) => [l.id, l.category]));
+  const items = (await tx.select().from(schema.debitNoteItems).where(eq(schema.debitNoteItems.debitNoteId, d.id))).map((i) => ({ ...i, category: i.billItemId == null ? null : (categories.get(i.billItemId) ?? null) }));
   // lines whose units are item stock (1330) never take from the bill's Inventory (1310): that is only for goods typed by hand
   const inItems = await stockBillLineIds(tx, orgId, b.kind === "expense" ? "expense" : "bill", b.id);
-  const handTyped = fromMinor(sumMinor(items.filter((i) => i.billItemId == null || !inItems.has(i.billItemId)).map((i) => toMinor(lineCost(i)))));
+  const handTyped = fromMinor(sumMinor(items.filter((i) => (i.category ?? b.category) === "cogs" && (i.billItemId == null || !inItems.has(i.billItemId))).map((i) => toMinor(lineCost(i)))));
   await postEntry(tx, {
     orgId,
     date: d.issueDate,
@@ -387,7 +404,7 @@ export async function postDebitNoteDoc(tx: Tx, orgId: number, debitNoteId: numbe
 }
 
 /** A supplier bill (or an expense paid on the spot). Opening bills came in with the Zoho balances. */
-export async function postBillDoc(tx: Tx, orgId: number, billId: number, userId: number | null): Promise<void> {
+export async function postBillDoc(tx: Tx, orgId: number, billId: number, userId: number | null, opts: { /** After editBillStock: changed lines come into stock again. */ edited?: boolean } = {}): Promise<void> {
   const [b] = await tx.select().from(schema.bills).where(eq(schema.bills.id, billId));
   if (!b) throw new UserError("That bill no longer exists.");
   if (b.kind === "opening" || !posts(await ledgerStart(tx, orgId), b.billDate)) return;
@@ -421,7 +438,7 @@ export async function postBillDoc(tx: Tx, orgId: number, billId: number, userId:
     await postEntry(tx, { orgId, date: b.billDate, sourceType, sourceId: b.id, memo: `Bill ${b.number} from ${who}${b.supplierRef ? ` (${b.supplierRef})` : ""}`, createdBy: userId, lines: billLines(facts) });
   }
   // stock items first, so what moves to cost of goods sold by bill is only the goods typed by hand
-  await postBillStock(tx, orgId, b.id, userId);
+  await postBillStock(tx, orgId, b.id, userId, opts.edited);
   await postLateGoods(tx, orgId, b, userId);
 }
 

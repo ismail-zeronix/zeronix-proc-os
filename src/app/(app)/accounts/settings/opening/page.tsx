@@ -2,13 +2,13 @@ import { eq } from "drizzle-orm";
 import Link from "next/link";
 import { schema } from "@/db";
 import { BackfillCard, CutoverForm, TrialBalanceImport } from "@/components/opening-ledger-ui";
-import { PageToolbar } from "@/components/page-toolbar";
+import { SettingsHead } from "@/components/settings-card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireAccountant } from "@/lib/auth/session";
 import { postableAccounts } from "@/lib/ledger/data";
 import { ledgerInUse, ledgerStart } from "@/lib/ledger/documents";
-import { amount } from "@/lib/ledger/journal";
-import { ledgerChecks, openingEntry } from "@/lib/ledger/opening-data";
+import { amount, sourceLabel } from "@/lib/ledger/journal";
+import { booksProblems, ledgerChecks, openingEntry } from "@/lib/ledger/opening-data";
 import { ensureLedger } from "@/lib/ledger/setup";
 import { currentOrgId, withOrg } from "@/lib/org";
 import { addDays, longDay } from "@/lib/quotation";
@@ -42,12 +42,12 @@ export default async function OpeningPage() {
       .where(eq(schema.ledgerAccounts.organizationId, orgId));
     return { start: await ledgerStart(tx, orgId), opening: await openingEntry(tx, orgId), posted: await ledgerInUse(tx, orgId), keys };
   });
-  const [accounts, { checks }] = await Promise.all([postableAccounts(orgId), ledgerChecks(orgId)]);
+  const [accounts, { checks }, { missing }] = await Promise.all([postableAccounts(orgId), ledgerChecks(orgId), booksProblems(orgId)]);
   const idOf = (k: string) => keys.find((x) => x.key === k)?.id ?? 0;
 
   return (
     <div className="grid max-w-5xl gap-3">
-      <PageToolbar title="Opening balances" meta={start ? `Ledger from ${longDay(start)}` : "Ledger not switched on yet"} />
+      <SettingsHead title="Opening balances" hint={start ? `Ledger from ${longDay(start)}` : "Ledger not switched on yet"} />
 
       <Step n={1} title="Cut-over date" done={!!start}>
         <p className="text-sm text-muted-foreground">
@@ -80,13 +80,28 @@ export default async function OpeningPage() {
         )}
       </Step>
 
-      <Step n={3} title="Documents since the cut-over">
+      <Step n={3} title="Documents since the cut-over" done={!!start && !missing.length}>
         {start ? (
           <>
             <p className="text-sm text-muted-foreground">
               New documents post as they are saved. Documents already in the portal from {longDay(start)} on are posted here, oldest first; anything already in
               the ledger is skipped, so this is safe to run again.
             </p>
+            {missing.length > 0 && (
+              <ul className="max-h-56 divide-y overflow-y-auto rounded-lg border text-sm">
+                {missing.map((d) => (
+                  <li key={`${d.type}-${d.id}`} className="flex items-center gap-3 px-3 py-1.5">
+                    <Link href={d.href} className="font-mono text-xs font-medium hover:underline">
+                      {d.number}
+                    </Link>
+                    <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+                      {sourceLabel(d.type)}, {longDay(d.date)}: not in the ledger
+                    </span>
+                    <span className="tabular-nums">{amount(d.total)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
             <BackfillCard />
           </>
         ) : (
@@ -124,8 +139,7 @@ export default async function OpeningPage() {
             </Table>
           </div>
           <p className="text-xs text-muted-foreground">
-            A difference on receivables or payables is usually a Zoho balance with no open document in the portal (or the other way round). Reports switch to
-            the ledger once all four match.
+            A difference on receivables or payables is usually a Zoho balance with no open document in the portal (or the other way round).
           </p>
         </Step>
       )}

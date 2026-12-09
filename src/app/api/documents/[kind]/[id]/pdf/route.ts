@@ -4,12 +4,26 @@ import { type NextRequest, NextResponse } from "next/server";
 import { db, schema } from "@/db";
 import { loadAccess } from "@/lib/auth/session";
 import { SESSION_COOKIE } from "@/lib/auth/token";
+import { bareNumber } from "@/lib/doc-views";
 import { printPageToPdf } from "@/lib/pdf";
 
 const isDay = (s: string | null): s is string => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s);
 
 /** The name on the downloaded file. */
-async function fileName(kind: string, id: number, credit: boolean, creditId: number | null): Promise<string> {
+async function fileName(kind: string, id: number, credit: boolean, creditId: number | null, note: { plain: boolean } | null): Promise<string> {
+  const noteName = (n: string) => `Delivery note ${note?.plain ? bareNumber(n) : n}`;
+  if (kind === "order") {
+    const [o] = await db.select({ number: schema.salesOrders.number, dn: schema.salesOrders.dnNumber }).from(schema.salesOrders).where(eq(schema.salesOrders.id, id));
+    return note ? noteName(o?.dn ?? String(id)) : `Proforma ${o?.number ?? id}`;
+  }
+  if (kind === "invoice" && note) {
+    const [i] = await db
+      .select({ number: schema.invoices.number, dn: schema.salesOrders.dnNumber })
+      .from(schema.invoices)
+      .leftJoin(schema.salesOrders, eq(schema.salesOrders.id, schema.invoices.orderId))
+      .where(eq(schema.invoices.id, id));
+    return noteName(i?.dn ?? `DN-${bareNumber(i?.number ?? String(id))}`);
+  }
   if (kind === "invoice") {
     const [i] = await db.select({ number: schema.invoices.number }).from(schema.invoices).where(eq(schema.invoices.id, id));
     if (credit) {
@@ -26,14 +40,15 @@ async function fileName(kind: string, id: number, credit: boolean, creditId: num
   return `Statement ${(await db.select({ name: schema.companies.name }).from(schema.companies).where(eq(schema.companies.id, id)))[0]?.name ?? id}`;
 }
 
-const KINDS = new Set(["invoice", "receipt", "payment-voucher", "statement", "debit-note", "refund", "payslip"]);
+const KINDS = new Set(["invoice", "order", "receipt", "payment-voucher", "statement", "debit-note", "refund", "payslip"]);
 
 /**
  * A money document as a PDF, the file the print page gives. The print page opens with the user's own session, so who may
  * see what is decided there exactly as on screen: a document they may not open fails here too.
  */
 export async function GET(req: NextRequest, ctx: RouteContext<"/api/documents/[kind]/[id]/pdf">) {
-  if (!(await loadAccess())) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const access = await loadAccess();
+  if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { kind, id: rawId } = await ctx.params;
   const id = Number(rawId);
   if (!KINDS.has(kind) || !Number.isInteger(id) || id < 1) return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -43,7 +58,10 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/documents/[k
   const credit = kind === "invoice" && sp.get("doc") === "credit";
   const q = new URLSearchParams();
   const creditId = credit ? Number(sp.get("cn")) || null : null;
+  const note = (kind === "invoice" || kind === "order") && sp.get("doc") === "delivery" ? { plain: sp.get("plain") === "1" } : null;
   if (credit) q.set("doc", "credit");
+  if (note) q.set("doc", "delivery");
+  if (note?.plain) q.set("plain", "1");
   if (creditId) q.set("cn", String(creditId));
   if (kind === "statement") {
     const from = sp.get("from");
@@ -58,7 +76,7 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/documents/[k
   } catch {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
-  const name = `${await fileName(kind, id, credit, creditId)}.pdf`;
+  const name = `${await fileName(kind, id, credit, creditId, note)}.pdf`;
   const ascii = name.replace(/[^\x20-\x7e]/g, "_").replace(/"/g, "'");
   return new NextResponse(new Uint8Array(pdf), {
     headers: {

@@ -312,14 +312,40 @@ export async function listContacts(v: Viewer, q?: string, page = 1, pageSize = 5
 }
 
 /** Companies for the "pick a company" box, best matches first. */
+/** What the customer pickers show of a company: enough to tell two of the same name apart. */
+const pickerFields = {
+  id: schema.companies.id,
+  name: schema.companies.name,
+  emirate: schema.companies.emirate,
+  industry: schema.companies.industry,
+  address: schema.companies.address,
+  trn: schema.companies.trn,
+  phone: schema.companies.phone,
+  country: schema.companies.country,
+};
+
 export async function searchCompanies(v: Viewer, q: string, limit = 8) {
   const term = q.trim();
   if (!term) return [];
   return db
-    .select({ id: schema.companies.id, name: schema.companies.name, emirate: schema.companies.emirate, industry: schema.companies.industry })
+    .select(pickerFields)
     .from(schema.companies)
     .where(and(ilike(schema.companies.name, like(term)), companyVisible(v, schema.companies.id)))
     .orderBy(asc(schema.companies.name))
+    .limit(limit);
+}
+
+/** The customers last quoted or invoiced (newest first), for the customer picker before anything is typed. */
+export async function recentCompanies(v: Viewer, limit = 12) {
+  const last = sql<string | null>`greatest(
+    (select max(i.created_at) from ${schema.invoices} i where i.company_id = ${schema.companies.id}),
+    (select max(q.created_at) from ${schema.quotes} q where q.company_id = ${schema.companies.id})
+  )`;
+  return db
+    .select(pickerFields)
+    .from(schema.companies)
+    .where(and(sql`${last} is not null`, companyVisible(v, schema.companies.id)))
+    .orderBy(desc(last))
     .limit(limit);
 }
 

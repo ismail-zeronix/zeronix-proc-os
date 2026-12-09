@@ -5,6 +5,7 @@ import { getBrand, getDocBrand } from "@/lib/brand";
 import { displayCompany } from "@/lib/proposal";
 import { parseDocStyles, styleFor, withAccent } from "@/lib/doc-style";
 import { printedBank } from "@/lib/printed-bank";
+import { discountNote } from "@/lib/quotation";
 import { getSetting } from "@/lib/settings";
 import { getQuote, quoteDefaults } from "@/lib/quotes-data";
 
@@ -21,7 +22,7 @@ export function toDoc(q: Loaded): QuoteDocData {
     vatAmount: q.vatAmount,
     total: q.total,
     terms: q.terms,
-    items: q.items.map((i) => ({ id: i.id, description: i.description, qty: i.qty, unitPrice: i.unitPrice, section: i.section, unit: i.unit })),
+    items: q.items.map((i) => ({ id: i.id, description: [i.description, discountNote(i)].filter(Boolean).join("\n"), qty: i.qty, unitPrice: i.unitPrice, section: i.section, unit: i.unit })),
     company: { name: q.company.name, emirate: q.company.emirate, address: q.company.address, trn: q.company.trn, phone: q.company.phone },
     contact: q.contact ? { name: q.contact.name, jobTitle: q.contact.jobTitle, email: q.contact.email, phone: q.contact.phone } : null,
     author: q.author,

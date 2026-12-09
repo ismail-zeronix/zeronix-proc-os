@@ -46,6 +46,18 @@ export function marginOf(cost: number | null | undefined, price: number): number
   return Math.round(((price - cost) / cost) * 1000) / 10;
 }
 
+/** Printed under a discounted line: a tax invoice shows the discount it gives. */
+export const discountNote = (l: { listPrice?: number | null; discountPct?: number | null }) => (l.discountPct && l.listPrice ? `List price ${l.listPrice.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} less ${l.discountPct}%` : "");
+
+/** A price after a discount in %, to the fil. */
+export const netPrice = (list: number, discountPct: number | null | undefined) => round2(list * (1 - (discountPct || 0) / 100));
+
+/** The discount columns of a line, kept only when they really give its price (a changed price drops them). */
+export function discountFields(l: { unitPrice: number; listPrice?: number | null; discountPct?: number | null }) {
+  const ok = !!l.discountPct && l.listPrice != null && netPrice(l.listPrice, l.discountPct) === round2(l.unitPrice);
+  return { listPrice: ok ? (l.listPrice as number) : null, discountPct: ok ? (l.discountPct as number) : null };
+}
+
 export interface Line {
   qty: number;
   unitPrice: number;

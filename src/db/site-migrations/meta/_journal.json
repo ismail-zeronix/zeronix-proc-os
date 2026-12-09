@@ -92,6 +92,20 @@
       "when": 1796585447129,
       "tag": "0012_blog_filters",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796757229015,
+      "tag": "0013_seo_audit",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796760055717,
+      "tag": "0014_customer_sessions",
+      "breakpoints": true
     }
   ]
 }

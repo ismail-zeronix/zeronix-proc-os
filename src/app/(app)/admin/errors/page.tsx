@@ -18,7 +18,7 @@ export default async function AdminErrorsPage({ searchParams }: PageProps<"/admi
   const all = (await searchParams).view === "all";
   const rows = (await recentErrors(300)).filter((e) => all || e.routeType !== "action").slice(0, 100);
   return (
-    <div className="grid gap-3">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <PageToolbar title="Errors" meta="What failed on the server, newest first (kept 60 days)">
         <Segmented
           items={[
@@ -37,7 +37,7 @@ export default async function AdminErrorsPage({ searchParams }: PageProps<"/admi
                 </span>
                 <span className="rounded-sm border px-1 text-[10px] font-medium text-muted-foreground">{KIND[e.routeType] ?? (e.routeType || "?")}</span>
                 <span className="min-w-0 flex-1 truncate font-medium">{e.message || "(no message)"}</span>
-                <span className="truncate font-mono text-xs text-muted-foreground">
+                <span className="max-w-full truncate font-mono text-xs text-muted-foreground lg:max-w-md">
                   {e.method} {e.path}
                 </span>
                 <span className="text-xs text-muted-foreground">{e.userName ?? "-"}</span>

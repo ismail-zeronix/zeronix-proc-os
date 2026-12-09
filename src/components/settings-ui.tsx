@@ -1,11 +1,12 @@
 "use client";
 
-import { Lock, LockOpen, Pencil, Plus, Save } from "lucide-react";
+import { CalendarRange, Landmark, ListTree, Lock, LockOpen, Pencil, Percent, Plus, Save } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { saveAccountMap, saveBankAccount, saveDocumentDetails, saveFiscalYear, saveInvoiceText, saveNumbering, saveReceiptNumbering, saveVatPeriod, setLockDate, type BankAccountInput } from "@/app/(app)/accounts/settings-actions";
+import { saveAccountMap, saveBankAccount, saveDocumentDetails, saveFiscalYear, saveNumbering, saveReceiptNumbering, saveVatPeriod, setLockDate, type BankAccountInput } from "@/app/(app)/accounts/settings-actions";
+import { SettingsButtons, SettingsCard, SettingsHead } from "@/components/settings-card";
 import { TreeNav, type TreeFolder } from "@/components/tree-nav";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,10 +15,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { Textarea } from "@/components/ui/textarea";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dubaiToday } from "@/lib/dates";
-import { DEFAULT_INVOICE_NOTES, DEFAULT_INVOICE_TERMS, invoiceNumber, termLines, termsLabel, TERMS_OPTIONS } from "@/lib/invoicing";
+import { invoiceNumber, termsLabel, TERMS_OPTIONS } from "@/lib/invoicing";
 import { BANK_KIND_LABELS, MONTHS, type BankKind } from "@/lib/ledger/settings-rules";
 import { longDay, money } from "@/lib/quotation";
 import { errorText } from "@/lib/user-error";
@@ -74,41 +74,49 @@ export function VatPeriodForm({ initial, trn, emirate, canEditTrn }: { initial: 
   const [f, setF] = useState(initial);
   const [pending, run] = useSave();
   return (
-    <Section title="VAT registration" hint="The TRN prints on every tax invoice, which cannot be issued without it.">
-      <p className="text-sm">
-        {trn ? (
-          <>
-            TRN <span className="font-medium tabular-nums">{trn}</span>
-            {emirate && <span className="text-muted-foreground"> · {emirate}</span>}
-          </>
-        ) : (
-          <span className="text-amber-700 dark:text-amber-400">No TRN yet.</span>
-        )}{" "}
-        {canEditTrn ? (
-          <Link href="/admin/settings/company" className="underline">
-            Change in Admin › Settings › Company & branding
-          </Link>
-        ) : (
-          <span className="text-muted-foreground">An admin sets it in Admin › Settings.</span>
-        )}
-      </p>
-      <div className="grid max-w-2xl gap-3 sm:grid-cols-2">
-        <div className="grid gap-1.5">
-          <Label htmlFor="v-len">VAT return</Label>
-          <NativeSelect id="v-len" value={String(f.vatPeriodMonths)} onChange={(e) => setF({ ...f, vatPeriodMonths: Number(e.target.value) })}>
-            <NativeSelectOption value="3">Every 3 months</NativeSelectOption>
-            <NativeSelectOption value="1">Every month</NativeSelectOption>
-          </NativeSelect>
+    <form
+      className="grid gap-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        run(() => saveVatPeriod({ vatPeriodMonths: f.vatPeriodMonths as 1 | 3, vatPeriodStartMonth: f.vatPeriodStartMonth }), "VAT period saved");
+      }}
+    >
+      <SettingsHead title="VAT period" hint="How often VAT is filed, and the TRN it is filed under.">
+        <SettingsButtons pending={pending} changed={f.vatPeriodMonths !== initial.vatPeriodMonths || f.vatPeriodStartMonth !== initial.vatPeriodStartMonth} />
+      </SettingsHead>
+      <SettingsCard icon={Percent} title="VAT registration" hint="The TRN prints on every tax invoice, which cannot be issued without it.">
+        <p className="text-sm">
+          {trn ? (
+            <>
+              TRN <span className="font-medium tabular-nums">{trn}</span>
+              {emirate && <span className="text-muted-foreground"> · {emirate}</span>}
+            </>
+          ) : (
+            <span className="text-amber-700 dark:text-amber-400">No TRN yet.</span>
+          )}{" "}
+          {canEditTrn ? (
+            <Link href="/admin/settings/company" className="underline">
+              Change in Admin › Settings › Company & branding
+            </Link>
+          ) : (
+            <span className="text-muted-foreground">An admin sets it in Admin › Settings.</span>
+          )}
+        </p>
+        <div className="grid max-w-2xl gap-3 sm:grid-cols-2">
+          <div className="grid gap-1.5">
+            <Label htmlFor="v-len">VAT return</Label>
+            <NativeSelect id="v-len" value={String(f.vatPeriodMonths)} onChange={(e) => setF({ ...f, vatPeriodMonths: Number(e.target.value) })}>
+              <NativeSelectOption value="3">Every 3 months</NativeSelectOption>
+              <NativeSelectOption value="1">Every month</NativeSelectOption>
+            </NativeSelect>
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="v-start">First period starts in</Label>
+            <MonthSelect id="v-start" value={f.vatPeriodStartMonth} onChange={(m) => setF({ ...f, vatPeriodStartMonth: m })} />
+          </div>
         </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor="v-start">First period starts in</Label>
-          <MonthSelect id="v-start" value={f.vatPeriodStartMonth} onChange={(m) => setF({ ...f, vatPeriodStartMonth: m })} />
-        </div>
-      </div>
-      <Button className="w-fit" size="sm" pending={pending} onClick={() => run(() => saveVatPeriod({ vatPeriodMonths: f.vatPeriodMonths as 1 | 3, vatPeriodStartMonth: f.vatPeriodStartMonth }), "VAT period saved")}>
-        <Save /> Save
-      </Button>
-    </Section>
+      </SettingsCard>
+    </form>
   );
 }
 
@@ -116,7 +124,7 @@ export function FiscalYearForm({ month, locked }: { month: number; locked: boole
   const [m, setM] = useState(month);
   const [pending, run] = useSave();
   return (
-    <Section title="Financial year" hint={locked ? "Fixed: the ledger already holds entries, which are numbered and reported by it." : "UAE companies usually run January to December."}>
+    <SettingsCard icon={CalendarRange} title="Financial year" hint={locked ? "Fixed: the ledger already holds entries, which are numbered and reported by it." : "UAE companies usually run January to December."}>
       <div className="grid max-w-xs gap-1.5">
         <Label htmlFor="fy">The year starts in</Label>
         <MonthSelect id="fy" value={m} onChange={setM} disabled={locked} />
@@ -126,21 +134,29 @@ export function FiscalYearForm({ month, locked }: { month: number; locked: boole
           <Save /> Save
         </Button>
       )}
-    </Section>
+    </SettingsCard>
   );
 }
 
-export function LockDateForm({ lockDate }: { lockDate: string | null }) {
+export function LockDateForm({ lockDate, open }: { lockDate: string | null; open?: string | null }) {
   const [day, setDay] = useState(lockDate ?? "");
   const [why, setWhy] = useState("");
   const [pending, run] = useSave();
   const movingBack = !!lockDate && (!day || day < lockDate);
   return (
-    <Section title="Lock date" hint="Closes past periods: nothing can be posted on or before this day, by anyone. Set it after filing a VAT return or finishing a year.">
+    <SettingsCard icon={Lock} title="Lock date" hint="Closes past periods: nothing can be posted on or before this day, by anyone. Set it after filing a VAT return or finishing a year.">
       <p className="flex items-center gap-1.5 text-sm">
         {lockDate ? <Lock className="size-4 text-amber-600" /> : <LockOpen className="size-4 text-muted-foreground" />}
         {lockDate ? `Locked up to ${longDay(lockDate)}` : "Not locked"}
       </p>
+      {open && (
+        <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
+          {open}. Add those supplier bills before you lock their month: a cost that comes later goes into the first open day instead.{" "}
+          <Link href="/accounts/no-cost" className="font-medium underline-offset-2 hover:underline">
+            See the list
+          </Link>
+        </p>
+      )}
       <div className="grid max-w-2xl gap-3 sm:grid-cols-2">
         <div className="grid gap-1.5">
           <Label htmlFor="ld">Locked up to and including</Label>
@@ -161,7 +177,7 @@ export function LockDateForm({ lockDate }: { lockDate: string | null }) {
           </Button>
         )}
       </div>
-    </Section>
+    </SettingsCard>
   );
 }
 
@@ -275,44 +291,48 @@ function BankDialog({ row }: { row?: BankRow }) {
 
 export function BankAccountsList({ rows }: { rows: BankRow[] }) {
   return (
-    <Section title="Bank and cash accounts" hint="Where money is kept. Payment forms offer the accounts of their method, starting with the default.">
-      <div className="overflow-x-auto rounded-lg border">
-        <Table cards>
-          <TableHeader>
-            <TableRow className="text-xs">
-              <TableHead>Account</TableHead>
-              <TableHead>Type</TableHead>
-              <TableHead className="hidden md:table-cell">Details</TableHead>
-              <TableHead className="text-right">Balance</TableHead>
-              <TableHead className="w-10">
-                <span className="sr-only">Edit</span>
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map((r) => (
-              <TableRow key={r.id} className={r.isActive ? "" : "opacity-60"}>
-                <TableCell className="py-1.5">
-                  <span className="font-medium">{r.name}</span>
-                  <span className="ml-1.5 inline-flex gap-1">
-                    {r.isDefault && <Badge variant="secondary">Default</Badge>}
-                    {!r.isActive && <Badge variant="outline">Off</Badge>}
-                  </span>
-                  <div className="font-mono text-xs text-muted-foreground">{r.accountCode}</div>
-                </TableCell>
-                <TableCell className="py-1.5 text-xs">{BANK_KIND_LABELS[r.kind]}</TableCell>
-                <TableCell className="hidden py-1.5 text-xs md:table-cell">{[r.bankName, r.accountNumber, r.iban].filter(Boolean).join(" · ") || "-"}</TableCell>
-                <TableCell className="py-1.5 text-right tabular-nums">{money(r.balance)}</TableCell>
-                <TableCell className="py-1.5">
-                  <BankDialog row={r} />
-                </TableCell>
+    <>
+      <SettingsHead title="Bank and cash" hint="Where money is kept. Payment forms offer the accounts of their method, starting with the default.">
+        <BankDialog />
+      </SettingsHead>
+      <SettingsCard icon={Landmark} title="Accounts">
+        <div className="overflow-x-auto rounded-lg border">
+          <Table cards>
+            <TableHeader>
+              <TableRow className="text-xs">
+                <TableHead>Account</TableHead>
+                <TableHead>Type</TableHead>
+                <TableHead className="hidden md:table-cell">Details</TableHead>
+                <TableHead className="text-right">Balance</TableHead>
+                <TableHead className="w-10">
+                  <span className="sr-only">Edit</span>
+                </TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
-      <BankDialog />
-    </Section>
+            </TableHeader>
+            <TableBody>
+              {rows.map((r) => (
+                <TableRow key={r.id} className={r.isActive ? "" : "opacity-60"}>
+                  <TableCell className="py-1.5">
+                    <span className="font-medium">{r.name}</span>
+                    <span className="ml-1.5 inline-flex gap-1">
+                      {r.isDefault && <Badge variant="secondary">Default</Badge>}
+                      {!r.isActive && <Badge variant="outline">Off</Badge>}
+                    </span>
+                    <div className="font-mono text-xs text-muted-foreground">{r.accountCode}</div>
+                  </TableCell>
+                  <TableCell className="py-1.5 text-xs">{BANK_KIND_LABELS[r.kind]}</TableCell>
+                  <TableCell className="hidden py-1.5 text-xs md:table-cell">{[r.bankName, r.accountNumber, r.iban].filter(Boolean).join(" · ") || "-"}</TableCell>
+                  <TableCell className="py-1.5 text-right tabular-nums">{money(r.balance)}</TableCell>
+                  <TableCell className="py-1.5">
+                    <BankDialog row={r} />
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      </SettingsCard>
+    </>
   );
 }
 
@@ -330,36 +350,42 @@ export function AccountMapForm({ rows, accounts }: { rows: MapRow[]; accounts: {
   const [pending, run] = useSave();
   const groups = [...new Set(rows.map((r) => r.group))];
   return (
-    <Section title="Posting accounts" hint="Where each sales type and expense category posts. Changing one affects new documents only: what is posted stays posted. Goods, customers, suppliers and VAT keep their own accounts.">
-      <div className="grid gap-4">
-        {groups.map((g) => (
-          <div key={g} className="grid gap-1.5">
-            <h3 className="text-xs font-semibold text-muted-foreground">{g}</h3>
-            {rows
-              .filter((r) => r.group === g)
-              .map((r) => (
-                <div key={r.key} className="grid items-center gap-1 sm:grid-cols-[16rem_minmax(0,24rem)] sm:gap-3">
-                  <Label htmlFor={`m-${r.key}`} className="text-sm font-normal">
-                    {r.label}
-                  </Label>
-                  <NativeSelect id={`m-${r.key}`} className="w-full" value={String(map[r.key] ?? "")} onChange={(e) => setMap({ ...map, [r.key]: Number(e.target.value) || null })}>
-                    {accounts
-                      .filter((a) => a.type === r.type && !a.isGroup)
-                      .map((a) => (
-                        <NativeSelectOption key={a.id} value={String(a.id)}>
-                          {a.code} {a.name}
-                        </NativeSelectOption>
-                      ))}
-                  </NativeSelect>
-                </div>
-              ))}
-          </div>
-        ))}
-      </div>
-      <Button className="w-fit" size="sm" pending={pending} onClick={() => run(() => saveAccountMap(map), "Posting accounts saved")}>
-        <Save /> Save
-      </Button>
-    </Section>
+    <form
+      className="grid gap-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        run(() => saveAccountMap(map), "Posting accounts saved");
+      }}
+    >
+      <SettingsHead title="Posting accounts" hint="For new documents only. What is posted stays posted.">
+        <Button type="button" size="sm" variant="ghost" nativeButton={false} render={<Link href="/accounts/chart" />}>
+          <ListTree /> Chart of accounts
+        </Button>
+        <SettingsButtons pending={pending} changed={rows.some((r) => map[r.key] !== (r.accountId ?? r.usualId))} onReset={() => setMap(Object.fromEntries(rows.map((r) => [r.key, r.usualId])))} />
+      </SettingsHead>
+      {groups.map((g) => (
+        <SettingsCard key={g} icon={ListTree} title={g}>
+          {rows
+            .filter((r) => r.group === g)
+            .map((r) => (
+              <div key={r.key} className="grid items-center gap-1 sm:grid-cols-[16rem_minmax(0,24rem)] sm:gap-3">
+                <Label htmlFor={`m-${r.key}`} className="text-sm font-normal">
+                  {r.label}
+                </Label>
+                <NativeSelect id={`m-${r.key}`} className="w-full" value={String(map[r.key] ?? "")} onChange={(e) => setMap({ ...map, [r.key]: Number(e.target.value) || null })}>
+                  {accounts
+                    .filter((a) => a.type === r.type && !a.isGroup)
+                    .map((a) => (
+                      <NativeSelectOption key={a.id} value={String(a.id)}>
+                        {a.code} {a.name}
+                      </NativeSelectOption>
+                    ))}
+                </NativeSelect>
+              </div>
+            ))}
+        </SettingsCard>
+      ))}
+    </form>
   );
 }
 
@@ -467,36 +493,6 @@ export function DocumentDetailsForm({ initial }: { initial: { default_terms_days
       <Button className="w-fit" size="sm" pending={pending} onClick={() => run(() => saveDocumentDetails({ default_terms_days: Number(f.default_terms_days) }), "Saved")}>
         <Save /> Save
       </Button>
-    </Section>
-  );
-}
-
-/** Accounts › Settings › Invoice notes and terms: what a new invoice prints under its totals (each invoice can change its own). */
-export function InvoiceTextForm({ initial }: { initial: { invoice_notes: string; invoice_terms: string } }) {
-  const [f, setF] = useState(initial);
-  const [pending, run] = useSave();
-  const count = termLines(f.invoice_terms).length;
-  return (
-    <Section title="Invoice notes and terms" hint="Every new invoice starts with these. They can be changed on each invoice before it is issued; issued invoices keep what they printed.">
-      <div className="grid max-w-2xl gap-3">
-        <div className="grid gap-1.5">
-          <Label htmlFor="inv-notes">Note to the customer</Label>
-          <Textarea id="inv-notes" rows={2} maxLength={1000} value={f.invoice_notes} onChange={(e) => setF({ ...f, invoice_notes: e.target.value })} placeholder="e.g. Thank you for your business." />
-        </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor="inv-terms">Terms and conditions, one per line</Label>
-          <Textarea id="inv-terms" rows={6} maxLength={4000} value={f.invoice_terms} onChange={(e) => setF({ ...f, invoice_terms: e.target.value })} />
-          <span className="text-xs text-muted-foreground">{count} term{count === 1 ? "" : "s"}, printed numbered under the totals.</span>
-        </div>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        <Button className="w-fit" size="sm" pending={pending} onClick={() => run(() => saveInvoiceText(f), "Saved")}>
-          <Save /> Save
-        </Button>
-        <Button className="w-fit" size="sm" variant="ghost" type="button" onClick={() => setF({ invoice_notes: DEFAULT_INVOICE_NOTES, invoice_terms: DEFAULT_INVOICE_TERMS })}>
-          Use the suggested text
-        </Button>
-      </div>
     </Section>
   );
 }

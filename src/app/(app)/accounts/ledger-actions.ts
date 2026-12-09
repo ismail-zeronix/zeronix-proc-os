@@ -16,6 +16,7 @@ import { postEntry, reverseEntry } from "@/lib/ledger/post";
 import { closingStockLines } from "@/lib/ledger/rules";
 import { longDay } from "@/lib/quotation";
 import { ensureLedger } from "@/lib/ledger/setup";
+import { stockSettings } from "@/lib/inventory/engine";
 import { currentOrgId, withOrg } from "@/lib/org";
 import { parseInput, UserError } from "@/lib/user-error";
 
@@ -209,6 +210,9 @@ export async function postClosingStock(input: z.input<typeof closingStockSchema>
     const start = await ledgerStart(tx, orgId);
     if (!start) throw new UserError("Set the cut-over date in Settings › Opening balances first: it is the day the ledger starts.");
     if (d.date < start) throw new UserError(`The ledger starts on ${longDay(start)}. Pick a date from then on.`);
+    // with item stock on, every bill and sale moves its own cost: this entry would count part of it twice
+    const { stockStart } = await stockSettings(tx, orgId);
+    if (stockStart) throw new UserError(`Item stock started on ${longDay(stockStart)}: count items in Stock adjustments instead.`);
     const book = await inventoryBalance(tx, orgId, d.date);
     const memo = `Closing stock on ${longDay(d.date)}: counted ${amount(d.value)}, books ${amount(book)}`;
     const lines = closingStockLines(book, d.value, memo);

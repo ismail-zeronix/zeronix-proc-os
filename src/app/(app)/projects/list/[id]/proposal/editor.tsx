@@ -426,7 +426,7 @@ export function ProposalEditor({
   };
 
   const statusPill = {
-    saved: { icon: <Check />, text: `Saved ${new Date(savedAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`, cls: "text-muted-foreground" },
+    saved: { icon: <Check />, text: `Saved ${new Date(savedAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Dubai" })}`, cls: "text-muted-foreground" },
     dirty: { icon: <Save />, text: "Unsaved changes", cls: "text-muted-foreground" },
     saving: { icon: <Loader2 className="animate-spin" />, text: "Saving…", cls: "text-muted-foreground" },
     error: { icon: <AlertTriangle />, text: "Not saved, will retry", cls: "text-destructive" },
@@ -533,7 +533,7 @@ export function ProposalEditor({
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm" role="alert">
           <AlertTriangle className="size-4 text-destructive" />
           <span className="min-w-0 flex-1">
-            {conflict.by} changed this proposal at {conflict.at ? new Date(conflict.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "the same time"}, so your latest changes were not saved. Copy anything you need, then reload to see their version.
+            {conflict.by} changed this proposal at {conflict.at ? new Date(conflict.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Dubai" }) : "the same time"}, so your latest changes were not saved. Copy anything you need, then reload to see their version.
           </span>
           <Button size="sm" variant="outline" onClick={() => window.location.reload()}>
             Reload

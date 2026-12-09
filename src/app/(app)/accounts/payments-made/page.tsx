@@ -7,6 +7,7 @@ import { LIST_PAGE } from "@/components/list-page";
 import { ListSearch } from "@/components/list-search";
 import { PageToolbar } from "@/components/page-toolbar";
 import { VoidSupplierPaymentButton } from "@/components/purchases-ui";
+import { AskVoidButton } from "@/components/ask-void";
 import { ChangeRequestStrip, ReceiptEditDialog, RequestChangeButton, type ReceiptForEdit } from "@/components/doc-change-ui";
 import { Button } from "@/components/ui/button";
 import { db, schema } from "@/db";
@@ -122,7 +123,7 @@ export default async function PaymentsMadePage({ searchParams }: PageProps<"/acc
                 <Printer />
               </Button>
               {!p.voidedAt && !p.isExpense && (isAdmin ? <ReceiptEditDialog party="supplier" receipt={forEdit(p)} accounts={accounts} /> : <RequestChangeButton docType="supplier_payment" docId={p.id} number={p.number} compact />)}
-              {!p.voidedAt && !p.isExpense && <VoidSupplierPaymentButton paymentId={p.id} number={p.number} />}
+              {!p.voidedAt && !p.isExpense && (isAdmin ? <VoidSupplierPaymentButton paymentId={p.id} number={p.number} /> : <AskVoidButton docType="supplier_payment" docId={p.id} number={p.number} compact />)}
             </span>,
           ],
         }))}

@@ -1,11 +1,17 @@
-import { FileMinus, Pencil, Printer } from "lucide-react";
+import { inArray } from "drizzle-orm";
+import { FileMinus, Printer } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BackButton } from "@/components/back-button";
+import { DocEditor } from "@/components/doc-editor/editor";
+import { blankDoc, linesFrom } from "@/components/doc-editor/state";
+import { db, schema } from "@/db";
+import { editorProps, requestOf } from "@/lib/editor-props";
 import { ApplyAdvanceDialog, RefundAdvanceDialog, RemoveAllocationButton } from "@/components/allocation-ui";
 import { NoteDialog } from "@/components/note-ui";
 import { InvoiceStateBadge } from "@/components/order-bits";
 import { ExpenseDialog, MoveBillDialog, PayBillDialog, VoidBillButton, VoidSupplierPaymentButton } from "@/components/purchases-ui";
+import { AskVoidButton } from "@/components/ask-void";
 import { ChangeRequestStrip, HistoryButton, NoteEditDialog, RequestChangeButton } from "@/components/doc-change-ui";
 import { docChangeState, notesEditState } from "@/lib/doc-edit";
 import { StatStrip } from "@/components/stat-strip";
@@ -29,7 +35,10 @@ export async function generateMetadata({ params }: PageProps<"/accounts/bills/[i
   return { title: `${b?.number ?? "Bill"} · Zeronix Accounts` };
 }
 
-/** One bill or expense: who, what for, the lines, what is paid and what is still to pay. */
+/**
+ * One bill on the document editor: to look at, with its payments; an admin changes it with Edit (updateBill), also to
+ * carry out a change request (`?request=`). An expense is typed and edited in its own dialog, so it keeps a short page.
+ */
 export default async function BillPage({ params, searchParams }: PageProps<"/accounts/bills/[id]">) {
   const access = await requireFinance();
   const id = Number((await params).id);
@@ -82,10 +91,217 @@ export default async function BillPage({ params, searchParams }: PageProps<"/acc
   const booked = b.orderId ? `o${b.orderId}` : b.invoiceId ? `i${b.invoiceId}` : b.dealId ? `p${b.dealId}` : "";
   const advances = !expense && b.status !== "void" && (b.state.balance > 0 || b.debitNotes.length > 0) && b.supplierId ? await supplierAdvances(b.supplierId) : [];
 
+  const actions = (
+    <>
+      <HistoryButton revisions={changes.revisions} />
+      {expenseEdit && <ExpenseDialog suppliers={expenseEdit.options[0]} orders={expenseEdit.options[1]} invoices={expenseEdit.options[2]} projects={expenseEdit.options[3]} accounts={accounts} edit={expenseEdit.edit} defaultOpen={!!expenseEdit.edit.request} />}
+      {moveOptions && <MoveBillDialog billId={b.id} number={b.number} current={booked} orders={moveOptions[0]} invoices={moveOptions[1]} projects={moveOptions[2]} />}
+      {editable && !isAdmin && <RequestChangeButton docType={expense ? "expense" : "bill"} docId={b.id} number={b.number} />}
+      {b.debitNotes.length > 0 && advances.length > 0 && <RefundAdvanceDialog party="supplier" advances={advances} accounts={accounts} />}
+      {advances.length > 0 && b.state.balance > 0 && <ApplyAdvanceDialog party="supplier" advances={advances} documents={[{ id: b.id, number: b.number, issueDate: b.billDate, balance: b.state.balance }]} />}
+      {b.status !== "void" && b.state.balance > 0 && !expense && <PayBillDialog billId={b.id} number={b.number} balance={b.state.balance} billDate={b.billDate} accounts={accounts} />}
+      {b.status !== "void" && b.kind === "bill" && (
+        <NoteDialog
+          party="supplier"
+          documentId={b.id}
+          number={b.number}
+          documentDate={b.billDate}
+          lines={b.lines.map((l) => ({ id: l.id, description: l.description, qty: l.qty, unitPrice: l.unitCost, taxCode: l.taxCode, left: l.left, isProduct: true, stock: noteStock[l.id] ?? null }))}
+          vatLeft={round2(b.vatAmount - b.debitNotes.reduce((n, d) => n + d.vatAmount, 0))}
+          valueLeft={round2(b.total - b.creditedTotal)}
+          paid={b.state.paid}
+          defaultOpen={sp.debit === "1"}
+        />
+      )}
+      {b.status !== "void" && (expense || !live.length) && b.creditedTotal === 0 && (isAdmin ? <VoidBillButton billId={b.id} number={b.number} expense={expense} /> : <AskVoidButton docType={expense ? "expense" : "bill"} docId={b.id} number={b.number} />)}
+    </>
+  );
+  const notices = (
+    <>
+      <ChangeRequestStrip requests={changes.requests} isAdmin={isAdmin} number={b.number} editPath={editable ? (expense ? `/accounts/bills/${b.id}` : `/accounts/bills/${b.id}?edit=1`) : null} />
+      {b.debitNotes.map((n) => {
+        const ns = notes[n.id];
+        return ns?.requests.length ? <ChangeRequestStrip key={n.id} requests={ns.requests} isAdmin={isAdmin} number={n.number} editPath={ns.editable ? `/accounts/bills/${b.id}?note=${n.id}` : null} /> : null;
+      })}
+      {b.status === "void" && <p className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">Voided: {b.voidReason}</p>}
+    </>
+  );
+  const more = (
+    <>
+      <section className="rounded-xl border bg-card">
+        <h2 className="border-b px-3 py-2 text-sm font-medium">Payments</h2>
+        <ul className="divide-y">
+          {b.payments.map((p) => (
+            <li key={p.allocationId} className={`flex items-center gap-2 px-3 py-2 text-sm ${p.voidedAt ? "opacity-60" : ""}`}>
+              <div className="min-w-0 flex-1">
+                <div className={`font-mono text-xs font-medium ${p.voidedAt ? "line-through" : ""}`}>{p.number}</div>
+                <div className="truncate text-xs text-muted-foreground">
+                  {longDay(p.appliedOn)}
+                  {p.appliedOn !== p.paidOn ? ` · advance from ${longDay(p.paidOn)}` : ""} · {methodLabel(p.method)}
+                  {p.reference ? ` · ${p.reference}` : ""}
+                  {p.paymentVoided ? ` · void: ${p.voidReason}` : p.voidedAt ? " · taken off, kept as an advance" : ""}
+                  {p.voucherTotal !== p.amount ? ` · of ${money(p.voucherTotal)}` : ""}
+                </div>
+              </div>
+              <span className="tabular-nums">{money(p.amount)}</span>
+              <Button variant="ghost" size="icon-sm" nativeButton={false} render={<Link href={`/print/payment-voucher/${p.id}`} target="_blank" />} aria-label="Print the payment voucher" title="Payment voucher">
+                <Printer />
+              </Button>
+              {!p.voidedAt && !expense && <RemoveAllocationButton party="supplier" allocationId={p.allocationId} number={p.number} documentNumber={b.number} />}
+              {!p.voidedAt && !expense && (isAdmin ? <VoidSupplierPaymentButton paymentId={p.id} number={p.number} /> : <AskVoidButton docType="supplier_payment" docId={p.id} number={p.number} compact />)}
+            </li>
+          ))}
+          {!b.payments.length && <li className="px-3 py-4 text-center text-xs text-muted-foreground">Not paid yet.</li>}
+        </ul>
+      </section>
+      {b.debitNotes.length > 0 && (
+        <section className="rounded-xl border bg-card">
+          <h2 className="border-b px-3 py-2 text-sm font-medium">Debit notes</h2>
+          <ul className="divide-y">
+            {b.debitNotes.map((d) => (
+              <li key={d.id} className="flex items-start gap-2 px-3 py-2 text-sm">
+                <div className="grid min-w-0 flex-1 leading-tight">
+                  <span className="font-medium tabular-nums">{money(d.total)}</span>
+                  <span className="truncate text-xs text-muted-foreground" title={d.reason}>
+                    {longDay(d.issueDate)} · {d.reason}
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    {d.number}
+                    {d.supplierRef ? ` · their no. ${d.supplierRef}` : ""}
+                  </span>
+                </div>
+                <Button variant="ghost" size="icon-sm" nativeButton={false} render={<Link href={`/print/debit-note/${d.id}`} target="_blank" />} aria-label={`Debit note ${d.number}`} title="Debit note">
+                  <FileMinus />
+                </Button>
+                {notes[d.id] && <HistoryButton revisions={notes[d.id].revisions} />}
+                {notes[d.id]?.editable && isAdmin && (
+                  <NoteEditDialog
+                    party="supplier"
+                    note={{ id: d.id, number: d.number, issueDate: d.issueDate, eventDate: notes[d.id].eventDate, reason: d.reason, supplierRef: notes[d.id].supplierRef, total: d.total, lines: notes[d.id].lines }}
+                    request={noteId === d.id ? (notes[d.id].requests.find((r) => r.id === noteRequest) ?? null) : null}
+                    defaultOpen={noteId === d.id && notes[d.id].requests.some((r) => r.id === noteRequest)}
+                  />
+                )}
+                {notes[d.id]?.editable && !isAdmin && <RequestChangeButton compact docType="debit_note" docId={d.id} number={d.number} />}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <section className="grid gap-1.5 rounded-xl border bg-card p-3 text-xs">
+        <div className="flex justify-between gap-2">
+          <span className="text-muted-foreground">Category</span>
+          <span>{categoryLabel(b.category)}</span>
+        </div>
+        <div className="flex justify-between gap-2">
+          <span className="text-muted-foreground">Bill date</span>
+          <span>{longDay(b.billDate)}</span>
+        </div>
+        {b.order && (
+          <div className="flex justify-between gap-2">
+            <span className="text-muted-foreground">For order</span>
+            <Link href={`/accounts/orders/${b.order.id}`} className="truncate font-mono hover:underline">
+              {b.order.number} · {b.order.companyName}
+            </Link>
+          </div>
+        )}
+        {b.invoice && (
+          <div className="flex justify-between gap-2">
+            <span className="text-muted-foreground">For invoice</span>
+            <Link href={`/accounts/invoices/${b.invoice.id}`} className="truncate font-mono hover:underline">
+              {b.invoice.number} · {b.invoice.customerName}
+            </Link>
+          </div>
+        )}
+        {b.author && (
+          <div className="flex justify-between gap-2">
+            <span className="text-muted-foreground">Entered by</span>
+            <span>{b.author}</span>
+          </div>
+        )}
+        {b.notes && <p className="border-t pt-1.5 whitespace-pre-line">{b.notes}</p>}
+      </section>
+      {access.accountant && (
+        <LedgerEntries
+          refs={[{ sourceType: expense ? "expense" : "bill", sourceId: b.id }, ...b.payments.map((p) => ({ sourceType: "supplier_payment", sourceId: p.id })), ...b.payments.map((p) => ({ sourceType: "supplier_allocation", sourceId: p.allocationId }))]}
+        />
+      )}
+    </>
+  );
+
+  if (!expense) {
+    const itemIds = b.items.map((l) => l.itemId).filter((x): x is number => !!x);
+    const canEdit = editable && isAdmin;
+    const [request, items] = await Promise.all([canEdit ? requestOf(requestId, "bill", id) : null, itemIds.length ? db.select().from(schema.items).where(inArray(schema.items.id, itemIds)) : []]);
+    const byId = new Map(items.map((i) => [i.id, i]));
+    // the VAT was typed over the worked-out figure when the two differ
+    const worked = docTax(b.items.map((l) => ({ net: lineCost(l), code: l.taxCode }))).vat;
+    const opening = b.kind === "opening";
+    const initial = blankDoc("bill", {
+      opening,
+      supplierId: b.supplierId ? String(b.supplierId) : "",
+      supplierRef: b.supplierRef,
+      date: b.billDate,
+      termsDays: b.termsDays,
+      category: b.category,
+      sale: booked,
+      vatOverride: !opening && Math.abs(worked - b.vatAmount) > 0.001 ? String(b.vatAmount) : "",
+      notes: b.notes,
+      freeLines: b.items.some((l) => !(l.unitCost > 0)),
+      lines: linesFrom(
+        b.items.map((l) => {
+          const it = l.itemId ? byId.get(l.itemId) : null;
+          return { ...l, unitPrice: l.unitCost, itemSku: it && !it.oneOff ? it.sku : null, stock: it ? { trackStock: it.trackStock, trackSerials: it.trackSerials, onHand: it.onHand, unit: it.unit, avgCost: it.avgCost, reorderLevel: it.reorderLevel } : null };
+        }),
+      ),
+    });
+    const props = await editorProps(access, {
+      base: "/accounts",
+      initial,
+      searchParams: sp,
+      edit: { id, number: b.number, customerLocked: false, note: null, request },
+      own: {
+        supplier: b.supplierId ? { id: b.supplierId, name: b.payee, termsDays: b.termsDays } : undefined,
+        order: b.order ? { id: b.order.id, number: b.order.number, companyName: b.order.companyName } : undefined,
+        invoice: b.invoice ? { id: b.invoice.id, number: b.invoice.number, companyName: b.invoice.customerName } : undefined,
+      },
+      view: {
+        badge: <InvoiceStateBadge state={b.state} />,
+        about: (
+          <>
+            {billKindLabel(b.kind)} ·{" "}
+            {b.supplierId ? (
+              <Link href={`/accounts/suppliers/${b.supplierId}`} className="hover:text-foreground hover:underline">
+                {b.payee}
+              </Link>
+            ) : (
+              b.payee
+            )}
+          </>
+        ),
+        actions,
+        notices,
+        money: [
+          ...(b.creditedTotal > 0 ? [["On debit notes", money(b.creditedTotal)] as const] : []),
+          [`Paid (${live.length})`, money(b.state.paid)],
+          ["Still to pay", money(b.state.balance)],
+          ["Due", `${longDay(b.dueDate)} · ${termsLabel(b.termsDays)}`],
+        ],
+        more,
+        totals: { subtotal: b.subtotal, vat: b.vatAmount, total: b.total },
+        paper: null,
+        canEdit,
+        locked: b.status === "void" ? "Voided" : opening ? "Opening balance" : b.debitNotes.length ? "It has a debit note, so it stays as it is" : "Saved: only an admin can change it",
+        preview: false,
+      },
+    });
+    return <DocEditor {...props} />;
+  }
+
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <BackButton fallback={expense ? "/accounts/expenses" : "/accounts/bills"} />
+        <BackButton fallback="/accounts/expenses" />
         <h1 className="font-mono text-lg font-semibold tracking-tight">{b.number}</h1>
         <InvoiceStateBadge state={b.state} />
         <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
@@ -99,46 +315,15 @@ export default async function BillPage({ params, searchParams }: PageProps<"/acc
           )}
           {b.supplierRef ? ` · their no. ${b.supplierRef}` : ""}
         </span>
-        <HistoryButton revisions={changes.revisions} />
-        {editable && isAdmin && !expense && (
-          <Button variant="outline" size="sm" nativeButton={false} render={<Link href={`/accounts/bills/${b.id}/edit`} />}>
-            <Pencil /> Edit
-          </Button>
-        )}
-        {expenseEdit && <ExpenseDialog suppliers={expenseEdit.options[0]} orders={expenseEdit.options[1]} invoices={expenseEdit.options[2]} projects={expenseEdit.options[3]} accounts={accounts} edit={expenseEdit.edit} defaultOpen={!!expenseEdit.edit.request} />}
-        {moveOptions && <MoveBillDialog billId={b.id} number={b.number} current={booked} orders={moveOptions[0]} invoices={moveOptions[1]} projects={moveOptions[2]} />}
-        {editable && !isAdmin && <RequestChangeButton docType={expense ? "expense" : "bill"} docId={b.id} number={b.number} />}
-        {b.debitNotes.length > 0 && advances.length > 0 && <RefundAdvanceDialog party="supplier" advances={advances} accounts={accounts} />}
-        {advances.length > 0 && b.state.balance > 0 && <ApplyAdvanceDialog party="supplier" advances={advances} documents={[{ id: b.id, number: b.number, issueDate: b.billDate, balance: b.state.balance }]} />}
-        {b.status !== "void" && b.state.balance > 0 && !expense && <PayBillDialog billId={b.id} number={b.number} balance={b.state.balance} billDate={b.billDate} accounts={accounts} />}
-        {b.status !== "void" && b.kind === "bill" && (
-          <NoteDialog
-            party="supplier"
-            documentId={b.id}
-            number={b.number}
-            documentDate={b.billDate}
-            lines={b.lines.map((l) => ({ id: l.id, description: l.description, qty: l.qty, unitPrice: l.unitCost, taxCode: l.taxCode, left: l.left, isProduct: true, stock: noteStock[l.id] ?? null }))}
-            vatLeft={round2(b.vatAmount - b.debitNotes.reduce((n, d) => n + d.vatAmount, 0))}
-            valueLeft={round2(b.total - b.creditedTotal)}
-            paid={b.state.paid}
-            defaultOpen={sp.debit === "1"}
-          />
-        )}
-        {b.status !== "void" && (expense || !live.length) && b.creditedTotal === 0 && <VoidBillButton billId={b.id} number={b.number} expense={expense} />}
+        {actions}
       </div>
-      <ChangeRequestStrip requests={changes.requests} isAdmin={isAdmin} number={b.number} editPath={editable ? (expense ? `/accounts/bills/${b.id}` : `/accounts/bills/${b.id}/edit`) : null} />
-      {b.debitNotes.map((n) => {
-        const ns = notes[n.id];
-        return ns?.requests.length ? <ChangeRequestStrip key={n.id} requests={ns.requests} isAdmin={isAdmin} number={n.number} editPath={ns.editable ? `/accounts/bills/${b.id}?note=${n.id}` : null} /> : null;
-      })}
-      {b.status === "void" && <p className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">Voided: {b.voidReason}</p>}
-
+      {notices}
       <StatStrip
         items={[
           { label: "Total with VAT", value: money(b.total), hint: b.creditedTotal > 0 ? `${money(b.creditedTotal)} on debit notes` : `${money(b.subtotal)} + VAT ${money(b.vatAmount)}` },
           { label: "Paid", value: money(b.state.paid), hint: `${live.length} payment${live.length === 1 ? "" : "s"}` },
           { label: "Still to pay", value: money(b.state.balance), hint: b.state.label },
-          { label: expense ? "Paid on" : "Due date", value: longDay(b.dueDate), hint: expense ? categoryLabel(b.category) : `${termsLabel(b.termsDays)} from ${longDay(b.billDate)}` },
+          { label: "Paid on", value: longDay(b.dueDate), hint: categoryLabel(b.category) },
         ]}
       />
 
@@ -157,7 +342,10 @@ export default async function BillPage({ params, searchParams }: PageProps<"/acc
             <tbody>
               {b.items.map((l) => (
                 <tr key={l.id} className="border-b last:border-0">
-                  <td className="px-3 py-1.5">{l.description}</td>
+                  <td className="px-3 py-1.5">
+                    {l.description}
+                    {l.category && <span className="ml-2 text-xs text-muted-foreground">{categoryLabel(l.category)}</span>}
+                  </td>
                   <td className="px-3 py-1.5 text-xs whitespace-nowrap text-muted-foreground">{taxCodeLabel(l.taxCode)}</td>
                   <td className="px-3 py-1.5 text-right tabular-nums">{l.qty}</td>
                   <td className="px-3 py-1.5 text-right tabular-nums">{money(l.unitCost)}</td>
@@ -196,106 +384,7 @@ export default async function BillPage({ params, searchParams }: PageProps<"/acc
           </table></PhoneCards>
         </section>
 
-        <aside className="grid gap-3">
-          <section className="rounded-xl border bg-card">
-            <h2 className="border-b px-3 py-2 text-sm font-medium">Payments</h2>
-            <ul className="divide-y">
-              {b.payments.map((p) => (
-                <li key={p.allocationId} className={`flex items-center gap-2 px-3 py-2 text-sm ${p.voidedAt ? "opacity-60" : ""}`}>
-                  <div className="min-w-0 flex-1">
-                    <div className={`font-mono text-xs font-medium ${p.voidedAt ? "line-through" : ""}`}>{p.number}</div>
-                    <div className="truncate text-xs text-muted-foreground">
-                      {longDay(p.appliedOn)}
-                      {p.appliedOn !== p.paidOn ? ` · advance from ${longDay(p.paidOn)}` : ""} · {methodLabel(p.method)}
-                      {p.reference ? ` · ${p.reference}` : ""}
-                      {p.paymentVoided ? ` · void: ${p.voidReason}` : p.voidedAt ? " · taken off, kept as an advance" : ""}
-                      {p.voucherTotal !== p.amount ? ` · of ${money(p.voucherTotal)}` : ""}
-                    </div>
-                  </div>
-                  <span className="tabular-nums">{money(p.amount)}</span>
-                  <Button variant="ghost" size="icon-sm" nativeButton={false} render={<Link href={`/print/payment-voucher/${p.id}`} target="_blank" />} aria-label="Print the payment voucher" title="Payment voucher">
-                    <Printer />
-                  </Button>
-                  {!p.voidedAt && !expense && <RemoveAllocationButton party="supplier" allocationId={p.allocationId} number={p.number} documentNumber={b.number} />}
-                  {!p.voidedAt && !expense && <VoidSupplierPaymentButton paymentId={p.id} number={p.number} />}
-                </li>
-              ))}
-              {!b.payments.length && <li className="px-3 py-4 text-center text-xs text-muted-foreground">Not paid yet.</li>}
-            </ul>
-          </section>
-          {b.debitNotes.length > 0 && (
-            <section className="rounded-xl border bg-card">
-              <h2 className="border-b px-3 py-2 text-sm font-medium">Debit notes</h2>
-              <ul className="divide-y">
-                {b.debitNotes.map((d) => (
-                  <li key={d.id} className="flex items-start gap-2 px-3 py-2 text-sm">
-                    <div className="grid min-w-0 flex-1 leading-tight">
-                      <span className="font-medium tabular-nums">{money(d.total)}</span>
-                      <span className="truncate text-xs text-muted-foreground" title={d.reason}>
-                        {longDay(d.issueDate)} · {d.reason}
-                      </span>
-                      <span className="text-xs text-muted-foreground">
-                        {d.number}
-                        {d.supplierRef ? ` · their no. ${d.supplierRef}` : ""}
-                      </span>
-                    </div>
-                    <Button variant="ghost" size="icon-sm" nativeButton={false} render={<Link href={`/print/debit-note/${d.id}`} target="_blank" />} aria-label={`Debit note ${d.number}`} title="Debit note">
-                      <FileMinus />
-                    </Button>
-                    {notes[d.id] && <HistoryButton revisions={notes[d.id].revisions} />}
-                    {notes[d.id]?.editable && isAdmin && (
-                      <NoteEditDialog
-                        party="supplier"
-                        note={{ id: d.id, number: d.number, issueDate: d.issueDate, eventDate: notes[d.id].eventDate, reason: d.reason, supplierRef: notes[d.id].supplierRef, total: d.total, lines: notes[d.id].lines }}
-                        request={noteId === d.id ? (notes[d.id].requests.find((r) => r.id === noteRequest) ?? null) : null}
-                        defaultOpen={noteId === d.id && notes[d.id].requests.some((r) => r.id === noteRequest)}
-                      />
-                    )}
-                    {notes[d.id]?.editable && !isAdmin && <RequestChangeButton compact docType="debit_note" docId={d.id} number={d.number} />}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-          <section className="grid gap-1.5 rounded-xl border bg-card p-3 text-xs">
-            <div className="flex justify-between gap-2">
-              <span className="text-muted-foreground">Category</span>
-              <span>{categoryLabel(b.category)}</span>
-            </div>
-            <div className="flex justify-between gap-2">
-              <span className="text-muted-foreground">Bill date</span>
-              <span>{longDay(b.billDate)}</span>
-            </div>
-            {b.order && (
-              <div className="flex justify-between gap-2">
-                <span className="text-muted-foreground">For order</span>
-                <Link href={`/accounts/orders/${b.order.id}`} className="truncate font-mono hover:underline">
-                  {b.order.number} · {b.order.companyName}
-                </Link>
-              </div>
-            )}
-            {b.invoice && (
-              <div className="flex justify-between gap-2">
-                <span className="text-muted-foreground">For invoice</span>
-                <Link href={`/accounts/invoices/${b.invoice.id}`} className="truncate font-mono hover:underline">
-                  {b.invoice.number} · {b.invoice.customerName}
-                </Link>
-              </div>
-            )}
-            {b.author && (
-              <div className="flex justify-between gap-2">
-                <span className="text-muted-foreground">Entered by</span>
-                <span>{b.author}</span>
-              </div>
-            )}
-            {b.notes && <p className="border-t pt-1.5 whitespace-pre-line">{b.notes}</p>}
-          </section>
-          {access.accountant && (
-            <LedgerEntries
-              refs={[{ sourceType: expense ? "expense" : "bill", sourceId: b.id }, ...b.payments.map((p) => ({ sourceType: "supplier_payment", sourceId: p.id })), ...b.payments.map((p) => ({ sourceType: "supplier_allocation", sourceId: p.allocationId }))]}
-            />
-          )}
-        </aside>
+        <aside className="grid gap-3">{more}</aside>
       </div>
     </div>
   );

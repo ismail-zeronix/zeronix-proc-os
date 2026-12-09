@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { BooksProblemsStrip } from "@/components/books-problems";
 import { DashboardBoard } from "@/components/dashboard/board";
 import { Widget, WidgetSkeleton } from "@/components/dashboard/widgets";
 import { Segmented } from "@/components/segmented";
@@ -26,6 +27,8 @@ export default async function AccountsOverview({ searchParams }: PageProps<"/acc
   const period = periodRange(PERIODS.some((p) => p.key === asked) ? asked : "this-month", dubaiToday());
   const [layout, orgId] = await Promise.all([dashboardLayout(access.user.id, access.accountant), currentOrgId()]);
   const context = { access, orgId, period };
+  // awaited with the page, not streamed in later: a strip that pops up would push the widgets down
+  const problems = access.accountant ? await BooksProblemsStrip({ orgId }) : null;
   const slots = Object.fromEntries(
     layout.map((p) => [
       p.id,
@@ -35,11 +38,14 @@ export default async function AccountsOverview({ searchParams }: PageProps<"/acc
     ]),
   );
   return (
-    <DashboardBoard
-      initial={layout}
-      slots={slots}
-      accountant={access.accountant}
-      toolbar={<Segmented items={PERIODS.map((p) => ({ href: p.key === "this-month" ? "/accounts" : `/accounts?period=${p.key}`, label: p.label, title: p.label, active: period.key === p.key }))} />}
-    />
+    <>
+      {problems}
+      <DashboardBoard
+        initial={layout}
+        slots={slots}
+        accountant={access.accountant}
+        toolbar={<Segmented items={PERIODS.map((p) => ({ href: p.key === "this-month" ? "/accounts" : `/accounts?period=${p.key}`, label: p.label, title: p.label, active: period.key === p.key }))} />}
+      />
+    </>
   );
 }

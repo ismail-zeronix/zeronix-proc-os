@@ -54,6 +54,14 @@ describe("store emails", () => {
     expect(m.text).toContain("IBAN AE00 0000");
   });
 
+  it("explains an export order: no VAT, the cargo agent, payment after inspection, the papers", () => {
+    const m = orderPlacedEmail({ ...order, delivery: "export", payment: "cod", address: { emirate: "", area: "Nairobi", street: "", country: "KE" }, deliveryFee: "0.00", vat: "0.00" }, store, SITE);
+    for (const t of ["Nairobi, Kenya", "To be confirmed", "VAT 0% (export)", "inspect", "90 days", "export papers"]) expect(m.text).toContain(t);
+    expect(m.text).not.toContain("VAT 5%");
+    expect(m.text).not.toContain("IBAN");
+    expect(m.text).not.toContain("driver");
+  });
+
   it("says payment received for a card order and leaves out the bank details", () => {
     const m = orderPlacedEmail({ ...order, payment: "card" }, store, SITE);
     expect(m.subject).toBe("Payment received: Zeronix Tech order WEB-00042");

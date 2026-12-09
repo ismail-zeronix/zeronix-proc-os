@@ -20,21 +20,22 @@ export async function lineItems(tx: Tx | typeof db, ids: readonly (number | null
   return new Map(rows.map((r) => [r.id, { kind: r.kind, lineKind: lineKindOf(r.kind) }]));
 }
 
-/** Whether Inventory › Settings asks for invoice lines picked from Items (typed project service lines still pass). */
+/** Whether Accounts › Settings › Transactions asks for invoice lines picked from Items (typed project service lines still pass). */
 export async function invoiceItemsOnly(tx: Tx | typeof db, orgId: number): Promise<boolean> {
   const [s] = await tx.select({ on: schema.accountingSettings.invoiceItemsOnly }).from(schema.accountingSettings).where(eq(schema.accountingSettings.organizationId, orgId));
   return !!s?.on;
 }
 
 /**
- * An invoice's lines under that rule. A line typed by hand on a project invoice is a service (installation, labour,
- * programming); on a product sale it is refused while the rule is on, so stock and sales by item stay complete.
+ * An invoice's lines under that rule. Everything on a project invoice is sold as a service (4200, Sales, services and
+ * projects), items too. A typed line on a product sale is refused while the rule is on, so stock and sales by item stay
+ * complete.
  */
 export function invoiceLinesRule<L extends { itemId?: number | null; lineKind: "product" | "service"; description: string }>(lines: readonly L[], o: { itemsOnly: boolean; project: boolean }): L[] {
   return lines.map((l, i) => {
-    if (l.itemId) return l;
     if (o.project) return { ...l, lineKind: "service" as const };
-    if (o.itemsOnly) throw new UserError(`Line ${i + 1} (${l.description.slice(0, 60)}) is typed by hand: pick it from Items. Inventory › Settings asks for invoice lines from Items only.`);
+    if (l.itemId) return l;
+    if (o.itemsOnly) throw new UserError(`Line ${i + 1} (${l.description.slice(0, 60)}) is typed by hand: pick it from Items. Accounts › Settings › Transactions asks for invoice lines from Items only.`);
     return l;
   });
 }

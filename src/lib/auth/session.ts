@@ -5,7 +5,7 @@ import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { db, schema } from "@/db";
-import { allowedApps, appsForBusiness, type AppKey, type BusinessType } from "@/lib/apps";
+import { allowedApps, type AppKey, type BusinessType } from "@/lib/apps";
 import { dubaiToday } from "@/lib/dates";
 import { SESSION_COOKIE, verifySession, type SessionUser } from "./token";
 import { UserError } from "@/lib/user-error";
@@ -47,7 +47,7 @@ export interface Access {
   accountant: boolean;
   /** A founder: opens Strategy (Zeronix only). Admins always. */
   founder: boolean;
-  /** What the company does (organizations.business_type); null until it is set. Only a trader has stock and the Inventory app. */
+  /** What the company does (organizations.business_type); null until it is set. Only a trader has stock. */
   businessType: BusinessType | null;
   trader: boolean;
 }
@@ -77,7 +77,7 @@ export const loadAccess = cache(async (): Promise<Access | null> => {
   // the password changed, or "Sign out everywhere": this cookie is from before, so it no longer opens anything
   if (row.sessionVersion !== session.sv) return null;
   const user: SessionUser = { id: session.id, name: row.name, email: row.email, role: row.role, sv: session.sv };
-  const apps = appsForBusiness(allowedApps({ role: row.role, apps: row.apps, founder: row.isFounder }), row.businessType);
+  const apps = allowedApps({ role: row.role, apps: row.apps, founder: row.isFounder });
   return {
     user,
     apps,
@@ -115,6 +115,13 @@ export async function requireFinance(): Promise<Access> {
 export async function requireAccountant(): Promise<Access> {
   const access = await requireFinance();
   if (!access.accountant) notFound();
+  return access;
+}
+
+/** For the stock pages in Accounts: traders only. */
+export async function requireStock(): Promise<Access> {
+  const access = await requireFinance();
+  if (!access.trader) notFound();
   return access;
 }
 

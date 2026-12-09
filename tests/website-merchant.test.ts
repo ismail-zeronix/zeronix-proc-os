@@ -53,6 +53,22 @@ describe("which products go to Google", () => {
     expect(items[0].availability).toBe("backorder");
     expect(items[0].availabilityDate).toBe("2026-12-09T00:00+0400");
   });
+
+  it("keeps the best products within the item limit, and says which were left out", () => {
+    const rows = [
+      row({ id: 1, slug: "one-picture", images: [{ fileId: 10, alt: "" }] }), // a warning: only one picture
+      row({ id: 2, slug: "backorder", availability: "ships_soon" }),
+      row({ id: 3, slug: "good" }),
+      row({ id: 4, slug: "many-pictures", images: [10, 11, 12, 13].map((fileId) => ({ fileId, alt: "" })) }),
+    ];
+    const s = settings({ backorderDays: 7, maxItems: 2 });
+    const { items, skipped, warnings } = buildMerchantFeed(rows, s, delivery);
+    expect(items.map((i) => i.id)).toEqual(["good", "many-pictures"]);
+    expect(skipped.map((x) => `${x.slug}:${x.reason}`)).toEqual(["one-picture:Over your item limit", "backorder:Over your item limit"]);
+    expect(warnings.every((w) => w.productId === 3 || w.productId === 4)).toBe(true);
+    // 0 = no limit
+    expect(buildMerchantFeed(rows, settings({ backorderDays: 7, maxItems: 0 }), delivery).items).toHaveLength(4);
+  });
 });
 
 describe("item fields", () => {
@@ -64,7 +80,7 @@ describe("item fields", () => {
       additionalImageLinks: ["/media/11"],
       price: "5299.00",
       identifierExists: true,
-      productType: "Business laptops > HP",
+      productType: "Home > Products > Business laptops",
       googleProductCategory: "328",
       color: "Silver",
       shipping: { country: "AE", price: "0.00", minHandlingDays: 0, maxHandlingDays: 1, minTransitDays: 2, maxTransitDays: 3 },

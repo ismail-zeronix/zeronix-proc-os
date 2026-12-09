@@ -1,6 +1,6 @@
 "use server";
 
-import { and, asc, eq, ne } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { dayString } from "@/lib/validation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -9,12 +9,11 @@ import { assertAnyApp } from "@/lib/auth/session";
 import { assertDealOf } from "@/lib/auth/visibility";
 import { dubaiToday } from "@/lib/dates";
 import { nextSeq } from "@/lib/doc-numbers";
-import { termsLabel, yearNumber } from "@/lib/invoicing";
+import { yearNumber } from "@/lib/invoicing";
 import { quoteDecided } from "@/lib/notifications/events";
-import { money } from "@/lib/quotation";
-import { acceptQuote } from "@/lib/quote-accept";
+import { checkQuote, convertSchema, orderFromQuote, saveOrderSchema, saveQuoteSchema, writeOrder, writeQuote } from "@/lib/sales-docs";
 import { audit } from "@/lib/audit";
-import { stageLabel, trnProblem } from "@/lib/sales";
+import { stageLabel } from "@/lib/sales";
 import { workHours } from "@/lib/attendance-data";
 import { nextStepAt } from "@/lib/next-step";
 import { parseInput, UserError } from "@/lib/user-error";
@@ -30,13 +29,6 @@ function refresh(dealId: number | null, orderId?: number) {
   revalidatePath("/");
 }
 
-const convertSchema = z.object({
-  customerRef: z.string().trim().max(80).default(""),
-  customerRefDate: day.nullable().optional(),
-  termsDays: z.number().int().min(0).max(365),
-  deliveryAddress: z.string().trim().max(500).default(""),
-  notes: z.string().trim().max(2000).default(""),
-});
 export type ConvertInput = z.input<typeof convertSchema>;
 
 /**
@@ -47,85 +39,37 @@ export async function convertQuoteToOrder(quoteId: number, input: ConvertInput) 
   const me = await assertAnyApp("sales", "accounts");
   await assertDealOf("quotes", quoteId, true);
   const d = parseInput(convertSchema, input);
-  const today = dubaiToday();
-  const year = Number(today.slice(0, 4));
-
-  const result = await db.transaction(async (tx) => {
-    const [q] = await tx.select().from(schema.quotes).where(eq(schema.quotes.id, quoteId)).for("update");
-    if (!q) throw new UserError("That quote no longer exists.");
-    if (q.status === "rejected") throw new UserError("This quote was rejected. Set it back to Sent first if the customer changed their mind.");
-    const [existing] = await tx.select({ id: schema.salesOrders.id, number: schema.salesOrders.number }).from(schema.salesOrders).where(and(eq(schema.salesOrders.quoteId, quoteId), ne(schema.salesOrders.status, "cancelled")));
-    if (existing) throw new UserError(`This quote is already order ${existing.number}.`);
-    const [invoiced] = await tx.select({ number: schema.invoices.number }).from(schema.invoices).where(and(eq(schema.invoices.quoteId, quoteId), ne(schema.invoices.status, "cancelled")));
-    if (invoiced) throw new UserError(`This quote is already invoice ${invoiced.number}.`);
-    // an instant quote has no deal: the customer and contact come from the quote
-    const [deal] = q.dealId ? await tx.select().from(schema.deals).where(eq(schema.deals.id, q.dealId)) : [];
-    const [company] = await tx.select({ name: schema.companies.name, trn: schema.companies.trn }).from(schema.companies).where(eq(schema.companies.id, q.companyId));
-    if (!company) throw new UserError("This quote has no customer.");
-    const badTrn = trnProblem(company.trn);
-    if (badTrn) throw new UserError(`${badTrn} Fix ${company.name}'s billing details in Sales › Customers before making the order.`);
-    const items = await tx.select().from(schema.quoteItems).where(eq(schema.quoteItems.quoteId, quoteId)).orderBy(asc(schema.quoteItems.position), asc(schema.quoteItems.id));
-    if (!items.length) throw new UserError("This quote has no lines.");
-
-    const seq = await nextSeq(tx, "order", schema.salesOrders, schema.salesOrders.year, schema.salesOrders.seq, year);
-    const number = yearNumber("ZSO", year, seq);
-    const [order] = await tx
-      .insert(schema.salesOrders)
-      .values({
-        year,
-        seq,
-        number,
-        quoteId,
-        dealId: q.dealId,
-        companyId: q.companyId,
-        contactId: q.contactId ?? deal?.contactId ?? null,
-        customerRef: d.customerRef,
-        customerRefDate: d.customerRefDate ?? null,
-        termsDays: d.termsDays,
-        vatPct: q.vatPct,
-        subtotal: q.subtotal,
-        vatAmount: q.vatAmount,
-        total: q.total,
-        costTotal: q.costTotal,
-        soldWithCost: q.soldWithCost,
-        uncostedLines: q.uncostedLines,
-        deliveryAddress: d.deliveryAddress,
-        notes: d.notes,
-        createdBy: me.id,
-      })
-      .returning({ id: schema.salesOrders.id });
-    await tx.insert(schema.salesOrderItems).values(items.map((i, position) => ({ orderId: order.id, position, description: i.description, qty: i.qty, unitPrice: i.unitPrice, itemId: i.itemId })));
-
-    // the same acceptance rule as the quote page (lib/quote-accept.ts): other open quotes rejected, deal Won
-    const accepted = await acceptQuote(tx, { quoteId, userId: me.id, via: `order ${number}` });
-    await tx.insert(schema.activities).values({
-      type: "system",
-      body: `Order ${number} made from quote ${q.number}: ${money(q.total)} with VAT, ${termsLabel(d.termsDays).toLowerCase()}${d.customerRef ? `, customer PO ${d.customerRef}` : ""}.`,
-      dealId: q.dealId,
-      companyId: q.companyId,
-      userId: me.id,
-    });
-    await audit(tx, { userId: me.id, action: "order.create", entity: "sales_order", entityId: order.id, summary: `${number} made from ${q.number}: ${money(q.total)}`, after: { quoteId, total: q.total, termsDays: d.termsDays, customerRef: d.customerRef } });
-    return { id: order.id, number, dealId: q.dealId, accepted: accepted.changed };
-  });
+  const result = await db.transaction((tx) => orderFromQuote(tx, me, quoteId, d));
   if (result.accepted) await quoteDecided(quoteId, "accepted", me.id);
   refresh(result.dealId, result.id);
   revalidatePath(`/sales/quotes/${quoteId}`);
   return { id: result.id, number: result.number };
 }
 
-const editSchema = convertSchema.partial();
+const directOrderSchema = z.object({ quote: saveQuoteSchema, order: convertSchema });
 
-/** PO number, terms, address and notes can change until the order is invoiced. */
-export async function updateOrder(orderId: number, input: z.input<typeof editSchema>) {
-  await assertAnyApp("sales", "accounts");
+/** A sales order typed directly: its quote is made and confirmed in one step, because every order comes from a quote. */
+export async function createOrder(input: z.input<typeof directOrderSchema>) {
+  const me = await assertAnyApp("sales", "accounts");
+  const d = parseInput(directOrderSchema, input);
+  await checkQuote(null, d.quote);
+  const result = await db.transaction(async (tx) => {
+    const q = await writeQuote(tx, me, null, d.quote);
+    return { quoteId: q.id, ...(await orderFromQuote(tx, me, q.id, d.order)) };
+  });
+  await quoteDecided(result.quoteId, "accepted", me.id);
+  refresh(result.dealId, result.id);
+  return { id: result.id, number: result.number };
+}
+
+/** A confirmed order is changed by an admin only (lib/sales-docs.ts writeOrder). */
+export async function saveOrder(orderId: number, input: z.input<typeof saveOrderSchema>) {
+  const me = await assertAnyApp("sales", "accounts");
   await assertDealOf("sales_orders", orderId, true);
-  const d = parseInput(editSchema, input);
-  const [o] = await db.select({ status: schema.salesOrders.status, dealId: schema.salesOrders.dealId }).from(schema.salesOrders).where(eq(schema.salesOrders.id, orderId));
-  if (!o) throw new UserError("That order no longer exists.");
-  if (o.status === "invoiced" || o.status === "cancelled") throw new UserError("This order is closed and cannot be changed.");
-  await db.update(schema.salesOrders).set(d).where(eq(schema.salesOrders.id, orderId));
-  refresh(o.dealId, orderId);
+  const d = parseInput(saveOrderSchema, input);
+  const r = await db.transaction((tx) => writeOrder(tx, me, orderId, d));
+  refresh(r.dealId, orderId);
+  return { id: r.id, number: r.number };
 }
 
 const deliverSchema = z.object({

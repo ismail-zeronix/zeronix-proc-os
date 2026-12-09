@@ -382,7 +382,7 @@ const runReport = defineTool({
   name: "run_report",
   title: "Run a report",
   description:
-    "Accounts reports: pl (profit and loss), bs (balance sheet), cf (cash flow), tb (trial balance), aged-ar / aged-ap (ageing), sales, purchases, vat-return (VAT 201), vat, cash, profit (per sale), project-profit, expenses, uninvoiced, pnl (quick profit from documents, works before the ledger is switched on). Pick a period or give from/to dates.",
+    "Accounts reports: pl (profit and loss), bs (balance sheet), cf (cash flow), tb (trial balance), aged-ar / aged-ap (ageing), sales, purchases, vat-return (VAT 201), vat, cash, profit (per sale; a cost is Final, Part billed, Estimated or No cost, and a sale with no cost has no profit figure), project-profit, expenses, uninvoiced (goods sold whose cost is not final yet), pnl (the same as pl once the ledger is on). Pass on any notice: it says what the figures leave out. Pick a period or give from/to dates.",
   needs: finance,
   input: z.object({
     report: z.enum(REPORTS),

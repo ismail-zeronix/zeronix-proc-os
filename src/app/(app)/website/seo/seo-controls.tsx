@@ -1,14 +1,33 @@
 "use client";
 
-import { BarChart3, Plus, Search, Swords, Trash2, Upload } from "lucide-react";
+import { BarChart3, Eye, EyeOff, Gauge, MapPin, Plus, ScanSearch, Search, Swords, Trash2, Upload } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useRef, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import type { Result } from "@/lib/prospecting/result";
 import type { KeywordStatus } from "@/lib/website/keywords";
-import { addGapIdeasAction, checkRanksAction, competitorGapAction, fillVolumesAction } from "../dataforseo-actions";
-import { deleteKeywordAction, importKeywordsAction, setKeywordStatusAction } from "../seo-actions";
+import { addGapIdeasAction, checkProfileAction, checkRanksAction, competitorGapAction, fillVolumesAction, startCrawlAction, startSpeedAction } from "../dataforseo-actions";
+import { addSearchAction, deleteKeywordAction, importKeywordsAction, setKeywordStatusAction, setKeywordTrackedAction } from "../seo-actions";
+
+/** Runs an action, shows its problem or the success text, and reloads the numbers. */
+function useRun() {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const run = <T,>(fn: () => Promise<Result<T>>, ok?: (v: T) => string, after?: () => void) =>
+    start(async () => {
+      const res = await fn();
+      if (res.error !== undefined) return void toast.error(res.error);
+      if (ok) toast.success(ok(res.value));
+      after?.();
+      router.refresh();
+    });
+  return { pending, run };
+}
 
 /** Import website/content/keywords.csv or a Google Keyword Planner export. */
 export function KeywordImport() {
@@ -111,7 +130,6 @@ export function DfsButtons() {
   const router = useRouter();
   const [vol, startVol] = useTransition();
   const [rank, startRank] = useTransition();
-  const [gap, startGap] = useTransition();
   return (
     <div className="flex flex-wrap gap-2">
       <Button
@@ -134,32 +152,23 @@ export function DfsButtons() {
         size="sm"
         variant="outline"
         pending={rank}
-        title="Google UAE positions for priority 1–2 and live keywords (also runs every Monday)"
+        title="Google positions of the tracked keywords (also runs once a week)"
         onClick={() =>
           startRank(async () => {
             const res = await checkRanksAction();
             if (res.error !== undefined) return void toast.error(res.error);
-            toast.success("Ranking check started. It takes a few minutes; reload this page to see it.");
-          })
-        }
-      >
-        <Search /> Check rankings now
-      </Button>
-      <Button
-        size="sm"
-        variant="outline"
-        pending={gap}
-        title="Searches the competitors in Settings rank for in the UAE and we do not"
-        onClick={() =>
-          startGap(async () => {
-            const res = await competitorGapAction();
-            if (res.error !== undefined) return void toast.error(res.error);
-            toast.success(`${res.value.rows} searches found`);
+            toast.success(
+              res.value.ordered
+                ? `${res.value.ordered} searches ordered${res.value.stopped ? " (stopped at the monthly budget)" : ""}. Results come in over the next 5-45 minutes.`
+                : res.value.stopped
+                  ? "This month's budget is used up. Raise it in Website › Settings."
+                  : "Every tracked keyword was already checked or ordered today.",
+            );
             router.refresh();
           })
         }
       >
-        <Swords /> Competitor gap
+        <Search /> Check rankings now
       </Button>
     </div>
   );
@@ -185,5 +194,93 @@ export function AddGapIdea({ keyword }: { keyword: string }) {
     >
       <Plus /> Add
     </Button>
+  );
+}
+
+/** The eye: this keyword is (not) in the weekly ranking check. */
+export function KeywordTrack({ id, tracked }: { id: number; tracked: boolean }) {
+  const { pending, run } = useRun();
+  return (
+    <Button size="icon-sm" variant="ghost" pending={pending} aria-pressed={tracked} aria-label="Weekly ranking check" title={tracked ? "In the weekly ranking check (click to leave out)" : "Not in the weekly ranking check (click to add)"} onClick={() => run(() => setKeywordTrackedAction(id, !tracked))}>
+      {tracked ? <Eye /> : <EyeOff className="opacity-40" />}
+    </Button>
+  );
+}
+
+/** "Add" for a search Google already shows us for. */
+export function AddSearch({ query, page }: { query: string; page: string }) {
+  const { pending, run } = useRun();
+  return (
+    <Button size="sm" variant="ghost" pending={pending} onClick={() => run(() => addSearchAction({ query, page }), (v) => (v.added ? `"${query}" added to the plan` : "Already in the plan"))}>
+      <Plus /> Add
+    </Button>
+  );
+}
+
+export function GapButton() {
+  const { pending, run } = useRun();
+  return (
+    <Button size="sm" pending={pending} title="Reads what each competitor in Settings ranks for (about USD 0.50)" onClick={() => run(competitorGapAction, (v) => `${v.rows} searches found`)}>
+      <Swords /> Find competitor gap
+    </Button>
+  );
+}
+
+export function CrawlButton({ busy }: { busy: boolean }) {
+  const { pending, run } = useRun();
+  return (
+    <Button size="sm" pending={pending} disabled={busy} title="Reads every page of the site (under USD 0.10)" onClick={() => run(startCrawlAction, (v) => (v.started ? "Crawl started. It takes 10-20 minutes." : "A crawl is already running."))}>
+      <ScanSearch /> Crawl the site
+    </Button>
+  );
+}
+
+export function SpeedButton({ busy }: { busy: boolean }) {
+  const { pending, run } = useRun();
+  return (
+    <Button size="sm" pending={pending} disabled={busy} title="Google's phone speed test on 6 pages (about USD 0.03)" onClick={() => run(startSpeedAction, (v) => (v.pages ? `Testing ${v.pages} pages. It takes a few minutes.` : "A test is already running."))}>
+      <Gauge /> Test speed
+    </Button>
+  );
+}
+
+/** Looks the business up on Google Maps by name. The form starts from the last name each time it opens. */
+export function ProfileCheck({ name: last }: { name: string }) {
+  const { pending, run } = useRun();
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState(last);
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o);
+        if (o) setName(last);
+      }}
+    >
+      <PopoverTrigger render={<Button size="sm" />}>
+        <MapPin /> Look up
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-72">
+        <form
+          className="grid gap-2.5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            run(
+              () => checkProfileAction(name),
+              (v) => (v.found ? "Profile read" : "Google shows no business under this name"),
+              () => setOpen(false),
+            );
+          }}
+        >
+          <div className="grid gap-1">
+            <Label htmlFor="gbp-name">Business name as on Google Maps</Label>
+            <Input id="gbp-name" value={name} onChange={(e) => setName(e.target.value)} required />
+          </div>
+          <Button type="submit" size="sm" pending={pending}>
+            Look up
+          </Button>
+        </form>
+      </PopoverContent>
+    </Popover>
   );
 }

@@ -43,14 +43,11 @@ export function DealPicker({ id, kind, companyId, value, onChange, locked = fals
   const Icon = kind === "project" ? FolderKanban : Handshake;
   if (value) {
     return (
-      <div className="flex items-center gap-2 rounded-md border bg-muted/30 px-2.5 py-1.5 text-sm">
+      <div className="flex h-8 min-w-0 items-center gap-2 rounded-lg border bg-muted/30 pr-1 pl-2.5 text-sm" title={`${value.projectNumber ? `${value.projectNumber} · ` : ""}${value.title} · ${value.companyName}`}>
         <Icon className="size-4 shrink-0 text-muted-foreground" />
-        <span className="grid min-w-0 flex-1 leading-tight">
-          <span className="truncate font-medium" title={value.title}>
-            {value.projectNumber ? `${value.projectNumber} · ` : ""}
-            {value.title}
-          </span>
-          <span className="truncate text-xs text-muted-foreground">{value.companyName}</span>
+        <span className="min-w-0 flex-1 truncate">
+          {value.projectNumber ? `${value.projectNumber} · ` : ""}
+          {value.title}
         </span>
         {!locked && (
           <Button variant="ghost" size="icon-xs" aria-label="Remove the deal" onClick={() => onChange(null)}>
@@ -83,7 +80,7 @@ export function DealPicker({ id, kind, companyId, value, onChange, locked = fals
         setQ("");
       }}
       empty={hits.data && (debounced.length >= 2 || companyId) ? (kind === "project" ? "No open project found." : "No open deal found. The invoice works without one.") : null}
-      placeholder={kind === "project" ? "Project name, ZPJ number or company…" : "Optional: company, deal or contact…"}
+      placeholder={kind === "project" ? "Name or ZPJ number…" : "Optional: search deals…"}
     />
   );
 }

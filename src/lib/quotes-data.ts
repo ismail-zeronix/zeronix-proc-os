@@ -162,7 +162,7 @@ export async function quoteDefaults() {
 /** The lines of one quote as they were sent (the frozen copy, not the deal's working lines). */
 export async function quoteLines(quoteId: number) {
   return db
-    .select({ id: schema.quoteItems.id, description: schema.quoteItems.description, qty: schema.quoteItems.qty, unitPrice: schema.quoteItems.unitPrice, section: schema.quoteItems.section, costAed: schema.quoteItems.costAed, supplierName: schema.quoteItems.supplierName, itemId: schema.quoteItems.itemId, itemSku: schema.items.sku })
+    .select({ id: schema.quoteItems.id, description: schema.quoteItems.description, qty: schema.quoteItems.qty, unitPrice: schema.quoteItems.unitPrice, section: schema.quoteItems.section, listPrice: schema.quoteItems.listPrice, discountPct: schema.quoteItems.discountPct, lineKind: schema.quoteItems.lineKind, costAed: schema.quoteItems.costAed, supplierName: schema.quoteItems.supplierName, itemId: schema.quoteItems.itemId, itemSku: schema.items.sku })
     .from(schema.quoteItems)
     .leftJoin(schema.items, eq(schema.items.id, schema.quoteItems.itemId))
     .where(eq(schema.quoteItems.quoteId, quoteId))

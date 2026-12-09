@@ -8,16 +8,19 @@ import { PageToolbar } from "@/components/page-toolbar";
 import { db, schema } from "@/db";
 import { requireFinance } from "@/lib/auth/session";
 import { matching, pageOf, readList, sortRows } from "@/lib/list-params";
-import { projectMoney } from "@/lib/project-money";
+import { projectMoney, type ProjectMoney } from "@/lib/project-money";
 import { projectStatusLabel } from "@/lib/projects";
-import { money } from "@/lib/quotation";
+import { money, round2 } from "@/lib/quotation";
 import { NewProjectDialog } from "./projects-ui";
 
 export const metadata = { title: "Projects · Zeronix Accounts" };
 
 const PATH = "/accounts/projects";
 
-/** The Projects app's projects from the money side: agreed, invoiced, received, bills and expenses booked to each, and profit. */
+/** What the books charged to it: goods, services and expenses. */
+const costs = (p: ProjectMoney) => round2(p.books.materials + p.books.services + p.books.other);
+
+/** The Projects app's projects from the money side: agreed, invoiced, received, costs and profit of each, from the books. */
 export default async function AccountsProjectsPage({ searchParams }: PageProps<"/accounts/projects">) {
   await requireFinance();
   const sp = await searchParams;
@@ -27,13 +30,13 @@ export default async function AccountsProjectsPage({ searchParams }: PageProps<"
     db.select({ key: schema.projectTypes.key, label: schema.projectTypes.label }).from(schema.projectTypes).where(eq(schema.projectTypes.isActive, true)).orderBy(asc(schema.projectTypes.position)),
   ]);
   const all = matching(everyone, list.q, (p) => [p.number, p.title, p.companyName]);
-  const sorted = list.sort === "number" && list.dir === "desc" ? all : sortRows(all, { number: (p) => p.number, contract: (p) => p.contract, invoiced: (p) => p.invoiced, costs: (p) => p.bills + p.expenses, profit: (p) => p.profit }, list);
+  const sorted = list.sort === "number" && list.dir === "desc" ? all : sortRows(all, { number: (p) => p.number, contract: (p) => p.contract, invoiced: (p) => p.invoiced, costs: (p) => costs(p), profit: (p) => p.profit }, list);
   const rows = pageOf(sorted, list);
   const head = (label: string, col: string, align?: "right") => <SortHead label={label} col={col} path={PATH} sp={sp} list={list} align={align} />;
   const sum = (f: (p: (typeof everyone)[number]) => number) => money(everyone.reduce((s, p) => s + f(p), 0));
   return (
     <div className={LIST_PAGE}>
-      <PageToolbar title="Projects" meta={`${everyone.length} projects · invoiced ${sum((p) => p.invoiced)} · costs ${sum((p) => p.bills + p.expenses)}`}>
+      <PageToolbar title="Projects" meta={`${everyone.length} projects · invoiced ${sum((p) => p.invoiced)} · costs ${sum(costs)}`}>
         <ListSearch placeholder="Search ZPJ, name or customer" />
         <NewProjectDialog types={types} defaultOpen={sp.new === "1"} />
       </PageToolbar>
@@ -48,7 +51,7 @@ export default async function AccountsProjectsPage({ searchParams }: PageProps<"
           { label: head("Agreed", "contract", "right"), className: "hidden text-right md:table-cell" },
           { label: head("Invoiced", "invoiced", "right"), className: "text-right" },
           { label: "Received", className: "hidden text-right lg:table-cell" },
-          { label: head("Bills + expenses", "costs", "right"), className: "text-right" },
+          { label: head("Costs", "costs", "right"), className: "text-right" },
           { label: head("Profit", "profit", "right"), className: "text-right" },
         ]}
         rows={rows.map((p) => ({
@@ -73,8 +76,8 @@ export default async function AccountsProjectsPage({ searchParams }: PageProps<"
               {p.received ? money(p.received) : "-"}
             </span>,
             <div key="k" className="tabular-nums">
-              {p.bills + p.expenses ? money(p.bills + p.expenses) : "-"}
-              {p.expenses > 0 && p.bills > 0 && <div className="text-xs text-muted-foreground">{money(p.expenses)} expenses</div>}
+              {costs(p) ? money(costs(p)) : "-"}
+              {p.books.waiting > 0 && <div className="text-xs text-muted-foreground">{money(p.books.waiting)} not charged yet</div>}
             </div>,
             <span key="p" className={`font-medium tabular-nums ${p.profit < 0 ? "text-red-700 dark:text-red-400" : ""}`}>
               {p.profit || p.invoiced ? money(p.profit) : "-"}

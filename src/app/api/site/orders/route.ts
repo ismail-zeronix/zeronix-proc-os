@@ -10,11 +10,12 @@ import { checkoutSchema } from "@/lib/website/store-core";
 export async function POST(req: Request) {
   const denied = guardSite(req);
   if (denied) return denied;
-  const ip = req.headers.get("x-visitor-ip") ?? "unknown";
-  if (!allow(`site-order:${ip}`, 10, 60 * 60_000)) return siteJson({ error: "Too many orders from your network. Please call us." }, 429);
   const parsed = checkoutSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return siteJson({ error: parsed.error.issues[0]?.message ?? "Please check the form" }, 400);
   const customerId = await customerFromToken(req.headers.get("x-customer-token"));
+  // by customer: offices and mobile networks share one IP address
+  const who = customerId ? `c${customerId}` : (req.headers.get("x-visitor-ip") ?? "unknown");
+  if (!allow(`site-order:${who}`, 10, 60 * 60_000)) return siteJson({ error: "Too many orders in the last hour. Please call us." }, 429);
   const site = (req.headers.get("x-site-host") ?? "").replace(/^www\./, "").slice(0, 120);
   try {
     return siteJson(await placeOrder(parsed.data, customerId, site));

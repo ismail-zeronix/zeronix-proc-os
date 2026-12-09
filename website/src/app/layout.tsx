@@ -10,6 +10,7 @@ import { ConsentBanner } from "@/components/layout/consent-banner";
 import { SmoothAnchors } from "@/components/layout/smooth-anchors";
 import { CONSENT_DEFAULT_SCRIPT } from "@/lib/consent";
 import { SwRegister } from "@/components/layout/sw-register";
+import { SessionWatch } from "@/components/store/session-watch";
 import { getNav, getSettings } from "@/lib/api";
 import { SITE_URL } from "@/lib/defaults";
 import { flags } from "@/lib/flags";
@@ -93,6 +94,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         <Footer brand={brand} nav={nav} services={home.services} />
         <BottomBar />
         <SwRegister />
+        <SessionWatch />
         <JsonLd data={siteJsonLd(brand)} />
         <Tracker />
         <SmoothAnchors />

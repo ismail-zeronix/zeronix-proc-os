@@ -1,10 +1,14 @@
 import "server-only";
+import { openSales } from "@/lib/accounts-dashboard";
+import { billsByCategory } from "@/lib/bill-costs";
+import { COST_STATES } from "@/lib/sale-cost-rules";
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { statement } from "@/lib/accounts-data";
 import { buildStatement, methodLabel } from "@/lib/invoicing";
 import { fromMinor, sumMinor, toMinor } from "@/lib/money";
 import { currentOrgId } from "@/lib/org";
+import { projectBooks } from "@/lib/project-money";
 import { categoryLabel } from "@/lib/purchases";
 import { longDay } from "@/lib/quotation";
 import type { ReportParams } from "@/lib/report-centre";
@@ -365,8 +369,8 @@ async function purchases(p: ReportParams): Promise<Report> {
     SELECT b.supplier_id AS id, coalesce(s.name, b.paid_to) AS name, count(*)::int AS n, sum(b.subtotal - b.credited_net)::float AS net, sum(b.vat_amount)::float AS vat
     FROM bills b LEFT JOIN suppliers s ON s.id = b.supplier_id WHERE ${live} GROUP BY 1, 2 ORDER BY net DESC`);
   const byCategory = await rows<{ category: string; n: number; net: number; vat: number }>(sql`
-    SELECT b.category, count(*)::int AS n, sum(b.subtotal - b.credited_net)::float AS net, sum(b.vat_amount)::float AS vat
-    FROM bills b WHERE ${live} GROUP BY 1 ORDER BY net DESC`);
+    SELECT c.category, count(*)::int AS n, sum(c.net)::float AS net, sum(c.vat)::float AS vat
+    FROM bills b JOIN ${billsByCategory} c ON c.bill_id = b.id WHERE ${live} GROUP BY 1 ORDER BY net DESC`);
   const links: Record<number, string> = {};
   bySupplier.forEach((r, i) => {
     if (r.id) links[i] = `/accounts/suppliers/${r.id}`;
@@ -389,8 +393,8 @@ async function purchases(p: ReportParams): Promise<Report> {
 
 async function expensesByCategory(p: ReportParams): Promise<Report> {
   const data = await rows<{ category: string; month: string; net: number }>(sql`
-    SELECT b.category, to_char(b.bill_date, 'YYYY-MM') AS month, sum(b.subtotal - b.credited_net)::float AS net
-    FROM bills b WHERE b.status <> 'void' AND b.kind IN ('bill', 'expense') AND b.category NOT IN ('cogs', 'services') AND b.bill_date BETWEEN ${p.from} AND ${p.to}
+    SELECT c.category, to_char(b.bill_date, 'YYYY-MM') AS month, sum(c.net)::float AS net
+    FROM bills b JOIN ${billsByCategory} c ON c.bill_id = b.id WHERE b.status <> 'void' AND b.kind IN ('bill', 'expense') AND c.category NOT IN ('cogs', 'services') AND b.bill_date BETWEEN ${p.from} AND ${p.to}
     GROUP BY 1, 2`);
   const months = monthsBetween(p.from, p.to);
   const cats = [...new Set(data.map((r) => r.category))];
@@ -416,65 +420,54 @@ async function expensesByCategory(p: ReportParams): Promise<Report> {
   };
 }
 
+/** The same figures as Accounts › Projects, for one period. */
 async function projectProfit(p: ReportParams): Promise<Report> {
-  const list = await rows<{ id: number; number: string; title: string; sales: number; costs: number }>(sql`
-    SELECT pr.id, pr.number, d.title,
-      (coalesce((SELECT sum(i.subtotal) FROM invoices i WHERE i.deal_id = pr.deal_id AND i.kind = 'sale' AND i.issue_date BETWEEN ${p.from} AND ${p.to}), 0)
-        - coalesce((SELECT sum(c.subtotal) FROM credit_notes c JOIN invoices i ON i.id = c.invoice_id WHERE i.deal_id = pr.deal_id AND c.issue_date BETWEEN ${p.from} AND ${p.to}), 0))::float AS sales,
-      coalesce((SELECT sum(b.subtotal - b.credited_net) FROM bills b WHERE b.deal_id = pr.deal_id AND b.status <> 'void' AND b.kind IN ('bill', 'expense') AND b.bill_date BETWEEN ${p.from} AND ${p.to}), 0)::float AS costs
-    FROM projects pr JOIN deals d ON d.id = pr.deal_id
-    ORDER BY pr.number`);
-  const shown = list.filter((r) => r.sales || r.costs);
-  const links: Record<number, string> = {};
-  shown.forEach((r, i) => (links[i] = `/projects/list/${r.id}`));
-  const sales = total(shown.map((r) => r.sales));
-  const costs = total(shown.map((r) => r.costs));
+  const [books, list] = await Promise.all([projectBooks({ from: p.from, to: p.to }), rows<{ dealId: number; number: string; title: string }>(sql`SELECT pr.deal_id AS "dealId", pr.number, d.title FROM projects pr JOIN deals d ON d.id = pr.deal_id ORDER BY pr.number`)]);
+  const shown = list.flatMap((r) => {
+    const b = books.get(Number(r.dealId));
+    return b && (b.sales || b.materials || b.services || b.other || b.waiting) ? [{ ...r, ...b }] : [];
+  });
+  const sum = (k: "sales" | "materials" | "services" | "other" | "profit" | "waiting") => total(shown.map((r) => r[k]));
   return {
     title: "Profit per project",
     period: p.label,
     kpis: [
-      { label: "Project sales", value: sales, kind: "money" },
-      { label: "Project costs", value: costs, kind: "money" },
-      { label: "Profit", value: total([sales, -costs]), kind: "money" },
+      { label: "Project sales", value: sum("sales"), kind: "money" },
+      { label: "Project costs", value: total([sum("materials"), sum("services"), sum("other")]), kind: "money" },
+      { label: "Profit", value: sum("profit"), kind: "money" },
     ],
     tables: [
       {
         title: "Projects",
-        columns: [{ label: "Project" }, { label: "Name" }, { label: "Sales", kind: "money" }, { label: "Costs", kind: "money" }, { label: "Profit", kind: "money" }],
-        rows: shown.map((r) => [r.number, r.title, r.sales, r.costs, total([r.sales, -r.costs])]),
-        links,
-        total: ["Total", null, sales, costs, total([sales, -costs])],
-        note: "Sales less credit notes, and bills and expenses on the project's deal, all before VAT, dated in this period.",
+        columns: [{ label: "Project" }, { label: "Name" }, { label: "Sales", kind: "money" }, { label: "Materials", kind: "money" }, { label: "Services", kind: "money" }, { label: "Expenses", kind: "money" }, { label: "Profit", kind: "money" }, { label: "Not charged yet", kind: "money" }],
+        rows: shown.map((r) => [r.number, r.title, r.sales, r.materials, r.services, r.other, r.profit, r.waiting]),
+        links: Object.fromEntries(shown.map((r, i) => [i, `/accounts/projects/${r.dealId}`])),
+        total: ["Total", null, sum("sales"), sum("materials"), sum("services"), sum("other"), sum("profit"), sum("waiting")],
+        note: "From the ledger, before VAT, dated in this period. Not charged yet: goods bought for a project that has no invoice; they become its cost with the first one.",
       },
     ],
   };
 }
 
 async function soldWithoutCost(p: ReportParams): Promise<Report> {
-  const list = await rows<{ id: number; number: string; date: string; name: string; order: string; net: number; estimate: number | null }>(sql`
-    SELECT i.id, i.number, i.issue_date::text AS date, i.customer_name AS name, coalesce(o.number, '') AS "order", i.subtotal::float AS net, o.cost_total::float AS estimate
-    FROM invoices i LEFT JOIN sales_orders o ON o.id = i.order_id
-    WHERE i.kind = 'sale' AND i.status = 'issued' AND i.issue_date BETWEEN ${p.from} AND ${p.to}
-      AND NOT EXISTS (SELECT 1 FROM bills b WHERE (b.invoice_id = i.id OR (i.order_id IS NOT NULL AND b.order_id = i.order_id)) AND b.status <> 'void' AND b.category IN ('cogs', 'services'))
-    ORDER BY i.issue_date, i.id LIMIT ${cap(p)}`);
-  const links: Record<number, string> = {};
-  list.forEach((r, i) => (links[i] = `/accounts/invoices/${r.id}`));
+  const { list: all, goods } = await openSales(await currentOrgId(), p.from, p.to);
+  const list = all.slice(0, cap(p));
   return {
     title: "Sold without a cost",
     period: p.label,
     kpis: [
-      { label: "Invoices", value: list.length, kind: "int" },
-      { label: "Sold before VAT", value: total(list.map((r) => r.net)), kind: "money" },
-      { label: "Cost estimated on the quote", value: total(list.map((r) => r.estimate)), kind: "money" },
+      { label: "Invoices", value: all.length, kind: "int" },
+      { label: "Goods sold, before VAT", value: goods, kind: "money" },
+      { label: "Cost so far", value: total(all.map((r) => r.posted)), kind: "money" },
     ],
     tables: [
       {
-        title: "Invoices with no supplier bill",
-        columns: [{ label: "Invoice" }, { label: "Date", kind: "date" }, { label: "Customer" }, { label: "Order" }, { label: "Sold", kind: "money" }, { label: "Estimated cost", kind: "money" }],
-        rows: list.map((r) => [r.number, r.date, r.name, r.order, r.net, r.estimate]),
-        links,
-        total: ["Total", null, null, null, total(list.map((r) => r.net)), total(list.map((r) => r.estimate))],
-        note: "Profit looks too high until the bill arrives. Record the bill, or at month end post an accrual journal for the estimated cost and reverse it next month.",
+        title: "Sales whose goods have no final cost yet",
+        columns: [{ label: "Invoice" }, { label: "Date", kind: "date" }, { label: "Customer" }, { label: "Order" }, { label: "Goods sold", kind: "money" }, { label: "Cost is" }, { label: "Cost so far", kind: "money" }, { label: "Estimated cost", kind: "money" }],
+        rows: list.map((r) => [r.number, r.date, r.customer, r.orderNumber ?? "", r.openGoods, COST_STATES[r.state].label, r.posted, r.estimate]),
+        links: Object.fromEntries(list.map((r, i) => [i, `/accounts/invoices/${r.id}`])),
+        total: ["Total", null, null, null, goods, null, total(all.map((r) => r.posted)), total(all.map((r) => r.estimate))],
+        note: "Profit looks too high until the supplier bill is in. Services and project invoices are not listed: they need no goods bill, or their cost is counted on the project.",
       },
     ],
   };

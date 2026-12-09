@@ -28,7 +28,7 @@ We take specifications from the manufacturers' published information and check t
 
 ## Orders
 
-You can order online by adding products to your cart and checking out, as a guest or with an account. Placing an order is an offer to buy. The order is accepted when we confirm it by email or phone after checking stock. If a product is not available, we tell you and refund anything you have paid for it.
+You can order online by adding products to your cart and checking out. You sign in with a 6-digit code sent to your email; there is no password. Placing an order is an offer to buy. The order is accepted when we confirm it by email or phone after checking stock. If a product is not available, we tell you and refund anything you have paid for it.
 
 ## Payment
 

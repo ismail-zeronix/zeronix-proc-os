@@ -2,16 +2,13 @@
 
 import { Trash2 } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useTransition } from "react";
 import { toast } from "sonner";
 import { salesBaseOf } from "@/lib/sales-base";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { Textarea } from "@/components/ui/textarea";
 import { QUOTE_STATUSES } from "@/lib/quotation";
-import { deleteQuote, setQuoteStatus, updateQuote } from "../../quote-actions";
+import { deleteQuote, setQuoteStatus } from "../../quote-actions";
 import { errorText } from "@/lib/user-error";
 
 function useRun() {
@@ -30,7 +27,7 @@ function useRun() {
 }
 
 /** Where the quote is in its life. Choosing Sent or Accepted also moves the deal (the page says so before it happens). */
-export function StatusSelect({ quoteId, status, dealStage }: { quoteId: number; status: string; dealStage: string }) {
+export function StatusSelect({ quoteId, status, dealStage, locked }: { quoteId: number; status: string; dealStage: string; /** Accepted: only an admin takes that back. */ locked: boolean }) {
   const [pending, run] = useRun();
   const choose = (to: string) => {
     if (to === "accepted" && dealStage !== "won" && !confirm("The customer accepted this quote. This marks the deal as Won at the quoted amount. Continue?")) return;
@@ -42,43 +39,13 @@ export function StatusSelect({ quoteId, status, dealStage }: { quoteId: number; 
     });
   };
   return (
-    <NativeSelect size="sm" aria-label="Quote status" value={status === "expired" ? "sent" : status} disabled={pending} onChange={(e) => choose(e.target.value)}>
+    <NativeSelect size="sm" aria-label="Quote status" value={status === "expired" ? "sent" : status} disabled={pending || locked} title={locked ? "Accepted: only an admin can take that back" : undefined} onChange={(e) => choose(e.target.value)}>
       {QUOTE_STATUSES.filter((s) => s.key !== "expired").map((s) => (
         <NativeSelectOption key={s.key} value={s.key}>
           {s.label}
         </NativeSelectOption>
       ))}
     </NativeSelect>
-  );
-}
-
-/** Valid-until date and terms of this quote only. */
-export function QuoteEdit({ quoteId, validUntil, terms, locked }: { quoteId: number; validUntil: string; terms: string; locked: boolean }) {
-  const [until, setUntil] = useState(validUntil);
-  const [text, setText] = useState(terms);
-  const [pending, run] = useRun();
-  return (
-    <div className="grid gap-2">
-      <div className="grid gap-1">
-        <Label htmlFor="q-until" className="text-xs">
-          Valid until
-        </Label>
-        <Input id="q-until" type="date" className="h-8 w-44" value={until} disabled={locked} onChange={(e) => setUntil(e.target.value)} />
-      </div>
-      <div className="grid gap-1">
-        <Label htmlFor="q-terms" className="text-xs">
-          Terms (one per line)
-        </Label>
-        <Textarea id="q-terms" rows={5} value={text} disabled={locked} onChange={(e) => setText(e.target.value)} />
-      </div>
-      {locked ? (
-        <p className="text-xs text-muted-foreground">The customer has answered, so this quote is locked.</p>
-      ) : (
-        <Button className="w-fit" size="sm" pending={pending} disabled={(until === validUntil && text === terms) || !until} onClick={() => run(() => updateQuote(quoteId, { validUntil: until, terms: text }), "Saved")}>
-          Save
-        </Button>
-      )}
-    </div>
   );
 }
 

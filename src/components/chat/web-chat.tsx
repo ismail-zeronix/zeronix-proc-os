@@ -28,6 +28,7 @@ import { MAX_WEB_BODY, pathOf, visitorLabel, type WebChatSummary, type WebHeat, 
 import { useChatStore } from "./chat-store";
 import { timeOf, type Me } from "./message-row";
 import { PanelHeader } from "./panel-bits";
+import { WebCartCard } from "./web-cart-card";
 import { addWebMessage, setReadingWeb, useWebChats, useWebFilters, useWebPage, useWebThread, useWebTyping, webKeys } from "./web-data";
 import { errorText } from "@/lib/user-error";
 
@@ -680,6 +681,8 @@ export function WebConversation({
         {!contact && <span className="text-muted-foreground">{chat.formOff ? "Chatting without the form" : "Has not sent the form yet"}</span>}
         {canSaveLead(chat) && <SaveLeadButton chat={chat} compact />}
       </div>
+
+      {thread.data?.info.cart && <WebCartCard cart={thread.data.info.cart} />}
 
       <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-3 py-2">
         {thread.isPending && <p className="py-6 text-center text-xs text-muted-foreground">Loading…</p>}

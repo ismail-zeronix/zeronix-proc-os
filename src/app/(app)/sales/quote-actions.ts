@@ -1,13 +1,12 @@
 "use server";
 
 import { and, desc, eq, ne, sql } from "drizzle-orm";
-import { dayString, toFils } from "@/lib/validation";
+import { toFils } from "@/lib/validation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db, schema } from "@/db";
 import { assertAnyApp, assertApp } from "@/lib/auth/session";
 import { assertDeal, assertDealOf, canSeeCompany, currentViewer, dealVisible } from "@/lib/auth/visibility";
-import { allowedApps } from "@/lib/apps";
 import { dubaiToday } from "@/lib/dates";
 import { orderedBoq } from "@/lib/boq";
 import { PROJECT_VALID_DAYS } from "@/lib/proposal";
@@ -22,6 +21,7 @@ import { stageLabel } from "@/lib/sales";
 import { workHours } from "@/lib/attendance-data";
 import { nextStepAt } from "@/lib/next-step";
 import { lineItems } from "@/lib/items-check";
+import { assertNotConverted, checkQuote, quotesInPlay, saveQuoteSchema, writeQuote } from "@/lib/sales-docs";
 import { parseInput, UserError } from "@/lib/user-error";
 
 const price = z.number().min(0).max(1e9).transform(toFils);
@@ -159,15 +159,6 @@ const quoteInput = z.object({
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-/** A quote that became a sales order or an invoice stays as it is: cancel that instead. */
-async function assertNotConverted(tx: Tx | typeof db, quoteId: number, number?: string) {
-  const name = number ? `Quote ${number}` : "This quote";
-  const [order] = await tx.select({ number: schema.salesOrders.number }).from(schema.salesOrders).where(and(eq(schema.salesOrders.quoteId, quoteId), ne(schema.salesOrders.status, "cancelled")));
-  if (order) throw new UserError(`${name} became sales order ${order.number} and cannot be changed. Cancel the order instead.`);
-  const [inv] = await tx.select({ number: schema.invoices.number }).from(schema.invoices).where(and(eq(schema.invoices.quoteId, quoteId), ne(schema.invoices.status, "cancelled")));
-  if (inv) throw new UserError(`${name} became invoice ${inv.number} and cannot be changed. Cancel the invoice instead.`);
-}
-
 /**
  * The deal's lines, checked: at least one, and every line has a selling price. For a project the lines come in BOQ
  * section order, and optional extras are left out (they are offered on the proposal, not part of the quoted total).
@@ -184,16 +175,6 @@ async function pricedLines(tx: Tx, dealId: number) {
   const unpriced = items.find((i) => !(i.unitPriceAed > 0));
   if (unpriced) throw new UserError(`"${unpriced.description.slice(0, 40)}" has no selling price yet.`);
   return items;
-}
-
-/** The deal's accepted quote and its newest open one (draft or sent, also when past its date). */
-async function quotesInPlay(tx: Tx, dealId: number) {
-  const rows = await tx
-    .select({ id: schema.quotes.id, number: schema.quotes.number, status: schema.quotes.status })
-    .from(schema.quotes)
-    .where(eq(schema.quotes.dealId, dealId))
-    .orderBy(desc(schema.quotes.createdAt));
-  return { accepted: rows.find((q) => q.status === "accepted"), open: rows.find((q) => q.status === "draft" || q.status === "sent") };
 }
 
 /**
@@ -317,27 +298,6 @@ export async function reviseQuote(quoteId: number) {
   return result;
 }
 
-const quotePatch = z.object({
-  validUntil: dayString("Pick a valid date").optional(),
-  terms: z.string().trim().max(2000).optional(),
-});
-
-/** Change the valid-until date or the terms of a quote that is still a draft or waiting for an answer. */
-export async function updateQuote(quoteId: number, patch: z.input<typeof quotePatch>) {
-  await assertAnyApp("sales", "accounts");
-  await assertDealOf("quotes", quoteId, true);
-  const d = parseInput(quotePatch, patch);
-  const [q] = await db.select({ status: schema.quotes.status, dealId: schema.quotes.dealId }).from(schema.quotes).where(eq(schema.quotes.id, quoteId));
-  if (!q) throw new UserError("That quote no longer exists.");
-  if (q.status === "accepted" || q.status === "rejected") throw new UserError("A quote the customer has answered cannot be changed.");
-  const set: Partial<typeof schema.quotes.$inferInsert> = {};
-  if (d.validUntil) set.validUntil = d.validUntil;
-  if (d.terms !== undefined) set.terms = d.terms;
-  if (Object.keys(set).length) await db.update(schema.quotes).set(set).where(eq(schema.quotes.id, quoteId));
-  refresh(q.dealId);
-  revalidatePath(`/sales/quotes/${quoteId}`);
-}
-
 const BEFORE_QUOTED = new Set(["new", "contacted", "requirement", "sourcing"]);
 
 /**
@@ -359,6 +319,8 @@ export async function setQuoteStatus(quoteId: number, status: string) {
     if (!q) throw new UserError("That quote no longer exists.");
     if (q.status === next) return { dealId: q.dealId, stage: null as string | null, changed: false };
     await assertNotConverted(tx, quoteId);
+    // or "back to Sent" would be the way around the lock on an accepted quote
+    if (q.status === "accepted" && me.role !== "admin") throw new UserError(`Quote ${q.number} was accepted. Only an admin can take that back.`);
     const note = () =>
       tx.insert(schema.activities).values({ type: "system", body: `Quote ${q.number} marked ${quoteStatusLabel(next).toLowerCase()} (${money(round2(q.total))}).`, dealId: q.dealId, companyId: q.companyId, userId: me.id });
     // accepted: the one rule every entry point uses (lib/quote-accept.ts)
@@ -433,31 +395,7 @@ export async function deleteQuote(quoteId: number) {
 
 // ---------- the quote page (Sales › Quotes › New / Edit) ----------
 
-const lineSchema = z.object({
-  description: z.string().trim().min(1, "Describe each line").max(400),
-  qty: z.number().int().min(1, "Quantity must be at least 1").max(100000),
-  costAed: price.nullable().optional(),
-  unitPriceAed: z.number().positive("Every line needs a selling price").max(1e9).transform(toFils),
-  supplierName: z.string().trim().max(160).default(""),
-  /** The item it was picked from (Items), if any. */
-  itemId: z.number().int().positive().nullable().optional(),
-});
-
-const saveSchema = z.object({
-  companyId: z.number().int().positive("Pick the customer"),
-  /** A CRM deal to link it to (a lead being quoted); leave empty for an instant quote to a customer. */
-  dealId: z.number().int().positive().nullable().optional(),
-  contactId: z.number().int().positive().nullable().optional(),
-  /** The salesperson it is in the name of. */
-  ownerId: z.number().int().positive("Pick the salesperson"),
-  validUntil: dayString("Pick the valid-until date"),
-  termsDays: z.number().int().min(0).max(365),
-  vatPct: z.number().min(0).max(100),
-  lines: z.array(lineSchema).min(1, "Add at least one line").max(300),
-  terms: z.string().trim().max(4000).default(""),
-  notes: z.string().trim().max(2000).default(""),
-});
-export type SaveQuoteInput = z.input<typeof saveSchema>;
+export type SaveQuoteInput = z.input<typeof saveQuoteSchema>;
 
 /**
  * Saves the quote page: a new quote (`quoteId` null) or changes to an open one. The customer is required; the deal is
@@ -467,80 +405,12 @@ export type SaveQuoteInput = z.input<typeof saveSchema>;
 export async function saveQuote(quoteId: number | null, input: SaveQuoteInput) {
   const me = await assertAnyApp("sales", "accounts");
   if (quoteId) await assertDealOf("quotes", quoteId, true);
-  const r = saveSchema.safeParse(input);
+  const r = saveQuoteSchema.safeParse(input);
   if (!r.success) throw new UserError(r.error.issues[0]?.message ?? "Check the quote.");
   const d = r.data;
-  const v = await currentViewer(true);
-  // editing a quote you may see keeps its customer, even one you could not pick yourself (a quote in your name)
-  const [current] = quoteId ? await db.select({ companyId: schema.quotes.companyId }).from(schema.quotes).where(eq(schema.quotes.id, quoteId)) : [];
-  if (current?.companyId !== d.companyId && !(await canSeeCompany(v, d.companyId))) throw new UserError("That customer does not exist or is not yours.");
-  if (d.validUntil < dubaiToday()) throw new UserError("The valid-until date is in the past.");
-  const [owner] = await db.select({ id: schema.users.id, role: schema.users.role, apps: schema.users.apps, isActive: schema.users.isActive }).from(schema.users).where(eq(schema.users.id, d.ownerId));
-  if (!owner?.isActive || !(allowedApps(owner).includes("sales") || allowedApps(owner).includes("accounts"))) throw new UserError("Pick a salesperson who uses Sales or Accounts.");
-  if (d.contactId) {
-    const [c] = await db.select({ companyId: schema.contacts.companyId }).from(schema.contacts).where(eq(schema.contacts.id, d.contactId));
-    if (c?.companyId !== d.companyId) throw new UserError("That contact is not at this customer.");
-  }
+  await checkQuote(quoteId, d);
   const dealId = d.dealId ?? null;
-  if (dealId) {
-    await assertDeal(dealId, true);
-    const [deal] = await db.select({ companyId: schema.deals.companyId, kind: schema.deals.kind }).from(schema.deals).where(eq(schema.deals.id, dealId));
-    if (!deal) throw new UserError("That deal no longer exists.");
-    if (deal.companyId !== d.companyId) throw new UserError("That deal belongs to another customer.");
-    if (deal.kind === "project") throw new UserError("A project is quoted from its BOQ in Projects.");
-  }
-  const t = totals(d.lines.map((l) => ({ qty: l.qty, unitPrice: l.unitPriceAed, cost: l.costAed ?? null })), d.vatPct);
-  const today = dubaiToday();
-  const year = Number(today.slice(0, 4));
-
-  const result = await db.transaction(async (tx) => {
-    let id = quoteId;
-    let number = "";
-    let before: { total: number; status: string; dealId: number | null } | null = null;
-    if (dealId) {
-      await tx.execute(sql`SELECT pg_advisory_xact_lock(7012, ${dealId})`);
-      const { accepted, open } = await quotesInPlay(tx, dealId);
-      const other = [accepted, open].find((x) => x && x.id !== quoteId);
-      if (other) throw new UserError(`Quote ${other.number} is already ${other.status === "accepted" ? "accepted" : "open"} for this deal. Edit that one instead.`);
-    }
-    if (id) {
-      const [q] = await tx.select().from(schema.quotes).where(eq(schema.quotes.id, id)).for("update");
-      if (!q) throw new UserError("That quote no longer exists.");
-      if (q.status !== "draft" && q.status !== "sent") throw new UserError(`Quote ${q.number} was ${quoteStatusLabel(q.status).toLowerCase()} and cannot be changed.`);
-      await assertNotConverted(tx, id, q.number);
-      before = { total: q.total, status: q.status, dealId: q.dealId };
-      number = q.number;
-      await tx
-        .update(schema.quotes)
-        .set({ dealId, companyId: d.companyId, contactId: d.contactId ?? null, ownerId: d.ownerId, validUntil: d.validUntil, termsDays: d.termsDays, vatPct: d.vatPct, terms: d.terms, notes: d.notes, subtotal: t.subtotal, vatAmount: t.vat, total: t.total, ...costFields(t) })
-        .where(eq(schema.quotes.id, id));
-      await tx.delete(schema.quoteItems).where(eq(schema.quoteItems.quoteId, id));
-    } else {
-      await tx.execute(sql`SELECT pg_advisory_xact_lock(7011)`);
-      const [last] = await tx.select({ n: sql<number>`coalesce(max(${schema.quotes.seq}), 0)` }).from(schema.quotes).where(eq(schema.quotes.year, year));
-      const seq = last.n + 1;
-      number = quoteNumber(year, seq);
-      const [q] = await tx
-        .insert(schema.quotes)
-        .values({ year, seq, number, dealId, companyId: d.companyId, contactId: d.contactId ?? null, ownerId: d.ownerId, validUntil: d.validUntil, termsDays: d.termsDays, vatPct: d.vatPct, terms: d.terms, notes: d.notes, subtotal: t.subtotal, vatAmount: t.vat, total: t.total, ...costFields(t), createdBy: me.id })
-        .returning({ id: schema.quotes.id });
-      id = q.id;
-    }
-    await lineItems(tx, d.lines.map((l) => l.itemId));
-    await tx.insert(schema.quoteItems).values(d.lines.map((l, position) => ({ quoteId: id!, position, description: l.description, qty: l.qty, unitPrice: l.unitPriceAed, costAed: l.costAed ?? null, supplierName: l.supplierName, itemId: l.itemId ?? null })));
-    // the deal is now worth what we quoted (before VAT)
-    if (dealId) await tx.update(schema.deals).set({ valueAed: t.subtotal }).where(eq(schema.deals.id, dealId));
-    await tx.insert(schema.activities).values({
-      type: "system",
-      body: before
-        ? `Quote ${number} updated: ${money(round2(before.total))} to ${money(t.total)} with VAT (${d.lines.length} item${d.lines.length === 1 ? "" : "s"}).${before.status === "sent" ? " Send it to the customer again." : ""}`
-        : `Quote ${number} made: ${money(t.total)} with VAT (${d.lines.length} item${d.lines.length === 1 ? "" : "s"})${dealId ? "" : ", an instant quote"}.`,
-      dealId,
-      companyId: d.companyId,
-      userId: me.id,
-    });
-    return { id: id!, number, oldDealId: before?.dealId ?? null };
-  });
+  const result = await db.transaction((tx) => writeQuote(tx, me, quoteId, d));
   refresh(dealId);
   if (result.oldDealId && result.oldDealId !== dealId) refresh(result.oldDealId);
   revalidatePath("/sales", "layout");
@@ -595,7 +465,7 @@ export async function customerChoices(companyId: number, quoteId?: number) {
   if (!viaQuote && !(await canSeeCompany(v, companyId))) throw new UserError("That customer does not exist or is not yours.");
   const [contacts, deals] = await Promise.all([
     db
-      .select({ id: schema.contacts.id, name: schema.contacts.name, jobTitle: schema.contacts.jobTitle })
+      .select({ id: schema.contacts.id, name: schema.contacts.name, jobTitle: schema.contacts.jobTitle, email: schema.contacts.email, phone: schema.contacts.phone })
       .from(schema.contacts)
       .where(eq(schema.contacts.companyId, companyId))
       .orderBy(desc(schema.contacts.isDecisionMaker), schema.contacts.name),

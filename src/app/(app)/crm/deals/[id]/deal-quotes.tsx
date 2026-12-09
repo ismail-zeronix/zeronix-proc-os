@@ -50,7 +50,7 @@ export function DealQuotes({
             )
           : canAccounts &&
             !accepted && (
-              <Button size="sm" variant="outline" nativeButton={false} render={<AppLink href={open ? `/sales/quotes/${open.id}/edit` : `/sales/quotes/new?deal=${dealId}`} />}>
+              <Button size="sm" variant="outline" nativeButton={false} render={<AppLink href={open ? `/sales/quotes/${open.id}?edit=1` : `/sales/quotes/new?deal=${dealId}`} />}>
                 <FilePlus2 /> {open ? `Edit ${open.number}` : "Make quote"}
               </Button>
             )}

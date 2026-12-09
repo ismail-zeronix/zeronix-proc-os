@@ -5,6 +5,7 @@ import { siteDb, siteSchema } from "@/db/site";
 import { UserError } from "@/lib/user-error";
 import { describeDevice } from "@/lib/webchat/device";
 import { locateIp } from "@/lib/webchat/geo";
+import { alertCheckout, closeCheckoutAlert } from "./checkout-alert";
 import { ABANDON_AFTER_MIN, cartValue, isCartOffer, OFFER_DAYS, OFFER_LABEL, type CartOffer, type CartSyncInput } from "./carts-core";
 import { readRecoveryToken, recoveryToken } from "./carts-token";
 import { aedText, renderStoreEmail } from "./store-email-core";
@@ -53,8 +54,21 @@ export async function syncCart(input: CartSyncInput, meta: { customerId: number 
     dismissedAt: null,
     updatedAt: new Date(),
   };
-  if (had) await siteDb.update(S.siteCarts).set(values).where(eq(S.siteCarts.id, had.id));
-  else if (input.items.length) await siteDb.insert(S.siteCarts).values({ key: input.key, ...values }).onConflictDoNothing();
+  const [saved] = had
+    ? await siteDb.update(S.siteCarts).set(values).where(eq(S.siteCarts.id, had.id)).returning()
+    : input.items.length
+      ? await siteDb.insert(S.siteCarts).values({ key: input.key, ...values }).onConflictDoNothing().returning()
+      : [];
+  if (saved) await alertCheckout(saved, { asked: Boolean(input.asked), ip: meta.ip });
+}
+
+/** The cart of a website chat's visitor (the chat widget's browser id), for the card in the conversation. */
+export async function cartOfVisitor(visitor: string) {
+  if (!visitor) return null;
+  const C = S.siteCarts;
+  const [c] = await siteDb.select().from(C).where(and(eq(C.chatVisitor, visitor), sql`${C.itemCount} > 0`)).orderBy(desc(C.updatedAt)).limit(1);
+  if (!c) return null;
+  return { items: c.items.map((i) => ({ name: i.name, href: `${siteUrl()}${i.href}`, price: i.price, qty: i.qty })), total: c.total, stage: c.stage, orderNumber: c.orderNumber, registered: c.customerId !== null, updatedAt: c.updatedAt.toISOString() };
 }
 
 // ---------- the offer in a reminder, used at checkout ----------
@@ -71,10 +85,15 @@ export async function offerFromToken(token: string): Promise<{ cartId: number; o
 }
 
 /** The order came in: the cart is done (and its offer used, when the order took it). */
-export async function markCartOrdered(key: string | undefined, offerCartId: number | null, number: string): Promise<void> {
+export async function markCartOrdered(key: string | undefined, offerCartId: number | null, number: string): Promise<{ visitor: string }> {
   const now = new Date();
-  if (offerCartId) await siteDb.update(S.siteCarts).set({ offerUsedAt: now, orderNumber: number, orderedAt: now }).where(eq(S.siteCarts.id, offerCartId));
-  if (key) await siteDb.update(S.siteCarts).set({ orderNumber: number, orderedAt: now }).where(and(eq(S.siteCarts.key, key), eq(S.siteCarts.orderNumber, "")));
+  const done = [
+    ...(offerCartId ? await siteDb.update(S.siteCarts).set({ offerUsedAt: now, orderNumber: number, orderedAt: now }).where(eq(S.siteCarts.id, offerCartId)).returning() : []),
+    ...(key ? await siteDb.update(S.siteCarts).set({ orderNumber: number, orderedAt: now }).where(and(eq(S.siteCarts.key, key), eq(S.siteCarts.orderNumber, ""))).returning() : []),
+  ];
+  for (const c of done) await closeCheckoutAlert(c.id);
+  // the browser that ordered, to find their chat
+  return { visitor: done.at(-1)?.chatVisitor ?? "" };
 }
 
 /** The stop link in a reminder: no cart reminder goes to that email address again. Returns the address. */
@@ -174,6 +193,7 @@ export type CartRow = Awaited<ReturnType<typeof listCarts>>["rows"][number];
 
 export async function dismissCart(id: number, dismissed: boolean) {
   await siteDb.update(S.siteCarts).set({ dismissedAt: dismissed ? new Date() : null }).where(eq(S.siteCarts.id, id));
+  if (dismissed) await closeCheckoutAlert(id);
 }
 
 /** The reminder email as it goes out: the admin's words, the cart, and a button that puts it back in their browser. */
@@ -218,6 +238,7 @@ export async function sendCartReminder(id: number, offer: CartOffer, subject: st
     .update(S.siteCarts)
     .set({ offer, offerUsedAt: null, reminders: [...cart.reminders, { at: new Date().toISOString(), by: userId, to: cart.email, offer, subject: subject.trim() }] })
     .where(eq(S.siteCarts.id, id));
+  await closeCheckoutAlert(id);
 }
 
 /** Names of the users who sent reminders (main database). */

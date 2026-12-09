@@ -90,7 +90,7 @@ export async function locateIp(ip: string): Promise<IpGeo | null> {
 }
 
 /** The address at a point (the visitor's own location, when they allow it). */
-export async function placeAt(lat: number, lon: number): Promise<{ address: string; area?: string; city?: string } | null> {
+export async function placeAt(lat: number, lon: number): Promise<{ address: string; area?: string; city?: string; countryCode?: string } | null> {
   const d = await getJson(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=17&addressdetails=1&accept-language=en&lat=${lat}&lon=${lon}`);
   if (!d || !str(d.display_name)) return null;
   const a = (d.address ?? {}) as Record<string, unknown>;
@@ -98,5 +98,6 @@ export async function placeAt(lat: number, lon: number): Promise<{ address: stri
     address: str(d.display_name)!,
     area: str(a.suburb) ?? str(a.neighbourhood) ?? str(a.quarter) ?? str(a.city_district),
     city: str(a.city) ?? str(a.town) ?? str(a.state),
+    countryCode: str(a.country_code)?.toUpperCase(),
   };
 }

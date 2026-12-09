@@ -1,6 +1,6 @@
 "use server";
 
-import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { sellerSnapshot } from "@/lib/seller";
 import { dayString, toFils, toQty2 } from "@/lib/validation";
 import { revalidatePath } from "next/cache";
@@ -9,12 +9,14 @@ import { db, schema } from "@/db";
 import { customerAdvances, openInvoices } from "@/lib/accounts-data";
 import { audit } from "@/lib/audit";
 import { assertFinance, loadAccess, requireAdmin } from "@/lib/auth/session";
-import { assertEditableDates, assertNoStockMoves, notifyDecided, recordRevision } from "@/lib/doc-edit";
+import { assertEditableDates, notifyDecided, recordRevision } from "@/lib/doc-edit";
+import { closeRequestsOnVoid, notifyClosed } from "@/lib/doc-void";
 import { lineStockOf, stockStartOf } from "@/lib/inventory/data";
 import { dubaiToday } from "@/lib/dates";
 import { takeInvoiceNumber, takeReceiptNumber } from "@/lib/doc-numbers";
 import { checkPaymentAmount, dueDateFor, invoiceState, methodLabel, termsLabel } from "@/lib/invoicing";
-import { lineTotal } from "@/lib/quotation";
+import { assertSameVersion, consumeDraft, editorFields } from "@/lib/doc-drafts";
+import { discountFields, lineTotal } from "@/lib/quotation";
 import { collectTitle, writeCreditNote } from "@/lib/ledger/notes";
 import { taxCodeForRate } from "@/lib/ledger/rules";
 import { docTax, SALES_TAX_CODES } from "@/lib/tax/doc-tax";
@@ -26,8 +28,11 @@ import { normName, trnProblem } from "@/lib/sales";
 import { duplicateCompany } from "@/lib/sales-data";
 import { getSetting } from "@/lib/settings";
 import { assertInLedgerPeriod, assertOpeningDate, assertOpeningOpen, pickPaymentAccount, postAllocationDoc, postAllocationRemoved, postInvoiceDoc, postReceiptDoc, reverseDocument, reversePayment } from "@/lib/ledger/documents";
+import { editInvoiceStock } from "@/lib/ledger/stock-docs";
 import { currentOrgId, setTxOrg, withOrg } from "@/lib/org";
 import { invoiceItemsOnly, invoiceLinesRule, lineItems } from "@/lib/items-check";
+import { isDeliveryFee } from "@/lib/goods-name";
+import { invoiceOneOffs } from "@/lib/one-off";
 import { stageLabel } from "@/lib/sales";
 import { currentViewer, dealVisible } from "@/lib/auth/visibility";
 import type { Tx } from "@/lib/tx";
@@ -61,7 +66,7 @@ export type IssueInput = z.input<typeof issueSchema>;
 /**
  * The stock side of an order's lines, for the Issue invoice dialog: which lines are stock items, what is on hand and
  * which need serial numbers, and the day stock started (before it, nothing is asked). `unlinked`: typed lines to link to
- * an item first, when Inventory asks for invoice lines from Items only (not on a project's order).
+ * an item first, when the settings ask for invoice lines from Items only (not on a project's order).
  */
 export async function orderStockLines(orderId: number) {
   const access = await loadAccess();
@@ -83,7 +88,8 @@ export async function orderStockLines(orderId: number) {
     stockStart,
     unlinked: linkFirst ? rows.filter((r) => !r.itemId).map((r) => ({ id: r.id, description: r.description, qty: r.qty })) : [],
     allowNew: (rules[0]?.negativeStock ?? "allow") === "allow",
-    lines: rows.flatMap((r) => {
+    // a project's invoice takes nothing from stock
+    lines: (order?.kind === "project" ? [] : rows).flatMap((r) => {
       const s = r.itemId ? stock.get(r.itemId) : undefined;
       return s?.trackStock ? [{ id: r.id, description: r.description, qty: r.qty, serials: r.serials, ...s }] : [];
     }),
@@ -151,20 +157,22 @@ export async function issueInvoice(orderId: number, input: IssueInput) {
         createdBy: me.id,
       })
       .returning({ id: schema.invoices.id });
-    // an order's lines are of one kind: a project deal is services, everything else products
+    // a project's lines are services; on a product sale each line is what the quote said
     const [dealKind] = o.dealId ? await tx.select({ kind: schema.deals.kind }).from(schema.deals).where(eq(schema.deals.id, o.dealId)) : [];
     const project = dealKind?.kind === "project";
     // a typed order line linked to an item now (Items only): the order line keeps the link too
     const linked = items.map((i) => ({ ...i, itemId: i.itemId ?? d.links[String(i.id)] ?? null }));
     const ruled = invoiceLinesRule(
-      linked.map((i) => ({ ...i, lineKind: (project ? "service" : "product") as "product" | "service" })),
+      linked.map((i) => ({ ...i, lineKind: project ? ("service" as const) : i.lineKind })),
       { itemsOnly: await invoiceItemsOnly(tx, orgId), project },
     );
+    // typed products become one-off items; the order line keeps the link, so an invoice issued again sells the same goods
+    const sold = await invoiceOneOffs(tx, orgId, ruled.map((i) => ({ ...i, noCost: !project && !i.itemId && isDeliveryFee(i.description) })), { date: d.issueDate, dealId: o.dealId, orderId, invoiceId: inv.id, userId: me.id });
     // a line picked from the item list follows its item (goods are product sales, services service sales)
-    const kinds = await lineItems(tx, ruled.map((i) => i.itemId), orgId);
-    for (const i of ruled) if (i.itemId && !items.find((x) => x.id === i.id)?.itemId) await tx.update(schema.salesOrderItems).set({ itemId: i.itemId }).where(eq(schema.salesOrderItems.id, i.id));
+    const kinds = await lineItems(tx, sold.map((i) => i.itemId), orgId);
+    for (const i of sold) if (i.itemId && !items.find((x) => x.id === i.id)?.itemId) await tx.update(schema.salesOrderItems).set({ itemId: i.itemId }).where(eq(schema.salesOrderItems.id, i.id));
     await tx.insert(schema.invoiceItems).values(
-      ruled.map((i, position) => ({ invoiceId: inv.id, position, description: i.description, qty: i.qty, unitPrice: i.unitPrice, lineKind: (i.itemId && kinds.get(i.itemId)?.lineKind) || i.lineKind, taxCode: taxCodeForRate(o.vatPct), itemId: i.itemId, serials: i.itemId ? (d.serials[String(i.id)] ?? i.serials) : [] })),
+      sold.map((i, position) => ({ invoiceId: inv.id, position, description: i.description, qty: i.qty, unitPrice: i.unitPrice, lineKind: (!project && i.itemId && kinds.get(i.itemId)?.lineKind) || i.lineKind, taxCode: taxCodeForRate(o.vatPct), itemId: i.itemId, estCost: i.estCost, listPrice: i.listPrice, discountPct: i.discountPct, section: i.section, noCost: i.noCost, serials: i.itemId ? (d.serials[String(i.id)] ?? i.serials) : [] })),
     );
     await tx.update(schema.salesOrders).set({ status: "invoiced", termsDays: d.termsDays }).where(eq(schema.salesOrders.id, orderId));
     await tx.insert(schema.activities).values({
@@ -206,7 +214,7 @@ export async function issueInvoice(orderId: number, input: IssueInput) {
  * be issued. `goodsBack` says whether the goods are coming back: if so their cost returns to stock, if not it stays a cost.
  */
 export async function cancelInvoice(invoiceId: number, reason: string, opts: { goodsBack?: boolean } = {}) {
-  const me = await assertFinance();
+  const me = await requireAdmin();
   const why = parseInput(z.string().trim().min(3, "Say why the invoice is cancelled").max(300), reason);
   const today = dubaiToday();
   const orgId = await currentOrgId();
@@ -226,7 +234,7 @@ export async function cancelInvoice(invoiceId: number, reason: string, opts: { g
       await tx.update(schema.invoices).set({ status: "cancelled" }).where(eq(schema.invoices.id, invoiceId));
       await tx.insert(schema.activities).values({ type: "system", body: `Opening invoice ${inv.number} removed: ${why}`, companyId: inv.companyId, userId: me.id });
       await audit(tx, { userId: me.id, action: "invoice.cancel", entity: "invoice", entityId: invoiceId, summary: `Opening invoice ${inv.number} removed: ${why}`, before: { status: inv.status, total: inv.total } });
-      return { number: null, dealId: null, orderId: null, companyId: inv.companyId };
+      return { number: null, dealId: null, orderId: null, companyId: inv.companyId, closed: await closeRequestsOnVoid(tx, ["invoice"], invoiceId, me.id) };
     }
     // everything still left on the invoice: the note also takes the order back and removes the collection task
     const { number } = await writeCreditNote(tx, orgId, me.id, inv, { date: today, reason: why, goodsBack: opts.goodsBack ?? true, lines: null });
@@ -246,9 +254,10 @@ export async function cancelInvoice(invoiceId: number, reason: string, opts: { g
       before: { status: inv.status, total: inv.total },
       after: { status: "cancelled", creditNote: number },
     });
-    return { number, dealId: inv.dealId, orderId: inv.orderId, companyId: inv.companyId };
+    return { number, dealId: inv.dealId, orderId: inv.orderId, companyId: inv.companyId, closed: await closeRequestsOnVoid(tx, ["invoice"], invoiceId, me.id) };
   });
-  refresh({ ...result, invoiceId });
+  await notifyClosed(result.closed);
+  refresh({ dealId: result.dealId, orderId: result.orderId, companyId: result.companyId, invoiceId });
   revalidatePath("/tasks");
   return { creditNote: result.number };
 }
@@ -458,7 +467,7 @@ export async function removeAllocation(allocationId: number, reason: string) {
 
 /** A payment entered by mistake is voided (kept, crossed out) with a reason; every invoice it paid is owed again. */
 export async function voidPayment(paymentId: number, reason: string) {
-  const me = await assertFinance();
+  const me = await requireAdmin();
   const why = parseInput(z.string().trim().min(3, "Say why the payment is voided").max(300), reason);
   const orgId = await currentOrgId();
   const a = schema.paymentAllocations;
@@ -493,8 +502,9 @@ export async function voidPayment(paymentId: number, reason: string) {
       before: { amount: p.amount, paidOn: p.paidOn, allocations: live.map((x) => ({ invoiceId: x.invoiceId, amount: x.amount })) },
       after: { voided: true, reason: why },
     });
-    return { companyId: p.companyId, live };
+    return { companyId: p.companyId, live, closed: await closeRequestsOnVoid(tx, ["receipt"], paymentId, me.id) };
   });
+  await notifyClosed(touched.closed);
   refresh({ companyId: touched.companyId });
   for (const x of touched.live) refresh({ dealId: x.dealId, orderId: x.orderId, invoiceId: x.invoiceId });
 }
@@ -508,6 +518,15 @@ const invoiceLineSchema = z.object({
   taxCode: z.enum(SALES_TAX_CODES).optional(),
   /** The item it was picked from (Items), if any. */
   itemId: z.number().int().positive().nullable().optional(),
+  /** Our expected cost per unit, from the quote line. */
+  estCost: z.number().min(0).max(1e10).nullable().optional(),
+  /** The price before a discount, and the discount (the unit price is after it). */
+  listPrice: z.number().min(0).max(1e10).nullable().optional(),
+  discountPct: z.number().min(0).max(99.99).nullable().optional(),
+  /** The heading it prints under. */
+  section: z.string().trim().max(200).default(""),
+  /** No supplier bill will come for this line (setNoCost). */
+  noCost: z.boolean().optional(),
   /** Serial numbers sold on this line (items with serials). */
   serials: z.array(z.string().trim().min(1).max(80)).max(1000).default([]),
 });
@@ -529,9 +548,18 @@ const directInvoiceSchema = z.object({
   kind: z.enum(["product", "project"]).default("product"),
   /** The CRM deal it is for (optional for a product sale; the project, for a project invoice). */
   dealId: z.number().int().positive().nullable().optional(),
+  /** Part of a project's agreed amount, such as a 50% advance: its quote can be invoiced again for the rest. */
+  stage: z.boolean().optional(),
   lines: z.array(invoiceLineSchema).min(1, "Add at least one line").max(300),
+  ...editorFields,
 });
 export type DirectInvoiceInput = z.input<typeof directInvoiceSchema>;
+
+/** The rows of an invoice's lines. A line picked from the item list follows its item (goods are product sales, services service sales); a project's are all services. */
+async function invoiceLineRows(tx: Tx, orgId: number, invoiceId: number, project: boolean, lines: readonly (Omit<z.infer<typeof invoiceLineSchema>, "taxCode"> & { taxCode: string })[]) {
+  const kinds = await lineItems(tx, lines.map((l) => l.itemId), orgId);
+  return lines.map((l, position) => ({ invoiceId, position, description: l.description, qty: l.qty, unitPrice: round2(l.unitPrice), lineKind: (!project && l.itemId && kinds.get(l.itemId)?.lineKind) || l.lineKind, taxCode: l.taxCode, itemId: l.itemId ?? null, estCost: l.estCost ?? null, ...discountFields(l), section: l.section, noCost: !l.itemId && !!l.noCost, serials: l.itemId ? l.serials : [] }));
+}
 
 /**
  * A tax invoice with no sales order: typed directly, or made from a quote. The same rules and number series as an invoice
@@ -551,6 +579,7 @@ export async function createInvoice(input: DirectInvoiceInput) {
 
   const result = await db.transaction(async (tx) => {
     await setTxOrg(tx, orgId);
+    await consumeDraft(tx, me.id, d.draftId);
     await assertInLedgerPeriod(tx, orgId, d.issueDate);
     const [company] = await tx.select().from(schema.companies).where(eq(schema.companies.id, d.companyId));
     if (!company) throw new UserError("That customer no longer exists.");
@@ -567,8 +596,10 @@ export async function createInvoice(input: DirectInvoiceInput) {
       if (q.status === "rejected") throw new UserError("This quote was rejected. Set it back to Sent first if the customer changed their mind.");
       const [order] = await tx.select({ number: schema.salesOrders.number }).from(schema.salesOrders).where(and(eq(schema.salesOrders.quoteId, q.id), ne(schema.salesOrders.status, "cancelled")));
       if (order) throw new UserError(`This quote is already order ${order.number}: make the invoice from the order.`);
-      const [live] = await tx.select({ number: schema.invoices.number }).from(schema.invoices).where(and(eq(schema.invoices.quoteId, q.id), ne(schema.invoices.status, "cancelled")));
-      if (live) throw new UserError(`This quote is already invoice ${live.number}.`);
+      const live = await tx.select({ number: schema.invoices.number, stage: schema.invoices.stage }).from(schema.invoices).where(and(eq(schema.invoices.quoteId, q.id), ne(schema.invoices.status, "cancelled")));
+      const whole = live.find((i) => !i.stage);
+      if (whole) throw new UserError(`This quote is already invoice ${whole.number}.`);
+      if (live.length && !d.stage) throw new UserError(`Part of this quote is already invoiced (${live.map((i) => i.number).join(", ")}): invoice the rest as a part.`);
       quote = q;
     }
     // the deal: the quote's, or the one picked on the form; the sale is won now
@@ -580,6 +611,12 @@ export async function createInvoice(input: DirectInvoiceInput) {
     const project = deal?.kind === "project";
     if (!quote && d.kind === "project" && !project) throw new UserError("Pick the project this invoice is for.");
     if (!quote && d.kind === "product" && project) throw new UserError(`"${deal!.title}" is a project: switch the invoice to Project.`);
+    if (d.stage) {
+      if (!project) throw new UserError("Only a project is invoiced in parts.");
+      // an open order would invoice the whole amount again
+      const [order] = await tx.select({ number: schema.salesOrders.number }).from(schema.salesOrders).where(and(eq(schema.salesOrders.dealId, deal.id), inArray(schema.salesOrders.status, ["open", "delivered"])));
+      if (order) throw new UserError(`This project has sales order ${order.number}: invoice the order, or cancel it to invoice in parts.`);
+    }
     const ruled = invoiceLinesRule(coded, { itemsOnly: await invoiceItemsOnly(tx, orgId), project });
 
     const number = await takeInvoiceNumber(tx);
@@ -591,6 +628,7 @@ export async function createInvoice(input: DirectInvoiceInput) {
         number,
         quoteId: quote?.id ?? null,
         dealId,
+        stage: !!d.stage,
         companyId: d.companyId,
         issueDate: d.issueDate,
         supplyDate: d.supplyDate ?? d.issueDate,
@@ -609,11 +647,9 @@ export async function createInvoice(input: DirectInvoiceInput) {
         createdBy: me.id,
       })
       .returning({ id: schema.invoices.id });
-    // a line picked from the item list follows its item (goods are product sales, services service sales)
-    const kinds = await lineItems(tx, ruled.map((l) => l.itemId), orgId);
-    await tx.insert(schema.invoiceItems).values(
-      ruled.map((l, position) => ({ invoiceId: inv.id, position, description: l.description, qty: l.qty, unitPrice: round2(l.unitPrice), lineKind: (l.itemId && kinds.get(l.itemId)?.lineKind) || l.lineKind, taxCode: l.taxCode, itemId: l.itemId ?? null, serials: l.itemId ? l.serials : [] })),
-    );
+    const taken = await takeOverBills(tx, { id: inv.id, companyId: d.companyId, quoteId: quote?.id ?? null, dealId, total: t.total });
+    const sold = await invoiceOneOffs(tx, orgId, ruled, { date: d.issueDate, dealId, invoiceId: inv.id, userId: me.id });
+    await tx.insert(schema.invoiceItems).values(await invoiceLineRows(tx, orgId, inv.id, project, sold));
     // the same acceptance rule as the quote page (lib/quote-accept.ts): other open quotes rejected, deal Won
     const accepted = quote ? (await acceptQuote(tx, { quoteId: quote.id, userId: me.id, via: `invoice ${number}` })).changed : false;
     // invoiced against a deal with no quote: the deal is won by this invoice
@@ -623,7 +659,7 @@ export async function createInvoice(input: DirectInvoiceInput) {
     }
     await tx.insert(schema.activities).values({
       type: "system",
-      body: `Invoice ${number} issued${quote ? ` from quote ${quote.number}` : ""}: ${money(t.total)} with VAT, ${termsLabel(d.termsDays).toLowerCase()}, due ${dueDate}.`,
+      body: `Invoice ${number} issued${quote ? ` from quote ${quote.number}` : ""}: ${money(t.total)} with VAT, ${termsLabel(d.termsDays).toLowerCase()}, due ${dueDate}.${taken ? ` ${taken}` : ""}`,
       dealId,
       companyId: d.companyId,
       userId: me.id,
@@ -647,13 +683,42 @@ export async function createInvoice(input: DirectInvoiceInput) {
       summary: `${number} issued to ${company.name}${quote ? ` from ${quote.number}` : ""}: ${money(t.total)}`,
       after: { number, quoteId: quote?.id ?? null, dealId, issueDate: d.issueDate, dueDate, subtotal: t.subtotal, vatAmount: t.vat, total: t.total },
     });
-    return { id: inv.id, number, dealId, quoteId: quote?.id ?? null, accepted };
+    return { id: inv.id, number, dealId, quoteId: quote?.id ?? null, accepted, taken };
   });
   if (result.accepted && result.quoteId) await quoteDecided(result.quoteId, "accepted", me.id);
   refresh({ dealId: result.dealId, invoiceId: result.id, companyId: d.companyId });
   revalidatePath("/tasks");
   if (result.quoteId) revalidatePath("/sales", "layout");
-  return { id: result.id, number: result.number };
+  return { id: result.id, number: result.number, note: result.taken };
+}
+
+/**
+ * A direct invoice issued again after a cancelled one takes over the supplier bills bought for it, or their cost would stay
+ * with the cancelled invoice. The cancelled one is found by its quote and deal; with no quote, by the same customer, deal
+ * and total. Says what moved, in words.
+ */
+async function takeOverBills(tx: Tx, inv: { id: number; companyId: number; quoteId: number | null; dealId: number | null; total: number }): Promise<string | null> {
+  const i = schema.invoices;
+  const b = schema.bills;
+  const [old] = await tx
+    .select({ id: i.id, number: i.number })
+    .from(i)
+    .where(
+      and(
+        eq(i.companyId, inv.companyId),
+        eq(i.kind, "sale"),
+        eq(i.status, "cancelled"),
+        isNull(i.orderId),
+        inv.quoteId ? eq(i.quoteId, inv.quoteId) : and(isNull(i.quoteId), eq(i.total, inv.total)),
+        inv.dealId ? eq(i.dealId, inv.dealId) : isNull(i.dealId),
+        sql`EXISTS (SELECT 1 FROM bills x WHERE x.invoice_id = invoices.id AND x.status <> 'void')`,
+      ),
+    )
+    .orderBy(desc(i.id))
+    .limit(1);
+  if (!old) return null;
+  const moved = await tx.update(b).set({ invoiceId: inv.id }).where(and(eq(b.invoiceId, old.id), ne(b.status, "void"))).returning({ number: b.number });
+  return `Supplier ${moved.length === 1 ? "bill" : "bills"} ${moved.map((m) => m.number).join(", ")} moved here from cancelled ${old.number}.`;
 }
 
 /** Why an admin edits a saved document (shown in its History), and the change request it carries out, if any. */
@@ -662,7 +727,7 @@ const editSchema = z.object({
   requestId: z.number().int().positive().nullable().optional(),
 });
 
-const invoiceEditSchema = directInvoiceSchema.omit({ quoteId: true, kind: true, dealId: true }).extend(editSchema.shape);
+const invoiceEditSchema = directInvoiceSchema.omit({ quoteId: true, kind: true, dealId: true, stage: true }).extend(editSchema.shape);
 export type InvoiceEditInput = z.input<typeof invoiceEditSchema>;
 
 /** What an invoice says, for its History (before and after an edit). */
@@ -687,7 +752,7 @@ function invoiceSnapshot(inv: typeof schema.invoices.$inferSelect, lines: { desc
 /**
  * An admin corrects an issued invoice: customer, dates, terms, lines and VAT. It keeps its number; what it posted is
  * reversed (":edit") and posted again, and its History keeps what it said before. Refused once money or a credit note
- * would no longer fit, stock items moved, or the period is closed.
+ * would no longer fit, later stock movements depend on a changed line, or the period is closed.
  */
 export async function updateInvoice(invoiceId: number, input: InvoiceEditInput) {
   const me = await requireAdmin();
@@ -704,9 +769,10 @@ export async function updateInvoice(invoiceId: number, input: InvoiceEditInput) 
     const [inv] = await tx.select().from(schema.invoices).where(eq(schema.invoices.id, invoiceId)).for("update");
     if (!inv) throw new UserError("That invoice no longer exists.");
     if (inv.status === "cancelled") throw new UserError("This invoice is cancelled: it cannot be edited.");
+    await assertSameVersion(tx, "invoice", inv.id, d.version);
+    await consumeDraft(tx, me.id, d.draftId);
     if (inv.kind === "opening") throw new UserError("An opening invoice from Zoho is not edited: remove it and enter it again.");
     if (inv.creditedTotal > 0) throw new UserError("This invoice has a credit note. Edits would no longer match it: issue another credit note, or cancel the invoice and issue a corrected one.");
-    await assertNoStockMoves(tx, orgId, "invoice", inv.id, `Invoice ${inv.number}`);
     await assertEditableDates(tx, orgId, [inv.issueDate, d.issueDate]);
 
     const a = schema.paymentAllocations;
@@ -740,13 +806,16 @@ export async function updateInvoice(invoiceId: number, input: InvoiceEditInput) 
       .returning();
     await tx.delete(schema.invoiceItems).where(eq(schema.invoiceItems.invoiceId, inv.id));
     const [dealKind] = inv.dealId ? await tx.select({ kind: schema.deals.kind }).from(schema.deals).where(eq(schema.deals.id, inv.dealId)) : [];
-    const ruled = invoiceLinesRule(coded, { itemsOnly: await invoiceItemsOnly(tx, orgId), project: dealKind?.kind === "project" });
-    const kinds = await lineItems(tx, ruled.map((l) => l.itemId), orgId);
-    const newLines = ruled.map((l, position) => ({ invoiceId: inv.id, position, description: l.description, qty: l.qty, unitPrice: round2(l.unitPrice), lineKind: (l.itemId && kinds.get(l.itemId)?.lineKind) || l.lineKind, taxCode: l.taxCode, itemId: l.itemId ?? null, serials: l.itemId ? l.serials : [] }));
+    const project = dealKind?.kind === "project";
+    const ruled = invoiceLinesRule(coded, { itemsOnly: await invoiceItemsOnly(tx, orgId), project });
+    // a project invoice saved before all its lines became services keeps its items under Sales, products
+    const asBefore = oldLines.some((l) => l.itemId && l.lineKind === "product");
+    const newLines = await invoiceLineRows(tx, orgId, inv.id, project && !asBefore, await invoiceOneOffs(tx, orgId, ruled, { date: d.issueDate, dealId: inv.dealId, orderId: inv.orderId, invoiceId: inv.id, userId: me.id, old: oldLines }));
     await tx.insert(schema.invoiceItems).values(newLines);
 
     // the ledger: what it posted undone as an edit, then posted again as it is now
     await reverseDocument(tx, orgId, "invoice", inv.id, `invoice ${inv.number} edited: ${d.reason}`, me.id, { edit: true });
+    await editInvoiceStock(tx, orgId, inv.id, `invoice ${inv.number} edited: ${d.reason}`, me.id);
     await postInvoiceDoc(tx, orgId, inv.id, me.id);
 
     // the collection task follows the new due date and total
@@ -766,6 +835,35 @@ export async function updateInvoice(invoiceId: number, input: InvoiceEditInput) 
   if (d.companyId !== result.inv.companyId) refresh({ companyId: result.inv.companyId });
   revalidatePath("/tasks");
   return { id: invoiceId, number: result.inv.number };
+}
+
+/**
+ * A sold line no supplier bill will come for (a delivery fee, work by our own staff): it stops waiting for a cost. Only
+ * while it has none, and never for an item from the list: that one is bought or counted.
+ */
+export async function setNoCost(invoiceId: number, lineId: number) {
+  const me = await assertFinance();
+  const orgId = await currentOrgId();
+  const inv = await db.transaction(async (tx) => {
+    await setTxOrg(tx, orgId);
+    const L = schema.invoiceItems;
+    const [inv] = await tx.select().from(schema.invoices).where(eq(schema.invoices.id, invoiceId)).for("update");
+    const [line] = await tx.select({ id: L.id, description: L.description, qty: L.qty, lineKind: L.lineKind, itemId: L.itemId, noCost: L.noCost, oneOff: schema.items.oneOff }).from(L).leftJoin(schema.items, eq(schema.items.id, L.itemId)).where(and(eq(L.id, lineId), eq(L.invoiceId, invoiceId)));
+    if (!inv || !line || inv.status === "cancelled" || inv.kind !== "sale") throw new UserError("That invoice changed meanwhile. Reload the page.");
+    if (line.noCost || line.lineKind === "service") return inv;
+    if (line.itemId) {
+      if (!line.oneOff) throw new UserError("This line is an item from your list: enter its supplier bill, or count the stock.");
+      const M = schema.stockMoves;
+      const [waits] = await tx.select({ qty: sql<number>`coalesce(sum(${M.uncostedQty}), 0)::float` }).from(M).where(and(eq(M.organizationId, orgId), eq(M.sourceType, "invoice"), eq(M.sourceId, invoiceId), eq(M.sourceLineId, lineId), eq(M.kind, "sale")));
+      if (waits.qty < line.qty) throw new UserError("Part of this line already has a supplier bill.");
+      await assertEditableDates(tx, orgId, [inv.issueDate]);
+    }
+    await tx.update(L).set({ noCost: true, itemId: null, serials: [] }).where(eq(L.id, lineId));
+    if (line.itemId) await editInvoiceStock(tx, orgId, invoiceId, `${inv.number}: no supplier bill for "${line.description.slice(0, 60)}"`, me.id);
+    await audit(tx, { userId: me.id, action: "invoice.no_cost", entity: "invoice", entityId: invoiceId, summary: `${inv.number}: no supplier bill will come for "${line.description.slice(0, 80)}"`, before: { lineId, itemId: line.itemId } });
+    return inv;
+  });
+  refresh({ dealId: inv.dealId, orderId: inv.orderId, invoiceId, companyId: inv.companyId });
 }
 
 const receiptEditSchema = paymentSchema.extend(editSchema.shape);
@@ -837,14 +935,6 @@ const customerSchema = z.object({
   email: z.string().trim().max(200).default(""),
 });
 export type NewCustomerInput = z.input<typeof customerSchema>;
-
-/** A customer's billing details, for the invoice form once they are picked. */
-export async function customerBilling(companyId: number) {
-  await assertFinance();
-  const [c] = await db.select({ address: schema.companies.address, emirate: schema.companies.emirate, trn: schema.companies.trn }).from(schema.companies).where(eq(schema.companies.id, companyId));
-  if (!c) throw new UserError("That customer no longer exists.");
-  return { address: c.address || (c.emirate ? `${c.emirate}, United Arab Emirates` : ""), trn: c.trn };
-}
 
 /** A customer's open invoices and unused advances, for the new receipt form. */
 export async function customerOpenItems(companyId: number) {

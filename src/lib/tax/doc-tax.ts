@@ -9,8 +9,11 @@ import { aeVat } from "./ae-vat";
 export const SALES_TAX_CODES = ["SR", "ZR", "EX", "OS"] as const;
 export const PURCHASE_TAX_CODES = ["SR", "ZR", "EX", "RC", "IM", "OS"] as const;
 
+/** A code in a narrow line column: "5%", "0%", "Exempt"; the full name goes in the hint. */
+const SHORT: Record<string, string> = { SR: "5%", ZR: "0%", EX: "Exempt", OS: "Out of scope", RC: "RC 5%", IM: "Import 5%" };
+
 /** The options of a tax code picker. */
-export const taxCodeOptions = (codes: readonly string[]) => codes.map((c) => ({ code: c, label: aeVat.code(c).label, hint: aeVat.code(c).hint }));
+export const taxCodeOptions = (codes: readonly string[]) => codes.map((c) => ({ code: c, label: aeVat.code(c).label, short: SHORT[c] ?? aeVat.code(c).label, hint: aeVat.code(c).hint }));
 export const taxCodeLabel = (code: string) => aeVat.codes.find((c) => c.code === code)?.label ?? code;
 export const taxCodeRate = (code: string) => aeVat.codes.find((c) => c.code === code)?.ratePct ?? 0;
 /** The VAT that shows on a document line: self-assessed VAT is not charged on it. */

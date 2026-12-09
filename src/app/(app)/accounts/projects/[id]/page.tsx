@@ -1,50 +1,40 @@
-import { eq, sql } from "drizzle-orm";
-import { FilePlus2, HandCoins, ReceiptText } from "lucide-react";
+import { FilePlus2, HandCoins, PackageMinus, ReceiptText, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AppLink } from "@/components/app-link";
 import { BackButton } from "@/components/back-button";
-import { StatStrip } from "@/components/stat-strip";
+import { ProjectMoneyPanel } from "@/components/project-money-panel";
 import { Button } from "@/components/ui/button";
 import { UrlTabs } from "@/components/url-tabs";
-import { db, schema } from "@/db";
 import { requireFinance } from "@/lib/auth/session";
-import { projectDocs, projectMoney } from "@/lib/project-money";
+import { projectBudget, projectDocs, projectMoney, projectShelfItems } from "@/lib/project-money";
 import { projectStatusLabel } from "@/lib/projects";
 import { projectOfDeal } from "@/lib/projects-data";
 import { categoryLabel } from "@/lib/purchases";
-import { longDay, money, round2 } from "@/lib/quotation";
+import { longDay, money } from "@/lib/quotation";
 
 export const metadata = { title: "Project · Zeronix Accounts" };
 
 /** One project from the money side: what was agreed, invoiced and received, every bill and expense booked to it, and profit. */
 export default async function AccountsProjectPage({ params, searchParams }: PageProps<"/accounts/projects/[id]">) {
-  await requireFinance();
+  const access = await requireFinance();
   const dealId = Number((await params).id);
   if (!Number.isInteger(dealId) || dealId < 1) notFound();
-  const [[p], docs, project, [boq]] = await Promise.all([
+  const [[p], docs, project, budget, shelf] = await Promise.all([
     projectMoney(dealId),
     projectDocs(dealId),
     projectOfDeal(dealId),
-    db
-      .select({
-        lines: sql<number>`count(*)::int`,
-        cost: sql<number>`coalesce(sum(${schema.dealItems.qty} * ${schema.dealItems.costAed}), 0)::float`,
-        price: sql<number>`coalesce(sum(${schema.dealItems.qty} * ${schema.dealItems.unitPriceAed}), 0)::float`,
-      })
-      .from(schema.dealItems)
-      .where(eq(schema.dealItems.dealId, dealId)),
+    projectBudget(dealId),
+    projectShelfItems(dealId),
   ]);
   if (!p) notFound();
-  const costs = round2(p.bills + p.expenses);
-  const owed = round2(docs.invoices.filter((i) => i.status !== "cancelled").reduce((s, i) => s + i.total - i.paid, 0));
   const empty = (what: string) => <p className="rounded-lg border bg-card px-3 py-6 text-center text-sm text-muted-foreground">{what}</p>;
 
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <BackButton fallback="/accounts/projects" />
-        <div className="grid min-w-0 flex-1 leading-tight">
+        <div className="grid min-w-52 flex-1 leading-tight">
           <h1 className="truncate text-base font-semibold">
             {p.number} · {p.title}
           </h1>
@@ -69,85 +59,63 @@ export default async function AccountsProjectPage({ params, searchParams }: Page
         <Button size="sm" variant="outline" nativeButton={false} render={<Link href={`/accounts/expenses?new=1&project=${dealId}`} />}>
           <HandCoins /> Expense
         </Button>
+        {access.accountant && (
+          <Button size="sm" variant="outline" title="Charge office stock used on this project, such as cable and connectors" nativeButton={false} render={<Link href={`/accounts/stock/adjustments/new?project=${dealId}`} />}>
+            <PackageMinus /> Stock used
+          </Button>
+        )}
         <Button size="sm" nativeButton={false} render={<Link href={`/accounts/invoices/new?project=${dealId}`} />}>
           <FilePlus2 /> Invoice
         </Button>
       </div>
 
-      <StatStrip
-        items={[
-          { label: "Agreed", value: p.contract ? money(p.contract) : "-", hint: "Before VAT" },
-          { label: "Invoiced", value: money(p.invoiced), hint: `${money(p.received)} received${owed > 0 ? ` · ${money(owed)} owed` : ""}` },
-          { label: "Bills + expenses", value: money(costs), hint: `${money(p.bills)} bills · ${money(p.expenses)} expenses` },
-          { label: "Profit", value: money(p.profit), hint: "From the ledger" },
-        ]}
-      />
-
-      <UrlTabs
-        initial={(await searchParams).tab}
-        tabs={[
-          {
-            key: "invoices",
-            label: `Invoices (${docs.invoices.length})`,
-            content: docs.invoices.length ? (
-              <ul className="divide-y rounded-lg border bg-card">
-                {docs.invoices.map((i) => (
-                  <li key={i.id} className={i.status === "cancelled" ? "opacity-60" : ""}>
-                    <Link href={`/accounts/invoices/${i.id}`} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 px-3 py-2 text-sm hover:bg-muted">
-                      <span className="font-mono font-medium">{i.number}</span>
-                      <span className="text-xs text-muted-foreground">{longDay(i.issueDate)}</span>
-                      {i.status === "cancelled" && <span className="text-xs text-red-700 dark:text-red-400">cancelled</span>}
-                      <span className="ml-auto tabular-nums">{money(i.subtotal)}</span>
-                      <span className="w-28 text-right text-xs text-muted-foreground tabular-nums">{i.status === "cancelled" ? "" : i.total - i.paid > 0 ? `${money(i.total - i.paid)} owed` : "paid"}</span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              empty("No invoice yet. Press Invoice to bill this project.")
-            ),
-          },
-          {
-            key: "bills",
-            label: `Bills (${docs.bills.length})`,
-            content: docs.bills.length ? <CostList rows={docs.bills} /> : empty("No supplier bill booked to this project yet."),
-          },
-          {
-            key: "expenses",
-            label: `Expenses (${docs.expenses.length})`,
-            content: docs.expenses.length ? <CostList rows={docs.expenses} /> : empty("No expense booked to this project yet."),
-          },
-          {
-            key: "summary",
-            label: "Budget",
-            content: (
-              <div className="grid gap-2 rounded-lg border bg-card p-3 text-sm sm:grid-cols-2">
-                {boq?.lines ? (
-                  <>
-                    <Row label="BOQ selling price" value={money(boq.price)} />
-                    <Row label="Invoiced so far" value={money(p.invoiced)} />
-                    <Row label="BOQ cost budget" value={money(boq.cost)} />
-                    <Row label="Spent so far (bills + expenses)" value={money(costs)} warn={costs > boq.cost && boq.cost > 0} />
-                    <Row label="Budget left" value={money(round2(boq.cost - costs))} warn={boq.cost - costs < 0} />
-                    <Row label="Profit in the BOQ" value={money(round2(boq.price - boq.cost))} />
-                  </>
-                ) : (
-                  <p className="text-muted-foreground sm:col-span-2">No BOQ for this project. A BOQ made in the Projects app shows its budget here against what is spent.</p>
-                )}
-              </div>
-            ),
-          },
-        ]}
-      />
-    </div>
-  );
-}
-
-function Row({ label, value, warn = false }: { label: string; value: string; warn?: boolean }) {
-  return (
-    <div className="flex justify-between gap-3 border-b py-1 last:border-0">
-      <span className="text-muted-foreground">{label}</span>
-      <span className={`tabular-nums ${warn ? "font-medium text-red-700 dark:text-red-400" : ""}`}>{value}</span>
+      {shelf.length > 0 && (
+        <p className="flex gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
+          <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-600" />
+          <span>
+            Invoiced here but still in office stock: {shelf.map((i) => `${i.qty} x ${i.name}`).join(", ")}. If they went to this project, charge them{access.accountant ? " with Stock used" : ": ask the accountant"}.
+          </span>
+        </p>
+      )}
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] items-start gap-3 lg:grid-cols-[27rem_minmax(0,1fr)]">
+        <ProjectMoneyPanel p={p} budget={budget} />
+        <UrlTabs
+          initial={(await searchParams).tab}
+          tabs={[
+            {
+              key: "invoices",
+              label: `Invoices (${docs.invoices.length})`,
+              content: docs.invoices.length ? (
+                <ul className="divide-y rounded-lg border bg-card">
+                  {docs.invoices.map((i) => (
+                    <li key={i.id} className={i.status === "cancelled" ? "opacity-60" : ""}>
+                      <Link href={`/accounts/invoices/${i.id}`} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 px-3 py-2 text-sm hover:bg-muted">
+                        <span className="font-mono font-medium">{i.number}</span>
+                        <span className="text-xs text-muted-foreground">{longDay(i.issueDate)}</span>
+                        {i.status === "cancelled" && <span className="text-xs text-red-700 dark:text-red-400">cancelled</span>}
+                        <span className="ml-auto tabular-nums">{money(i.subtotal)}</span>
+                        <span className="w-28 text-right text-xs text-muted-foreground tabular-nums">{i.status === "cancelled" ? "" : i.total - i.paid > 0 ? `${money(i.total - i.paid)} owed` : "paid"}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                empty("No invoice yet. Press Invoice to bill this project.")
+              ),
+            },
+            {
+              key: "bills",
+              label: `Bills (${docs.bills.length})`,
+              content: docs.bills.length ? <CostList rows={docs.bills} /> : empty("No supplier bill booked to this project yet."),
+            },
+            {
+              key: "expenses",
+              label: `Expenses (${docs.expenses.length})`,
+              content: docs.expenses.length ? <CostList rows={docs.expenses} /> : empty("No expense booked to this project yet."),
+            },
+          ]}
+        />
+      </div>
     </div>
   );
 }

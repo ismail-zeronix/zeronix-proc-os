@@ -7,6 +7,7 @@ import { MentionText } from "@/components/mention-text";
 import { BackButton } from "@/components/back-button";
 import { InvoiceStateBadge, OrderStatusBadge } from "@/components/order-bits";
 import { QuoteStatusBadge } from "@/components/quote-bits";
+import { ProjectMoneyPanel } from "@/components/project-money-panel";
 import { StageMenu } from "@/components/stage-menu";
 import { StatStrip } from "@/components/stat-strip";
 import { TaskDialog, TaskItem } from "@/components/task-ui";
@@ -20,6 +21,7 @@ import { viewerOf } from "@/lib/auth/visibility";
 import { dayLabel } from "@/lib/dates";
 import { ago } from "@/lib/format";
 import { listOrders } from "@/lib/orders-data";
+import { projectBudget, projectMoney } from "@/lib/project-money";
 import { projectStatusLabel } from "@/lib/projects";
 import { boqLines, checklistOf, getProject } from "@/lib/projects-data";
 import { proposalOf } from "@/lib/proposals-data";
@@ -49,7 +51,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   if (!p) notFound();
   const sp = await searchParams;
 
-  const [activities, tasks, people, contact, quotes, orders, lines, defaults, checklist, proposal] = await Promise.all([
+  const [activities, tasks, people, contact, quotes, orders, lines, defaults, checklist, proposal, books] = await Promise.all([
     dealActivities(p.dealId),
     dealTasks(p.dealId),
     salesUsers(),
@@ -60,6 +62,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     quoteDefaults(),
     checklistOf(p.id),
     proposalOf(p.id),
+    access.finance ? Promise.all([projectMoney(p.dealId), projectBudget(p.dealId)]) : null,
   ]);
   // checklist tasks go to the project team; admins and "All data" users may pick anyone in Sales
   const team = access.seesAll ? people : p.assignees;
@@ -240,6 +243,22 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                   </div>
                 ),
               },
+              ...(books?.[0][0]
+                ? [
+                    {
+                      key: "money",
+                      label: "Money",
+                      content: (
+                        <div className="grid gap-2">
+                          <ProjectMoneyPanel p={books[0][0]} budget={books[1]} />
+                          <AppLink href={`/accounts/projects/${p.dealId}`} className="justify-self-start px-1 text-sm underline-offset-2 hover:underline">
+                            Invoices, bills and expenses in Accounts
+                          </AppLink>
+                        </div>
+                      ),
+                    },
+                  ]
+                : []),
               {
                 key: "chat",
                 label: "Chat",

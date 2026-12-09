@@ -1,8 +1,8 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Package, PackagePlus, Plus, Search, X } from "lucide-react";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { ArrowLeft, Package, PackageCheck, PackagePlus, Plus, Search, Unlink, Wrench, X } from "lucide-react";
+import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { toast } from "sonner";
 import { saveItem } from "@/app/(app)/sales/items/item-actions";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { PickedItem } from "@/lib/items-data";
 import { errorText } from "@/lib/user-error";
 
@@ -397,6 +398,101 @@ export function ItemChip({ sku, onClear }: { sku: string; onClear?: () => void }
         <span className="w-1" />
       )}
     </span>
+  );
+}
+
+/**
+ * The button at the start of a document line, showing what the line is: an item from the list (a ticked box), a typed
+ * line (a box with a plus) or a service (a spanner). A typed line with no other choice picks an item at once; otherwise
+ * it opens a small card with the item's SKU, stock and cost (`details`) and the line's choices: change or unlink the
+ * item, product or service, more (`actions`). None of this is shown under the line itself, so a line stays one row.
+ * It is left out of the Tab order (Tab goes from field to field); F2 picks or changes the line's item from the keyboard.
+ */
+export function LineItemButton({
+  sku,
+  service = false,
+  onPick,
+  onUnlink,
+  details,
+  kindSwitch = null,
+  actions,
+}: {
+  sku: string | null;
+  service?: boolean;
+  onPick: () => void;
+  onUnlink?: () => void;
+  details?: ReactNode;
+  kindSwitch?: { value: "product" | "service"; onChange: (k: "product" | "service") => void } | null;
+  /** More choices, each closing the card when used (closes it: the function given). */
+  actions?: (close: () => void) => ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const Icon = sku ? PackageCheck : service ? Wrench : PackagePlus;
+  const icon = <Icon className={sku ? "text-primary" : "text-muted-foreground"} />;
+  if (!sku && !details && !kindSwitch && !actions)
+    return (
+      <Button type="button" variant="ghost" size="icon-sm" tabIndex={-1} aria-label="Pick an item" title="Pick an item (F2)" onClick={onPick}>
+        {icon}
+      </Button>
+    );
+  const close = () => setOpen(false);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger render={<Button type="button" variant="ghost" size="icon-sm" tabIndex={-1} aria-label={sku ? `Item ${sku}: stock, cost and choices` : "Line choices"} title={sku ? `${sku}: stock, cost, change or unlink` : "Pick an item, product or service"} />}>{icon}</PopoverTrigger>
+      <PopoverContent align="start" className="w-72 gap-2.5">
+        {(sku || details) && (
+          <div className="grid gap-1.5">
+            {sku && (
+              <div className="flex items-center gap-2">
+                <ItemChip sku={sku} />
+                <span className="text-xs text-muted-foreground">Linked item</span>
+              </div>
+            )}
+            {details}
+          </div>
+        )}
+        {kindSwitch && (
+          <div className="grid gap-1">
+            <span className="text-xs text-muted-foreground">Line type</span>
+            <div className="grid grid-cols-2 rounded-lg bg-muted p-0.5 text-sm" role="radiogroup" aria-label="Line type">
+              {(["product", "service"] as const).map((k) => (
+                <button key={k} type="button" role="radio" aria-checked={kindSwitch.value === k} onClick={() => kindSwitch.onChange(k)} className={`rounded-md px-2 py-1 font-medium ${kindSwitch.value === k ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
+                  {k === "product" ? "Product" : "Service"}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {actions?.(close)}
+        <div className="flex flex-wrap gap-1.5 border-t pt-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              close();
+              onPick();
+            }}
+          >
+            <PackagePlus /> {sku ? "Change item" : "Pick an item"} <Kbd>F2</Kbd>
+          </Button>
+          {sku && onUnlink && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              title="Keep the text, drop the link to the item"
+              onClick={() => {
+                close();
+                onUnlink();
+              }}
+            >
+              <Unlink /> Unlink
+            </Button>
+          )}
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }
 

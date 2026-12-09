@@ -1,4 +1,4 @@
-import { PageToolbar } from "@/components/page-toolbar";
+import { SettingsHead } from "@/components/settings-card";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requireAccountant } from "@/lib/auth/session";
@@ -19,8 +19,8 @@ export default async function TaxCodesPage() {
 
   return (
     <div className="grid gap-3">
-      <PageToolbar title="Tax codes" meta={`${regime.label} · ${regime.taxIdLabel} ${org.taxRegNo || "not set (Admin › Settings › Company & branding)"}`} />
-      <div className="overflow-x-auto rounded-lg border bg-card">
+      <SettingsHead title="Tax codes" hint={`${regime.label} · ${regime.taxIdLabel} ${org.taxRegNo || "not set (Admin › Settings › Company & branding)"}`} />
+      <div className="overflow-x-auto rounded-xl border bg-card">
         <Table cards>
           <TableHeader>
             <TableRow className="text-xs">
@@ -57,8 +57,7 @@ export default async function TaxCodesPage() {
         </Table>
       </div>
       <p className="text-xs text-muted-foreground">
-        Box numbers are those of the FTA VAT 201 return. Standard-rated sales go in box 1 under the emirate of our establishment ({org.emirate.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())}). Invoices and
-        bills get a tax code per line in a later step; until then 5% documents count as SR and 0% as ZR.
+        Box numbers are those of the FTA VAT 201 return. Standard-rated sales go in box 1 under the emirate of our establishment ({org.emirate.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())}).
       </p>
     </div>
   );

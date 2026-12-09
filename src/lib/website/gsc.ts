@@ -66,6 +66,9 @@ async function accessToken(sa: ServiceAccount, fetchImpl: typeof fetch): Promise
   return data.access_token;
 }
 
+/** A read-only access token for the saved connection (also used by index-check.ts). */
+export const searchToken = (cfg: GscSettings) => accessToken(JSON.parse(decryptSecret(cfg.credentials)) as ServiceAccount, fetch);
+
 /** One Search Analytics query, paged until Google has no more rows. */
 async function query(token: string, property: string, start: string, end: string, fetchImpl: typeof fetch): Promise<GscApiRow[]> {
   const all: GscApiRow[] = [];
@@ -163,17 +166,34 @@ export async function queryStats(since = dubaiDay(new Date(Date.now() - 28 * 864
       page: sql<string>`(array_agg(${S.page} order by ${S.impressions} desc))[1]`,
       clicks: sql<number>`sum(${S.clicks})::int`,
       impressions: sql<number>`sum(${S.impressions})::int`,
-      position: sql<number>`(sum(${S.position} * ${S.impressions}) / nullif(sum(${S.impressions}), 0))::real`,
+      position: sql<number>`coalesce(sum(${S.position} * ${S.impressions}) / nullif(sum(${S.impressions}), 0), 0)::real`,
+      /** Impressions on phones and tablets: none at all hints at rank-checking tools (looksAutomated). */
+      mobile: sql<number>`coalesce(sum(${S.impressions}) filter (where ${S.device} <> 'desktop'), 0)::int`,
     })
     .from(S)
     .where(gte(S.day, since))
     .groupBy(S.query);
 }
 
+/** Last 28 days per search and page, for searches where several of our pages compete. */
+export async function queryPages(since = dubaiDay(new Date(Date.now() - 28 * 86400_000))) {
+  return siteDb
+    .select({ query: S.query, page: S.page, impressions: sql<number>`sum(${S.impressions})::int`, position: sql<number>`coalesce(sum(${S.position} * ${S.impressions}) / nullif(sum(${S.impressions}), 0), 0)::real` })
+    .from(S)
+    .where(gte(S.day, since))
+    .groupBy(S.query, S.page);
+}
+
 /** Last 28 days per page: clicks, impressions and click-through rate (pages that need a better title). */
 export async function pageStats(since = dubaiDay(new Date(Date.now() - 28 * 86400_000))) {
   return siteDb
-    .select({ page: S.page, clicks: sql<number>`sum(${S.clicks})::int`, impressions: sql<number>`sum(${S.impressions})::int` })
+    .select({
+      page: S.page,
+      clicks: sql<number>`sum(${S.clicks})::int`,
+      impressions: sql<number>`sum(${S.impressions})::int`,
+      queries: sql<number>`count(distinct ${S.query})::int`,
+      position: sql<number>`coalesce(sum(${S.position} * ${S.impressions}) / nullif(sum(${S.impressions}), 0), 0)::real`,
+    })
     .from(S)
     .where(gte(S.day, since))
     .groupBy(S.page);

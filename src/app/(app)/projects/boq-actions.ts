@@ -8,6 +8,7 @@ import { assertApp } from "@/lib/auth/session";
 import { assertDeal } from "@/lib/auth/visibility";
 import { boqMargin, boqPrice, cleanSection, isLineType, UNITS } from "@/lib/boq";
 import { getFx, toAed } from "@/lib/fx";
+import { round2 } from "@/lib/quotation";
 import { quoteDefaults } from "@/lib/quotes-data";
 import { UserError } from "@/lib/user-error";
 
@@ -23,7 +24,7 @@ const lineSchema = z.object({
   description: z.string().trim().min(1, "Describe the line").max(400),
   lineType: z.string().refine(isLineType, "Unknown kind of line"),
   unit: z.string().refine((u) => u === "" || (UNITS as readonly string[]).includes(u), "Unknown unit"),
-  qty: z.number().int("Quantity must be a whole number").min(1, "Quantity must be at least 1").max(100000, "Quantity can be at most 100,000"),
+  qty: z.number().min(0.01, "Enter the quantity").max(100000, "Quantity can be at most 100,000").transform((n) => round2(n)),
   costAed: price.nullable(),
   /** The margin the person typed. Kept as typed when it gives this price; otherwise worked out from cost and price. */
   marginPct: marginBox.nullable().optional(),

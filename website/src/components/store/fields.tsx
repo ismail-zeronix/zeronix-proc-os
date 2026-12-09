@@ -1,4 +1,4 @@
-import { Lock, ReceiptText, ShieldCheck, Truck } from "lucide-react";
+import { Camera, Lock, ReceiptText, ShieldCheck, Truck } from "lucide-react";
 import { formatPrice } from "@/lib/price";
 import { cn } from "@/lib/utils";
 
@@ -23,11 +23,11 @@ export const priceText = (p: string) => formatPrice(p) ?? "";
 
 /**
  * Totals with the 5% VAT split out of the VAT-inclusive total. `delivery`: a charge (0 = free), "pickup" (no line), or
- * undefined while it is not known yet ("Worked out at checkout").
+ * undefined while it is not known yet ("Worked out at checkout"). `abroad`: prices already without VAT (export).
  */
-export function Totals({ goods, delivery, note, discount }: { goods: number; delivery?: number | "pickup"; note?: string; discount?: { label: string; amount: number } }) {
+export function Totals({ goods, delivery, note, discount, abroad = false }: { abroad?: boolean; goods: number; delivery?: number | "pickup"; note?: string; discount?: { label: string; amount: number } }) {
   const total = goods - (discount?.amount ?? 0) + (typeof delivery === "number" ? delivery : 0);
-  const vat = total - total / 1.05;
+  const vat = abroad ? 0 : total - total / 1.05;
   return (
     <dl className="grid gap-1.5 text-sm">
       <div className="flex justify-between text-ink">
@@ -42,7 +42,7 @@ export function Totals({ goods, delivery, note, discount }: { goods: number; del
       )}
       {delivery !== "pickup" && (
         <div className="flex justify-between text-ink">
-          <dt>Delivery</dt>
+          <dt>{abroad ? "Delivery to your cargo agent in Dubai" : "Delivery"}</dt>
           <dd className={cn("tabular-nums", delivery === 0 && "font-semibold text-brand-700")}>{delivery === undefined ? <span className="text-muted-ink">At checkout</span> : delivery === 0 ? "Free" : aed(delivery)}</dd>
         </div>
       )}
@@ -51,7 +51,7 @@ export function Totals({ goods, delivery, note, discount }: { goods: number; del
         <dd className="tabular-nums">{aed(total)}</dd>
       </div>
       <div className="flex justify-between text-xs text-muted-ink">
-        <dt>Includes VAT 5%</dt>
+        <dt>{abroad ? "Export, VAT 0%" : "Includes VAT 5%"}</dt>
         <dd className="tabular-nums">{aed(vat)}</dd>
       </div>
       {note && <p className="text-xs text-muted-ink">{note}</p>}
@@ -88,11 +88,17 @@ const TRUST = [
   { icon: Lock, text: "Nothing is charged now: you pay once we confirm your order" },
 ];
 
+const TRUST_ABROAD = [
+  { icon: Camera, text: "Photos of your items on WhatsApp before we hand them over" },
+  { icon: ShieldCheck, text: "Your cargo agent inspects the goods first, then you pay" },
+  { icon: ReceiptText, text: "Invoice and packing list for your agent and customs" },
+];
+
 /** The reassurance under the order summary. */
-export function TrustNotes() {
+export function TrustNotes({ abroad = false }: { abroad?: boolean }) {
   return (
     <ul className="grid gap-2 border-t border-line/70 pt-3">
-      {TRUST.map((t) => (
+      {(abroad ? TRUST_ABROAD : TRUST).map((t) => (
         <li key={t.text} className="flex items-start gap-2 text-xs text-muted-ink">
           <t.icon className="mt-px size-4 shrink-0 text-brand-700" strokeWidth={1.75} />
           {t.text}

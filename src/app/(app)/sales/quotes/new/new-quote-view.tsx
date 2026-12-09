@@ -1,37 +1,29 @@
 import { FolderKanban } from "lucide-react";
 import { notFound, redirect } from "next/navigation";
 import { AppLink } from "@/components/app-link";
+import { DocEditor } from "@/components/doc-editor/editor";
+import { blankDoc, blankLine, linesFrom } from "@/components/doc-editor/state";
 import { Button } from "@/components/ui/button";
-import { eq } from "drizzle-orm";
-import { db, schema } from "@/db";
 import type { Access } from "@/lib/auth/session";
-import { canSeeCompany, financeViewerOf } from "@/lib/auth/visibility";
-import { dubaiToday } from "@/lib/dates";
-import { addDays } from "@/lib/quotation";
+import { financeViewerOf } from "@/lib/auth/visibility";
+import { docDefaults, editorProps, idParam, type SearchParams } from "@/lib/editor-props";
 import { projectOfDeal } from "@/lib/projects-data";
-import { dealItemsOf, quoteDefaults, quotesOfDeal } from "@/lib/quotes-data";
-import { param, type SalesBase } from "@/lib/sales-base";
-import { getDeal, salesPeople } from "@/lib/sales-data";
-import { getSetting } from "@/lib/settings";
-import { customerChoices } from "../../quote-actions";
-import { QuoteForm } from "../quote-form";
-
-const one = (v: string | string[] | undefined) => Number(param(v)) || 0;
+import { dealItemsOf, quotesOfDeal } from "@/lib/quotes-data";
+import type { SalesBase } from "@/lib/sales-base";
+import { getDeal } from "@/lib/sales-data";
+import { customerInfo } from "../../editor-actions";
 
 /**
- * New quote. Pick any customer or lead on the left (no deal needed for a quick quote), or arrive from a CRM deal
- * (`?deal=`) or a customer page (`?company=`) with it filled in. A deal that already has an open quote opens that one.
+ * A new quote, or a sales order typed directly. Pick any customer or lead (no deal needed), or arrive from a CRM deal
+ * (`?deal=`), a customer page (`?company=`) or a draft (`?draft=`). A deal that already has an open quote opens that one.
  */
-export async function NewQuoteView({ access, base, searchParams: sp }: { access: Access; base: SalesBase; searchParams: Record<string, string | string[] | undefined> }) {
-  const { user, apps } = access;
-  const v = financeViewerOf(access);
-  const dealId = one(sp.deal);
-  let companyId = one(sp.company);
-  const [people, defaults, termsSetting] = await Promise.all([salesPeople(), quoteDefaults(), getSetting("default_terms_days")]);
-
+export async function NewQuoteView({ access, base, type = "quote", searchParams: sp }: { access: Access; base: SalesBase; type?: "quote" | "order"; searchParams: SearchParams }) {
+  const { apps } = access;
+  const dealId = idParam(sp.deal);
+  let companyId = idParam(sp.company);
   let deal: Awaited<ReturnType<typeof getDeal>> = null;
   if (dealId) {
-    deal = await getDeal(dealId, v);
+    deal = await getDeal(dealId, financeViewerOf(access));
     if (!deal) notFound();
     const project = await projectOfDeal(dealId);
     if (project)
@@ -49,36 +41,22 @@ export async function NewQuoteView({ access, base, searchParams: sp }: { access:
       );
     // one quote in play per deal: change the open one instead of starting another
     const open = (await quotesOfDeal(dealId)).find((q) => q.status === "draft" || q.status === "sent");
-    if (open) redirect(`${base}/quotes/${open.id}/edit`);
+    if (open) redirect(`${base}/quotes/${open.id}?edit=1`);
     companyId = deal.companyId;
   }
-  const [company] = companyId && (await canSeeCompany(v, companyId)) ? await db.select({ id: schema.companies.id, name: schema.companies.name }).from(schema.companies).where(eq(schema.companies.id, companyId)) : [];
-  const [choices, dealLines] = await Promise.all([company ? customerChoices(company.id) : Promise.resolve(null), deal ? dealItemsOf(deal.id) : Promise.resolve([])]);
-  const me = people.some((p) => p.id === user.id) ? user.id : (people[0]?.id ?? user.id);
-
-  return (
-    <QuoteForm
-        backHref={`${base}/quotes`}
-        initial={{
-          id: null,
-          number: "",
-          company: company ?? null,
-          dealId: deal?.id ?? null,
-          contactId: deal?.contactId ?? choices?.contacts[0]?.id ?? null,
-          ownerId: deal?.ownerId && people.some((p) => p.id === deal!.ownerId) ? deal.ownerId : me,
-          validUntil: addDays(dubaiToday(), defaults.validDays),
-          termsDays: Math.max(0, Math.floor(Number(termsSetting)) || 0),
-          vatPct: defaults.vatPct,
-          terms: defaults.terms,
-          notes: "",
-          // lines already worked out on the deal (older quotes were built there) carry over
-          lines: dealLines.map((l) => ({ description: l.description, qty: l.qty, costAed: l.costAed, unitPriceAed: l.unitPriceAed, supplierName: l.supplierName, itemId: l.itemId, itemSku: l.itemSku })),
-        }}
-        initialChoices={choices}
-        people={people}
-        defaultMargin={defaults.marginPct}
-        canFindPrice={apps.includes("procurement")}
-        canAddCustomer={access.finance}
-      />
-  );
+  const [defaults, info, dealLines] = await Promise.all([docDefaults(access), companyId ? customerInfo(companyId).catch(() => null) : null, deal ? dealItemsOf(deal.id) : []]);
+  // lines already worked out on the deal (older quotes were built there) carry over
+  const lines = linesFrom(dealLines.map((l) => ({ description: l.description, qty: l.qty, unitPrice: l.unitPriceAed, cost: l.costAed, supplierName: l.supplierName, itemId: l.itemId, itemSku: l.itemSku })));
+  const initial = blankDoc(type, {
+    ...defaults,
+    company: info ? { id: companyId, name: info.name, address: info.address, trn: info.trn, phone: info.phone } : null,
+    contactId: deal?.contactId ?? info?.contacts[0]?.id ?? null,
+    ownerId: deal?.ownerId ?? defaults.ownerId,
+    deal: deal ? { id: deal.id, title: deal.title, kind: "product", companyId, companyName: info?.name ?? "", projectNumber: null } : null,
+    lines: lines.length ? lines : [blankLine(1, { lineKind: access.trader ? "product" : "service" })],
+  });
+  const props = await editorProps(access, { base, initial, searchParams: sp });
+  // the deal's owner may not be one of the people who sign quotes
+  if (!props.people.some((p) => p.id === props.initial.ownerId)) props.initial.ownerId = defaults.ownerId ?? null;
+  return <DocEditor {...props} />;
 }

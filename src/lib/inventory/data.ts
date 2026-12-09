@@ -6,31 +6,6 @@ import { inventory1310 } from "./start";
 
 const I = schema.items;
 
-/** The Inventory overview figures: items by kind and tracking, stock value, and the stock settings. */
-export async function inventoryOverview(orgId: number) {
-  const [[n], [s]] = await Promise.all([
-    db
-      .select({
-        active: sql<number>`count(*) FILTER (WHERE ${I.isActive})::int`,
-        goods: sql<number>`count(*) FILTER (WHERE ${I.isActive} AND ${I.kind} = 'goods')::int`,
-        tracked: sql<number>`count(*) FILTER (WHERE ${I.isActive} AND ${I.trackStock})::int`,
-        serials: sql<number>`count(*) FILTER (WHERE ${I.isActive} AND ${I.trackSerials})::int`,
-        services: sql<number>`count(*) FILTER (WHERE ${I.isActive} AND ${I.kind} = 'service')::int`,
-        value: sql<number>`coalesce(sum(${I.stockValue}), 0)::float`,
-        low: sql<number>`count(*) FILTER (WHERE ${I.isActive} AND ${I.trackStock} AND ${I.reorderLevel} IS NOT NULL AND ${I.onHand} < ${I.reorderLevel})::int`,
-        short: sql<number>`count(*) FILTER (WHERE ${I.trackStock} AND ${I.onHand} < 0)::int`,
-        categories: sql<number>`(SELECT count(*)::int FROM ${schema.itemCategories} WHERE ${schema.itemCategories.organizationId} = ${orgId})`,
-      })
-      .from(I)
-      .where(eq(I.organizationId, orgId)),
-    db
-      .select({ stockStart: schema.accountingSettings.stockStart, negativeStock: schema.accountingSettings.negativeStock, invoiceItemsOnly: schema.accountingSettings.invoiceItemsOnly })
-      .from(schema.accountingSettings)
-      .where(eq(schema.accountingSettings.organizationId, orgId)),
-  ]);
-  return { ...n, stockStart: s?.stockStart ?? null, negativeStock: s?.negativeStock ?? ("allow" as const), invoiceItemsOnly: !!s?.invoiceItemsOnly };
-}
-
 /* ---------- stock on hand ---------- */
 
 export type StockRow = {
@@ -67,7 +42,7 @@ export async function stockOnHand(orgId: number): Promise<StockRow[]> {
     LEFT JOIN (
       SELECT item_id, sum(uncosted_qty) AS qty FROM stock_moves WHERE organization_id = ${orgId} AND uncosted_qty > 0 GROUP BY item_id
     ) u ON u.item_id = i.id
-    WHERE i.organization_id = ${orgId} AND ((i.track_stock AND i.is_active) OR i.on_hand <> 0)
+    WHERE i.organization_id = ${orgId} AND ((i.track_stock AND i.is_active AND NOT i.one_off) OR i.on_hand <> 0)
     ORDER BY lower(i.name)`);
   return res.rows;
 }
@@ -132,7 +107,7 @@ export async function docRefs(orgId: number, refs: readonly { sourceType: string
         .select({ id: schema.stockAdjustments.id, number: schema.stockAdjustments.number, reason: schema.stockAdjustments.reason })
         .from(schema.stockAdjustments)
         .where(and(eq(schema.stockAdjustments.organizationId, orgId), inArray(schema.stockAdjustments.id, adjs)))
-        .then((rows) => rows.forEach((r) => out.set(refKey("stock_adjustment", r.id), { number: r.number, href: `/inventory/adjustments/${r.id}`, party: r.reason || null }))),
+        .then((rows) => rows.forEach((r) => out.set(refKey("stock_adjustment", r.id), { number: r.number, href: `/accounts/stock/adjustments/${r.id}`, party: r.reason || null }))),
     );
   await Promise.all(jobs);
   return out;
@@ -185,6 +160,8 @@ export async function searchSerials(orgId: number, q: string) {
 
 /* ---------- adjustments ---------- */
 
+export const ADJUSTMENT_KIND: Record<string, string> = { opening: "Opening count", count: "Stock count", write_off: "Write-off", project: "Used on a project" };
+
 export async function listAdjustments(orgId: number) {
   const A = schema.stockAdjustments;
   return db
@@ -208,7 +185,7 @@ export async function listAdjustments(orgId: number) {
 export async function getAdjustment(orgId: number, id: number) {
   const A = schema.stockAdjustments;
   const L = schema.stockAdjustmentLines;
-  const [a] = await db.select({ adj: A, by: schema.users.name }).from(A).leftJoin(schema.users, eq(schema.users.id, A.createdBy)).where(and(eq(A.organizationId, orgId), eq(A.id, id)));
+  const [a] = await db.select({ adj: A, by: schema.users.name, project: schema.projects.number }).from(A).leftJoin(schema.users, eq(schema.users.id, A.createdBy)).leftJoin(schema.projects, eq(schema.projects.dealId, A.dealId)).where(and(eq(A.organizationId, orgId), eq(A.id, id)));
   if (!a) return null;
   const [lines, moves] = await Promise.all([
     db
@@ -225,6 +202,7 @@ export async function getAdjustment(orgId: number, id: number) {
   return {
     ...a.adj,
     by: a.by,
+    project: a.project,
     lines: lines.map((l) => {
       const moved = moves.filter((m) => m.sourceLineId === l.line.id && m.kind !== "void");
       return { ...l.line, sku: l.sku, name: l.name, unit: l.unit, value: Math.round(moved.reduce((s, m) => s + m.value, 0) * 100) / 100 };
@@ -237,7 +215,7 @@ export async function getAdjustment(orgId: number, id: number) {
 /** What the Start stock form needs: the books' dates, what the old Inventory account (1310) holds today, the opening count. */
 export async function stockStartInfo(orgId: number) {
   const [s] = await db
-    .select({ stockStart: schema.accountingSettings.stockStart, cutover: schema.accountingSettings.cutoverDate, lockDate: schema.accountingSettings.lockDate })
+    .select({ stockStart: schema.accountingSettings.stockStart, cutover: schema.accountingSettings.cutoverDate, lockDate: schema.accountingSettings.lockDate, negativeStock: schema.accountingSettings.negativeStock })
     .from(schema.accountingSettings)
     .where(eq(schema.accountingSettings.organizationId, orgId));
   const [balance1310, [opening]] = await Promise.all([
@@ -247,7 +225,7 @@ export async function stockStartInfo(orgId: number) {
       .from(schema.stockAdjustments)
       .where(and(eq(schema.stockAdjustments.organizationId, orgId), eq(schema.stockAdjustments.kind, "opening"), eq(schema.stockAdjustments.status, "posted"))),
   ]);
-  return { stockStart: s?.stockStart ?? null, cutover: s?.cutover ?? null, lockDate: s?.lockDate ?? null, balance1310, opening: opening ?? null };
+  return { stockStart: s?.stockStart ?? null, cutover: s?.cutover ?? null, lockDate: s?.lockDate ?? null, negativeStock: s?.negativeStock ?? ("allow" as const), balance1310, opening: opening ?? null };
 }
 
 /** Items the stock forms offer (stock-tracked, active), with what they cost. */
@@ -255,7 +233,7 @@ export async function stockItemOptions(orgId: number) {
   return db
     .select({ id: I.id, sku: I.sku, name: I.name, unit: I.unit, trackSerials: I.trackSerials, onHand: I.onHand, avgCost: I.avgCost, purchasePrice: I.purchasePrice })
     .from(I)
-    .where(and(eq(I.organizationId, orgId), eq(I.trackStock, true), eq(I.isActive, true)))
+    .where(and(eq(I.organizationId, orgId), eq(I.trackStock, true), eq(I.isActive, true), sql`(NOT ${I.oneOff} OR ${I.onHand} <> 0)`))
     .orderBy(sql`lower(${I.name})`);
 }
 
@@ -274,16 +252,18 @@ export interface LineStock {
   /** Average cost of what is in stock, and the last purchase price: for the margin a finance form shows (null when unknown). */
   avgCost?: number | null;
   purchasePrice?: number | null;
+  /** A product typed by hand: sold before it is bought, so "too few in stock" says nothing. */
+  oneOff?: boolean;
 }
 
 export async function lineStockOf(orgId: number, ids: readonly (number | null | undefined)[]): Promise<Map<number, LineStock>> {
   const want = [...new Set(ids.filter((i): i is number => !!i))];
   if (!want.length) return new Map();
   const rows = await db
-    .select({ id: I.id, trackStock: I.trackStock, trackSerials: I.trackSerials, onHand: I.onHand, unit: I.unit, avgCost: I.avgCost, purchasePrice: I.purchasePrice })
+    .select({ id: I.id, trackStock: I.trackStock, trackSerials: I.trackSerials, onHand: I.onHand, unit: I.unit, avgCost: I.avgCost, purchasePrice: I.purchasePrice, oneOff: I.oneOff })
     .from(I)
     .where(and(eq(I.organizationId, orgId), inArray(I.id, want)));
-  return new Map(rows.map((r) => [r.id, { trackStock: r.trackStock, trackSerials: r.trackSerials, onHand: r.onHand, unit: r.unit, avgCost: r.avgCost, purchasePrice: r.purchasePrice }]));
+  return new Map(rows.map((r) => [r.id, { trackStock: r.trackStock, trackSerials: r.trackSerials, onHand: r.onHand, unit: r.unit, avgCost: r.avgCost, purchasePrice: r.purchasePrice, oneOff: r.oneOff }]));
 }
 
 /** A document line that moved item stock, for a credit or debit note: whether it keeps serials, and which can still go back. */

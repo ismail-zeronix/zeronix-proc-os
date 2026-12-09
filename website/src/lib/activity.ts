@@ -76,12 +76,15 @@ export function newCartId() {
   local()?.setItem(CART_ID, randomId());
   contact = { email: "", name: "", phone: "" };
   noReminders = undefined;
+  asked = false;
   stage = "cart";
 }
 
 let contact = { email: "", name: "", phone: "" };
 /** The checkout's "No reminder emails about this cart" box (undefined = not touched). */
 let noReminders: boolean | undefined;
+/** They asked for a sign-in code at the checkout. */
+let asked = false;
 let stage: "cart" | "checkout" = "cart";
 let timer = 0;
 
@@ -92,6 +95,12 @@ export function cartContact(p: Partial<typeof contact>, now = false) {
   if (JSON.stringify(next) === JSON.stringify(contact)) return;
   contact = next;
   scheduleSync(now ? 0 : 1500);
+}
+
+/** A sign-in code was asked for: the cart goes to the shop at once, so sales can help while they are still here. */
+export function cartAsked() {
+  asked = true;
+  scheduleSync(0);
 }
 
 export function cartNoReminders(v: boolean) {
@@ -127,6 +136,7 @@ function sendCart() {
     stage,
     ...contact,
     ...(noReminders === undefined ? {} : { noReminders }),
+    ...(asked ? { asked } : {}),
     sid: session().sid,
     visitor: /^[a-z0-9-]{8,40}$/i.test(visitor) ? visitor : "",
     landing: first?.path ?? "",

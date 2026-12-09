@@ -24,7 +24,7 @@ export const INDUSTRIES = [
     label: "IT and electronics trading",
     hint: "Laptops, networking, printers and their accessories, often with serial numbers",
     businessType: "trader",
-    apps: [...BASE, "inventory"],
+    apps: BASE,
     categories: STARTER_CATEGORIES.trader,
   },
   {
@@ -32,7 +32,7 @@ export const INDUSTRIES = [
     label: "General trading",
     hint: "Buying and selling goods from stock",
     businessType: "trader",
-    apps: [...BASE, "inventory"],
+    apps: BASE,
     categories: [
       { name: "Products", kind: "goods", trackStock: true },
       { name: "Spare parts", kind: "goods", trackStock: true },
@@ -45,7 +45,7 @@ export const INDUSTRIES = [
     label: "Contracting and fit-out",
     hint: "Projects priced as a BOQ, with materials from stock and labour",
     businessType: "trader",
-    apps: [...BASE, "projects", "inventory"],
+    apps: [...BASE, "projects"],
     categories: [
       { name: "Materials", kind: "goods", trackStock: true },
       { name: "Electrical", kind: "goods", trackStock: true },

@@ -17,6 +17,20 @@ export const PAYMENT_LABEL: Record<PaymentMethod, string> = {
   bank: "Bank transfer",
 };
 
+/** How an order is paid, in words: an export order is always paid at the cargo agent, after they inspect the goods. */
+export const EXPORT_PAYMENT_LABEL = "Pay after inspection at the cargo agent in Dubai";
+export const paymentLabel = (o: { delivery: string; payment: PaymentMethod }) => (o.delivery === "export" ? EXPORT_PAYMENT_LABEL : PAYMENT_LABEL[o.payment]);
+
+/**
+ * How long a customer stays signed in: SESSION_IDLE_DAYS since their last visit, SESSION_MAX_DAYS in all. The account
+ * holds no cards or passwords, so this is long; a session can be ended at once in Website › Customers.
+ */
+export const SESSION_IDLE_DAYS = 90;
+export const SESSION_MAX_DAYS = 365;
+export function sessionOpen(s: { createdAt: Date; lastSeenAt: Date; endedAt: Date | null }, now = Date.now()): boolean {
+  return !s.endedAt && now - s.lastSeenAt.getTime() < SESSION_IDLE_DAYS * 86400_000 && now - s.createdAt.getTime() < SESSION_MAX_DAYS * 86400_000;
+}
+
 export const ORDER_STATUSES = ["new", "confirmed", "paid", "shipped", "delivered", "cancelled"] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
@@ -82,8 +96,9 @@ export function emirateDelivery(rules: DeliveryRules | undefined, emirate = ""):
 }
 
 /** The delivery charge for an order, "25.00" (incl. VAT). `goods` is the cart total incl. VAT. */
-export function deliveryFee(rules: DeliveryRules | undefined, goods: number | string, delivery: "delivery" | "pickup", emirate = ""): string {
-  if (delivery === "pickup") return "0.00";
+export function deliveryFee(rules: DeliveryRules | undefined, goods: number | string, delivery: "delivery" | "pickup" | "export", emirate = ""): string {
+  // handing an export order to the buyer's cargo agent in Dubai is free; the freight is between them and the agent
+  if (delivery !== "delivery") return "0.00";
   const e = emirateDelivery(rules, emirate);
   if (e.freeAbove > 0 && Number(goods) >= e.freeAbove) return "0.00";
   return e.fee.toFixed(2);
@@ -126,14 +141,16 @@ export interface SalesLine {
  * rule, lib/quotation.ts totals). Each unit price is the VAT-inclusive price / 1.05 to the fils; the delivery charge is
  * its own line. Rounding can leave the Sales total a few fils off the web total, so a line with quantity 1 (delivery
  * first) is nudged by a few fils until both totals agree. `diff` is what is still off (0 in all but odd cases).
+ * An export order (`vatRate` 0) is priced without VAT already, so its lines go in as they are.
  */
 export function salesLinesForWebOrder(
   items: Pick<OrderLine, "name" | "mpn" | "qty" | "unitPrice">[],
   deliveryFee: string | number,
   webTotal: string | number,
   totalOf: (lines: { qty: number; unitPrice: number }[]) => number,
+  vatRate = VAT_RATE,
 ): { lines: SalesLine[]; total: number; diff: number } {
-  const net = (incl: string | number) => Math.round((Number(incl) * 100) / (1 + VAT_RATE)) / 100;
+  const net = (incl: string | number) => Math.round((Number(incl) * 100) / (1 + vatRate)) / 100;
   const lines: SalesLine[] = items.map((i) => ({ description: i.mpn ? `${i.name} (part no. ${i.mpn})` : i.name, qty: i.qty, unitPriceAed: net(i.unitPrice) }));
   if (Number(deliveryFee) > 0) lines.push({ description: "Delivery", qty: 1, unitPriceAed: net(deliveryFee) });
   const target = Math.round(Number(webTotal) * 100);
@@ -181,10 +198,16 @@ export interface OrderLine {
   unitPrice: string;
 }
 
+/** The VAT in a web order's prices: none for an export order. */
+export const orderVatRate = (delivery: string) => (delivery === "export" ? 0 : VAT_RATE);
+
+/** The lines at export prices: the 5% VAT taken out of each unit price, to the fils (website lib/price.ts does the same). */
+export const exportLines = <L extends { unitPrice: string }>(lines: L[]): L[] => lines.map((l) => ({ ...l, unitPrice: (Math.round((Number(l.unitPrice) * 100) / (1 + VAT_RATE)) / 100).toFixed(2) }));
+
 /** Total with VAT, the VAT inside it and the amount before VAT, all as "1234.56". */
-export function orderTotals(lines: Pick<OrderLine, "qty" | "unitPrice">[]): { subtotal: string; vat: string; total: string } {
+export function orderTotals(lines: Pick<OrderLine, "qty" | "unitPrice">[], vatRate = VAT_RATE): { subtotal: string; vat: string; total: string } {
   const totalFils = lines.reduce((s, l) => s + Math.round(Number(l.unitPrice) * 100) * l.qty, 0);
-  const vatFils = Math.round(totalFils - totalFils / (1 + VAT_RATE));
+  const vatFils = Math.round(totalFils - totalFils / (1 + vatRate));
   return { subtotal: ((totalFils - vatFils) / 100).toFixed(2), vat: (vatFils / 100).toFixed(2), total: (totalFils / 100).toFixed(2) };
 }
 
@@ -207,6 +230,16 @@ export const savedAddressSchema = z.object({
   isDefault: z.boolean(),
 });
 export type SavedAddress = z.infer<typeof savedAddressSchema>;
+
+/** Countries an export order cannot go to: home, and the two we do not sell to (website lib/export-markets.ts). */
+const NO_EXPORT = ["AE", "IR", "SY"];
+
+/** The checkout's address: a UAE one, or for an export order the country, the city (`area`) and the cargo agent in Dubai. */
+export const orderAddressSchema = addressSchema.extend({
+  country: z.string().regex(/^[A-Z]{2}$/, "Please choose your country").optional(),
+  agent: z.object({ name: text(120), phone: text(40), address: text(300) }).optional(),
+});
+export type OrderAddress = { emirate: string; area: string; street: string; country?: string; agent?: { name: string; phone: string; address: string } };
 
 /** Where the shopper was at checkout, if they agreed to share it (browser location). */
 export const locationSchema = z.object({
@@ -242,8 +275,8 @@ export const checkoutSchema = z
     phone: text(40).refine(phoneOk, "Please enter a phone number we can call"),
     company: text(160),
     trn: text(20).refine(trnOk, "A UAE TRN has 15 digits and starts with 100"),
-    delivery: z.enum(["delivery", "pickup"]),
-    address: addressSchema,
+    delivery: z.enum(["delivery", "pickup", "export"]),
+    address: orderAddressSchema,
     payment: z.enum(PAYMENT_METHODS),
     notes: text(1000),
     /** Kept for older pages still open: the checkout no longer asks for the shopper's location (2026-12-03). */
@@ -252,7 +285,9 @@ export const checkoutSchema = z
     cartKey: z.string().regex(/^[a-z0-9-]{8,40}$/i).optional(),
     offer: z.string().max(80).optional(),
   })
-  .refine((v) => v.delivery === "pickup" || (v.address.emirate && v.address.area.length >= 2 && v.address.street.length >= 3), { message: "Please fill in the delivery address", path: ["address"] });
+  .refine((v) => v.delivery !== "export" || (v.address.country && !NO_EXPORT.includes(v.address.country)), { message: "We cannot take an online order for that country. Please contact us.", path: ["address"] })
+  .refine((v) => v.delivery !== "export" || v.address.area.length >= 2, { message: "Please enter your city", path: ["address"] })
+  .refine((v) => v.delivery !== "delivery" || (v.address.emirate && v.address.area.length >= 2 && v.address.street.length >= 3), { message: "Please fill in the delivery address", path: ["address"] });
 export type CheckoutInput = z.infer<typeof checkoutSchema>;
 
 /** "WEB-00012". */

@@ -6,6 +6,7 @@
     "dev": "next dev -p 3100",
     "build": "next build",
     "start": "next start -p 3100",
+    "check:entry-layout": "node scripts/check-entry-layout.mjs",
     "lint": "eslint",
     "worker": "tsx src/worker/standalone.ts",
     "db:generate": "drizzle-kit generate",

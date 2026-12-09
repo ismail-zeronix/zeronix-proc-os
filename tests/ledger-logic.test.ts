@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { asAdmin } from "./as-admin";
 import { partyNeededFor } from "@/lib/ledger/journal";
 import { closingStockLines, purchaseTaxCode } from "@/lib/ledger/rules";
 
@@ -172,7 +173,7 @@ describe.skipIf(!live)("goods, services and the opening balances through the rea
     const o = await order();
     await invoice(o, day(2));
     const b = await bill(500, { orderId: o, date: day(1) });
-    const m = await moved(["inventory", "cogs", "ap"], () => P.voidBill(b.id, "Entered by mistake"));
+    const m = await moved(["inventory", "cogs", "ap"], () => asAdmin(cookieValue, () => P.voidBill(b.id, "Entered by mistake")));
     expect(m).toEqual({ inventory: 0, cogs: -500, ap: 500 });
   });
 
@@ -191,11 +192,11 @@ describe.skipIf(!live)("goods, services and the opening balances through the rea
     const o = await order();
     await bill(600, { orderId: o, date: day(4) });
     const inv = await invoice(o, day(3));
-    expect(await moved(["inventory", "cogs", "ar"], () => A.cancelInvoice(inv, "Customer returned the goods", { goodsBack: true }))).toEqual({ inventory: 600, cogs: -600, ar: -2100 });
+    expect(await moved(["inventory", "cogs", "ar"], () => asAdmin(cookieValue, () => A.cancelInvoice(inv, "Customer returned the goods", { goodsBack: true })))).toEqual({ inventory: 600, cogs: -600, ar: -2100 });
     const o2 = await order();
     await bill(350, { orderId: o2, date: day(4) });
     const inv2 = await invoice(o2, day(3));
-    expect(await moved(["inventory", "cogs", "ar"], () => A.cancelInvoice(inv2, "Goodwill, customer keeps them", { goodsBack: false }))).toEqual({ inventory: 0, cogs: 0, ar: -2100 });
+    expect(await moved(["inventory", "cogs", "ar"], () => asAdmin(cookieValue, () => A.cancelInvoice(inv2, "Goodwill, customer keeps them", { goodsBack: false })))).toEqual({ inventory: 0, cogs: 0, ar: -2100 });
     // issued again: the cost that stayed is not counted twice
     expect(await moved(["inventory", "cogs"], () => invoice(o2, day(1)))).toEqual({ inventory: 0, cogs: 0 });
   });
@@ -242,17 +243,17 @@ describe.skipIf(!live)("goods, services and the opening balances through the rea
     const frozen = /opening balances are already posted/;
     await expect(A.createOpeningInvoice({ companyId, number: `${tag}-OLD2`, issueDate: old, termsDays: 0, total: 50 })).rejects.toThrow(frozen);
     await expect(P.createBill({ kind: "opening", supplierId, billDate: old, termsDays: 0, category: "cogs", lines: [{ description: "x", qty: 1, unitCost: 5 }], vatPct: 0 })).rejects.toThrow(frozen);
-    await expect(A.cancelInvoice(spare.id, "Too late")).rejects.toThrow(frozen);
-    await expect(P.voidBill(oldBill.id, "Too late")).rejects.toThrow(frozen);
-    await expect(A.voidPayment(earlyPay.id, "Too late")).rejects.toThrow(/before the ledger starts/);
+    await expect(asAdmin(cookieValue, () => A.cancelInvoice(spare.id, "Too late"))).rejects.toThrow(frozen);
+    await expect(asAdmin(cookieValue, () => P.voidBill(oldBill.id, "Too late"))).rejects.toThrow(frozen);
+    await expect(asAdmin(cookieValue, () => A.voidPayment(earlyPay.id, "Too late"))).rejects.toThrow(/before the ledger starts/);
     await expect(A.recordPayment(inv.id, { paidOn: day(45), amount: 10, method: "cash" })).rejects.toThrow(/before the ledger starts/);
     await expect(bill(10, { date: day(45) })).rejects.toThrow(/before the ledger starts/);
     // a payment in the ledger's time is fine
     await A.recordPayment(inv.id, { paidOn: day(1), amount: 10, method: "cash" });
     // reversing the opening entry opens them up again
     await L.reverseJournal(posted.id, { reason: "Wrong file" });
-    await A.voidPayment(earlyPay.id, "Now allowed");
-    await P.voidBill(oldBill.id, "Now allowed");
+    await asAdmin(cookieValue, () => A.voidPayment(earlyPay.id, "Now allowed"));
+    await asAdmin(cookieValue, () => P.voidBill(oldBill.id, "Now allowed"));
   });
 
   it("lets the cut-over move only when nothing live hangs on it", async () => {
@@ -274,7 +275,7 @@ describe.skipIf(!live)("goods, services and the opening balances through the rea
     await db.update(schema.accountingSettings).set({ cutoverDate: null }).where(D.eq(schema.accountingSettings.organizationId, orgId));
     const inv = await A.createOpeningInvoice({ companyId: c, number: `${tag}-GONE`, issueDate: day(50), termsDays: 0, total: 400 });
     await A.createOpeningInvoice({ companyId: c, number: `${tag}-STAYS`, issueDate: day(50), termsDays: 0, total: 150 });
-    await A.cancelInvoice(inv.id, "Entered by mistake");
+    await asAdmin(cookieValue, () => A.cancelInvoice(inv.id, "Entered by mistake"));
     const s = await AD.statement(c, day(60), today);
     expect(s?.closing).toBe(150);
     expect(s?.lines.map((l) => l.number)).toEqual([`${tag}-STAYS`]);

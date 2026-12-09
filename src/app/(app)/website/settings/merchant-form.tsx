@@ -128,6 +128,17 @@ export function MerchantForm({
         {check ? ` Last check ${when(check.at)}: ${check.included} products in the feed, ${check.skipped.length} left out, ${check.warnings.length} to improve.` : " Not checked yet."}
       </p>
 
+      <div className="grid gap-1.5 rounded-md border p-3 sm:grid-cols-[auto_1fr] sm:items-center sm:gap-x-3">
+        <label className="flex items-center gap-2 font-medium">
+          Send at most
+          <Input type="number" min={0} max={150000} step={1} value={f.maxItems || ""} placeholder="All" disabled={!canEdit} aria-label="Most products sent to Google" onChange={(e) => patch({ maxItems: Math.max(0, Math.min(150000, Math.floor(Number(e.target.value) || 0))) })} className="h-8 w-24" />
+          products
+        </label>
+        <p className="text-xs text-muted-foreground">
+          Empty = all. Use it when Merchant Center says &quot;Over capacity&quot;: enter the product limit your account shows, and the best products go first (in stock, fewest warnings, most pictures). Raise it when Google grants more.
+        </p>
+      </div>
+
       {check && (
         <div className="grid gap-1.5">
           <IssueList title="To improve" list={check.warnings} tone="warn" />

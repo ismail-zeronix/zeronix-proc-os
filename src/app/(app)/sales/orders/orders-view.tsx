@@ -1,6 +1,8 @@
 import { eq, inArray } from "drizzle-orm";
+import { FilePlus2 } from "lucide-react";
 import Link from "next/link";
 import { DataTable } from "@/components/data-table";
+import { Drafts } from "@/components/doc-editor/drafts";
 import { ExportActions } from "@/components/list-actions";
 import { ListPager, SortHead } from "@/components/list-controls";
 import { LIST_PAGE } from "@/components/list-page";
@@ -8,6 +10,7 @@ import { IssueInvoiceDialog } from "@/components/order-ui";
 import { InvoiceStateBadge, OrderStatusBadge } from "@/components/order-bits";
 import { PageToolbar } from "@/components/page-toolbar";
 import { Segmented } from "@/components/segmented";
+import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/user-avatar";
 import { db, schema } from "@/db";
 import { nextInvoiceNumber } from "@/lib/accounts-data";
@@ -29,7 +32,7 @@ const VIEWS = [
 ] as const;
 
 /**
- * Sales orders made from accepted quotes: what to invoice and what customers still owe. On "To invoice" the accounts team
+ * Sales orders: what to invoice and what customers still owe. On "To invoice" the accounts team
  * issues the tax invoice straight from the list (oldest first: by delivery date, or order date when not delivered).
  */
 export async function OrdersView({ access, base, searchParams }: { access: Access; base: SalesBase; searchParams: Record<string, string | string[] | undefined> }) {
@@ -60,7 +63,7 @@ export async function OrdersView({ access, base, searchParams }: { access: Acces
 
   return (
     <div className={LIST_PAGE}>
-      <PageToolbar title="Sales orders" meta={`${rows.length} shown${invoicing ? ` · next invoice ${nextNumber}` : " · make a sales order from an accepted quote"}`}>
+      <PageToolbar title="Sales orders" meta={`${rows.length} shown${invoicing ? ` · next invoice ${nextNumber}` : ""}`}>
         <Segmented
           items={VIEWS.map((x) => ({
             href: x.key === "all" ? `${base}/orders` : `${base}/orders?view=${x.key}`,
@@ -69,6 +72,10 @@ export async function OrdersView({ access, base, searchParams }: { access: Acces
             active: view.key === x.key,
           }))}
         />
+        <Drafts access={access} type="order" base={base} />
+        <Button size="sm" nativeButton={false} render={<Link href={`${base}/orders/new`} />}>
+          <FilePlus2 /> New sales order
+        </Button>
       </PageToolbar>
       <DataTable
         noun="sales order"
@@ -77,7 +84,7 @@ export async function OrdersView({ access, base, searchParams }: { access: Acces
         selectable={access.finance}
         actions={<ExportActions list="orders" />}
         pager={<ListPager path={path} sp={searchParams} list={list} total={rows.length} />}
-        empty={!all.length ? "No sales orders yet. Open an accepted quote and press Convert to sales order." : toInvoice ? "Nothing to invoice. Confirmed sales orders show here until their invoice is issued." : "Nothing in this view."}
+        empty={!all.length ? "No sales orders yet. Press New sales order, or open a quote and press Convert to sales order." : toInvoice ? "Nothing to invoice. Confirmed sales orders show here until their invoice is issued." : "Nothing in this view."}
         columns={[
           { label: head("Sales order", "date") },
           { label: head("Customer", "customer") },

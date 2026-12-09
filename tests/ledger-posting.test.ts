@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { asAdmin } from "./as-admin";
 import { journalProblem } from "@/lib/ledger/journal";
 import { buildOpening, parseAmount, parseTrialBalance, suggestAccount } from "@/lib/ledger/opening";
 import { billCostAccount, billLines, cogsLines, creditNoteLines, expenseLines, invoiceLines, receiptLines, supplierPaymentLines } from "@/lib/ledger/rules";
@@ -463,9 +464,9 @@ describe.skipIf(!live)("Accounts actions post as they save (throwaway organisati
     expect(await entryFor("bill", b.id)).toMatchObject({ rev: null });
     const p = await P.recordSupplierPayment(b.id, { paidOn: today, amount: 1050, method: "cash" });
     expect(await entryFor("supplier_payment", p.id)).toMatchObject({ rev: null });
-    await P.voidSupplierPayment(p.id, "test void");
+    await asAdmin(cookieValue, () => P.voidSupplierPayment(p.id, "test void"));
     expect((await entryFor("supplier_payment", p.id))?.rev).toBeTruthy();
-    await P.voidBill(b.id, "test void");
+    await asAdmin(cookieValue, () => P.voidBill(b.id, "test void"));
     expect((await entryFor("bill", b.id))?.rev).toBeTruthy();
     const e = await P.createExpense({ paidOn: today, category: "transport", paidTo: `${tag} ENOC`, description: "Fuel", amount: 100, vatPct: 5, method: "cash" });
     expect(await entryFor("expense", e.id)).toMatchObject({ rev: null });
@@ -484,7 +485,7 @@ describe.skipIf(!live)("Accounts actions post as they save (throwaway organisati
     expect(await entryFor("invoice", inv.id)).toBeNull();
     const pay = await A.recordPayment(inv.id, { paidOn: today, amount: 200, method: "bank", reference: "FT1" });
     expect(await entryFor("receipt", pay.id)).toMatchObject({ rev: null });
-    await A.voidPayment(pay.id, "test void");
+    await asAdmin(cookieValue, () => A.voidPayment(pay.id, "test void"));
     expect((await entryFor("receipt", pay.id))?.rev).toBeTruthy();
   });
 });

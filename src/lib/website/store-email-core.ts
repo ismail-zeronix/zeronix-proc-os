@@ -1,3 +1,6 @@
+import { countryName } from "@/lib/countries";
+import { EXPORT_PAYMENT_LABEL } from "./store-core";
+
 /**
  * Shop emails in the zeronixtech.com look (pure, no server code, tested in tests/website-store-email.test.ts).
  * One layout for every transaction: a green header bar with the logo, a white card, an optional code box, item table,
@@ -134,8 +137,8 @@ export interface MailOrder {
   email: string;
   phone: string;
   company: string;
-  delivery: "delivery" | "pickup";
-  address: { emirate: string; area: string; street: string };
+  delivery: "delivery" | "pickup" | "export";
+  address: { emirate: string; area: string; street: string; country?: string; agent?: { name: string; phone: string; address: string } };
   payment: "request" | "cod" | "bank" | "card";
   notes: string;
   items: { name: string; mpn: string; qty: number; unitPrice: string }[];
@@ -153,17 +156,40 @@ const PAYMENT: Record<MailOrder["payment"], string> = {
   card: "Paid online by card",
 };
 
-const where = (o: MailOrder) => (o.delivery === "pickup" ? "Collect from our office" : [o.address.street, o.address.area, o.address.emirate].filter(Boolean).join(", "));
+const agentText = (o: MailOrder) => {
+  const a = o.address.agent;
+  return a && (a.name || a.phone || a.address) ? [a.name, a.phone, a.address].filter(Boolean).join("\n") : "To be confirmed";
+};
+const payment = (o: MailOrder) => (o.delivery === "export" ? EXPORT_PAYMENT_LABEL : PAYMENT[o.payment]);
+
+/** Where the goods go, as label / value rows: one row, or for export the destination and the cargo agent in Dubai. */
+function whereFacts(o: MailOrder): { label: string; value: string }[] {
+  if (o.delivery === "pickup") return [{ label: "Collection", value: "Collect from our office" }];
+  if (o.delivery === "export")
+    return [
+      { label: "Destination", value: [o.address.area, countryName(o.address.country ?? "")].filter(Boolean).join(", ") },
+      { label: "Your cargo agent in Dubai", value: agentText(o) },
+    ];
+  return [{ label: "Delivery to", value: [o.address.street, o.address.area, o.address.emirate].filter(Boolean).join(", ") }];
+}
+
+/** An export order is sold without VAT, which holds only with proof that the goods left the UAE in time. */
+const EXPORT_PAPERS = { title: "Export papers", body: "Your order is sold without UAE VAT because it leaves the country. Please ship it within 90 days and send us a copy of the export papers from your cargo agent (customs and shipping documents)." };
 
 function orderLines(o: MailOrder): Pick<EmailParts, "items" | "totals"> {
   return {
     items: [
       ...o.items.map((l) => ({ name: l.name, detail: `${l.qty} × ${aedText(l.unitPrice)}${l.mpn ? ` · ${l.mpn}` : ""}`, amount: aedText(Number(l.unitPrice) * l.qty) })),
       ...(o.delivery === "delivery" ? [{ name: "Delivery", amount: Number(o.deliveryFee) ? aedText(o.deliveryFee) : "Free" }] : []),
+      ...(o.delivery === "export" ? [{ name: "Delivery to your cargo agent in Dubai", amount: "Free" }] : []),
     ],
     totals: [
-      { label: "Total before VAT", value: aedText(o.subtotal) },
-      { label: "VAT 5%", value: aedText(o.vat) },
+      ...(o.delivery === "export"
+        ? [{ label: "VAT 0% (export)", value: aedText(0) }]
+        : [
+            { label: "Total before VAT", value: aedText(o.subtotal) },
+            { label: "VAT 5%", value: aedText(o.vat) },
+          ]),
       { label: "Total", value: aedText(o.total), strong: true },
     ],
   };
@@ -188,11 +214,15 @@ export function loginCodeEmail(code: string, siteUrl: string) {
 /** The customer's confirmation when the order is placed (or, for a card order, when the payment comes in). */
 export function orderPlacedEmail(o: MailOrder, store: { bankDetails: string; deliveryNote: string }, siteUrl: string) {
   const paid = o.payment === "card";
-  const payNote =
-    o.payment === "bank" && store.bankDetails
+  const abroad = o.delivery === "export";
+  const payNote = abroad
+    ? EXPORT_PAPERS
+    : o.payment === "bank" && store.bankDetails
       ? { title: `Please pay by bank transfer, with ${o.number} as the reference`, body: store.bankDetails }
       : undefined;
-  const payLine = paid ? "We have received your payment. Thank you." : o.payment === "cod" ? "You pay on delivery, by cash or card." : o.payment === "request" ? "We will confirm your order and send you a payment link or invoice." : "";
+  const payLine = abroad
+    ? "We confirm stock, send you photos of your items on WhatsApp, and deliver them to your cargo agent in Dubai. You pay once they have inspected the goods. Freight from Dubai is between you and your agent."
+    : paid ? "We have received your payment. Thank you." : o.payment === "cod" ? "You pay on delivery, by cash or card." : o.payment === "request" ? "We will confirm your order and send you a payment link or invoice." : "";
   return {
     subject: paid ? `Payment received: Zeronix Tech order ${o.number}` : `Your Zeronix Tech order ${o.number}`,
     ...renderStoreEmail(
@@ -203,8 +233,8 @@ export function orderPlacedEmail(o: MailOrder, store: { bankDetails: string; del
         ...orderLines(o),
         facts: [
           { label: "Order", value: o.number },
-          { label: o.delivery === "pickup" ? "Collection" : "Delivery to", value: where(o) },
-          { label: "Payment", value: PAYMENT[o.payment] },
+          ...whereFacts(o),
+          { label: "Payment", value: payment(o) },
           ...(store.deliveryNote && o.delivery === "delivery" ? [{ label: "When", value: store.deliveryNote }] : []),
         ],
         note: payNote,
@@ -219,7 +249,7 @@ export function orderPlacedEmail(o: MailOrder, store: { bankDetails: string; del
 /** The notice to the team (Website › Settings › Store › notify email). */
 export function staffOrderEmail(o: MailOrder, siteUrl: string) {
   return {
-    subject: `New web order ${o.number}: ${aedText(o.total)}${o.payment === "card" ? " (paid online)" : ""}`,
+    subject: `New web order ${o.number}: ${aedText(o.total)}${o.payment === "card" ? " (paid online)" : ""}${o.delivery === "export" ? ` (export to ${countryName(o.address.country ?? "")})` : ""}`,
     ...renderStoreEmail(
       {
         preheader: `${o.name}${o.company ? `, ${o.company}` : ""} · ${aedText(o.total)}`,
@@ -229,8 +259,8 @@ export function staffOrderEmail(o: MailOrder, siteUrl: string) {
         facts: [
           { label: "Customer", value: `${o.name}${o.company ? `\n${o.company}` : ""}` },
           { label: "Contact", value: [o.email, o.phone].filter(Boolean).join("\n") },
-          { label: o.delivery === "pickup" ? "Collection" : "Delivery to", value: where(o) },
-          { label: "Payment", value: PAYMENT[o.payment] },
+          ...whereFacts(o),
+          { label: "Payment", value: payment(o) },
           ...(o.notes ? [{ label: "Notes", value: o.notes }] : []),
         ],
         closing: "Open Website › Orders in ZeronixOS to confirm it.",
@@ -270,6 +300,15 @@ export function orderStatusEmail(o: MailOrder, status: MailStatus, store: { bank
       text: `Your order ${o.number} has been cancelled. If you did not expect this, or you already paid, reply to this email and we will sort it out.`,
     },
   };
+  if (o.delivery === "export") {
+    copy.confirmed.text = `Good news: we have checked stock and confirmed your order ${o.number}. Next we send you photos of your items on WhatsApp, then deliver them to your cargo agent in Dubai.`;
+    copy.shipped.text = `Your order ${o.number} is on its way to your cargo agent in Dubai. Please ask them to inspect the goods when they arrive; you pay after that.`;
+    copy.delivered = {
+      subject: `Order ${o.number} is with your cargo agent`,
+      title: "Your order is with your cargo agent",
+      text: `Your order ${o.number} has been handed over to your cargo agent in Dubai. Thank you for buying from Zeronix Tech. Reply to this email if you need help with setup or support.`,
+    };
+  }
   const c = copy[status];
   const owesBank = status === "confirmed" && o.payment === "bank" && store.bankDetails;
   const tracking =
@@ -284,8 +323,8 @@ export function orderStatusEmail(o: MailOrder, status: MailStatus, store: { bank
         title: c.title,
         paragraphs: [`Hello ${o.name},`, c.text],
         ...(status === "cancelled" ? {} : orderLines(o)),
-        facts: [{ label: "Order", value: o.number }, ...tracking, ...(status === "shipped" || status === "confirmed" ? [{ label: pickup ? "Collection" : "Delivery to", value: where(o) }] : [])],
-        note: owesBank ? { title: `Please pay by bank transfer, with ${o.number} as the reference`, body: store.bankDetails } : undefined,
+        facts: [{ label: "Order", value: o.number }, ...tracking, ...(status === "shipped" || status === "confirmed" ? whereFacts(o) : [])],
+        note: o.delivery === "export" && status === "delivered" ? EXPORT_PAPERS : owesBank ? { title: `Please pay by bank transfer, with ${o.number} as the reference`, body: store.bankDetails } : undefined,
         button: status === "shipped" && t.url ? { label: "Track your delivery", href: t.url } : { label: "View your orders", href: `${siteUrl.replace(/\/+$/, "")}/account` },
         closing: "Questions about your order? Reply to this email.",
       },

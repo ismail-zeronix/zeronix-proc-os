@@ -4,6 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect } from "react";
 import { Button } from "@/components/ui/button";
+import { heldEntries, leaveVia } from "@/lib/leave";
 
 const KEY = "portal:trail";
 /** Set just before going back, so the page we land on reloads its data (browser Back shows the cached copy otherwise). */
@@ -45,7 +46,7 @@ export function NavTracker() {
 export function canGoBack(): boolean {
   const nav = (window as { navigation?: { currentEntry?: { index: number } | null; entries(): { url: string | null }[] } }).navigation;
   if (nav?.currentEntry) {
-    const prev = nav.entries()[nav.currentEntry.index - 1]?.url;
+    const prev = nav.entries()[nav.currentEntry.index - 1 - heldEntries()]?.url;
     if (!prev) return false;
     const url = new URL(prev);
     return url.origin === window.location.origin && !skip(url.pathname);
@@ -57,7 +58,7 @@ export function canGoBack(): boolean {
 export function useGoBack(fallback: string) {
   const router = useRouter();
   return useCallback(() => {
-    if (!canGoBack()) return router.push(fallback);
+    if (!canGoBack()) return leaveVia(() => router.push(fallback), fallback);
     try {
       sessionStorage.setItem(REFRESH, "1");
     } catch {}

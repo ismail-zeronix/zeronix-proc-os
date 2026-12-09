@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
+// the alerts need the real tables; the blocks below import the shop with an empty schema
+vi.mock("@/lib/website/checkout-alert", () => ({}));
 
 const { guardSite, siteKeyOk } = await import("@/lib/website/site-key");
 const { allowedApps } = await import("@/lib/apps");

@@ -1,3 +1,4 @@
+import { checkSession } from "@/lib/website/customer-sessions";
 import { guardSite, siteJson } from "@/lib/website/site-key";
 import { addressBook, customerFromToken, customerOrders, getCustomer, updateCustomer } from "@/lib/website/store";
 import { profileSchema } from "@/lib/website/store-core";
@@ -10,9 +11,9 @@ async function who(req: Request) {
 export async function GET(req: Request) {
   const denied = guardSite(req);
   if (denied) return denied;
-  const id = await who(req);
-  const c = id ? await getCustomer(id) : null;
-  if (!c) return siteJson({ error: "Not signed in" }, 401);
+  const s = await checkSession(req.headers.get("x-customer-token"));
+  const c = s.open ? await getCustomer(s.customerId) : null;
+  if (!c) return siteJson({ error: "Not signed in", ended: !s.open && s.ended }, 401);
   const orders = await customerOrders(c.id);
   return siteJson({
     customer: { email: c.email, name: c.name, phone: c.phone, company: c.company, trn: c.trn, address: c.address, addresses: addressBook(c) },

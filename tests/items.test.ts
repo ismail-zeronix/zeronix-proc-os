@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { appsForBusiness, visibleApps } from "@/lib/apps";
+import { allowedApps } from "@/lib/apps";
 import { categoryPath, ICT_BRANDS, ictTree } from "@/lib/ict-catalog";
 import { itemFlags, lineKindOf, parseItemsCsv, partNorm, splitCategoryPath } from "@/lib/items";
 
@@ -57,13 +57,8 @@ describe("item rules (no database)", () => {
     expect(sub("Services", "Repairs")).toMatchObject({ kind: "service", unit: "job" });
   });
 
-  it("gives the Inventory app to traders only, admins included", () => {
-    expect(appsForBusiness(["sales", "inventory"], "trader")).toEqual(["sales", "inventory"]);
-    expect(appsForBusiness(["sales", "inventory"], "services")).toEqual(["sales"]);
-    expect(appsForBusiness(["sales", "inventory"], null)).toEqual(["sales"]);
-    const adminApps = appsForBusiness(["sales", "accounts", "inventory", "admin"], "services");
-    expect(visibleApps({ role: "admin", apps: adminApps }).map((a) => a.key)).not.toContain("inventory");
-    expect(visibleApps({ role: "admin", apps: ["sales", "accounts", "inventory", "admin"] }).map((a) => a.key)).toContain("inventory");
+  it("ignores the old Inventory app in a saved access list: stock is in Accounts", () => {
+    expect(allowedApps({ role: "sales", apps: ["sales", "inventory"] })).toEqual(["sales", "chat"]);
   });
 });
 
@@ -126,7 +121,7 @@ describe.skipIf(!live)("items on documents (needs the test database)", () => {
     const mk = async (name: string, apps: string[] | null, role: "admin" | "sales" = "sales") =>
       (await db.insert(schema.users).values({ name: `${tag}-${name}`, email: `${tag}-${name}@example.test`, passwordHash: "x", role, apps }).returning({ id: schema.users.id }))[0].id;
     seller = await mk("seller", ["crm", "sales"]);
-    accountant = await mk("accountant", ["crm", "sales", "accounts", "inventory"]);
+    accountant = await mk("accountant", ["crm", "sales", "accounts"]);
     admin = await mk("admin", null, "admin");
     userIds = [seller, accountant, admin];
     await db.insert(schema.attendancePunches).values(userIds.map((userId) => ({ userId, day: today })));
@@ -317,14 +312,14 @@ describe.skipIf(!live)("items on documents (needs the test database)", () => {
     await expect(P.createBill({ supplierId: sup.id, supplierRef: `${tag}-B2`, billDate: today, termsDays: 30, category: "cogs", lines: [{ description: "Ghost", qty: 1, unitCost: 1, itemId: 999999999 }] })).rejects.toThrow(/no longer exists/);
   });
 
-  it("an admin sets what the company does; a service provider has no Inventory app", async () => {
+  it("an admin sets what the company does; a service provider has no stock", async () => {
     await as(admin, "admin");
     await Adm.setBusinessType("services");
     const { loadAccess } = await import("@/lib/auth/session");
     // loadAccess is cached per request in Next; in tests each call is fresh
     const acc = await loadAccess();
     expect(acc?.businessType).toBe("services");
-    expect(acc?.apps).not.toContain("inventory");
+    expect(acc?.trader).toBe(false);
     await Adm.setBusinessType("trader");
     await as(seller);
     await expect(Adm.setBusinessType("services")).rejects.toThrow(/Admin access/);

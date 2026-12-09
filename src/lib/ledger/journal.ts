@@ -43,6 +43,8 @@ export const SOURCE_LABELS: Record<string, string> = {
   stock_count: "Closing stock",
   invoice: "Invoice",
   credit_note: "Credit note",
+  debit_note: "Debit note",
+  stock_adjustment: "Stock adjustment",
   receipt: "Payment received",
   bill: "Supplier bill",
   expense: "Expense",
