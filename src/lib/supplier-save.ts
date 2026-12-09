@@ -6,6 +6,7 @@ import { audit } from "@/lib/audit";
 import { isCountryCode } from "@/lib/countries";
 import { CURRENCIES } from "@/lib/fx";
 import { checkPartyPhone, phoneTakenError } from "@/lib/party-phone";
+import { trnProblem } from "@/lib/sales";
 import { SUPPLIER_TYPE_KEYS } from "@/lib/supplier-types";
 import { parseInput, UserError } from "@/lib/user-error";
 
@@ -54,6 +55,8 @@ export type SupplierRecord = Awaited<ReturnType<typeof supplierRecord>>;
 /** Adds (`id` null) or changes a supplier; returns its id. */
 export async function saveSupplierRecord(userId: number, id: number | null, input: SupplierInput): Promise<number> {
   const d = parseInput(supplierSchema, input);
+  const badTrn = d.country === "AE" && trnProblem(d.trn);
+  if (badTrn) throw new UserError(badTrn);
   const s = schema.suppliers;
   const [dup] = await db
     .select({ id: s.id })

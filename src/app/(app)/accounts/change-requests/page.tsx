@@ -3,12 +3,14 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { RejectRequestButton } from "@/components/doc-change-ui";
 import { LIST_PAGE } from "@/components/list-page";
+import { CancelInvoiceButton, VoidPaymentButton } from "@/components/order-ui";
 import { PageToolbar } from "@/components/page-toolbar";
+import { VoidBillButton, VoidSupplierPaymentButton } from "@/components/purchases-ui";
 import { Button } from "@/components/ui/button";
 import { UrlTabs } from "@/components/url-tabs";
 import { requireFinance } from "@/lib/auth/session";
 import { listChangeRequests } from "@/lib/doc-edit";
-import { DOC_LABEL, docHref, editHref } from "@/lib/doc-edit-rules";
+import { DOC_LABEL, docHref, editHref, isVoidRequest, voidReasonOf, type DocType } from "@/lib/doc-edit-rules";
 import { dubaiToday } from "@/lib/dates";
 import { daysBetween } from "@/lib/invoicing";
 import { longDay } from "@/lib/quotation";
@@ -16,6 +18,23 @@ import { longDay } from "@/lib/quotation";
 export const metadata = { title: "Change requests · Zeronix Accounts" };
 
 const STATUS: Record<string, string> = { approved: "Changed", rejected: "Rejected", withdrawn: "Withdrawn" };
+
+/** The same buttons as on the document, with the reason already filled in. */
+function VoidNow({ docType, docId, number, why }: { docType: DocType; docId: number; number: string; why: string }) {
+  switch (docType) {
+    case "invoice":
+      return <CancelInvoiceButton invoiceId={docId} number={number} reason={why} />;
+    case "receipt":
+      return <VoidPaymentButton paymentId={docId} number={number} reason={why} />;
+    case "supplier_payment":
+      return <VoidSupplierPaymentButton paymentId={docId} number={number} reason={why} />;
+    case "bill":
+    case "expense":
+      return <VoidBillButton billId={docId} number={number} expense={docType === "expense"} reason={why} />;
+    default:
+      return null;
+  }
+}
 
 /**
  * Admins only: what people in Accounts asked to change on saved documents. Edit opens the document's edit form with
@@ -56,9 +75,13 @@ export default async function ChangeRequestsPage({ searchParams }: PageProps<"/a
                       <p className="whitespace-pre-line">{r.note}</p>
                     </div>
                     <div className="flex items-center gap-1.5">
-                      <Button size="xs" nativeButton={false} render={<Link href={editHref(r.docType, r.docId, r.id)} />}>
-                        <Pencil /> Edit
-                      </Button>
+                      {isVoidRequest(r.note) ? (
+                        <VoidNow docType={r.docType} docId={r.docId} number={r.docNumber} why={voidReasonOf(r.note)} />
+                      ) : (
+                        <Button size="xs" nativeButton={false} render={<Link href={editHref(r.docType, r.docId, r.id)} />}>
+                          <Pencil /> Edit
+                        </Button>
+                      )}
                       <RejectRequestButton requestId={r.id} number={r.docNumber} />
                     </div>
                   </li>

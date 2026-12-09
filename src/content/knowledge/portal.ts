@@ -98,7 +98,7 @@ export const PORTAL: Article[] = [
           "One order per quote, one delivery and one invoice per order.",
           "Credit terms (cash, 7, 15, 30 days...) set the due date. After the due date the invoice shows as Overdue.",
           "When the invoice is issued, the deal owner gets a task to collect the money on the due date. It closes itself when the invoice is fully paid.",
-          "An issued invoice cannot be edited. A mistake is fixed by Cancel invoice (a credit note), then a new invoice from the same order.",
+          "Only an admin edits an issued invoice (Edit on its page, with a reason); others press Request a change. PO number, notes, terms and prices never touch stock. A changed item or quantity corrects the stock and its cost too.",
           "A payment entered by mistake is voided, not deleted, so the receipt numbers stay complete.",
           "Bank transfers need the transfer reference so they can be matched on the bank statement.",
           "Customer statement of account: Sales → Customers → the customer → Statement → Print.",
@@ -130,9 +130,22 @@ export const PORTAL: Article[] = [
       {
         ul: [
           "The same supplier invoice cannot be entered twice: the portal checks their invoice number.",
+          "Half-typed invoices and bills are kept as drafts: Drafts at the top of the list. A draft has no number and is not in the books.",
+          "Accounts → Settings → Transactions: auto save, columns, the low-margin warning, and the invoice note and terms.",
+          "Stock is in Accounts → Stock: stock on hand, adjustments (counts, write-offs, stock used on a project) and serial numbers. Sales staff see the quantities in Sales → Items.",
           "Every payment gets a payment voucher (ZPV) to print and sign.",
           "Mistakes are voided with a reason, never deleted. A bill with payments needs its payments voided first.",
           "Supplier TRN, credit terms and bank details: Accounts → Suppliers → the supplier → Billing details. Prices stay in Procurement.",
+        ],
+      },
+      { h: "Sold first, bought later" },
+      {
+        ul: [
+          "Sell anything, also goods you have not bought and products that are not in Items. The sale waits for its cost: it shows No cost or Estimated, never 100% profit.",
+          "When the supplier's bill comes: New bill → Waiting for a bill, tick the sold lines it covers, type the price. Change the quantity if only part came. One bill can cover many sales.",
+          "Accounts → Purchases → Sold without a cost lists every sale still waiting, with Add bill. For a fee or your own work press No bill will come.",
+          "Delivery or a bank charge on the same bill: add a typed line and change its category under the line, for example to Fuel and transport.",
+          "Products typed by hand are under Items → One-off. Sell one again and again? Press Keep in Items in its menu.",
         ],
       },
       { h: "Moving over from Zoho" },

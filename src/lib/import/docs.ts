@@ -6,7 +6,7 @@
 import { daysBetween, TERMS_OPTIONS } from "@/lib/invoicing";
 import { parseAmount } from "@/lib/ledger/opening";
 import { toIsoDate } from "@/lib/prospecting/import";
-import { CATEGORIES, billTax } from "@/lib/purchases";
+import { CATEGORIES, billTax, typedVatProblem } from "@/lib/purchases";
 import { round2 } from "@/lib/quotation";
 import { normName } from "@/lib/sales";
 import { docTax, netsFromGross, PURCHASE_TAX_CODES, SALES_TAX_CODES, type DocTax } from "@/lib/tax/doc-tax";
@@ -293,6 +293,8 @@ export function checkDoc(doc: DraftDoc, ctx: DocContext): DocCheck {
     if (!codes.includes(l.taxCode)) errors.push(`Line ${n}: VAT code ${l.taxCode} cannot be used on ${doc.kind === "invoice" ? "an invoice" : "a bill"}.`);
   });
   if (doc.lines.length && !(tax.total > 0)) errors.push("The total must be above zero.");
+  const badVat = doc.kind === "bill" ? typedVatProblem(lines.map((l) => ({ qty: l.qty, unitCost: l.unitPrice, taxCode: l.taxCode })), doc.vatOverride) : null;
+  if (badVat) errors.push(badVat);
   if (doc.kind === "invoice" && !ctx.hasOurTrn) errors.push("Our TRN is not set (Admin › Settings › Company & branding): a tax invoice needs it.");
   const difference = doc.csvTotal == null ? null : round2(tax.total - doc.csvTotal);
   if (difference != null && Math.abs(difference) > 0.005 && !doc.acceptDiff) errors.push(`Total ${tax.total.toFixed(2)} differs from the file's ${doc.csvTotal!.toFixed(2)} by ${Math.abs(difference).toFixed(2)}. Fix the lines or accept the difference.`);

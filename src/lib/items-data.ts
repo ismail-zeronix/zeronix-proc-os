@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, count, eq, ilike, or, sql } from "drizzle-orm";
+import { and, asc, count, eq, gt, ilike, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db, schema } from "@/db";
 import { partNorm } from "@/lib/items";
@@ -40,6 +40,7 @@ export async function listItems() {
       avgCost: I.avgCost,
       productId: I.productId,
       isActive: I.isActive,
+      oneOff: I.oneOff,
       notes: I.notes,
       updatedAt: I.updatedAt,
     })
@@ -151,6 +152,8 @@ export async function searchItems(q: string, opts: { costs: boolean; limit?: num
     .where(
       and(
         eq(I.isActive, true),
+        // a product typed by hand is offered only while it is in stock
+        or(eq(I.oneOff, false), gt(I.onHand, 0)),
         t ? or(ilike(I.sku, like(t)), ilike(I.name, like(t)), ilike(I.brand, like(t)), ilike(C.name, like(t)), pn.length >= 3 ? sql`${I.partNorm} LIKE ${`%${pn}%`}` : sql`false`) : undefined,
       ),
     )

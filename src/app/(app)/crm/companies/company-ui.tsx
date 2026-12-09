@@ -47,6 +47,8 @@ export interface CompanyData {
   address: string;
   source: string;
   notes: string;
+  /** Given to the accounts team only: null = no limit. */
+  creditLimit?: number | null;
 }
 
 const blankCompany: CompanyData = { name: "", industry: "", emirate: "", country: HOME_COUNTRY, website: "", phone: "", email: "", tradeLicenseNo: "", trn: "", address: "", source: "", notes: "" };
@@ -168,6 +170,12 @@ export function CompanyDialog({ company, trigger }: { company?: CompanyData; tri
               <Label htmlFor="co-trn">TRN</Label>
               <Input id="co-trn" value={f.trn} onChange={set("trn")} />
             </div>
+            {f.creditLimit !== undefined && (
+              <div className="grid gap-1.5">
+                <Label htmlFor="co-limit">Credit limit (AED)</Label>
+                <Input id="co-limit" type="number" min={0} step="0.01" value={f.creditLimit ?? ""} onChange={(e) => setF({ ...f, creditLimit: e.target.value === "" ? null : Number(e.target.value) })} placeholder="No limit" title="Warns on an order or invoice that goes over it; never blocks" />
+              </div>
+            )}
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="co-addr">Billing address</Label>

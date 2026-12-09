@@ -37,7 +37,7 @@ export function GscForm({ gsc, canEdit }: { gsc: GscView; canEdit: boolean }) {
           <CircleAlert className="size-4 text-amber-600" aria-hidden />
         )}
         <span className="font-medium">{gsc.connected ? `Connected as ${gsc.clientEmail}` : "Not connected"}</span>
-        {gsc.lastImportAt && <span className="text-xs text-muted-foreground">Last import {new Date(gsc.lastImportAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}</span>}
+        {gsc.lastImportAt && <span className="text-xs text-muted-foreground">Last import {new Date(gsc.lastImportAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Dubai" })}</span>}
         {gsc.connected && !gsc.backfilled && <span className="text-xs text-muted-foreground">· 16-month history imports overnight</span>}
       </div>
       {gsc.lastError && <p className="rounded-md bg-red-50 px-2 py-1 text-xs text-red-800 dark:bg-red-950/40 dark:text-red-300">{gsc.lastError}</p>}

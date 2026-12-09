@@ -1,4 +1,4 @@
-import { CircleAlert, ExternalLink } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { Pager, PAGE_SIZE } from "@/components/pager";
 import { PhoneCards } from "@/components/phone-cards";
@@ -7,6 +7,7 @@ import { getDfs } from "@/lib/website/dataforseo";
 import { marketName, MARKETS } from "@/lib/website/dataforseo-core";
 import { AI_ENGINE_NAMES, AI_ENGINES } from "@/lib/website/dataforseo-extra";
 import { aiOverview, listIdeas, listLinkProspects, type IdeaView, type LinkStatus } from "@/lib/website/dataforseo-tools";
+import { chip, dayLabel, ListCard, NeedsSetup, pageOf, ViewChips, type Params } from "./seo-parts";
 import { AiRunButton, AnswerCell, IdeaActions, IdeaFinder, LinkGapButton, LinkProspectEdit, PromptAdd, PromptControls } from "./seo-tools-controls";
 
 /**
@@ -14,20 +15,9 @@ import { AiRunButton, AnswerCell, IdeaActions, IdeaFinder, LinkGapButton, LinkPr
  * link to competitors and not to us), and AI answers (do ChatGPT, Perplexity, Gemini and Claude name us).
  */
 
-const chip = (on: boolean) => cn("rounded-full border px-2.5 py-0.5 text-xs whitespace-nowrap", on ? "border-primary bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted");
 const usd = (v: number | null) => (v === null || v === undefined ? "—" : `$${v.toFixed(2)}`);
-const dayLabel = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
-function NeedsDfs({ what }: { what: string }) {
-  return (
-    <section className="rounded-lg border bg-card p-4 text-sm">
-      <p className="flex items-center gap-2 font-medium">
-        <CircleAlert className="size-4 text-amber-600" aria-hidden /> Needs DataForSEO
-      </p>
-      <p className="mt-1 text-muted-foreground">Connect it in Website › Settings (API login and a monthly budget). {what}</p>
-    </section>
-  );
-}
+const NeedsDfs = ({ what }: { what: string }) => <NeedsSetup title="Needs DataForSEO">Connect it in Website › Settings (API login and a monthly budget). {what}</NeedsSetup>;
 
 /** A 12-month bar strip (oldest left), drawn in CSS so the table stays light. */
 function Trend({ values }: { values: number[] }) {
@@ -48,8 +38,6 @@ const SIGNAL: Record<IdeaView["signal"], { label: string; tone: string } | null>
   "": null,
 };
 
-type Params = Record<string, string | string[] | undefined>;
-
 export async function IdeasTab({ admin, market, status, signal, page, params }: { admin: boolean; market: string; status: string; signal: string; page: number; params: Params }) {
   const dfs = await getDfs();
   if (!dfs?.login) return <NeedsDfs what="Then Find keywords lists what people in each country search around our products, with monthly searches and what advertisers pay per click." />;
@@ -62,7 +50,7 @@ export async function IdeasTab({ admin, market, status, signal, page, params }: 
     return `/website/seo?${q}`;
   };
   return (
-    <div className="grid gap-3">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <nav className="flex flex-wrap gap-1" aria-label="Country">
           <Link href={href({ market: "" })} className={chip(!market)}>
@@ -152,7 +140,7 @@ export async function IdeasTab({ admin, market, status, signal, page, params }: 
           </p>
         )}
       </section>
-      <Pager path="/website/seo" params={params} page={page} total={total} />
+      <Pager path="/website/seo" params={params} page={page} total={total} showSingle />
     </div>
   );
 }
@@ -171,7 +159,7 @@ export async function LinksTab({ admin, status, page, params }: { admin: boolean
   const st = LINK_TABS.find((t) => t.key === status)?.key ?? "new";
   const { rows, counts, total } = await listLinkProspects(st, { limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE });
   return (
-    <div className="grid gap-3">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <nav className="flex flex-wrap gap-1" aria-label="Show">
           {LINK_TABS.map((t) => (
@@ -237,19 +225,31 @@ export async function LinksTab({ admin, status, page, params }: { admin: boolean
           <p className="px-3 py-3 text-sm text-muted-foreground">{st === "new" ? (admin ? "No prospects to contact. Press Find link gap." : "No prospects yet.") : "Nothing here."}</p>
         )}
       </section>
-      <Pager path="/website/seo" params={params} page={page} total={total} />
+      <Pager path="/website/seo" params={params} page={page} total={total} showSingle />
     </div>
   );
 }
 
-export async function AiTab({ admin }: { admin: boolean }) {
+/** Questions per page: each row holds four answers. */
+const AI_PER_PAGE = 20;
+
+export async function AiTab({ admin, view, page, params }: { admin: boolean; view: string; page: number; params: Params }) {
   const dfs = await getDfs();
   if (!dfs?.login) return <NeedsDfs what="Then AI answers asks ChatGPT, Perplexity, Gemini and Claude the questions buyers ask, every month, and shows whether they name Zeronix and which sites they rely on." />;
   const o = await aiOverview();
   const any = o.prompts.length > 0;
+  const v = view === "sites" ? "sites" : "questions";
   return (
-    <div className="grid gap-3">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <div className="flex flex-wrap items-center gap-2">
+        <ViewChips
+          tab="ai"
+          current={v}
+          views={[
+            { key: "questions", label: "Questions", count: o.prompts.length },
+            { key: "sites", label: "Sites AI relies on", count: o.sources.length },
+          ]}
+        />
         <span className="text-xs text-muted-foreground">
           {o.prompts.filter((p) => p.active).length} active questions × 4 engines · {o.lastDay ? `last asked ${dayLabel(o.lastDay)} (USD ${o.lastRunUsd.toFixed(2)})` : "not asked yet"} · runs on the 1st of each month
         </span>
@@ -270,88 +270,81 @@ export async function AiTab({ admin }: { admin: boolean }) {
           </section>
         ))}
       </div>
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <section className="min-w-0 rounded-lg border bg-card">
-          <header className="border-b px-3 py-2">
-            <h2 className="text-sm font-semibold">Questions buyers ask</h2>
-            <p className="text-xs text-muted-foreground">Click a result to read the answer and the sites it cites. Cited = links to our site; Named = mentions Zeronix; ↓ = named last time, not now.</p>
-          </header>
-          {any ? (
-            <div className="overflow-x-auto">
-              <PhoneCards>
-                <table className="w-full min-w-[760px] text-sm">
-                  <thead className="text-left text-xs text-muted-foreground">
-                    <tr className="border-b">
-                      <th className="px-3 py-1.5 font-medium">Question</th>
-                      {AI_ENGINES.map((e) => (
-                        <th key={e} className="px-2 py-1.5 font-medium">
-                          {AI_ENGINE_NAMES[e]}
-                        </th>
-                      ))}
-                      <th className="px-2 py-1.5" />
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y">
-                    {o.prompts.map((p) => (
-                      <tr key={p.id} className={cn(!p.active && "opacity-60")}>
-                        <td className="px-3 py-1.5">
-                          <div>{p.prompt}</div>
-                          <div className="text-xs text-muted-foreground">{marketName(p.market)}</div>
-                        </td>
-                        {AI_ENGINES.map((e) => {
-                          const c = p.checks[e];
-                          return (
-                            <td key={e} className="w-px px-2 py-1.5 whitespace-nowrap">
-                              <AnswerCell data={c ? { ...c, engineName: AI_ENGINE_NAMES[e] } : null} ourHost={o.ourHost} />
-                            </td>
-                          );
-                        })}
-                        <td className="w-px py-1.5 pr-2">
-                          <PromptControls id={p.id} active={p.active} />
-                        </td>
-                      </tr>
+      {v === "questions" ? (
+        <ListCard
+          title="Questions buyers ask"
+          hint="Click a result to read the answer and the sites it cites. Cited = links to our site; Named = mentions Zeronix; ↓ = named last time, not now."
+          empty="No questions yet. Add the starter questions (bulk laptops, MikroTik and Ubiquiti, export to Kenya, Nigeria, Ethiopia and Iraq) or your own."
+          total={o.prompts.length}
+          page={page}
+          params={params}
+          pageSize={AI_PER_PAGE}
+        >
+          <div className="overflow-x-auto">
+            <PhoneCards>
+              <table className="w-full min-w-[760px] text-sm">
+                <thead className="text-left text-xs text-muted-foreground">
+                  <tr className="border-b">
+                    <th className="px-3 py-1.5 font-medium">Question</th>
+                    {AI_ENGINES.map((e) => (
+                      <th key={e} className="px-2 py-1.5 font-medium">
+                        {AI_ENGINE_NAMES[e]}
+                      </th>
                     ))}
-                  </tbody>
-                </table>
-              </PhoneCards>
-            </div>
-          ) : (
-            <p className="px-3 py-3 text-sm text-muted-foreground">No questions yet. Add the starter questions (bulk laptops, MikroTik and Ubiquiti, export to Kenya, Nigeria, Ethiopia and Iraq) or your own.</p>
-          )}
-        </section>
-        <section className="min-w-0 rounded-lg border bg-card">
-          <header className="border-b px-3 py-2">
-            <h2 className="text-sm font-semibold">Sites AI relies on</h2>
-            <p className="text-xs text-muted-foreground">How many answers cite each site. Getting listed or mentioned on these helps AI name us.</p>
-          </header>
-          {o.sources.length ? (
-            <ul className="divide-y text-sm">
-              {o.sources.map((s) => (
-                <li key={s.domain} className="flex items-center gap-2 px-3 py-1.5">
-                  <span className={cn("min-w-0 flex-1 truncate", s.domain.endsWith("(us)") && "font-semibold text-emerald-700 dark:text-emerald-400")}>{s.domain}</span>
-                  <span className="text-xs tabular-nums">{s.count}</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="px-3 py-3 text-sm text-muted-foreground">Shows after the first check.</p>
-          )}
-        </section>
-      </div>
+                    <th className="px-2 py-1.5" />
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {pageOf(o.prompts, page, AI_PER_PAGE).map((p) => (
+                    <tr key={p.id} className={cn(!p.active && "opacity-60")}>
+                      <td className="px-3 py-1.5">
+                        <div>{p.prompt}</div>
+                        <div className="text-xs text-muted-foreground">{marketName(p.market)}</div>
+                      </td>
+                      {AI_ENGINES.map((e) => {
+                        const c = p.checks[e];
+                        return (
+                          <td key={e} className="w-px px-2 py-1.5 whitespace-nowrap">
+                            <AnswerCell data={c ? { ...c, engineName: AI_ENGINE_NAMES[e] } : null} ourHost={o.ourHost} />
+                          </td>
+                        );
+                      })}
+                      <td className="w-px py-1.5 pr-2">
+                        <PromptControls id={p.id} active={p.active} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </PhoneCards>
+          </div>
+        </ListCard>
+      ) : (
+        <ListCard title="Sites AI relies on" hint="How many answers cite each site. Getting listed or mentioned on these helps AI name us." empty="Shows after the first check that works." total={o.sources.length} page={page} params={params}>
+          <ul className="divide-y text-sm">
+            {pageOf(o.sources, page).map((s) => (
+              <li key={s.domain} className="flex items-center gap-2 px-3 py-1.5">
+                <span className={cn("min-w-0 flex-1 truncate", s.domain.endsWith("(us)") && "font-semibold text-emerald-700 dark:text-emerald-400")}>{s.domain}</span>
+                <span className="text-xs tabular-nums">{s.count}</span>
+              </li>
+            ))}
+          </ul>
+        </ListCard>
+      )}
     </div>
   );
 }
 
 /** Country chips for the Rankings tab. */
-export function MarketChips({ markets, current, tab }: { markets: string[]; current: string; tab: string }) {
+export function MarketChips({ markets, current, tab, view = "" }: { markets: string[]; current: string; tab: string; view?: string }) {
   if (markets.length < 2) return null;
   return (
     <nav className="flex flex-wrap gap-1" aria-label="Country">
-      <Link href={`/website/seo?tab=${tab}`} className={chip(!current)}>
+      <Link href={`/website/seo?tab=${tab}${view ? `&view=${view}` : ""}`} className={chip(!current)}>
         All countries
       </Link>
       {MARKETS.filter((m) => markets.includes(m.code)).map((m) => (
-        <Link key={m.code} href={`/website/seo?tab=${tab}&market=${m.code}`} className={chip(current === m.code)}>
+        <Link key={m.code} href={`/website/seo?tab=${tab}&market=${m.code}${view ? `&view=${view}` : ""}`} className={chip(current === m.code)}>
           {m.name}
         </Link>
       ))}

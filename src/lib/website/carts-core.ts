@@ -56,8 +56,16 @@ export const cartSyncSchema = z.object({
   ua: text(500).default(""),
   /** The checkout's "No reminder emails about this cart" box. */
   noReminders: z.boolean().optional(),
+  /** They asked for a sign-in code at the checkout (so an email alone is worth an alert). */
+  asked: z.boolean().optional(),
 });
 export type CartSyncInput = z.infer<typeof cartSyncSchema>;
+
+/** Someone to call now: at the checkout with something in the cart, and an email plus a phone, or a code asked for. */
+export const alertWorthy = (c: { stage: string; itemCount: number; email: string; phone: string }, asked: boolean) => c.stage === "checkout" && c.itemCount > 0 && Boolean(c.email) && (Boolean(c.phone) || asked);
+
+/** "2 × ThinkPad E14, 1 × Dell P2425H" (the first three, then "+2 more"). */
+export const itemsLine = (items: { name: string; qty: number }[]) => [...items.slice(0, 3).map((i) => `${i.qty} × ${i.name.length > 70 ? `${i.name.slice(0, 69)}…` : i.name}`), ...(items.length > 3 ? [`+${items.length - 3} more`] : [])].join(", ");
 
 /** AED with VAT for the lines as the browser showed them. */
 export const cartValue = (items: { price: string; qty: number }[]) => (items.reduce((s, i) => s + Math.round(Number(i.price) * 100) * i.qty, 0) / 100).toFixed(2);

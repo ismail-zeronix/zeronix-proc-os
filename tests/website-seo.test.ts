@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addSpend, budgetAllows, cleanKeyword, gapRows, hostOf, ideasBody, MARKETS, mondayOf, parseDomains, parseRanked, parseSerp, parseVolumes, serpBody, shareOfTop, taskResult, volumeBody, where, type DfsResponse } from "@/lib/website/dataforseo-core";
+import { budgetAllows, cleanKeyword, gapRows, hostOf, ideasBody, MARKETS, mondayOf, parseDomains, parseRanked, parseSerp, parseVolumes, serpTask, shareOfTop, taskResult, volumeBody, where, type DfsResponse } from "@/lib/website/dataforseo-core";
 import { aiBody, aiSourceShare, buyerSignal, intentOf, linkGapRows, parseAi, parseIdeas, parseReferring, parseSeeds, pickModel, trendChange } from "@/lib/website/dataforseo-extra";
 import type { SiteMerchantItem, SiteProductPage } from "../website/src/lib/contract";
 import { merchantFeed } from "../website/src/lib/merchant-feed";
@@ -183,12 +183,11 @@ describe("DataForSEO helpers", () => {
   const ok = (result: unknown[], cost = 0.002): DfsResponse => ({ status_code: 20000, cost, tasks: [{ status_code: 20000, result }] });
 
   it("guards the monthly budget", () => {
-    const s = { budgetUsd: 1, spend: { month: "2026-11", usd: 0.995 } };
+    const s = { budgetUsd: 1, spend: { month: "2026-11", usd: 0.998 } };
     expect(budgetAllows(s, "2026-11", "serp")).toBe(false);
     expect(budgetAllows(s, "2026-12", "serp")).toBe(true); // a new month starts at zero
-    expect(budgetAllows({ ...s, budgetUsd: 0 }, "2026-12", "test")).toBe(false); // 0 = switched off
-    expect(addSpend(s, "2026-11", 0.004)).toEqual({ month: "2026-11", usd: 0.999 });
-    expect(addSpend(s, "2026-12", 0.004)).toEqual({ month: "2026-12", usd: 0.004 });
+    expect(budgetAllows({ ...s, budgetUsd: 0 }, "2026-12", "serp")).toBe(false); // 0 = switched off
+    expect(budgetAllows({ ...s, budgetUsd: 0 }, "2026-12", "free")).toBe(true); // Test and collecting paid results cost nothing
   });
 
   it("cleans keywords and domains", () => {
@@ -218,7 +217,7 @@ describe("DataForSEO helpers", () => {
     expect(serp.top.map((t) => t.domain)).toEqual(["microless.com", "zeronixtech.com"]);
     expect(parseSerp({ status_code: 20000, tasks: [{ status_code: 40102, result: null }] }, "zeronixtech.com").position).toBeNull();
     const ranked = parseRanked(ok([{ items: [{ keyword_data: { keyword: "HP ProBook price", keyword_info: { search_volume: 90 } }, ranked_serp_element: { serp_item: { rank_group: 4, url: "https://irix.ae/p" } } }] }]));
-    expect(ranked).toEqual([{ keyword: "hp probook price", volume: 90, position: 4, url: "https://irix.ae/p" }]);
+    expect(ranked).toEqual([{ keyword: "hp probook price", volume: 90, position: 4, url: "https://irix.ae/p", difficulty: null }]);
   });
 
   it("throws DataForSEO's own message on errors", () => {
@@ -256,7 +255,7 @@ describe("DataForSEO markets and lead tools", () => {
     expect(where("ae").location_code).toBe(2784);
     expect(where("XX").location_code).toBe(2784); // unknown falls back to the UAE
     expect(volumeBody(["mikrotik router"], "NG")[0].location_code).toBe(2566);
-    expect(serpBody("laptop wholesale dubai", "ET")[0]).toMatchObject({ location_code: 2231, depth: 30 });
+    expect(serpTask("laptop wholesale dubai", "ET")).toMatchObject({ location_code: 2231, depth: 30, priority: 1, resolve_goto_urls: true, resolve_poisoned_results: true });
     // sanctioned countries are never in the list
     for (const c of ["IR", "RU", "BY", "SY", "KP"]) expect(MARKETS.some((m) => m.code === c)).toBe(false);
   });

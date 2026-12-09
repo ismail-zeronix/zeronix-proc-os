@@ -8,11 +8,11 @@ export async function POST(req: Request) {
   const denied = guardSite(req);
   if (denied) return denied;
   const ip = req.headers.get("x-visitor-ip") ?? "unknown";
-  if (!allow(`site-verify:${ip}`, 20, 60 * 60_000)) return siteJson({ error: "Too many tries from your network. Please try again later." }, 429);
-  const body = z.object({ email: z.email().max(200), code: z.string().trim().regex(/^\d{6}$/, "The code has 6 digits") }).safeParse(await req.json().catch(() => null));
+  if (!allow(`site-verify:${ip}`, 60, 60 * 60_000)) return siteJson({ error: "Too many tries from your network. Please try again later." }, 429);
+  const body = z.object({ email: z.email().max(200), code: z.string().trim().regex(/^\d{6}$/, "The code has 6 digits"), ua: z.string().max(500).optional() }).safeParse(await req.json().catch(() => null));
   if (!body.success) return siteJson({ error: body.error.issues[0]?.message ?? "Please check the code" }, 400);
   try {
-    const { token, isNew } = await verifyLoginCode(body.data.email, body.data.code);
+    const { token, isNew } = await verifyLoginCode(body.data.email, body.data.code, { ip, ua: body.data.ua ?? "" });
     return siteJson({ token, isNew });
   } catch (e) {
     if (e instanceof StoreProblem) return siteJson({ error: e.message }, e.status);

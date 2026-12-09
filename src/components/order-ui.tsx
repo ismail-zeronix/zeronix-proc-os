@@ -1,11 +1,11 @@
 "use client";
 
-import { Ban, ClipboardCheck, FileCheck2, Pencil, Receipt, Truck, Undo2, Wallet } from "lucide-react";
+import { Ban, ClipboardCheck, FileCheck2, Receipt, Truck, Undo2, Wallet } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { cancelInvoice, issueInvoice, orderStockLines, recordPayment, voidPayment } from "@/app/(app)/accounts/actions";
-import { cancelOrder, convertQuoteToOrder, markDelivered, updateOrder } from "@/app/(app)/sales/order-actions";
+import { cancelOrder, convertQuoteToOrder, markDelivered } from "@/app/(app)/sales/order-actions";
 import { AccountPicker, pickedAccount, type BankOption } from "@/components/account-picker";
 import { ItemChip, ItemPickButton, SerialsField, serialList, type PickedItem } from "@/components/item-picker";
 import { Button } from "@/components/ui/button";
@@ -125,78 +125,6 @@ export function ConvertToOrderDialog({ quoteId, quoteNumber, defaultTerms, accep
   );
 }
 
-/** Change PO number, terms, address or notes while the order is not invoiced. */
-export function EditOrderDialog({ order }: { order: { id: number; customerRef: string; customerRefDate: string | null; termsDays: number; deliveryAddress: string; notes: string } }) {
-  const [open, setOpen] = useState(false);
-  const [pending, run] = useRun();
-  const [f, setF] = useState({ ...order, customerRefDate: order.customerRefDate ?? "" });
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => {
-        // what was owed or left may have changed since the page loaded (a debit note, a payment): start from today's figures
-        if (o) {
-          setF({ ...order, customerRefDate: order.customerRefDate ?? "" });
-        }
-        setOpen(o);
-      }}
-    >
-      <DialogTrigger render={<Button variant="outline" size="icon-sm" aria-label="Edit the sales order details" title="Edit PO, terms, address" />}>
-        <Pencil />
-      </DialogTrigger>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Sales order details</DialogTitle>
-          <DialogDescription>The lines and prices come from the quote and do not change here.</DialogDescription>
-        </DialogHeader>
-        <div className="grid grid-cols-[1fr_9.5rem] gap-3">
-          <div className="grid gap-1.5">
-            <Label htmlFor="eo-ref">Customer PO / LPO number</Label>
-            <Input id="eo-ref" value={f.customerRef} onChange={(e) => setF({ ...f, customerRef: e.target.value })} maxLength={80} />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="eo-refdate">PO date</Label>
-            <Input id="eo-refdate" type="date" value={f.customerRefDate} onChange={(e) => setF({ ...f, customerRefDate: e.target.value })} />
-          </div>
-        </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor="eo-terms">Credit terms</Label>
-          <TermsSelect id="eo-terms" value={f.termsDays} onChange={(termsDays) => setF({ ...f, termsDays })} />
-        </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor="eo-addr">Delivery address</Label>
-          <Textarea id="eo-addr" rows={2} value={f.deliveryAddress} onChange={(e) => setF({ ...f, deliveryAddress: e.target.value })} maxLength={500} />
-        </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor="eo-notes">Notes</Label>
-          <Input id="eo-notes" value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} maxLength={2000} />
-        </div>
-        <DialogFooter>
-          <Button
-            pending={pending}
-            onClick={() =>
-              run(
-                () =>
-                  updateOrder(order.id, {
-                    customerRef: f.customerRef,
-                    customerRefDate: f.customerRefDate || null,
-                    termsDays: f.termsDays,
-                    deliveryAddress: f.deliveryAddress,
-                    notes: f.notes,
-                  }),
-                "Sales order saved",
-                () => setOpen(false),
-              )
-            }
-          >
-            Save
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 /** Goods handed over: gives the delivery note its number. Optional, before or after the invoice. */
 export function MarkDeliveredDialog({ orderId, deliveryAddress }: { orderId: number; deliveryAddress: string }) {
   const [open, setOpen] = useState(false);
@@ -297,7 +225,7 @@ export function IssueInvoiceDialog({
   // stock lines of the order (loaded when the dialog opens): serial numbers to pick and shortages to warn about
   const [stock, setStock] = useState<Awaited<ReturnType<typeof orderStockLines>> | null>(null);
   const [serials, setSerials] = useState<Record<number, string>>({});
-  // typed order lines linked to an item here (Inventory: invoice lines from Items only)
+  // typed order lines linked to an item here (setting: invoice lines from Items only)
   const [links, setLinks] = useState<Record<number, PickedItem>>({});
   const due = dueDateFor(f.issueDate || dubaiToday(), f.termsDays);
   const moves = !!stock?.stockStart && !!f.issueDate && f.issueDate >= stock.stockStart;
@@ -365,7 +293,7 @@ export function IssueInvoiceDialog({
         {!customerTrn && <p className="text-xs text-amber-700 dark:text-amber-400">The customer has no TRN saved. Fine if they are not VAT registered; otherwise add it on the company first.</p>}
         {(stock?.unlinked.length ?? 0) > 0 && (
           <div className="grid gap-1.5 rounded-md border border-amber-500/40 bg-amber-500/5 p-2">
-            <p className="text-xs">Inventory asks for invoice lines from Items. Pick the item for each typed line:</p>
+            <p className="text-xs">Invoice lines must come from Items. Pick the item for each typed line:</p>
             {stock!.unlinked.map((l) => (
               <div key={l.id} className="grid gap-0.5">
                 <span className="truncate text-xs text-muted-foreground" title={l.description}>
@@ -510,7 +438,7 @@ export function RecordPaymentDialog({ invoiceId, invoiceNumber, balance, issueDa
   );
 }
 
-export function VoidPaymentButton({ paymentId, number }: { paymentId: number; number: string }) {
+export function VoidPaymentButton({ paymentId, number, reason }: { paymentId: number; number: string; /** From a request to void it. */ reason?: string }) {
   const [pending, run] = useRun();
   return (
     <Button
@@ -520,7 +448,7 @@ export function VoidPaymentButton({ paymentId, number }: { paymentId: number; nu
       title="Void this payment (entered by mistake)"
       pending={pending}
       onClick={() => {
-        const why = prompt(`Void ${number}? It stays on record, crossed out. Why?`);
+        const why = prompt(`Void ${number}? It stays on record, crossed out. Why?`, reason);
         if (why) run(() => voidPayment(paymentId, why), "Payment voided");
       }}
     >
@@ -529,7 +457,7 @@ export function VoidPaymentButton({ paymentId, number }: { paymentId: number; nu
   );
 }
 
-export function CancelInvoiceButton({ invoiceId, number, opening = false }: { invoiceId: number; number: string; opening?: boolean }) {
+export function CancelInvoiceButton({ invoiceId, number, opening = false, reason = "" }: { invoiceId: number; number: string; opening?: boolean; /** From a request to cancel it. */ reason?: string }) {
   const [pending, run] = useRun();
   const [open, setOpen] = useState(false);
   const [why, setWhy] = useState("");
@@ -540,7 +468,7 @@ export function CancelInvoiceButton({ invoiceId, number, opening = false }: { in
       onOpenChange={(o) => {
         setOpen(o);
         if (o) {
-          setWhy("");
+          setWhy(reason);
           setGoodsBack(true);
         }
       }}

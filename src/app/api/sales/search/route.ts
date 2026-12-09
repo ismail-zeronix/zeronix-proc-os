@@ -3,12 +3,12 @@ import { and, desc, eq, ilike, or } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { loadAccess } from "@/lib/auth/session";
 import { companyVisible, currentViewer, dealVisible, invoiceVisible, orderVisible, quoteVisible } from "@/lib/auth/visibility";
-import { searchCompanies } from "@/lib/sales-data";
+import { recentCompanies, searchCompanies } from "@/lib/sales-data";
 
 const like = (q: string) => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
 /**
- * Sales search for the company picker (`kind=company`) and for Ctrl K (`kind=all`: companies, contacts, deals and quotes).
+ * Sales search for the company picker (`kind=company`; an empty `q` gives the recent customers) and for Ctrl K (`kind=all`: companies, contacts, deals and quotes).
  * Only finds what the person may see (see lib/auth/visibility.ts): deals and people with CRM, quotes and orders with
  * Accounts, every invoice at the finance level.
  */
@@ -22,6 +22,8 @@ export async function GET(req: NextRequest) {
   const cv = await currentViewer(!!access?.finance);
   const q = (req.nextUrl.searchParams.get("q") ?? "").trim();
   const kind = req.nextUrl.searchParams.get("kind") ?? "company";
+  // the customer picker opens on the customers last quoted or invoiced, before anything is typed
+  if (q.length < 2 && kind === "company") return Response.json({ companies: q ? [] : await recentCompanies(cv), contacts: [], deals: [], quotes: [], orders: [], invoices: [] });
   if (q.length < 2) return Response.json({ companies: [], contacts: [], deals: [], quotes: [], orders: [], invoices: [] });
 
   if (kind === "company") return Response.json({ companies: await searchCompanies(cv, q, 8), contacts: [], deals: [], quotes: [], orders: [], invoices: [] });

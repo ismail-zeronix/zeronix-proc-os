@@ -1,20 +1,24 @@
 import "server-only";
 import { createHash, createHmac, randomInt, timingSafeEqual } from "node:crypto";
 import { and, desc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
-import { jwtVerify, SignJWT } from "jose";
 import { siteDb, siteSchema } from "@/db/site";
+import { isCountryCode } from "@/lib/countries";
 import { CONTRACT_VERSION } from "./contract";
-import { DELIVERY_DEFAULTS, deliveryFee, orderNumber, orderTotals, STORE_DEFAULTS, type CheckoutInput, type OrderLine, type OrderStatus, type SavedAddress, type SiteAddress, type StoreSettings } from "./store-core";
+import { DELIVERY_DEFAULTS, deliveryFee, exportLines, orderNumber, orderTotals, orderVatRate, STORE_DEFAULTS, type CheckoutInput, type OrderAddress, type OrderLine, type OrderStatus, type SavedAddress, type SiteAddress, type StoreSettings } from "./store-core";
 import { nomodCheckoutBody, returnUrl } from "./nomod-core";
 import { createCheckout, getCheckout, NomodError, nomodConfigured } from "./nomod";
 import { loginCodeEmail, MAIL_STATUSES, orderPlacedEmail, orderStatusEmail, staffOrderEmail, type MailOrder, type MailStatus } from "./store-email-core";
-import { sendStoreMail } from "./store-mail";
+import { canSignIn, sendStoreMail } from "./store-mail";
 import { applyCartOffer, OFFER_LABEL, type CartOffer } from "./carts-core";
 import { markCartOrdered, offerFromToken } from "./carts";
+import { alertOrder, closeOrderAlert } from "./checkout-alert";
+import { startSession } from "./customer-sessions";
+
+export { customerFromToken } from "./customer-sessions";
 
 /**
- * The shop (S.3): store settings, orders priced from the database, customers who sign in with an email code, and the
- * token the site keeps in its cookie. Only the Website app and /api/site/* use this.
+ * The shop (S.3): store settings, orders priced from the database, and customers who sign in with an email code (their
+ * sessions are in customer-sessions.ts). An order needs a signed-in customer (owner 2026-12-08). Only the Website app and /api/site/* use this.
  */
 
 const S = siteSchema;
@@ -40,33 +44,7 @@ export async function publicStore() {
   const s = await getStore();
   // online payment is only offered while Nomod is connected (NOMOD_API_KEY)
   const payments = s.payments.filter((p) => p !== "card" || nomodConfigured());
-  return { contract: CONTRACT_VERSION, payments: payments.length ? payments : ["request" as const], bankDetails: s.bankDetails, deliveryNote: s.deliveryNote, delivery: s.delivery, signIn: Boolean(s.mailUserId) };
-}
-
-// ---------- customer tokens (the site's cookie) ----------
-
-const AUDIENCE = "zeronixtech-customer";
-
-function tokenKey() {
-  const secret = process.env.AUTH_SECRET;
-  if (!secret || secret.length < 16) throw new Error("AUTH_SECRET is missing or too short");
-  return createHash("sha256").update(`${secret}:site-customer`).digest();
-}
-
-export async function customerToken(id: number, email: string): Promise<string> {
-  return new SignJWT({ email }).setProtectedHeader({ alg: "HS256" }).setSubject(String(id)).setAudience(AUDIENCE).setIssuedAt().setExpirationTime("30d").sign(tokenKey());
-}
-
-/** The customer id in a token the site passed on (x-customer-token), or null. */
-export async function customerFromToken(token: string | null): Promise<number | null> {
-  if (!token) return null;
-  try {
-    const { payload } = await jwtVerify(token, tokenKey(), { audience: AUDIENCE });
-    const id = Number(payload.sub);
-    return Number.isInteger(id) && id > 0 ? id : null;
-  } catch {
-    return null;
-  }
+  return { contract: CONTRACT_VERSION, payments: payments.length ? payments : ["request" as const], bankDetails: s.bankDetails, deliveryNote: s.deliveryNote, delivery: s.delivery, signIn: await canSignIn(s) };
 }
 
 // ---------- sign-in codes ----------
@@ -86,7 +64,7 @@ export class StoreProblem extends Error {
 export async function sendLoginCode(rawEmail: string): Promise<void> {
   const email = rawEmail.trim().toLowerCase();
   const store = await getStore();
-  if (!store.mailUserId) throw new StoreProblem("Signing in is not available yet. You can still check out as a guest.", 503);
+  if (!(await canSignIn(store))) throw new StoreProblem("Signing in is not available right now. Please call or WhatsApp us.", 503);
   const [{ n }] = await siteDb
     .select({ n: sql<number>`count(*)::int` })
     .from(S.siteLoginCodes)
@@ -98,7 +76,7 @@ export async function sendLoginCode(rawEmail: string): Promise<void> {
 }
 
 /** Checks the newest unused code (5 tries); on success the customer exists and a token is returned. */
-export async function verifyLoginCode(rawEmail: string, code: string): Promise<{ token: string; customerId: number; isNew: boolean }> {
+export async function verifyLoginCode(rawEmail: string, code: string, from: { ip: string; ua: string }): Promise<{ token: string; customerId: number; isNew: boolean }> {
   const email = rawEmail.trim().toLowerCase();
   const [row] = await siteDb
     .select()
@@ -119,7 +97,7 @@ export async function verifyLoginCode(rawEmail: string, code: string): Promise<{
     .onConflictDoUpdate({ target: S.siteCustomers.email, set: { lastLoginAt: new Date() } })
     // xmax = 0 on the returned row: it was inserted, not updated (their first sign-in, so a new account)
     .returning({ id: S.siteCustomers.id, isNew: sql<boolean>`(xmax = 0)` });
-  return { token: await customerToken(customer.id, email), customerId: customer.id, isNew: Boolean(customer.isNew) };
+  return { token: await startSession(customer.id, from), customerId: customer.id, isNew: Boolean(customer.isNew) };
 }
 
 // ---------- customers ----------
@@ -191,21 +169,46 @@ export async function priceCart(items: { slug: string; qty: number }[]): Promise
   return { lines, problems };
 }
 
-/** Places an order (prices from the database), then emails the customer and the store. Emails failing never lose an order. */
+/**
+ * Places an order (prices from the database), then emails the customer and the store and alerts the sales team. Emails
+ * failing never lose an order. The buyer is signed in and the order carries their own verified email. Only while no store
+ * mailbox is set (so nobody can be sent a code) is a guest let through: a missing setting must not close the shop.
+ * Export (a buyer outside the UAE): no VAT, no delivery charge, handed to their cargo agent in Dubai and paid there.
+ */
 export async function placeOrder(
-  input: CheckoutInput,
+  form: CheckoutInput,
   customerId: number | null,
   site: string,
 ): Promise<{ number: string; total: string; payment: CheckoutInput["payment"]; token?: string; payUrl?: string; payError?: string }> {
   const store = await getStore();
+  const customer = customerId ? await getCustomer(customerId) : null;
+  if (!customer && (await canSignIn(store))) throw new StoreProblem("Please sign in to place your order.", 401);
+  const abroad = form.delivery === "export";
+  if (abroad && !isCountryCode(form.address.country)) throw new StoreProblem("Please choose your country.");
+  const input: CheckoutInput = { ...form, email: customer?.email ?? form.email, ...(abroad ? { payment: "cod" as const } : {}) };
+  if (abroad) return saveOrder(store, input, customerId, site);
   if (!store.payments.includes(input.payment) || (input.payment === "card" && !nomodConfigured())) throw new StoreProblem("That way of paying is not offered. Please pick another.");
+  return saveOrder(store, input, customerId, site);
+}
+
+async function saveOrder(store: StoreSettings, input: CheckoutInput, customerId: number | null, site: string): ReturnType<typeof placeOrder> {
+  const abroad = input.delivery === "export";
   const priced = await priceCart(input.items);
   if (priced.problems.length) throw new StoreProblem(`Please update your cart: ${priced.problems.join("; ")}.`, 409);
   // an offer from a cart reminder (Website › Abandoned carts), read from the cart row, never from the browser
-  const offer: { cartId: number; offer: CartOffer } | null = input.offer ? await offerFromToken(input.offer) : null;
+  const given: { cartId: number; offer: CartOffer } | null = input.offer ? await offerFromToken(input.offer) : null;
+  // free delivery means nothing on an export order, so it is not used up there
+  const offer = abroad && given?.offer === "free-delivery" ? null : given;
   // the delivery charge is worked out here from the store settings, never taken from the browser
-  const { lines, fee } = applyCartOffer(priced.lines, deliveryFee(store.delivery, orderTotals(priced.lines).total, input.delivery, input.address.emirate), offer?.offer ?? "");
-  const totals = orderTotals([...lines, { qty: 1, unitPrice: fee }]);
+  const { lines: withOffer, fee } = applyCartOffer(priced.lines, deliveryFee(store.delivery, orderTotals(priced.lines).total, input.delivery, input.address.emirate), offer?.offer ?? "");
+  const lines = abroad ? exportLines(withOffer) : withOffer;
+  const totals = orderTotals([...lines, { qty: 1, unitPrice: fee }], orderVatRate(input.delivery));
+  const none = { emirate: "", area: "", street: "" };
+  const address: OrderAddress = abroad
+    ? { ...none, area: input.address.area, country: input.address.country, agent: input.address.agent }
+    : input.delivery === "delivery"
+      ? { emirate: input.address.emirate, area: input.address.area, street: input.address.street }
+      : none;
   const order = await siteDb.transaction(async (tx) => {
     const [row] = await tx
       .insert(S.siteOrders)
@@ -218,7 +221,7 @@ export async function placeOrder(
         company: input.company,
         trn: input.trn.replace(/\s/g, ""),
         delivery: input.delivery,
-        address: input.delivery === "delivery" ? input.address : { emirate: "", area: "", street: "" },
+        address,
         payment: input.payment,
         items: lines,
         deliveryFee: fee,
@@ -233,7 +236,8 @@ export async function placeOrder(
     await tx.update(S.siteOrders).set({ number }).where(eq(S.siteOrders.id, row.id));
     return { id: row.id, number };
   });
-  await markCartOrdered(input.cartKey, offer?.cartId ?? null, order.number).catch((e) => console.error("[store] cart not marked ordered:", (e as Error).message));
+  const cart = await markCartOrdered(input.cartKey, offer?.cartId ?? null, order.number).catch((e) => console.error("[store] cart not marked ordered:", (e as Error).message));
+  void alertOrder({ ...order, name: input.name, phone: input.phone, email: input.email, total: totals.total, items: lines, delivery: input.delivery, address }, cart?.visitor ?? "");
   if (customerId && input.delivery === "delivery" && input.address.emirate) {
     // a new delivery address goes into the address book (the first one becomes the default)
     const c = await getCustomer(customerId);
@@ -264,7 +268,7 @@ export async function placeOrder(
       return { number: order.number, total: totals.total, payment: "card", token, payError: "We saved your order but could not open the payment page." };
     }
   }
-  const placed: MailOrder = { ...input, number: order.number, email: input.email.toLowerCase(), items: lines, deliveryFee: fee, ...totals };
+  const placed: MailOrder = { ...input, address, number: order.number, email: input.email.toLowerCase(), items: lines, deliveryFee: fee, ...totals };
   void orderEmails(store, placed).catch((e) => console.error("[store] order emails failed:", (e as Error).message));
   return { number: order.number, total: totals.total, payment: input.payment };
 }
@@ -387,7 +391,7 @@ export async function syncOnlinePayments(): Promise<string[]> {
 
 
 /** A site_orders row in the shape the email templates take. */
-const mailOrder = (o: typeof S.siteOrders.$inferSelect): MailOrder => ({ ...o, address: o.address as SiteAddress, tracking: o.tracking });
+const mailOrder = (o: typeof S.siteOrders.$inferSelect): MailOrder => ({ ...o });
 
 /** The customer's confirmation and the team's notice (branded HTML + plain text, store-email-core.ts). */
 async function orderEmails(store: StoreSettings, o: MailOrder) {
@@ -437,6 +441,9 @@ export async function setOrderStatus(id: number, status: OrderStatus, internalNo
     .set({ status, ...(internalNote === undefined ? {} : { internalNote }), updatedAt: new Date() })
     .where(eq(S.siteOrders.id, id));
   // the customer hears about a real change only (saving a note on the same status sends nothing)
-  if (before && before.status !== status) void sendStatusEmail(id, status);
+  if (before && before.status !== status) {
+    void sendStatusEmail(id, status);
+    await closeOrderAlert(id);
+  }
 }
 

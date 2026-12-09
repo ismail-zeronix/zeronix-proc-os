@@ -56,3 +56,14 @@ export const lineCost = (l: Pick<BillLine, "qty" | "unitCost">) => round2(l.qty 
  * few fils of rounding) theirs is used, since that is what we pay and can reclaim.
  */
 export const billTax = (lines: readonly { qty: number; unitCost: number; taxCode: string }[], vatAmount?: number | null) => docTax(lines.map((l) => ({ net: lineCost(l), code: l.taxCode })), vatAmount);
+
+/** How far the VAT on a supplier's invoice may be from 5% of its lines (rounding), in AED. */
+export const MAX_VAT_DIFFERENCE = 1;
+
+/** Why a typed VAT amount cannot be right ("1,750 instead of 175"), or null. Lines that carry no VAT ignore it anyway. */
+export function typedVatProblem(lines: Parameters<typeof billTax>[0], vatAmount: number | null | undefined): string | null {
+  if (vatAmount == null) return null;
+  const worked = billTax(lines).vat;
+  if (!worked || Math.abs(round2(vatAmount - worked)) <= MAX_VAT_DIFFERENCE) return null;
+  return `VAT ${vatAmount.toFixed(2)} does not fit the lines: 5% comes to ${worked.toFixed(2)}. It may differ by AED ${MAX_VAT_DIFFERENCE} at most. Check the amount, or the VAT code of each line.`;
+}

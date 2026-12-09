@@ -1,68 +1,51 @@
 import { eq } from "drizzle-orm";
 import { notFound, redirect } from "next/navigation";
-import { InvoiceForm } from "@/components/invoice-form";
+import { DocEditor } from "@/components/doc-editor/editor";
+import { blankDoc, blankLine, linesFrom } from "@/components/doc-editor/state";
 import { db, schema } from "@/db";
-import { nextInvoiceNumber } from "@/lib/accounts-data";
 import { requireFinance } from "@/lib/auth/session";
 import { financeViewerOf } from "@/lib/auth/visibility";
-import { invoiceDealOf, invoiceLineRules } from "@/lib/invoice-deal";
-import { lineStockOf, stockStartOf } from "@/lib/inventory/data";
-import { currentOrgId } from "@/lib/org";
+import { docDefaults, editorProps, idParam } from "@/lib/editor-props";
+import { invoiceDealOf } from "@/lib/invoice-deal";
 import { invoiceOfQuote, orderOfQuote } from "@/lib/orders-data";
-import { projectOfDeal } from "@/lib/projects-data";
-import { getQuote, quoteDefaults, quoteLines } from "@/lib/quotes-data";
-import { param } from "@/lib/sales-base";
-import { getSetting } from "@/lib/settings";
+import { getQuote, quoteLines } from "@/lib/quotes-data";
 
 export const metadata = { title: "New invoice · Zeronix Accounts" };
 
-/** A tax invoice with no sales order: typed directly, for a customer (`?company=`) or a project (`?project=`, its deal id), or filled in from a quote (`?quote=`). */
+/** A tax invoice with no sales order: typed directly, for a customer (`?company=`) or a project (`?project=`, its deal id), filled in from a quote (`?quote=`), or a draft (`?draft=`). */
 export default async function NewInvoicePage({ searchParams }: PageProps<"/accounts/invoices/new">) {
   const access = await requireFinance();
   const sp = await searchParams;
-  const quoteId = Number(param(sp.quote)) || 0;
-  const projectDeal = await invoiceDealOf(Number(param(sp.project)) || 0);
-  const companyParam = projectDeal?.companyId ?? (Number(param(sp.company)) || 0);
-  const [nextNumber, ourTrn, termsSetting, defaults, notes, terms] = await Promise.all([nextInvoiceNumber(), getSetting("quote_trn"), getSetting("default_terms_days"), quoteDefaults(), getSetting("invoice_notes"), getSetting("invoice_terms")]);
+  const quoteId = idParam(sp.quote);
   const q = quoteId ? await getQuote(quoteId, financeViewerOf(access)) : null;
   if (quoteId && !q) notFound();
   if (q) {
     // already something else: go and look at it
     const [order, invoice] = await Promise.all([orderOfQuote(q.id), invoiceOfQuote(q.id)]);
     if (order) redirect(`/accounts/orders/${order.id}`);
-    if (invoice) redirect(`/accounts/invoices/${invoice.id}`);
+    // a project's quote is invoiced in parts: the next one
+    if (invoice && !invoice.stage) redirect(`/accounts/invoices/${invoice.id}`);
   }
-  const companyId = q?.companyId ?? companyParam;
-  const [company] = companyId ? await db.select({ id: schema.companies.id, name: schema.companies.name, address: schema.companies.address, emirate: schema.companies.emirate, trn: schema.companies.trn }).from(schema.companies).where(eq(schema.companies.id, companyId)) : [];
+  const [defaults, deal] = await Promise.all([docDefaults(access), invoiceDealOf(q ? q.dealId : idParam(sp.project))]);
+  const companyId = q?.companyId ?? deal?.companyId ?? idParam(sp.company);
+  const [company] = companyId ? await db.select().from(schema.companies).where(eq(schema.companies.id, companyId)) : [];
   if (companyId && !company) notFound();
-  const [lines, project] = q ? await Promise.all([quoteLines(q.id), q.dealId ? projectOfDeal(q.dealId) : Promise.resolve(null)]) : [[], null];
-  const lineKind: "product" | "service" = project || !access.trader ? "service" : "product";
-  const orgId = await currentOrgId();
-  const [stockStart, stock] = access.trader ? await Promise.all([stockStartOf(orgId), lineStockOf(orgId, lines.map((l) => l.itemId))]) : [null, new Map()];
-  const [rules, quoteDeal] = await Promise.all([invoiceLineRules(orgId), invoiceDealOf(q?.dealId)]);
-  const deal = q ? quoteDeal : projectDeal;
+  const vatPct = q?.vatPct ?? defaults.vatPct ?? 5;
+  const taxCode = vatPct > 0 ? "SR" : "ZR";
+  const service = deal?.kind === "project" || !access.trader;
+  const lines = q ? linesFrom((await quoteLines(q.id)).map((l) => ({ ...l, cost: l.costAed, taxCode, lineKind: service ? "service" : l.lineKind }))) : [];
 
-  return (
-    <InvoiceForm
-      nextNumber={nextNumber}
-      ourTrn={ourTrn}
-      stockStart={stockStart}
-      rules={rules}
-      defaults={{ notes, terms }}
-      initial={{
-        notes,
-        terms,
-        company: company ? { id: company.id, name: company.name } : null,
-        address: company ? company.address || (company.emirate ? `${company.emirate}, United Arab Emirates` : "") : "",
-        trn: company?.trn ?? "",
-        quote: q ? { id: q.id, number: q.number } : null,
-        termsDays: q?.termsDays ?? Math.max(0, Math.floor(Number(termsSetting)) || 0),
-        vatPct: q?.vatPct ?? defaults.vatPct,
-        lineKind,
-        kind: deal?.kind === "project" ? "project" : "product",
-        deal,
-        lines: lines.map((l) => ({ description: l.description, qty: l.qty, unitPrice: l.unitPrice, lineKind, itemId: l.itemId, itemSku: l.itemSku, stock: l.itemId ? (stock.get(l.itemId) ?? null) : null })),
-      }}
-    />
-  );
+  const initial = blankDoc("invoice", {
+    ...defaults,
+    company: company ? { id: company.id, name: company.name, phone: company.phone } : null,
+    address: company ? company.address || (company.emirate ? `${company.emirate}, United Arab Emirates` : "") : "",
+    trn: company?.trn ?? "",
+    quote: q ? { id: q.id, number: q.number } : null,
+    termsDays: q?.termsDays ?? defaults.termsDays,
+    vatPct,
+    kind: deal ? deal.kind : q ? "product" : defaults.kind,
+    deal,
+    lines: lines.length ? lines : [blankLine(1, { taxCode, lineKind: access.trader ? "product" : "service" })],
+  });
+  return <DocEditor {...await editorProps(access, { base: "/accounts", initial, searchParams: sp })} />;
 }

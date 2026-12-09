@@ -1,9 +1,8 @@
 import "server-only";
-import { and, desc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { siteDb, siteSchema } from "@/db/site";
 import { decryptSecret, encryptSecret } from "@/lib/crypto";
 import {
-  addSpend,
   budgetAllows,
   chunk,
   cleanKeyword,
@@ -13,24 +12,32 @@ import {
   difficultyBody,
   gapRows,
   hostOf,
+  isTracked,
+  isUnreadable,
   marketOf,
   mondayOf,
   monthOf,
+  NoCredit,
   parseDifficulty,
   parseRanked,
   parseSerp,
   parseVolumes,
+  postedIds,
   rankedBody,
-  serpBody,
+  SERP_BATCH,
+  serpTask,
   shareOfTop,
   spentIn,
+  stillWaiting,
   taskResult,
   volumeBody,
   type DfsGapRow,
   type DfsKind,
   type DfsResponse,
   type DfsSettings,
+  ESTIMATE_USD,
 } from "./dataforseo-core";
+import { listKeywords } from "./keywords";
 import { dubaiDay } from "./traffic";
 
 /**
@@ -42,10 +49,15 @@ import { dubaiDay } from "./traffic";
 const KEY = "dataforseo";
 const K = siteSchema.siteKeywords;
 const R = siteSchema.siteKeywordRanks;
-/** Ranking checks per run at most (one call each), so a large plan cannot empty the budget in one go. */
+const T = siteSchema.siteRankTasks;
+/** Ranking checks per run at most, so a large plan cannot empty the budget in one go. */
 const MAX_RANK_CHECKS = 200;
 
-export const ourHost = () => hostOf(process.env.SITE_PUBLIC_URL || "https://zeronixtech.com");
+/** The live site: a local copy measures zeronixtech.com too, never "localhost". */
+export const ourHost = () => {
+  const host = hostOf(process.env.SITE_PUBLIC_URL || "");
+  return host.includes(".") && !/^[\d.]+$/.test(host) ? host : "zeronixtech.com";
+};
 
 export async function getDfs(): Promise<DfsSettings | null> {
   const [row] = await siteDb.select().from(siteSchema.siteSettings).where(eq(siteSchema.siteSettings.key, KEY));
@@ -54,12 +66,23 @@ export async function getDfs(): Promise<DfsSettings | null> {
   return { ...DFS_DEFAULTS, ...v, spend: { ...DFS_DEFAULTS.spend, ...v.spend } };
 }
 
-export async function putDfs(value: DfsSettings, userId: number | null) {
-  const v = value as unknown as Record<string, unknown>;
+/** Changes only the given fields, so a worker run and a button press at the same moment never undo each other's writes. */
+export async function patchDfs(patch: Partial<DfsSettings>, userId: number | null = null) {
+  const S = siteSchema.siteSettings;
   await siteDb
-    .insert(siteSchema.siteSettings)
-    .values({ key: KEY, value: v, updatedBy: userId })
-    .onConflictDoUpdate({ target: siteSchema.siteSettings.key, set: { value: v, updatedBy: userId, updatedAt: new Date() } });
+    .insert(S)
+    .values({ key: KEY, value: { ...DFS_DEFAULTS, ...patch } as unknown as Record<string, unknown>, updatedBy: userId })
+    .onConflictDoUpdate({ target: S.key, set: { value: sql`${S.value} || ${JSON.stringify(patch)}::jsonb`, ...(userId ? { updatedBy: userId } : {}), updatedAt: new Date() } });
+}
+
+/** Adds what a call really cost to the month (counted in the database: calls may overlap). */
+async function spend(month: string, usd: number, lastError: string) {
+  const S = siteSchema.siteSettings;
+  const before = sql`case when ${S.value}->'spend'->>'month' = ${month}::text then coalesce((${S.value}->'spend'->>'usd')::numeric, 0) else 0 end`;
+  await siteDb
+    .update(S)
+    .set({ value: sql`${S.value} || jsonb_build_object('lastError', ${lastError}::text, 'spend', jsonb_build_object('month', ${month}::text, 'usd', round(${before} + ${Math.max(0, usd)}::numeric, 5)))`, updatedAt: new Date() })
+    .where(eq(S.key, KEY));
 }
 
 /** Saves the login (a blank password keeps the saved one), the monthly budget and the competitor list. */
@@ -67,9 +90,9 @@ export async function saveDfs(input: { login: string; password: string; budgetUs
   const cur = (await getDfs()) ?? DFS_DEFAULTS;
   const password = input.password.trim() ? encryptSecret(input.password.trim()) : cur.password;
   if (!input.login.trim() || !password) throw new Error("Enter the DataForSEO API login and password (dataforseo.com › API Access).");
-  const next: DfsSettings = { ...cur, login: input.login.trim(), password, budgetUsd: input.budgetUsd, competitors: input.competitors, lastError: "" };
-  await putDfs(next, userId);
-  return next;
+  const patch = { login: input.login.trim(), password, budgetUsd: input.budgetUsd, competitors: input.competitors, lastError: "" };
+  await patchDfs(patch, userId);
+  return { ...cur, ...patch };
 }
 
 /** One call: budget check, POST (or GET), real cost added to the month. Errors are kept for the settings page. */
@@ -90,18 +113,21 @@ export async function call(kind: DfsKind, path: string, body: unknown, fetchImpl
     res = (await r.json().catch(() => ({ status_code: r.status, status_message: r.statusText }))) as DfsResponse;
     if (r.status === 401) throw new Error("DataForSEO refused the login. Check the API login and password (not your website password).");
   } catch (e) {
-    await putDfs({ ...((await getDfs()) ?? s), lastError: (e as Error).message }, null);
+    if (kind !== "free") await patchDfs({ lastError: (e as Error).message });
     throw e;
   }
-  // re-read before writing: a ranking run and a button press may overlap
-  const fresh = (await getDfs()) ?? s;
-  await putDfs({ ...fresh, spend: addSpend(fresh, month, costOf(res)), lastError: res.status_code === 20000 ? "" : (res.status_message ?? "") }, null);
+  // "no credit" comes back inside the task of an otherwise fine answer
+  const task = res.tasks?.[0];
+  const problem = res.status_code !== 20000 ? (res.status_message ?? "The request failed") : [40200, 40210].includes(task?.status_code ?? 0) ? new NoCredit().message : "";
+  // a free call reports the price of the task it collects, which was counted when the task was ordered
+  if (kind !== "free") await spend(month, costOf(res), problem);
   return res;
 }
 
 /** Test: the account balance (costs nothing). */
 export async function testDfs(): Promise<{ balance: number | null }> {
-  const res = await call("test", "/appendix/user_data", undefined);
+  const res = await call("free", "/appendix/user_data", undefined);
+  if (res.status_code === 20000 && (await getDfs())?.lastError) await patchDfs({ lastError: "" });
   const money = (taskResult(res)[0] as { money?: { balance?: number } } | undefined)?.money;
   return { balance: typeof money?.balance === "number" ? money.balance : null };
 }
@@ -148,57 +174,96 @@ export async function fillVolumes(): Promise<{ updated: number; asked: number }>
   return { updated, asked };
 }
 
-/** The keywords worth tracking: priority 1–2 or already live, most important first. */
-async function trackedKeywords() {
-  return siteDb
-    .select({ id: K.id, keyword: K.keyword, market: K.market })
-    .from(K)
-    .where(or(lte(K.priority, 2), eq(K.status, "published")))
-    .orderBy(K.priority, desc(K.volume))
-    .limit(MAX_RANK_CHECKS);
+/** The keywords in the weekly check (isTracked), most important first. */
+export async function trackedKeywords() {
+  return (await listKeywords())
+    .filter(isTracked)
+    .sort((a, b) => a.priority - b.priority || (b.volume ?? -1) - (a.volume ?? -1))
+    .slice(0, MAX_RANK_CHECKS);
 }
 
 /**
- * Google positions for the tracked keywords today, each in its own country (one call each), kept in site_keyword_ranks. Stops cleanly when
- * the budget would be passed; the rest waits for next week.
+ * Orders today's Google check of the tracked keywords, each in its own country, from the standard queue (100 per call).
+ * A keyword already checked or ordered today is not paid for twice. Stops cleanly at the month's budget. The worker
+ * collects the answers (collectRanks).
  */
-export async function checkRanks(): Promise<{ checked: number; stopped: boolean }> {
+export async function orderRanks(): Promise<{ ordered: number; stopped: boolean }> {
   const day = dubaiDay();
-  const host = ourHost();
-  let checked = 0;
-  for (const k of await trackedKeywords()) {
-    const s = await getDfs();
-    if (!s || !budgetAllows(s, monthOf(day), "serp")) return { checked, stopped: true };
+  const [waiting, done] = await Promise.all([
+    siteDb.select({ id: T.keywordId }).from(T),
+    siteDb.select({ id: R.keywordId, top: R.top }).from(R).where(eq(R.checkedOn, day)),
+  ]);
+  const skip = new Set([...waiting.map((w) => w.id), ...done.filter((d) => !isUnreadable(d.top)).map((d) => d.id)]);
+  const todo = (await trackedKeywords()).flatMap((k) => {
     const q = cleanKeyword(k.keyword);
-    if (!q) continue;
-    // a country whose Google results are not available fails on its own keywords only, not the whole run
-    let r: ReturnType<typeof parseSerp>;
-    try {
-      r = parseSerp(await call("serp", "/serp/google/organic/live/regular", serpBody(q, k.market)), host);
-    } catch (e) {
-      if (/budget|login|refused|connect/i.test((e as Error).message)) throw e;
-      console.error(`[website] ranking check skipped "${k.keyword}" (${k.market}): ${(e as Error).message}`);
-      continue;
+    return q && !skip.has(k.id) ? [{ id: k.id, q, market: k.market }] : [];
+  });
+  let ordered = 0;
+  for (const part of chunk(todo, SERP_BATCH)) {
+    const s = await getDfs();
+    const room = s ? Math.floor((s.budgetUsd - spentIn(s, monthOf(day))) / ESTIMATE_USD.serp + 1e-6) : 0;
+    const now = part.slice(0, Math.max(0, room));
+    if (now.length) {
+      const ids = postedIds(await call("serp", "/serp/google/organic/task_post", now.map((k) => serpTask(k.q, k.market, String(k.id)))));
+      const rows = now.flatMap((k, i) => (ids[i] ? [{ taskId: ids[i], keywordId: k.id, checkedOn: day }] : []));
+      if (rows.length) await siteDb.insert(T).values(rows).onConflictDoNothing();
+      ordered += rows.length;
     }
-    await siteDb
-      .insert(R)
-      .values({ keywordId: k.id, checkedOn: day, position: r.position, url: r.url, top: r.top })
-      .onConflictDoUpdate({ target: [R.keywordId, R.checkedOn], set: { position: r.position, url: r.url, top: r.top, createdAt: new Date() } });
-    checked++;
+    if (now.length < part.length) return { ordered, stopped: true };
   }
-  const s = await getDfs();
-  if (s) await putDfs({ ...s, lastRankWeek: mondayOf(day) }, null);
-  return { checked, stopped: false };
+  return { ordered, stopped: false };
 }
 
-/** The worker's weekly run: Mondays (UAE) after 06:00, once a week, only when DataForSEO is connected. */
+/** Ranking checks ordered and not back yet. */
+export async function ranksWaiting(): Promise<number> {
+  const [r] = await siteDb.select({ n: sql<number>`count(*)::int` }).from(T);
+  return r?.n ?? 0;
+}
+
+/** The worker's collection (every minute, free): up to 40 ordered checks, each asked again every 3 minutes until it is ready. */
+export async function collectRanks(): Promise<number> {
+  const open = await siteDb
+    .select()
+    .from(T)
+    .where(or(isNull(T.triedAt), lt(T.triedAt, new Date(Date.now() - 3 * 60_000))))
+    .orderBy(sql`${T.triedAt} nulls first`)
+    .limit(40);
+  const host = ourHost();
+  let saved = 0;
+  for (const t of open) {
+    const res = await call("free", `/serp/google/organic/task_get/advanced/${t.taskId}`, undefined);
+    if (stillWaiting(res) && Date.now() - t.postedAt.getTime() < 3 * 86400_000) {
+      await siteDb.update(T).set({ triedAt: new Date() }).where(eq(T.taskId, t.taskId));
+      continue;
+    }
+    try {
+      const row = parseSerp(res, host);
+      await siteDb
+        .insert(R)
+        .values({ keywordId: t.keywordId, checkedOn: t.checkedOn, ...row })
+        .onConflictDoUpdate({ target: [R.keywordId, R.checkedOn], set: { ...row, createdAt: new Date() } });
+      saved++;
+    } catch (e) {
+      console.error(`[website] ranking check ${t.taskId} gave nothing: ${(e as Error).message}`);
+    }
+    await siteDb.delete(T).where(eq(T.taskId, t.taskId));
+  }
+  return saved;
+}
+
+/** The worker's weekly run: once a week from Monday 06:00 (UAE), or the first day after that with a budget and credit. */
 export async function weeklyRankCheck(): Promise<number> {
   const s = await getDfs();
-  const day = dubaiDay();
-  if (!s?.login || !s.password || !(s.budgetUsd > 0) || s.lastRankWeek === mondayOf(day)) return 0;
+  const week = mondayOf(dubaiDay());
+  if (!s?.login || !s.password || !(s.budgetUsd > 0) || s.lastRankWeek === week) return 0;
   // mark the week first: a failing run is not retried every minute (the error shows in Website › Settings)
-  await putDfs({ ...s, lastRankWeek: mondayOf(day) }, null);
-  return (await checkRanks()).checked;
+  await patchDfs({ lastRankWeek: week });
+  try {
+    return (await orderRanks()).ordered;
+  } catch (e) {
+    if (e instanceof NoCredit) await patchDfs({ lastRankWeek: s.lastRankWeek }); // tomorrow again
+    throw e;
+  }
 }
 
 /** Searches competitors rank for in the UAE (top 20) that we neither rank for nor plan; saved for the SEO page. */
@@ -213,11 +278,10 @@ export async function competitorGap(): Promise<DfsGapRow[]> {
   for (const d of s.competitors) {
     const fresh = await getDfs();
     if (!fresh || !budgetAllows(fresh, monthOf(dubaiDay()), "ranked")) break;
-    byDomain.set(d, parseRanked(await call("ranked", "/dataforseo_labs/google/ranked_keywords/live", rankedBody(d))));
+    byDomain.set(d, parseRanked(await call("ranked", "/dataforseo_labs/google/ranked_keywords/live", rankedBody(d, 500, true))));
   }
   const rows = gapRows(byDomain, ours);
-  const latest = (await getDfs()) ?? s;
-  await putDfs({ ...latest, gap: { at: new Date().toISOString(), rows } }, null);
+  await patchDfs({ gap: { at: new Date().toISOString(), rows } });
   return rows;
 }
 
@@ -235,6 +299,7 @@ export async function addGapIdeas(keywords: string[]): Promise<number> {
         intent: "commercial" as const,
         priority: 2,
         volume: r.volume,
+        difficulty: r.difficulty ?? null,
         source: "dataforseo" as const,
         status: "idea" as const,
         notes: `Ranked by ${r.competitors.map((c) => `${c.domain} #${c.position}`).join(", ")}`.slice(0, 500),
@@ -254,6 +319,10 @@ export interface RankRow {
   previous: number | null;
   url: string;
   top: { position: number; domain: string; url: string }[];
+  questions: { question: string; domain: string; url: string }[];
+  features: string[];
+  aiOverview: { cited: boolean; domains: string[] } | null;
+  volume: number | null;
 }
 
 /**
@@ -261,12 +330,12 @@ export interface RankRow {
  * `market` narrows it to one country's keywords.
  */
 export async function rankOverview(market?: string): Promise<{ rows: RankRow[]; share: ReturnType<typeof shareOfTop>; lastDay: string | null; markets: string[] }> {
-  const all = await siteDb
-    .select({ keywordId: R.keywordId, keyword: K.keyword, market: K.market, checkedOn: R.checkedOn, position: R.position, url: R.url, top: R.top })
+  const all = (await siteDb
+    .select({ keywordId: R.keywordId, keyword: K.keyword, market: K.market, volume: K.volume, checkedOn: R.checkedOn, position: R.position, url: R.url, top: R.top, questions: R.questions, features: R.features, aiOverview: R.aiOverview })
     .from(R)
     .innerJoin(K, eq(K.id, R.keywordId))
     .where(sql`${R.checkedOn} >= (current_date - interval '120 days')`)
-    .orderBy(desc(R.checkedOn));
+    .orderBy(desc(R.checkedOn))).filter((r) => !isUnreadable(r.top));
   const markets = [...new Set(all.map((r) => r.market))].sort();
   const rows = market ? all.filter((r) => r.market === market) : all;
   // newest first: the first row of a keyword is its latest check, the second the one before (null = not in the top 30)

@@ -109,9 +109,9 @@ export async function vatProblems(from: string, to: string): Promise<Problem[]> 
         WHERE i.kind = 'sale' AND i.status <> 'cancelled' AND i.issue_date BETWEEN ${from} AND ${to}
           AND abs(i.vat_amount - round(coalesce((SELECT sum(round(it.qty * it.unit_price, 2)) FROM invoice_items it WHERE it.invoice_id = i.id AND it.tax_code = 'SR'), 0) * 0.05, 2)) > 0.05
       UNION ALL
-      SELECT i.id, i.number, i.issue_date::text, i.customer_name, i.total::float, 'Zero-rated line for a customer in the UAE'
+      SELECT i.id, i.number, i.issue_date::text, i.customer_name, i.total::float, CASE c.country WHEN 'AE' THEN 'Zero-rated line for a customer in the UAE' ELSE 'Zero-rated line, but the customer has no country' END
         FROM invoices i JOIN companies c ON c.id = i.company_id
-        WHERE i.kind = 'sale' AND i.status <> 'cancelled' AND i.issue_date BETWEEN ${from} AND ${to} AND c.emirate <> '' AND c.emirate <> 'Outside UAE'
+        WHERE i.kind = 'sale' AND i.status <> 'cancelled' AND i.issue_date BETWEEN ${from} AND ${to} AND c.country IN ('AE', '')
           AND EXISTS (SELECT 1 FROM invoice_items it WHERE it.invoice_id = i.id AND it.tax_code = 'ZR')
     ) x ORDER BY x.date, x.number`);
   const bills = await execRows<Doc>(sql`

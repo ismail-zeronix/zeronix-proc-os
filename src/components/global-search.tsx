@@ -5,6 +5,7 @@ import { Building2, FileText, Handshake, LayoutGrid, MessageCircle, Search, User
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { leaveVia } from "@/lib/leave";
 import {
   Command,
   CommandDialog,
@@ -88,7 +89,7 @@ export function GlobalSearch({ apps, perms }: { apps: AppKey[]; perms?: NavPerms
   const go = (href: string) => {
     setOpen(false);
     setQ("");
-    router.push(href);
+    leaveVia(() => router.push(href), href);
   };
 
   const what = [hasProducts && "product", hasSales && "company, person, deal or quote"].filter(Boolean).join(", ");
@@ -97,7 +98,7 @@ export function GlobalSearch({ apps, perms }: { apps: AppKey[]; perms?: NavPerms
       <Button
         variant="outline"
         size="sm"
-        className="w-8 justify-center px-0 text-muted-foreground sm:w-44 sm:justify-start sm:px-2.5 xl:w-64"
+        className="w-8 min-w-8 shrink justify-center overflow-hidden px-0 text-muted-foreground sm:w-44 sm:justify-start sm:px-2.5 xl:w-64"
         aria-label="Search or go to a page"
         title="Search (Ctrl K)"
         onClick={() => setOpen(true)}

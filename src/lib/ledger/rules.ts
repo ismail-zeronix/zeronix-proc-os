@@ -140,14 +140,22 @@ export function advanceReturnedLines(p: { amount: number; companyId: number; pay
   ];
 }
 
+export interface CostPart {
+  code: string;
+  net: number;
+  selfAssessed: number;
+  /** An "Other cost" line's own category; empty for the bill's. */
+  category?: string | null;
+}
+
 export interface BillFacts {
   number: string;
   supplierId: number | null;
   category: string;
   orderId: number | null;
   dealId: number | null;
-  /** Net per VAT code, with VAT we account for ourselves on reverse charge and imports. */
-  parts: { code: string; net: number; selfAssessed: number }[];
+  /** Net per VAT code (and per category, for "Other cost" lines), with VAT we account for ourselves on reverse charge and imports. */
+  parts: CostPart[];
   vatAmount: number;
   total: number;
 }
@@ -164,7 +172,7 @@ export function billCostAccount(b: Pick<BillFacts, "category">): string {
 /** The cost per VAT code, the VAT we reclaim, and reverse-charge VAT: owed and reclaimed by us alone, the supplier sees none of it. */
 function costAndVatLines(b: BillFacts): PostLine[] {
   const dims = { orderId: b.orderId, dealId: b.dealId };
-  const lines: PostLine[] = b.parts.map((p) => ({ account: billCostAccount(b), debit: p.net, taxCode: p.code, taxBase: p.net, description: b.number, ...dims }));
+  const lines: PostLine[] = b.parts.map((p) => ({ account: billCostAccount({ category: p.category ?? b.category }), debit: p.net, taxCode: p.code, taxBase: p.net, description: b.number, ...dims }));
   if (b.vatAmount > 0) lines.push({ account: "vat_input", debit: b.vatAmount, taxCode: "SR", description: b.number, ...dims });
   for (const p of b.parts) {
     if (p.selfAssessed <= 0) continue;
@@ -191,7 +199,7 @@ export interface DebitNoteFacts {
   category: string;
   orderId: number | null;
   dealId: number | null;
-  parts: { code: string; net: number; selfAssessed: number }[];
+  parts: CostPart[];
   vatAmount: number;
   total: number;
   /** What the bill still has in Inventory: goods sent back come out of stock first, the rest out of cost of goods sold. */
@@ -203,14 +211,15 @@ export function debitNoteLines(d: DebitNoteFacts): PostLine[] {
   const dims = { orderId: d.orderId, dealId: d.dealId };
   const description = `${d.number} for ${d.billNumber}`;
   const lines: PostLine[] = [{ account: "ap", debit: d.total, partyType: "supplier", partyId: d.supplierId, description, ...dims }];
-  let stock = toMinor(d.category === "cogs" ? d.inStock : 0);
+  let stock = toMinor(d.inStock);
   for (const p of d.parts) {
     const net = toMinor(p.net);
-    const fromStock = Math.min(Math.max(stock, 0), net);
+    const category = p.category ?? d.category;
+    const fromStock = category === "cogs" ? Math.min(Math.max(stock, 0), net) : 0;
     stock -= fromStock;
     const taxed = { taxCode: p.code, description, ...dims };
     if (fromStock > 0) lines.push({ account: "inventory", credit: fromMinor(fromStock), taxBase: fromMinor(-fromStock), ...taxed });
-    if (net > fromStock) lines.push({ account: d.category === "cogs" ? "cogs" : billCostAccount(d), credit: fromMinor(net - fromStock), taxBase: fromMinor(fromStock - net), ...taxed });
+    if (net > fromStock) lines.push({ account: category === "cogs" ? "cogs" : billCostAccount({ category }), credit: fromMinor(net - fromStock), taxBase: fromMinor(fromStock - net), ...taxed });
   }
   if (d.vatAmount > 0) lines.push({ account: "vat_input", credit: d.vatAmount, taxCode: "SR", description, ...dims });
   for (const p of d.parts) {
@@ -305,7 +314,7 @@ export function cogsLines(p: { amount: number; billNumber: string; invoiceNumber
   ];
 }
 
-/* ---------- item stock (Inventory app): 1330 "Inventory, stock items", at average cost ---------- */
+/* ---------- item stock: 1330 "Inventory, stock items", at average cost ---------- */
 
 type StockDims = { orderId?: number | null; dealId?: number | null };
 
@@ -348,10 +357,11 @@ export function stockBackLines(p: { amount: number; description: string } & Stoc
   ];
 }
 
-/** A stock adjustment: what came in and what went out, against its offset account (stock adjustments, opening equity...). */
-export function stockAdjustLines(p: { valueIn: number; valueOut: number; offset: string; description: string }): PostLine[] | null {
+/** A stock adjustment: what came in and what went out, against its offset account (stock adjustments, opening equity, or a project's costs). */
+export function stockAdjustLines(p: { valueIn: number; valueOut: number; offset: string; description: string; dealId?: number | null }): PostLine[] | null {
   const lines: PostLine[] = [];
-  if (toMinor(p.valueIn) > 0) lines.push({ account: "inventory_items", debit: p.valueIn, description: p.description }, { account: p.offset, credit: p.valueIn, description: p.description });
-  if (toMinor(p.valueOut) > 0) lines.push({ account: p.offset, debit: p.valueOut, description: p.description }, { account: "inventory_items", credit: p.valueOut, description: p.description });
+  const dims = { dealId: p.dealId ?? null };
+  if (toMinor(p.valueIn) > 0) lines.push({ account: "inventory_items", debit: p.valueIn, description: p.description, ...dims }, { account: p.offset, credit: p.valueIn, description: p.description, ...dims });
+  if (toMinor(p.valueOut) > 0) lines.push({ account: p.offset, debit: p.valueOut, description: p.description, ...dims }, { account: "inventory_items", credit: p.valueOut, description: p.description, ...dims });
   return lines.length ? lines : null;
 }

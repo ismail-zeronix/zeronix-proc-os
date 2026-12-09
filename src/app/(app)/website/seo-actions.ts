@@ -5,7 +5,7 @@ import { dayString } from "@/lib/validation";
 import { z } from "zod";
 import { assertApp } from "@/lib/auth/session";
 import { attempt, Problem, type Result } from "@/lib/prospecting/result";
-import { deleteKeyword, importKeywords, setKeywordStatus } from "@/lib/website/keywords";
+import { addSearches, deleteKeyword, importKeywords, setKeywordStatus, setKeywordTracked } from "@/lib/website/keywords";
 import { parseInput } from "@/lib/user-error";
 
 /** Website › SEO: import the keyword plan, move a keyword along, or drop it. Anyone with the Website app. */
@@ -36,6 +36,27 @@ export async function setKeywordStatusAction(input: z.infer<typeof statusSchema>
     await setKeywordStatus(v.id, v.status, v.plannedFor);
     revalidatePath("/website/seo");
     return null;
+  });
+}
+
+/** In or out of the weekly ranking check. */
+export async function setKeywordTrackedAction(id: number, tracked: boolean): Promise<Result<null>> {
+  return attempt(async () => {
+    await assertApp("website");
+    await setKeywordTracked(z.number().int().positive().parse(id), z.boolean().parse(tracked));
+    revalidatePath("/website/seo");
+    return null;
+  });
+}
+
+const searchSchema = z.object({ query: z.string().trim().min(1).max(200), page: z.string().startsWith("/").max(300) });
+
+export async function addSearchAction(input: z.infer<typeof searchSchema>): Promise<Result<{ added: number }>> {
+  return attempt(async () => {
+    await assertApp("website");
+    const added = await addSearches([parseInput(searchSchema, input)]);
+    revalidatePath("/website/seo");
+    return { added };
   });
 }
 

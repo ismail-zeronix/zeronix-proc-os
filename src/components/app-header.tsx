@@ -67,7 +67,7 @@ export function AppHeader({
         <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-primary text-xs text-primary-foreground">
           Z
         </span>
-        <span className="hidden md:inline">Zeronix</span>
+        <span className="hidden lg:inline">Zeronix</span>
         <span className="truncate md:hidden">{title}</span>
       </Link>
 
@@ -168,7 +168,7 @@ function pageTitle(pathname: string): string {
   const app = appOfPath(pathname);
   if (!app) return "Zeronix";
   const under = (base: string) => pathname.startsWith(base + "/");
-  const item = navFor(app.key as AppKey, { accountant: true })
+  const item = navFor(app.key as AppKey, { accountant: true, closingStock: true })
     .flatMap((g) => g.items)
     .find((n) => pathname === n.href || (!n.exact && under(n.href)) || !!n.also?.some(under));
   return item && !item.exact ? item.label : app.label;

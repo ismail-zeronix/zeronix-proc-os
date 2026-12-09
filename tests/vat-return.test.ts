@@ -287,8 +287,14 @@ describe.skipIf(!live)("filing a VAT return through the real actions (throwaway 
   });
 
   it("finds documents the FTA could question", async () => {
-    const [before] = [await L.vatProblems(period.from, period.to)];
-    expect(before.some((x) => x.check.includes("Zero-rated") )).toBe(false);
+    // 0% is for a customer abroad: the country decides, also when the customer has no emirate
+    const zeroRated = async (country: string) => {
+      await db.update(schema.companies).set({ country }).where(D.eq(schema.companies.id, companyId));
+      return (await L.vatProblems(period.from, period.to)).filter((x) => x.check.startsWith("Zero-rated") && x.who.startsWith(tag)).map((x) => x.check);
+    };
+    expect(await zeroRated("AE")).toEqual(["Zero-rated line for a customer in the UAE"]);
+    expect(await zeroRated("")).toEqual(["Zero-rated line, but the customer has no country"]);
+    expect(await zeroRated("KE")).toEqual([]);
     await db.update(schema.suppliers).set({ trn: "" }).where(D.eq(schema.suppliers.id, supplierId));
     const after = await L.vatProblems(period.from, period.to);
     expect(after.some((x) => x.check === "VAT reclaimed with no supplier TRN")).toBe(true);

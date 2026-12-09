@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
+import { WhyDialog } from "@/components/why-dialog";
 import { ACCOUNT_TYPES, type AccountType } from "@/lib/ledger/coa-templates";
 import { amount, journalProblem, journalTotals, partyNeededFor } from "@/lib/ledger/journal";
 import { errorText } from "@/lib/user-error";
@@ -246,7 +247,9 @@ export function JournalForm({ accounts, parties, today, edit = null }: { account
   const [rows, setRows] = useState<Row[]>(() =>
     edit ? edit.rows.map((r) => ({ key: ++rowKey, accountId: String(r.accountId), partyId: r.partyId ? String(r.partyId) : "", description: r.description, debit: r.debit ? String(r.debit) : "", credit: r.credit ? String(r.credit) : "" })) : [emptyRow(), emptyRow()],
   );
-  const [reason, setReason] = useState(edit?.request ? `As asked by ${edit.request.byName ?? "a colleague"}: ${edit.request.note}`.slice(0, 300) : "");
+  // a changed journal asks why when it is saved; a colleague's request fills it in
+  const [asking, setAsking] = useState(false);
+  const [why, setWhy] = useState(edit?.request ? `As asked by ${edit.request.byName ?? "a colleague"}: ${edit.request.note}`.slice(0, 300) : "");
   const formRef = useRef<HTMLDivElement>(null);
 
   const lines = rows.map((r) => ({ debit: num(r.debit), credit: num(r.credit) }));
@@ -258,7 +261,7 @@ export function JournalForm({ accounts, parties, today, edit = null }: { account
     : used.some((r) => needs(r) && !r.partyId)
       ? "Say which customer or supplier each receivable or payable line is for."
       : journalProblem(used.map((r) => ({ debit: num(r.debit), credit: num(r.credit) })));
-  const can = !problem && memo.trim().length >= 3 && !!date && (!edit || reason.trim().length >= 3);
+  const can = !problem && memo.trim().length >= 3 && !!date;
 
   const set = (key: number, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const addLine = () => {
@@ -268,6 +271,10 @@ export function JournalForm({ accounts, parties, today, edit = null }: { account
 
   const save = () => {
     if (!can || pending) return;
+    if (edit) setAsking(true);
+    else write("");
+  };
+  const write = (reason: string) => {
     const input = {
       date,
       memo,
@@ -276,7 +283,10 @@ export function JournalForm({ accounts, parties, today, edit = null }: { account
     run(
       () => (edit ? updateJournal(edit.id, { ...input, reason, requestId: edit.request?.id ?? null }) : postJournal(input)),
       edit ? `${edit.number} corrected` : "Journal posted",
-      (r) => router.replace(`/accounts/journals/${(r as { id: number }).id}`),
+      (r) => {
+        setAsking(false);
+        router.replace(`/accounts/journals/${(r as { id: number }).id}`);
+      },
     );
   };
 
@@ -391,15 +401,25 @@ export function JournalForm({ accounts, parties, today, edit = null }: { account
           {t.difference === 0 ? (t.debit ? "Balanced" : "Enter the amounts") : `Difference ${amount(Math.abs(t.difference))} ${t.difference > 0 ? "more debit" : "more credit"}`}
         </span>
         {problem && t.difference === 0 && t.debit > 0 && <span className="text-sm text-muted-foreground">{problem}</span>}
-        {edit ? (
-          <Input className="ml-auto h-8 w-full sm:w-80" id="jv-why" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="Why it is changed (kept in History)" aria-label="Why it is changed" />
-        ) : (
-          <span className="ml-auto text-xs text-muted-foreground">A posted journal is corrected by an admin, or reversed.</span>
-        )}
+        <span className="ml-auto text-xs text-muted-foreground">{!edit && "A posted journal is corrected by an admin, or reversed."}</span>
         <Button pending={pending} disabled={!can} onClick={save} title="Post (Ctrl+S)">
           <Save /> {edit ? "Save changes" : "Post journal"}
         </Button>
       </div>
+      {edit && (
+        <WhyDialog
+          open={asking}
+          onOpenChange={setAsking}
+          title={`Save the changes to ${edit.number}?`}
+          text="It keeps its number. History keeps what it said before."
+          first={why}
+          pending={pending}
+          onSave={(reason) => {
+            setWhy(reason);
+            write(reason);
+          }}
+        />
+      )}
     </div>
   );
 }

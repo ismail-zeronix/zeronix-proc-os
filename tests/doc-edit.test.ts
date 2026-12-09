@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { diffSnapshots, editHref, FIELD_LABELS } from "@/lib/doc-edit-rules";
+import { diffSnapshots, editHref, FIELD_LABELS, isVoidRequest, voidNote, voidReasonOf } from "@/lib/doc-edit-rules";
 
 let cookieValue: string | undefined;
 vi.mock("server-only", () => ({}));
@@ -30,10 +30,18 @@ describe("edit rules", () => {
     ]);
   });
 
+  it("knows a request to void from a request to change", () => {
+    expect(voidNote("invoice", " Wrong customer ")).toBe("Cancel it: Wrong customer");
+    expect(voidNote("bill", "Twice")).toBe("Void it: Twice");
+    expect(isVoidRequest("Void it: Twice")).toBe(true);
+    expect(isVoidRequest("Please void line 2")).toBe(false);
+    expect(voidReasonOf("Cancel it: Wrong customer")).toBe("Wrong customer");
+  });
+
   it("sends an admin to the right edit form for a request", () => {
-    expect(editHref("invoice", 5, 9)).toBe("/accounts/invoices/5/edit?request=9");
+    expect(editHref("invoice", 5, 9)).toBe("/accounts/invoices/5?edit=1&request=9");
     expect(editHref("receipt", 5, 9)).toBe("/accounts/payments?edit=5&request=9");
-    expect(editHref("bill", 5, 9)).toBe("/accounts/bills/5/edit?request=9");
+    expect(editHref("bill", 5, 9)).toBe("/accounts/bills/5?edit=1&request=9");
     expect(editHref("journal", 5, 9)).toBe("/accounts/journals/5/edit?request=9");
     expect(editHref("credit_note", 5, 9)).toBe("/accounts/credit-notes/5?request=9");
   });
@@ -186,6 +194,25 @@ describe.skipIf(!live)("editing saved documents and change requests (throwaway o
     } finally {
       await db.update(schema.accountingSettings).set({ lockDate: null }).where(D.eq(schema.accountingSettings.organizationId, orgId));
     }
+  });
+
+  it("lets only an admin void or cancel; a request to void is closed when the admin does it, other requests no longer apply", async () => {
+    await as(admin, "admin");
+    const i = await invoice(700);
+    const p = await A.createReceipt({ companyId, paidOn: day(4), amount: 250, method: "cash", allocations: [] });
+    await as(clerk, "sales");
+    await expect(A.cancelInvoice(i.id, "Wrong customer")).rejects.toThrow(/Admin access/);
+    await expect(A.voidPayment(p.id, "Typed twice")).rejects.toThrow(/Admin access/);
+    const ask = await C.requestChange({ docType: "invoice", docId: i.id, note: voidNote("invoice", "Wrong customer") });
+    const other = await C.requestChange({ docType: "receipt", docId: p.id, note: "The date should be the 3rd" });
+    await as(admin, "admin");
+    await A.cancelInvoice(i.id, "Wrong customer");
+    await A.voidPayment(p.id, "Typed twice");
+    const rows = await db.select().from(schema.changeRequests).where(D.inArray(schema.changeRequests.id, [ask.id, other.id])).orderBy(D.asc(schema.changeRequests.id));
+    expect(rows.map((r) => [r.status, r.decidedBy, r.decisionNote])).toEqual([
+      ["approved", admin, ""],
+      ["rejected", admin, "The document was voided."],
+    ]);
   });
 
   it("lets someone ask; the admins are told, and the edit closes the request and tells the asker", async () => {

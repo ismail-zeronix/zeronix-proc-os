@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, MoreHorizontal, Pencil, Plus, Power, Sparkles, Trash2, Upload } from "lucide-react";
+import { Download, MoreHorizontal, PackagePlus, Pencil, Plus, Power, Sparkles, Trash2, Upload } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -16,7 +16,7 @@ import { Textarea } from "@/components/ui/textarea";
 import type { BusinessType } from "@/lib/apps";
 import { defaultUnit, ITEM_CSV_TEMPLATE, parseItemsCsv, unitsFor, type ItemCsvRow, type ItemKind } from "@/lib/items";
 import { errorText } from "@/lib/user-error";
-import { addIctBrands, addIctCategories, deleteBrand, deleteCategory, deleteItem, importItems, saveBrand, saveCategory, saveItem, setItemActive } from "./item-actions";
+import { addIctBrands, addIctCategories, deleteBrand, deleteCategory, deleteItem, importItems, keepItem, saveBrand, saveCategory, saveItem, setItemActive } from "./item-actions";
 
 function useRun() {
   const router = useRouter();
@@ -209,7 +209,7 @@ export function ItemDialog({ item, categories, brands, business, finance, trigge
                 <Checkbox className="mt-0.5" checked={f.trackStock} onCheckedChange={(v) => setF((x) => ({ ...x, trackStock: !!v, trackSerials: !!v && x.trackSerials }))} />
                 <span className="grid leading-tight">
                   Track stock
-                  <span className="text-xs text-muted-foreground">Bills add to stock, invoices take from it (once stock is started in Inventory › Settings)</span>
+                  <span className="text-xs text-muted-foreground">Bills add to stock, invoices take from it (once stock is started in Accounts › Settings › Stock)</span>
                 </span>
               </label>
               <label className="flex items-start gap-2 text-sm aria-disabled:opacity-50" aria-disabled={!f.trackStock}>
@@ -263,7 +263,7 @@ export function ItemDialog({ item, categories, brands, business, finance, trigge
 }
 
 /** The ⋯ menu of a row: switch off / on, delete (only when no document uses it). */
-export function ItemRowMenu({ id, name, active }: { id: number; name: string; active: boolean }) {
+export function ItemRowMenu({ id, name, active, oneOff = false }: { id: number; name: string; active: boolean; /** A product typed on a document, not in the normal list. */ oneOff?: boolean }) {
   const [pending, run] = useRun();
   return (
     <DropdownMenu>
@@ -271,6 +271,11 @@ export function ItemRowMenu({ id, name, active }: { id: number; name: string; ac
         <MoreHorizontal />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
+        {oneOff && (
+          <DropdownMenuItem onClick={() => run(() => keepItem(id), "Kept in Items")}>
+            <PackagePlus /> Keep in Items
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onClick={() => run(() => setItemActive(id, !active), active ? "Item switched off" : "Item switched on")}>
           <Power /> {active ? "Switch off" : "Switch on"}
         </DropdownMenuItem>

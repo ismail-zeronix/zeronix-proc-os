@@ -81,6 +81,8 @@ export interface KeywordView {
   /** The post's own state wins: a published target page makes the keyword published. */
   status: KeywordStatus;
   plannedFor: string | null;
+  /** Chosen for the weekly ranking check: yes, no, or null = the automatic rule. */
+  tracked: boolean | null;
   notes: string;
 }
 
@@ -112,6 +114,7 @@ export async function listKeywords(): Promise<KeywordView[]> {
       targetTitle: post?.title ?? null,
       status,
       plannedFor: k.plannedFor,
+      tracked: k.tracked,
       notes: k.notes,
     };
   });
@@ -119,6 +122,22 @@ export async function listKeywords(): Promise<KeywordView[]> {
 
 export async function setKeywordStatus(id: number, status: KeywordStatus, plannedFor: string | null) {
   await siteDb.update(K).set({ status, plannedFor, updatedAt: new Date() }).where(eq(K.id, id));
+}
+
+/** Puts a keyword in the weekly Google ranking check, or takes it out. */
+export async function setKeywordTracked(id: number, tracked: boolean) {
+  await siteDb.update(K).set({ tracked, updatedAt: new Date() }).where(eq(K.id, id));
+}
+
+/** Adds searches Google already shows us for, aimed at the page it shows; ones already planned are skipped. */
+export async function addSearches(list: { query: string; page: string }[]): Promise<number> {
+  if (!list.length) return 0;
+  const added = await siteDb
+    .insert(K)
+    .values(list.map((x) => ({ keyword: x.query.toLowerCase(), cluster: "From Google searches", priority: 2, source: "gsc" as const, status: "planned" as const, targetPath: x.page })))
+    .onConflictDoNothing()
+    .returning({ id: K.id });
+  return added.length;
 }
 
 export async function deleteKeyword(id: number) {

@@ -1,10 +1,12 @@
 import { siteDbConfigured } from "@/db/site";
 import { pruneEvents, rebuildDaily } from "@/lib/website/analytics";
-import { weeklyRankCheck } from "@/lib/website/dataforseo";
+import { collectRanks, weeklyRankCheck } from "@/lib/website/dataforseo";
 import { monthlyAiCheck } from "@/lib/website/dataforseo-tools";
 import { dailySearchImport } from "@/lib/website/gsc";
+import { indexTick } from "@/lib/website/index-check";
 import { runPictureQueue } from "@/lib/website/picture-queue";
 import { publishDuePosts } from "@/lib/website/posts";
+import { monthlyAudit, runAuditQueue } from "@/lib/website/seo-audit";
 import { syncFromSales } from "@/lib/website/web-sales-sync";
 import { sendStatusEmail, syncOnlinePayments } from "@/lib/website/store";
 import { dubaiDay } from "@/lib/website/traffic";
@@ -12,7 +14,7 @@ import { dubaiDay } from "@/lib/website/traffic";
 const TICK_MS = 60_000;
 const ROLLUP_MS = 15 * 60_000;
 const SALES_SYNC_MS = 5 * 60_000;
-const g = globalThis as unknown as { __websiteTimer?: NodeJS.Timeout; __websiteBusy?: boolean; __websiteDown?: boolean; __websiteRollupAt?: number; __websitePrunedOn?: string; __websiteGscOn?: string; __websitePicturesTimer?: NodeJS.Timeout; __websiteSalesAt?: number; __websiteRankOn?: string; __websiteAiOn?: string };
+const g = globalThis as unknown as { __websiteTimer?: NodeJS.Timeout; __websiteBusy?: boolean; __websiteDown?: boolean; __websiteRollupAt?: number; __websitePrunedOn?: string; __websiteGscOn?: string; __websitePicturesTimer?: NodeJS.Timeout; __websiteSalesAt?: number; __websiteRankOn?: string; __websiteAiOn?: string; __websiteAuditOn?: string; __websiteIndexOff?: string; __websiteSeoBusy?: boolean };
 
 /**
  * Public website, on the website's own database: publishes scheduled posts when their time comes, and every 15
@@ -56,12 +58,11 @@ async function tick() {
       });
       if (rows) console.log(`[website] imported ${rows} Search Console rows`);
     }
-    // Mondays after 06:00 UAE: Google ranking check of the planned keywords (DataForSEO, only when connected)
-    if (g.__websiteRankOn !== today && new Date(Date.now() + 4 * 3600_000).getUTCDay() === 1 && new Date(Date.now() + 4 * 3600_000).getUTCHours() >= 6) {
+    // once a week from Monday 06:00 UAE (a later day when Monday had no budget or credit): Google ranking check
+    if (g.__websiteRankOn !== today && new Date(Date.now() + 4 * 3600_000).getUTCHours() >= 6) {
       g.__websiteRankOn = today;
-      // not awaited: up to 200 calls take minutes, and scheduled posts must not wait for them
       void weeklyRankCheck()
-        .then((n) => n && console.log(`[website] checked Google rankings for ${n} keyword(s)`))
+        .then((n) => n && console.log(`[website] ordered a Google ranking check of ${n} keyword(s)`))
         .catch((e: Error) => console.error("[website] ranking check failed:", e.message));
     }
     // once a month (first tick of a new month after 06:00 UAE): what AI assistants answer to buyers' questions
@@ -70,6 +71,11 @@ async function tick() {
       void monthlyAiCheck()
         .then((n) => n && console.log(`[website] AI answers: asked ${n} question(s)`))
         .catch((e: Error) => console.error("[website] AI answers check failed:", e.message));
+    }
+    // once a month: crawl the site, test its speed, count the sites linking to us
+    if (g.__websiteAuditOn !== today && new Date(Date.now() + 4 * 3600_000).getUTCHours() >= 6) {
+      g.__websiteAuditOn = today;
+      void monthlyAudit().catch((e: Error) => console.error("[website] monthly site check failed:", e.message));
     }
     if (g.__websiteDown) console.log("[website] website database is back");
     g.__websiteDown = false;
@@ -92,11 +98,35 @@ async function picturesTick() {
   }
 }
 
+/** SEO results that arrive later (ordered ranking checks, a running crawl, speed tests) and the Google index check, apart from tick(). */
+async function seoTick() {
+  if (g.__websiteSeoBusy || !siteDbConfigured() || g.__websiteDown) return;
+  g.__websiteSeoBusy = true;
+  try {
+    const n = await collectRanks().catch((e: Error) => {
+      console.error("[website] collecting rankings failed:", e.message);
+      return 0;
+    });
+    if (n) console.log(`[website] saved ${n} Google ranking(s)`);
+    await runAuditQueue().catch((e: Error) => console.error("[website] site check failed:", e.message));
+    // Google refused (no access, daily limit): not asked again until tomorrow
+    const today = dubaiDay();
+    if (g.__websiteIndexOff !== today)
+      await indexTick().catch((e: Error) => {
+        g.__websiteIndexOff = today;
+        console.error("[website] index check stopped for today:", e.message);
+      });
+  } finally {
+    g.__websiteSeoBusy = false;
+  }
+}
+
 export function startWebsiteScheduler() {
   if (g.__websiteTimer) return;
   g.__websiteTimer = setInterval(() => void tick(), TICK_MS);
   g.__websiteTimer.unref?.();
   g.__websitePicturesTimer = setInterval(() => void picturesTick(), TICK_MS);
   g.__websitePicturesTimer.unref?.();
+  setInterval(() => void seoTick(), TICK_MS).unref?.();
   console.log("[website] scheduled posts checked every minute, analytics rolled up every 15 minutes");
 }

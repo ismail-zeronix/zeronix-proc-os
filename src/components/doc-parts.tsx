@@ -33,7 +33,9 @@ export { safeColor, tint };
 export const amt = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** The style a document draws with. */
-export const styleOf = (brand: QuoteBrand): DocStyle => brand.style ?? withAccent(PRESETS.classic, brand.color);
+export const styleOf = (brand: QuoteBrand): DocStyle => (brand.plain ? PLAIN_STYLE : (brand.style ?? withAccent(PRESETS.classic, brand.color)));
+/** Without our details: grey, not our colour or template. */
+const PLAIN_STYLE = withAccent(PRESETS.classic, "#525252");
 
 export function Label({ children }: { children: React.ReactNode }) {
   return <div className="text-[9.5px] font-semibold tracking-[0.12em] text-neutral-500 uppercase">{children}</div>;

@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 import { getBrand, getSitemap } from "@/lib/api";
 import { BRAND_SEO } from "@/lib/seo-brands";
+import { VC_PARENT } from "@/lib/seo-categories";
 import { EMIRATE_PAGES } from "@/lib/seo-emirates";
 import { SITE_URL } from "@/lib/defaults";
 import { GAMES, gamePath } from "@/lib/gaming";
@@ -19,7 +20,8 @@ const SEO_UPDATED = "2026-11-25";
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const { entries } = await getSitemap();
   // pages marked noindex (a category or brand with no products yet) exist but are not offered to search engines
-  const out: MetadataRoute.Sitemap = entries.filter((e) => !e.noindex).map((e) => ({
+  // (the meeting-room parent is a page for search even with no products of its own, see products/[category])
+  const out: MetadataRoute.Sitemap = entries.filter((e) => !e.noindex || e.path === `/products/${VC_PARENT}`).map((e) => ({
     url: `${SITE_URL}${e.path === "/" ? "" : e.path}`,
     lastModified: e.updatedAt,
     ...(e.images?.length ? { images: e.images.map((src) => `${SITE_URL}${src}`) } : {}),

@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { asAdmin } from "./as-admin";
 import { journalProblem } from "@/lib/ledger/journal";
 import { billLines, debitNoteLines } from "@/lib/ledger/rules";
 import { docTax, noteVat } from "@/lib/tax/doc-tax";
@@ -172,7 +173,7 @@ describe.skipIf(!live)("line tax codes, credit notes and debit notes through the
     const row = (await AD.getInvoice(inv.id))!;
     const [a, b] = row.lines;
     await N.createCreditNote(inv.id, { issueDate: today, reason: "Price reduced", lines: [{ itemId: a.id, qty: 4, unitPrice: 100 }] });
-    const m = await moved(["vat_output", "ar"], () => A.cancelInvoice(inv.id, "Whole order cancelled", { goodsBack: false }));
+    const m = await moved(["vat_output", "ar"], () => asAdmin(cookieValue, () => A.cancelInvoice(inv.id, "Whole order cancelled", { goodsBack: false })));
     expect(m).toEqual({ vat_output: 30, ar: -(600 + 200 + 30) });
     const after = (await AD.getInvoice(inv.id))!;
     expect(after.status).toBe("cancelled");
@@ -252,7 +253,7 @@ describe.skipIf(!live)("line tax codes, credit notes and debit notes through the
     const after = (await PD.getBill(r.id))!;
     expect(after.state.balance).toBe(840);
     expect(after.debitNotes[0].number).toMatch(/^ZDB-/);
-    await expect(P.voidBill(r.id, "Mistake")).rejects.toThrow(/debit note/);
+    await expect(asAdmin(cookieValue, () => P.voidBill(r.id, "Mistake"))).rejects.toThrow(/debit note/);
     await ledgerBalanced();
   });
 

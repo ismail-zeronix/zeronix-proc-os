@@ -83,6 +83,11 @@ export function SalesOrderDialog({ orderId, number }: { orderId: number; number:
         {error && <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
         {draft && (
           <div className="grid max-h-[65dvh] min-w-0 grid-cols-[minmax(0,1fr)] gap-4 overflow-y-auto text-sm">
+            {draft.exportTo && (
+              <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+                Export to {draft.exportTo}, VAT 0%. Confirm the cargo agent before delivery, and get the export papers from them within 90 days.
+              </p>
+            )}
             <fieldset className="grid min-w-0 gap-1.5">
               <legend className="mb-1.5 font-medium">Customer</legend>
               {draft.matches.map((m) => (
@@ -106,11 +111,11 @@ export function SalesOrderDialog({ orderId, number }: { orderId: number; number:
                     <Label htmlFor="c-name">Name on the invoice</Label>
                     <Input id="c-name" value={customer.name} onChange={(e) => setCustomer({ ...customer, name: e.target.value })} />
                   </div>
-                  <div className="grid gap-1">
+                  <div className={cn("grid gap-1", draft.exportTo && "hidden")}>
                     <Label htmlFor="c-trn">TRN</Label>
                     <Input id="c-trn" inputMode="numeric" value={customer.trn} onChange={(e) => setCustomer({ ...customer, trn: e.target.value })} placeholder="Leave empty for a person" />
                   </div>
-                  <div className="grid gap-1">
+                  <div className={cn("grid gap-1", draft.exportTo && "hidden")}>
                     <Label htmlFor="c-emirate">Emirate</Label>
                     <NativeSelect id="c-emirate" value={customer.emirate} onChange={(e) => setCustomer({ ...customer, emirate: e.target.value })}>
                       <NativeSelectOption value="">Not set</NativeSelectOption>
@@ -164,7 +169,7 @@ export function SalesOrderDialog({ orderId, number }: { orderId: number; number:
                   </li>
                 ))}
                 <li className="mt-1 flex justify-between border-t pt-1 font-medium">
-                  <span>Total with 5% VAT</span>
+                  <span>{draft.exportTo ? "Total, VAT 0% (export)" : "Total with 5% VAT"}</span>
                   <span className="tabular-nums">{aed(draft.preview.total)}</span>
                 </li>
               </ul>

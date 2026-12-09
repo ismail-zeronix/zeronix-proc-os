@@ -1,5 +1,6 @@
 import { FilePlus2, History } from "lucide-react";
 import Link from "next/link";
+import { Drafts } from "@/components/doc-editor/drafts";
 import { DataTable } from "@/components/data-table";
 import { ExportActions } from "@/components/list-actions";
 import { ImportDocsDialog } from "@/components/import-docs/import-dialog";
@@ -30,7 +31,7 @@ const PATH = "/accounts/bills";
 
 /** Supplier bills (and unpaid bills from before the portal): what we owe, what is late, what is paid. */
 export default async function BillsPage({ searchParams }: PageProps<"/accounts/bills">) {
-  await requireFinance();
+  const access = await requireFinance();
   const sp = await searchParams;
   const view = VIEWS.find((x) => x.key === sp.view) ?? VIEWS[0];
   // what is to pay reads best by what falls due first
@@ -50,6 +51,7 @@ export default async function BillsPage({ searchParams }: PageProps<"/accounts/b
             active: view.key === x.key,
           }))}
         />
+        <Drafts access={access} type="bill" base="/accounts" />
         <Button variant="outline" size="sm" nativeButton={false} render={<Link href="/accounts/bills/new?kind=opening" />} title="Supplier bills still unpaid in Zoho when the portal started">
           <History /> Opening balance
         </Button>

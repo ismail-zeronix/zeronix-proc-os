@@ -13,11 +13,12 @@ import { finalizeDoc, type Basis, type DraftLine, type PayMethod } from "@/lib/i
 import { dueDateFor, yearNumber } from "@/lib/invoicing";
 import { assertInLedgerPeriod, pickPaymentAccount, postBillDoc, postInvoiceDoc, postReceiptDoc, postSupplierPaymentDoc } from "@/lib/ledger/documents";
 import { toMinor } from "@/lib/money";
-import { isCategory } from "@/lib/purchases";
+import { isCategory, typedVatProblem } from "@/lib/purchases";
 import { money } from "@/lib/quotation";
 import { normName, trnProblem } from "@/lib/sales";
 import { sellerSnapshot } from "@/lib/seller";
 import type { Tx } from "@/lib/tx";
+import { billOneOffs, invoiceOneOffs } from "@/lib/one-off";
 import { UserError } from "@/lib/user-error";
 
 export interface ImportPaid {
@@ -142,7 +143,8 @@ export async function importInvoiceTx(tx: Tx, orgId: number, userId: number, d: 
       createdBy: userId,
     })
     .returning({ id: schema.invoices.id });
-  await tx.insert(schema.invoiceItems).values(lines.map((l, position) => ({ invoiceId: inv.id, position, description: l.description, qty: l.qty, unitPrice: l.unitPrice, lineKind: l.kind, taxCode: l.taxCode })));
+  const sold = await invoiceOneOffs(tx, orgId, lines.map((l) => ({ description: l.description, qty: l.qty, unitPrice: l.unitPrice, lineKind: l.kind, taxCode: l.taxCode, itemId: null as number | null })), { date: d.date, dealId: null, invoiceId: inv.id, userId });
+  await tx.insert(schema.invoiceItems).values(sold.map((l, position) => ({ invoiceId: inv.id, position, ...l })));
   await postInvoiceDoc(tx, orgId, inv.id, userId);
   let paymentNumber: string | null = null;
   if (d.paid) {
@@ -189,6 +191,8 @@ export async function importBillTx(tx: Tx, orgId: number, userId: number, d: Imp
   if (!d.number.trim()) throw new UserError("Enter the supplier's invoice number, so the same bill is never entered twice.");
   if (!isCategory(d.category)) throw new UserError("Pick a category.");
   const { lines, tax } = finalizeDoc({ kind: "bill", basis: d.basis, lines: d.lines, vatOverride: d.vatOverride });
+  const badVat = typedVatProblem(lines.map((l) => ({ qty: l.qty, unitCost: l.unitPrice, taxCode: l.taxCode })), d.vatOverride);
+  if (badVat) throw new UserError(badVat);
   if (!(tax.total > 0)) throw new UserError("The bill total must be above zero.");
   await assertInLedgerPeriod(tx, orgId, d.date);
   const supplier = await supplierFor(tx, d);
@@ -219,7 +223,8 @@ export async function importBillTx(tx: Tx, orgId: number, userId: number, d: Imp
       createdBy: userId,
     })
     .returning({ id: b.id });
-  await tx.insert(schema.billItems).values(lines.map((l, position) => ({ billId: row.id, position, description: l.description, qty: l.qty, unitCost: l.unitPrice, taxCode: l.taxCode })));
+  const bought = await billOneOffs(tx, orgId, lines.map((l) => ({ description: l.description, qty: l.qty, unitCost: l.unitPrice, taxCode: l.taxCode, itemId: null as number | null })), { date: d.date, category: d.category, sale: null, userId });
+  await tx.insert(schema.billItems).values(bought.map((l, position) => ({ billId: row.id, position, ...l })));
   await postBillDoc(tx, orgId, row.id, userId);
   let paymentNumber: string | null = null;
   if (d.paid) {

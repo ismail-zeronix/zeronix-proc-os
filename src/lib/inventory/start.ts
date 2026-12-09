@@ -4,6 +4,7 @@ import { schema } from "@/db";
 import { audit } from "@/lib/audit";
 import { dubaiToday } from "@/lib/dates";
 import { takeSeriesNumber } from "@/lib/doc-numbers";
+import { isProject } from "@/lib/ledger/period";
 import { postAdjustmentDoc, voidAdjustmentDoc } from "@/lib/ledger/stock-docs";
 import { longDay } from "@/lib/quotation";
 import type { Tx } from "@/lib/tx";
@@ -11,7 +12,7 @@ import { UserError } from "@/lib/user-error";
 import { cleanSerials } from "./costing";
 
 /**
- * Starting stock (Inventory › Settings, accountants): the day item stock begins to move with bills and invoices, and the
+ * Starting stock (Accounts › Settings › Stock, accountants): the day item stock begins to move with bills and invoices, and the
  * opening count of what is on the shelf that morning. Posted as one opening stock adjustment (SA-…), so the stock account
  * (1330) starts at the counted value, against opening balance equity, or against the old Inventory account (1310) when
  * those goods are already in the books from earlier bills.
@@ -78,7 +79,7 @@ export async function stockDocsFrom(tx: Tx, orgId: number, date: string): Promis
 export async function startStockTx(tx: Tx, orgId: number, userId: number, d: StartInput): Promise<StartResult> {
   const [s] = await tx.select().from(schema.accountingSettings).where(eq(schema.accountingSettings.organizationId, orgId)).for("update");
   if (s?.stockStart) throw new UserError(`Stock already started on ${longDay(s.stockStart)}.`);
-  if (!s?.cutoverDate) throw new UserError("Switch the books on first (Accounts › Settings › Books: the cut-over date). Stock is valued in the ledger.");
+  if (!s?.cutoverDate) throw new UserError("Switch the books on first (Accounts › Settings › Opening balances: the cut-over date). Stock is valued in the ledger.");
   if (d.date < s.cutoverDate) throw new UserError(`Stock cannot start before the books do (${longDay(s.cutoverDate)}).`);
   if (s.lockDate && d.date <= s.lockDate) throw new UserError(`The books are locked up to ${longDay(s.lockDate)}. Pick a later start date.`);
   if (d.date > dubaiToday()) throw new UserError("The start date cannot be in the future.");
@@ -166,15 +167,17 @@ export interface AdjustLine {
 
 export interface AdjustInput {
   date: string;
-  kind: "count" | "write_off";
+  kind: "count" | "write_off" | "project";
+  /** The project (its deal) office stock was used on. */
+  projectDealId?: number | null;
   reason: string;
   lines: AdjustLine[];
 }
 
-/** A stock count or a write-off, against stock adjustments (5150). Returns the new adjustment. */
+/** A stock count or a write-off, against stock adjustments (5150), or office stock used on a project (5200). Returns the new adjustment. */
 export async function saveAdjustmentTx(tx: Tx, orgId: number, userId: number, d: AdjustInput): Promise<{ id: number; number: string }> {
   const [s] = await tx.select({ stockStart: schema.accountingSettings.stockStart, lockDate: schema.accountingSettings.lockDate }).from(schema.accountingSettings).where(eq(schema.accountingSettings.organizationId, orgId));
-  if (!s?.stockStart) throw new UserError("Stock has not started. An accountant starts it in Inventory › Settings.");
+  if (!s?.stockStart) throw new UserError("Stock has not started. An accountant starts it in Accounts › Settings › Stock.");
   if (d.date < s.stockStart) throw new UserError(`Stock started on ${longDay(s.stockStart)}; an adjustment cannot be dated before that.`);
   if (s.lockDate && d.date <= s.lockDate) throw new UserError(`The books are locked up to ${longDay(s.lockDate)}.`);
   if (d.date > dubaiToday()) throw new UserError("The date cannot be in the future.");
@@ -183,12 +186,14 @@ export async function saveAdjustmentTx(tx: Tx, orgId: number, userId: number, d:
   for (const l of d.lines) {
     if (seen.has(l.itemId)) throw new UserError("An item is on the adjustment twice. Put each item on one line.");
     seen.add(l.itemId);
-    if (d.kind === "write_off" ? !(l.qty > 0) : !(l.qty >= 0)) throw new UserError(d.kind === "write_off" ? "Enter how many units go on each line." : "Enter what was counted on each line (0 when none are left).");
+    if (d.kind !== "count" ? !(l.qty > 0) : !(l.qty >= 0)) throw new UserError(d.kind !== "count" ? "Enter how many units go on each line." : "Enter what was counted on each line (0 when none are left).");
   }
+  const project = d.kind === "project";
+  if (project && !(await isProject(tx, d.projectDealId))) throw new UserError("Pick the project the stock was used on.");
   const { number } = await takeSeriesNumber(tx, { orgId, key: "stock_adjustment", prefix: "SA" });
   const [a] = await tx
     .insert(schema.stockAdjustments)
-    .values({ organizationId: orgId, number, date: d.date, kind: d.kind, reason: d.reason, offset: "stock_adjustments", createdBy: userId })
+    .values({ organizationId: orgId, number, date: d.date, kind: d.kind, dealId: project ? d.projectDealId : null, reason: d.reason, offset: project ? "project_costs" : "stock_adjustments", createdBy: userId })
     .returning({ id: schema.stockAdjustments.id });
   await tx.insert(schema.stockAdjustmentLines).values(
     d.lines.map((l, position) => ({
@@ -196,7 +201,7 @@ export async function saveAdjustmentTx(tx: Tx, orgId: number, userId: number, d:
       adjustmentId: a.id,
       itemId: l.itemId,
       position,
-      qty: d.kind === "write_off" ? -l.qty : 0,
+      qty: d.kind === "count" ? 0 : -l.qty,
       countedQty: d.kind === "count" ? l.qty : null,
       unitCost: d.kind === "count" ? (l.unitCost ?? null) : null,
       serials: cleanSerials(l.serials).serials,
@@ -206,6 +211,6 @@ export async function saveAdjustmentTx(tx: Tx, orgId: number, userId: number, d:
   // a count that matched what was on hand moved nothing on that line; a count where nothing changed at all is no adjustment
   const [moved] = await tx.select({ n: sql<number>`count(*)::int` }).from(schema.stockMoves).where(and(eq(schema.stockMoves.organizationId, orgId), eq(schema.stockMoves.sourceType, "stock_adjustment"), eq(schema.stockMoves.sourceId, a.id)));
   if (!moved.n) throw new UserError("The count matches what is on hand for every item, so there is nothing to adjust.");
-  await audit(tx, { userId, orgId, action: "stock.adjust", entity: "stock_adjustment", entityId: a.id, summary: `${number}: ${d.kind === "count" ? "stock count" : "write-off"} of ${d.lines.length} item${d.lines.length === 1 ? "" : "s"}` });
+  await audit(tx, { userId, orgId, action: "stock.adjust", entity: "stock_adjustment", entityId: a.id, summary: `${number}: ${d.kind === "count" ? "stock count of" : project ? "used on a project," : "write-off of"} ${d.lines.length} item${d.lines.length === 1 ? "" : "s"}` });
   return { id: a.id, number };
 }

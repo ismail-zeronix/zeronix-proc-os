@@ -4,10 +4,11 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { assertApp } from "@/lib/auth/session";
 import { attempt, Problem, type Result } from "@/lib/prospecting/result";
-import { addGapIdeas, checkRanks, competitorGap, fillVolumes, saveDfs, testDfs } from "@/lib/website/dataforseo";
+import { addGapIdeas, competitorGap, fillVolumes, orderRanks, saveDfs, testDfs } from "@/lib/website/dataforseo";
 import { MARKET_CODES, parseDomains } from "@/lib/website/dataforseo-core";
 import { parseSeeds } from "@/lib/website/dataforseo-extra";
 import { addIdeas, addPrompt, addStarterPrompts, deletePrompt, findIdeas, findLinkGap, runAiCheck, setIdeasStatus, updateLinkProspect, updatePrompt } from "@/lib/website/dataforseo-tools";
+import { checkProfile, startCrawl, startSpeed } from "@/lib/website/seo-audit";
 import { parseInput } from "@/lib/user-error";
 
 /**
@@ -58,15 +59,41 @@ export async function fillVolumesAction(): Promise<Result<{ updated: number; ask
   });
 }
 
-/** Starts a ranking check in the background (one call per keyword takes minutes); results show on the next page load. */
-export async function checkRanksAction(): Promise<Result<{ started: true }>> {
+/** Orders a ranking check of the tracked keywords; the worker collects the results as they come in. */
+export async function checkRanksAction(): Promise<Result<{ ordered: number; stopped: boolean }>> {
   return attempt(async () => {
     await admin();
-    await testDfs().catch(asProblem); // fail fast on a bad login before going to the background
-    void checkRanks()
-      .then((r) => console.log(`[website] ranking check: ${r.checked} keyword(s)${r.stopped ? ", stopped at the budget" : ""}`))
-      .catch((e: Error) => console.error("[website] ranking check failed:", e.message));
-    return { started: true as const };
+    const res = await orderRanks().catch(asProblem);
+    revalidatePath("/website/seo");
+    return res;
+  });
+}
+
+export async function startCrawlAction(): Promise<Result<{ started: boolean }>> {
+  return attempt(async () => {
+    await admin();
+    const started = await startCrawl().catch(asProblem);
+    revalidatePath("/website/seo");
+    return { started };
+  });
+}
+
+export async function startSpeedAction(): Promise<Result<{ pages: number }>> {
+  return attempt(async () => {
+    await admin();
+    const pages = await startSpeed().catch(asProblem);
+    revalidatePath("/website/seo");
+    return { pages };
+  });
+}
+
+export async function checkProfileAction(name: string): Promise<Result<{ found: boolean }>> {
+  return attempt(async () => {
+    await admin();
+    const clean = parseInput(z.string().trim().min(2, "Enter the business name").max(200), name);
+    const { found } = await checkProfile(clean).catch(asProblem);
+    revalidatePath("/website/seo");
+    return { found };
   });
 }
 

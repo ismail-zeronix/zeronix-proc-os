@@ -8,7 +8,7 @@ import { searchItems } from "@/lib/items-data";
  */
 export async function GET(req: NextRequest) {
   const access = await loadAccess();
-  if (!access || !["sales", "accounts", "inventory", "crm", "projects"].some((k) => access.apps.includes(k as "sales"))) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  if (!access || !["sales", "accounts", "crm", "projects"].some((k) => access.apps.includes(k as "sales"))) return Response.json({ error: "Unauthorized" }, { status: 401 });
   const q = (req.nextUrl.searchParams.get("q") ?? "").trim().slice(0, 80);
   return Response.json({ items: await searchItems(q, { costs: access.finance }) });
 }

@@ -64,7 +64,7 @@ export const REPORT_GROUPS: readonly { label: string; reports: readonly ReportDe
     label: "VAT",
     reports: [
       { key: "vat-return", label: "VAT return (VAT 201)", hint: "Every box of the return, from the ledger" },
-      { key: "vat", label: "VAT summary", hint: "VAT charged minus VAT paid, document by document" },
+      { key: "vat", label: "VAT summary", hint: "VAT charged minus VAT paid, with every document" },
       { key: "vat-check", label: "Tax invoice checks", hint: "Documents the FTA could question" },
     ],
   },
@@ -76,9 +76,9 @@ export const REPORT_GROUPS: readonly { label: string; reports: readonly ReportDe
     label: "Management",
     reports: [
       { key: "profit", label: "Profit per sale", hint: "What each sale really made" },
-      { key: "project-profit", label: "Profit per project", hint: "Sales against costs for each project" },
+      { key: "project-profit", label: "Profit per project", hint: "Sales, materials, services and expenses of each project" },
       { key: "expenses", label: "Expenses by category", hint: "Each category, month by month" },
-      { key: "uninvoiced", label: "Sold without a cost", hint: "Invoices with no supplier bill yet: a month-end accrual prompt" },
+      { key: "uninvoiced", label: "Sold without a cost", hint: "Goods sold whose supplier bill is not in yet" },
       { key: "pnl", label: "Profit from documents", hint: "Quick profit from invoices and bills, without the ledger" },
     ],
   },

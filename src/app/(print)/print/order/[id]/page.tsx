@@ -1,33 +1,19 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PrintPage } from "@/components/print-page";
 import { SalesDocument } from "@/components/sales-document";
-import { Button } from "@/components/ui/button";
+import { DeliveryChoice } from "@/components/delivery-choice";
 import { requireAnyApp } from "@/lib/auth/any-app";
 import { financeViewerOf } from "@/lib/auth/visibility";
-import { deliveryDoc, proformaDoc } from "@/lib/doc-views";
+import { bareNumber, deliveryDoc, proformaDoc } from "@/lib/doc-views";
 import { getOrder } from "@/lib/orders-data";
 import { quoteBrand } from "@/lib/quote-view";
 
 export async function generateMetadata({ params, searchParams }: PageProps<"/print/order/[id]">) {
   const o = await getOrder(Number((await params).id), financeViewerOf(await requireAnyApp("sales", "accounts"))).catch(() => null);
-  const dn = (await searchParams).doc === "delivery";
-  return { title: o ? (dn ? `Delivery note ${o.dnNumber ?? o.number}` : `Proforma ${o.number}`) : "Sales order" };
-}
-
-/** Standard (our details) or Plain (none of our details, with prices and the total) delivery note. */
-function DeliveryChoice({ id, plain }: { id: number; plain: boolean }) {
-  const base = `/print/order/${id}?doc=delivery`;
-  return (
-    <div className="flex items-center rounded-md border bg-background p-0.5" role="group" aria-label="Delivery note format">
-      <Button size="sm" variant={plain ? "ghost" : "secondary"} nativeButton={false} render={<Link href={base} replace />} title="With our company details">
-        Standard
-      </Button>
-      <Button size="sm" variant={plain ? "secondary" : "ghost"} nativeButton={false} render={<Link href={`${base}&plain=1`} replace />} title="No company details: customer, items and total value only">
-        Plain
-      </Button>
-    </div>
-  );
+  const sp = await searchParams;
+  const note = o?.dnNumber ?? o?.number ?? "";
+  // the browser prints the title at the top of the paper: without our header it carries no letters of ours
+  return { title: o ? (sp.doc === "delivery" ? `Delivery note ${sp.plain === "1" ? bareNumber(note) : note}` : `Proforma ${o.number}`) : "Sales order" };
 }
 
 /** Proforma invoice (default) or delivery note (?doc=delivery, &plain=1 for the version without our details) of an order. */
@@ -43,7 +29,7 @@ export default async function PrintOrder({ params, searchParams }: PageProps<"/p
   const plain = dn && sp.plain === "1";
   const [brand, d] = await Promise.all([quoteBrand(), dn ? deliveryDoc(o, plain) : proformaDoc(o)]);
   return (
-    <PrintPage back={`${access.apps.includes("sales") ? "/sales" : "/accounts"}/orders/${o.id}`} number={d.number} options={dn ? <DeliveryChoice id={o.id} plain={plain} /> : undefined}>
+    <PrintPage back={`${access.apps.includes("sales") ? "/sales" : "/accounts"}/orders/${o.id}`} number={d.number} pdfHref={`/api/documents/order/${o.id}/pdf${dn ? `?doc=delivery${plain ? "&plain=1" : ""}` : ""}`} options={dn ? <DeliveryChoice base={`/print/order/${o.id}?doc=delivery`} plain={plain} /> : undefined}>
       <SalesDocument d={d} brand={plain ? { ...brand, plain: true } : brand} />
     </PrintPage>
   );

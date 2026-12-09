@@ -44,7 +44,7 @@ export const organizations = pgTable("organizations", {
   timezone: text("timezone").notNull().default("Asia/Dubai"),
   status: text("status", { enum: ["active", "suspended"] }).notNull().default("active"),
   /**
-   * Trader (sells goods: items with stock, serials, the Inventory app) or service provider (a plain list of services).
+   * Trader (sells goods: items with stock and serials) or service provider (a plain list of services).
    * Asked when the company is set up; empty until then. Zeronix is a trader.
    */
   businessType: text("business_type", { enum: ["trader", "services"] }),
@@ -397,6 +397,8 @@ export const items = pgTable(
     /** Zeronix: the Procurement catalogue product it is, for supplier prices. */
     productId: integer("product_id").references(() => products.id, { onDelete: "set null" }),
     isActive: boolean("is_active").notNull().default(true),
+    /** Made from a product typed by hand (lib/one-off.ts): hidden from the Items list until "Keep in Items". */
+    oneOff: boolean("one_off").notNull().default(false),
     notes: text("notes").notNull().default(""),
     createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -445,6 +447,9 @@ export const stockMoves = pgTable(
     uncostedQty: numeric("uncosted_qty", { precision: 12, scale: 2, mode: "number" }).notNull().default(0),
     /** A settle row: the sale it gave a cost to. */
     settlesMoveId: integer("settles_move_id").references((): AnyPgColumn => stockMoves.id),
+    /** A settle row: the move whose units gave that cost (empty = units already in stock), and how many units. */
+    settledByMoveId: integer("settled_by_move_id").references((): AnyPgColumn => stockMoves.id),
+    settledQty: numeric("settled_qty", { precision: 12, scale: 2, mode: "number" }),
     /** A return or void: the row it takes back. */
     returnOfMoveId: integer("return_of_move_id").references((): AnyPgColumn => stockMoves.id),
     /** The item's stock after this row, in saving order. */
@@ -457,6 +462,7 @@ export const stockMoves = pgTable(
     index("stock_moves_item_idx").on(t.organizationId, t.itemId, t.id),
     index("stock_moves_source_idx").on(t.organizationId, t.sourceType, t.sourceId),
     index("stock_moves_date_idx").on(t.organizationId, t.date),
+    index("stock_moves_return_idx").on(t.returnOfMoveId).where(sql`${t.returnOfMoveId} IS NOT NULL`),
     index("stock_moves_uncosted_idx").on(t.organizationId, t.itemId).where(sql`${t.uncostedQty} > 0`),
     uniqueIndex("stock_moves_line_uq").on(t.organizationId, t.sourceType, t.sourceId, t.sourceLineId, t.kind).where(sql`${t.sourceLineId} IS NOT NULL AND ${t.kind} NOT IN ('settle', 'void')`),
     orgPolicy(),
@@ -511,9 +517,11 @@ export const stockAdjustments = pgTable(
     organizationId: orgId(),
     number: text("number").notNull(),
     date: date("date").notNull(),
-    kind: text("kind", { enum: ["opening", "count", "write_off"] }).notNull(),
+    /** project: office stock used on a project (dealId), a cost of that project. */
+    kind: text("kind", { enum: ["opening", "count", "write_off", "project"] }).notNull(),
+    dealId: integer("deal_id").references(() => deals.id),
     reason: text("reason").notNull().default(""),
-    offset: text("offset", { enum: ["stock_adjustments", "opening_equity", "inventory"] }).notNull().default("stock_adjustments"),
+    offset: text("offset", { enum: ["stock_adjustments", "opening_equity", "inventory", "project_costs"] }).notNull().default("stock_adjustments"),
     status: text("status", { enum: ["posted", "void"] }).notNull().default("posted"),
     totalValue: numeric("total_value", { precision: 14, scale: 2, mode: "number" }).notNull().default(0),
     voidReason: text("void_reason"),
@@ -698,6 +706,8 @@ export const companies = pgTable(
     trn: text("trn").notNull().default(""),
     /** Billing address printed on invoices (an order's delivery address wins when it has one). */
     address: text("address").notNull().default(""),
+    /** The most they may owe us (AED); empty = no limit. Going over it warns, it never blocks. */
+    creditLimit: numeric("credit_limit", { precision: 14, scale: 2, mode: "number" }),
     /** Where we first found them (see lib/sales.ts SOURCES). */
     source: text("source").notNull().default(""),
     notes: text("notes").notNull().default(""),
@@ -835,7 +845,7 @@ export const dealItems = pgTable(
       .references(() => deals.id, { onDelete: "cascade" }),
     position: integer("position").notNull().default(0),
     description: text("description").notNull(),
-    qty: integer("qty").notNull().default(1),
+    qty: numeric("qty", { precision: 12, scale: 2, mode: "number" }).notNull().default(1),
     productId: integer("product_id").references(() => products.id, { onDelete: "set null" }),
     offerId: integer("offer_id").references(() => offers.id, { onDelete: "set null" }),
     /** The item it is, when picked from the item list (carried on to the quote, order and invoice). */
@@ -914,9 +924,14 @@ export const quoteItems = pgTable(
       .references(() => quotes.id, { onDelete: "cascade" }),
     position: integer("position").notNull().default(0),
     description: text("description").notNull(),
-    qty: integer("qty").notNull().default(1),
+    qty: numeric("qty", { precision: 12, scale: 2, mode: "number" }).notNull().default(1),
     unitPrice: numeric("unit_price", { precision: 14, scale: 2, mode: "number" }).notNull().default(0),
-    /** Copied from the project BOQ: section heading and unit ("" on product quotes). */
+    /** The price before a discount and the discount in %, when one was given: unit_price is always the price after it. */
+    listPrice: numeric("list_price", { precision: 14, scale: 2, mode: "number" }),
+    discountPct: numeric("discount_pct", { precision: 5, scale: 2, mode: "number" }),
+    /** Goods or a service typed by hand; a line from the item list follows its item. */
+    lineKind: text("line_kind", { enum: ["product", "service"] }).notNull().default("product"),
+    /** The heading it prints under ("" = none; from the project BOQ or typed), and the BOQ's unit. */
     section: text("section").notNull().default(""),
     unit: text("unit").notNull().default(""),
     /** Our cost per unit (AED) and who from, so the quote can be edited with its margin; never printed. */
@@ -1053,9 +1068,17 @@ export const salesOrderItems = pgTable(
       .references(() => salesOrders.id, { onDelete: "cascade" }),
     position: integer("position").notNull().default(0),
     description: text("description").notNull(),
-    qty: integer("qty").notNull(),
+    qty: numeric("qty", { precision: 12, scale: 2, mode: "number" }).notNull(),
     unitPrice: numeric("unit_price", { precision: 14, scale: 2, mode: "number" }).notNull(),
+    /** The price before a discount and the discount in %, when one was given: unit_price is always the price after it. */
+    listPrice: numeric("list_price", { precision: 14, scale: 2, mode: "number" }),
+    discountPct: numeric("discount_pct", { precision: 5, scale: 2, mode: "number" }),
+    lineKind: text("line_kind", { enum: ["product", "service"] }).notNull().default("product"),
+    /** The heading it prints under, from the quote. */
+    section: text("section").notNull().default(""),
     itemId: integer("item_id").references(() => items.id, { onDelete: "restrict" }),
+    /** Our expected cost per unit, from the quote line; never printed. */
+    estCost: numeric("est_cost", { precision: 14, scale: 2, mode: "number" }),
     /** Serial numbers picked ahead for the customer (taken over by the invoice). */
     serials: text("serials").array().notNull().default(sql`'{}'::text[]`),
   },
@@ -1084,6 +1107,8 @@ export const invoices = pgTable(
     /** The quote a direct invoice was made from (an order keeps its own link to its quote). */
     quoteId: integer("quote_id").references(() => quotes.id, { onDelete: "set null" }),
     dealId: integer("deal_id").references(() => deals.id),
+    /** Part of a project's agreed amount (50% advance...): its quote may have several of these. */
+    stage: boolean("stage").notNull().default(false),
     companyId: integer("company_id")
       .notNull()
       .references(() => companies.id),
@@ -1112,7 +1137,7 @@ export const invoices = pgTable(
     createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("invoices_company_idx").on(t.companyId), index("invoices_due_idx").on(t.status, t.dueDate), index("invoices_order_idx").on(t.orderId), uniqueIndex("invoices_live_order_idx").on(t.orderId).where(sql`status <> 'cancelled' AND order_id IS NOT NULL`), uniqueIndex("invoices_live_quote_idx").on(t.quoteId).where(sql`status <> 'cancelled' AND quote_id IS NOT NULL AND order_id IS NULL`)],
+  (t) => [index("invoices_company_idx").on(t.companyId), index("invoices_due_idx").on(t.status, t.dueDate), index("invoices_order_idx").on(t.orderId), uniqueIndex("invoices_live_order_idx").on(t.orderId).where(sql`status <> 'cancelled' AND order_id IS NOT NULL`), uniqueIndex("invoices_live_quote_idx").on(t.quoteId).where(sql`status <> 'cancelled' AND quote_id IS NOT NULL AND order_id IS NULL AND NOT stage`)],
 );
 
 export const invoiceItems = pgTable(
@@ -1127,11 +1152,20 @@ export const invoiceItems = pgTable(
     description: text("description").notNull(),
     qty: numeric("qty", { precision: 12, scale: 2, mode: "number" }).notNull(),
     unitPrice: numeric("unit_price", { precision: 14, scale: 2, mode: "number" }).notNull(),
+    /** The price before a discount and the discount in %, when one was given: unit_price is always the price after it. */
+    listPrice: numeric("list_price", { precision: 14, scale: 2, mode: "number" }),
+    discountPct: numeric("discount_pct", { precision: 5, scale: 2, mode: "number" }),
+    /** The heading it prints under ("" = none). */
+    section: text("section").notNull().default(""),
     /** Decides the sales account: Sales, products or Sales, services. */
     lineKind: text("line_kind", { enum: ["product", "service"] }).notNull().default("product"),
     /** VAT code of this line (lib/tax/ae-vat.ts): decides its rate and the VAT 201 box. */
     taxCode: text("tax_code").notNull().default("SR"),
     itemId: integer("item_id").references(() => items.id, { onDelete: "restrict" }),
+    /** Our expected cost per unit, from the quote or order line; never printed. */
+    estCost: numeric("est_cost", { precision: 14, scale: 2, mode: "number" }),
+    /** No supplier bill will come for this line (a delivery fee, work by our own staff): it waits for no cost. */
+    noCost: boolean("no_cost").notNull().default(false),
     /** Serial numbers sold on this line (items with serials). */
     serials: text("serials").array().notNull().default(sql`'{}'::text[]`),
   },
@@ -1321,6 +1355,8 @@ export const billItems = pgTable(
     /** VAT code of this line (lib/tax/ae-vat.ts). */
     taxCode: text("tax_code").notNull().default("SR"),
     itemId: integer("item_id").references(() => items.id, { onDelete: "restrict" }),
+    /** An "Other cost" line (delivery, bank charge) with its own category. Empty: the bill's category. */
+    category: text("category"),
     /** Serial numbers received on this line (items with serials). */
     serials: text("serials").array().notNull().default(sql`'{}'::text[]`),
   },
@@ -2462,7 +2498,7 @@ export const documentRevisions = pgTable(
   {
     id: serial("id").primaryKey(),
     organizationId: orgId(),
-    /** invoice, receipt, supplier_payment, bill, expense, credit_note, debit_note, journal */
+    /** quote, invoice, receipt, supplier_payment, bill, expense, credit_note, debit_note, journal */
     docType: text("doc_type").notNull(),
     docId: integer("doc_id").notNull(),
     /** 1 for the first edit, 2 for the next... */
@@ -2499,6 +2535,35 @@ export const changeRequests = pgTable(
     revisionId: integer("revision_id").references(() => documentRevisions.id, { onDelete: "set null" }),
   },
   (t) => [index("change_requests_doc_idx").on(t.docType, t.docId), index("change_requests_status_idx").on(t.organizationId, t.status, t.requestedAt), orgPolicy()],
+);
+
+/**
+ * What someone typed in the document editor and has not saved yet (auto save). Not a document: it takes no number, posts
+ * nothing, moves no stock and is in no report. Only its own user sees it; it goes when the document is saved, or after
+ * 30 days.
+ */
+export const docDrafts = pgTable(
+  "doc_drafts",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: orgId(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    docType: text("doc_type", { enum: ["quote", "order", "invoice", "bill"] }).notNull(),
+    /** The saved document it changes; empty for a new one. */
+    docId: integer("doc_id"),
+    /** The document's version when the draft was started, to tell when someone else changed it. */
+    baseVersion: integer("base_version").notNull().default(0),
+    /** Customer or supplier and total, for the list. */
+    title: text("title").notNull().default(""),
+    total: numeric("total", { precision: 14, scale: 2, mode: "number" }).notNull().default(0),
+    /** The editor's contents (components/doc-editor/state.ts). */
+    data: jsonb("data").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    savedAt: timestamp("saved_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("doc_drafts_user_idx").on(t.userId, t.docType, t.docId), orgPolicy()],
 );
 
 /** Who changed what in the money side (and later everywhere): one row per action, with the record before and after. */
@@ -2705,7 +2770,7 @@ export const accountingSettings = pgTable(
     openingMap: jsonb("opening_map").$type<Record<string, number>>().notNull().default({}),
     /** Settings › Posting accounts: a system key → the account that posts instead of its usual one. */
     accountMap: jsonb("account_map").$type<Record<string, number>>().notNull().default({}),
-    /** Inventory: the day item stock starts moving with bills and invoices (Inventory › Settings › Start stock). Empty = off. */
+    /** Inventory: the day item stock starts moving with bills and invoices (Accounts › Settings › Stock). Empty = off. */
     stockStart: date("stock_start"),
     /** Selling more than is in stock: allow (stock goes negative, the cost follows when the bill comes) or block the invoice. */
     negativeStock: text("negative_stock", { enum: ["allow", "block"] }).notNull().default("allow"),

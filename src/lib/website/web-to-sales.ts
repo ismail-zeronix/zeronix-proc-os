@@ -5,6 +5,7 @@ import { siteDb, siteSchema } from "@/db/site";
 import { allowedApps } from "@/lib/apps";
 import { audit } from "@/lib/audit";
 import { dubaiToday } from "@/lib/dates";
+import { countryName } from "@/lib/countries";
 import { addDays, totals } from "@/lib/quotation";
 import { normName, trnProblem } from "@/lib/sales";
 import { duplicateCompany } from "@/lib/sales-data";
@@ -12,18 +13,27 @@ import { UserError } from "@/lib/user-error";
 import { convertQuoteToOrder } from "@/app/(app)/sales/order-actions";
 import { saveQuote } from "@/app/(app)/sales/quote-actions";
 import { softPartyPhone } from "@/lib/party-phone";
+import { closeOrderAlert } from "./checkout-alert";
 import { getStore } from "./store";
-import { salesLinesForWebOrder, VAT_RATE } from "./store-core";
+import { orderVatRate, salesLinesForWebOrder } from "./store-core";
 
 /**
  * A web order into Sales (Website › Orders › Create sales order). The portal's rule is that every Sales order comes from
  * a quote, so this takes the same road a salesperson does: an instant quote (no deal) for the customer, then the order
  * from it, with the web order number as the customer reference. From there it is the normal order-to-cash flow
- * (delivery note, tax invoice, payment), and syncFromSales() (web-sales-sync.ts) brings Delivered and Paid back.
+ * (delivery note, tax invoice, payment). An export order goes in at VAT 0%, so its invoice is zero-rated. Then syncFromSales() (web-sales-sync.ts) brings Delivered and Paid back.
  */
 
 const O = siteSchema.siteOrders;
-const totalOf = (lines: { qty: number; unitPrice: number }[]) => totals(lines, VAT_RATE * 100).total;
+const salesLines = (o: typeof O.$inferSelect) => {
+  const rate = orderVatRate(o.delivery);
+  return salesLinesForWebOrder(o.items, o.deliveryFee, o.total, (lines) => totals(lines, rate * 100).total, rate);
+};
+/** An export order's goods go to the buyer's cargo agent in Dubai. */
+const agentAddress = (o: typeof O.$inferSelect) => {
+  const a = o.address.agent;
+  return [`Cargo agent in Dubai: ${[a?.name, a?.phone, a?.address].filter(Boolean).join(", ") || "to be confirmed"}`, `for ${o.address.area}, ${countryName(o.address.country ?? "")}`].join(", ");
+};
 
 async function webOrder(id: number) {
   const [o] = await siteDb.select().from(O).where(eq(O.id, id));
@@ -58,16 +68,19 @@ export async function salesOrderDraft(orderId: number) {
     why: ids.includes(c.id) ? "same email" : o.trn && c.trn === o.trn ? "same TRN" : "same name",
   }));
   const [owners, store] = await Promise.all([salesPeople(), getStore()]);
-  const preview = salesLinesForWebOrder(o.items, o.deliveryFee, o.total, totalOf);
+  const preview = salesLines(o);
+  const abroad = o.delivery === "export";
   return {
+    /** The country's name for an export order (VAT 0%), else "". */
+    exportTo: abroad ? countryName(o.address.country ?? "") : "",
     matches,
     owners,
     ownerId: owners.some((u) => u.id === store.webOrderOwnerId) ? store.webOrderOwnerId : null,
     newCustomer: {
       name,
       trn: o.trn,
-      emirate: o.address.emirate,
-      address: o.delivery === "delivery" ? [o.address.street, o.address.area, o.address.emirate].filter(Boolean).join(", ") : "",
+      emirate: abroad ? "Outside UAE" : o.address.emirate,
+      address: abroad ? [o.address.area, countryName(o.address.country ?? "")].join(", ") : o.delivery === "delivery" ? [o.address.street, o.address.area, o.address.emirate].filter(Boolean).join(", ") : "",
       phone: o.phone,
     },
     // cash, card on delivery or a transfer before delivery: due at once; a company on credit gets its terms in the dialog
@@ -114,8 +127,9 @@ export async function createSalesOrderFromWeb(orderId: number, input: WebToSales
     if (bad) throw new UserError(bad);
     const dup = await duplicateCompany(c.name);
     if (dup) throw new UserError(`"${dup.name}" is already a customer. Pick it from the list instead of adding it twice.`);
-    // the shop sells in the UAE only; the number is kept even when it is not valid or already someone else's
-    const values = { name: c.name.trim(), trn, emirate: c.emirate.trim(), address: c.address.trim(), country: "AE", ...(await softPartyPhone("customer", c.phone)), source: "Website" };
+    const country = o.delivery === "export" ? (o.address.country ?? "") : "AE";
+    // the number is kept even when it is not valid or already someone else's
+    const values = { name: c.name.trim(), trn, emirate: o.delivery === "export" ? "Outside UAE" : c.emirate.trim(), address: c.address.trim(), country, ...(await softPartyPhone("customer", c.phone, country)), source: "Website" };
     const [row] = await db
       .insert(schema.companies)
       .values({ ...values, nameNorm: normName(values.name), isCustomer: true, ownerId: input.ownerId })
@@ -127,7 +141,7 @@ export async function createSalesOrderFromWeb(orderId: number, input: WebToSales
   }
   const contactId = await ensureContact(companyId, o);
 
-  const { lines, diff } = salesLinesForWebOrder(o.items, o.deliveryFee, o.total, totalOf);
+  const { lines, diff } = salesLines(o);
   const ref = `Web order ${o.number}`;
   // a quote left behind by an earlier try that failed at the order step is used again instead of making a second one
   const [left] = await db
@@ -140,17 +154,19 @@ export async function createSalesOrderFromWeb(orderId: number, input: WebToSales
     ownerId: input.ownerId,
     validUntil: addDays(dubaiToday(), 7),
     termsDays: input.termsDays,
-    vatPct: VAT_RATE * 100,
+    vatPct: orderVatRate(o.delivery) * 100,
     lines: lines.map((l) => ({ description: l.description, qty: l.qty, unitPriceAed: l.unitPriceAed, supplierName: "" })),
     notes: ref,
   });
-  const address = o.delivery === "pickup" ? "Collect from our office" : [o.address.street, o.address.area, o.address.emirate].filter(Boolean).join(", ");
+  const address = o.delivery === "export" ? agentAddress(o) : o.delivery === "pickup" ? "Collect from our office" : [o.address.street, o.address.area, o.address.emirate].filter(Boolean).join(", ");
   const order = await convertQuoteToOrder(quote.id, {
     customerRef: o.number,
     termsDays: input.termsDays,
     deliveryAddress: address,
     notes: [
-      o.payment === "card"
+      o.delivery === "export"
+        ? `${ref}, export to ${countryName(o.address.country ?? "")}, VAT 0%. Photos on WhatsApp, then delivery to the cargo agent in Dubai, and payment after the agent has inspected the goods.\nThe goods leave the UAE within 90 days; the cargo agent sends Zeronix a copy of the export papers (customs and shipping documents).`
+        : o.payment === "card"
         ? `${ref}, ${o.paidAt ? `paid online by Nomod (checkout ${o.paymentRef}). Record the payment against the invoice` : "online payment by Nomod NOT received yet"}.`
         : `${ref}, paid by ${o.payment === "cod" ? "cash or card on delivery" : o.payment === "bank" ? "bank transfer" : "order request (payment link or invoice)"}.`, o.notes && `Customer note: ${o.notes}`, diff ? `Rounding: the Sales total is AED ${(-diff).toFixed(2)} off the web total.` : ""].filter(Boolean).join("\n"),
   });
@@ -158,5 +174,6 @@ export async function createSalesOrderFromWeb(orderId: number, input: WebToSales
     .update(O)
     .set({ salesOrderId: order.id, salesOrderNumber: order.number, syncNote: "", status: o.status === "new" ? "confirmed" : o.status, updatedAt: new Date() })
     .where(eq(O.id, orderId));
+  await closeOrderAlert(orderId);
   return order;
 }

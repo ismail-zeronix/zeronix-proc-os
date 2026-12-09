@@ -4,14 +4,19 @@ import { requireApp } from "@/lib/auth/session";
 import { ago } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { listOrders, orderCounts } from "@/lib/website/store";
-import { ORDER_LABEL, ORDER_STATUSES, PAYMENT_LABEL, type OrderStatus } from "@/lib/website/store-core";
-import { FileOutput } from "lucide-react";
+import { ORDER_LABEL, ORDER_STATUSES, paymentLabel, type OrderStatus } from "@/lib/website/store-core";
+import { FileOutput, MessageCircle } from "lucide-react";
+import { countryName } from "@/lib/countries";
 import { AppLink } from "@/components/app-link";
 import { OrderActions } from "./order-actions";
 import { SalesOrderDialog } from "./sales-order-dialog";
 import { LIST_PAGE } from "@/components/list-page";
 
 export const metadata = { title: "Orders · Zeronix Website" };
+
+/** Opens WhatsApp with the message an export order's photos go out with (the photos are attached there by hand). */
+const photosLink = (o: { phone: string; name: string; number: string }) =>
+  `https://wa.me/${o.phone.replace(/\D/g, "")}?text=${encodeURIComponent(`Hello ${o.name}, this is Zeronix Tech about your order ${o.number}. Here are the photos of your items before we deliver them to your cargo agent in Dubai.`)}`;
 
 const aed = (v: string) => `AED ${Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -35,7 +40,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/website/o
             </Link>
           ))}
         </nav>
-        <span className="ml-auto text-xs text-muted-foreground">Checkout orders from the site. Prices include 5% VAT.</span>
+        <span className="ml-auto text-xs text-muted-foreground">Checkout orders from the site. Prices include 5% VAT, except export orders (VAT 0%).</span>
       </div>
       {rows.length === 0 && <p className="rounded-lg border bg-card p-8 text-center text-sm text-muted-foreground">No {ORDER_LABEL[status].toLowerCase()} orders.</p>}
       <ul className="grid gap-2">
@@ -45,6 +50,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/website/o
               <span className="font-semibold">
                 {o.number} · {aed(o.total)}
               </span>
+              {o.delivery === "export" && <span className="justify-self-start rounded bg-sky-100 px-1.5 py-0.5 text-xs font-medium text-sky-900 dark:bg-sky-950/50 dark:text-sky-200">Export · {countryName(o.address.country ?? "")} · VAT 0%</span>}
               <span>{o.name}</span>
               {o.company && (
                 <span>
@@ -80,7 +86,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/website/o
                 {o.delivery === "delivery" && <>Delivery {Number(o.deliveryFee) ? aed(o.deliveryFee) : "free"} · </>}Before VAT {aed(o.subtotal)} · VAT {aed(o.vat)} · <span className="font-semibold text-foreground">Total {aed(o.total)}</span>
               </p>
               <p className="text-xs">
-                <span className="font-medium">{o.payment === "card" ? "Pay online (Nomod)" : PAYMENT_LABEL[o.payment]}</span>
+                <span className="font-medium">{o.payment === "card" ? "Pay online (Nomod)" : paymentLabel(o)}</span>
                 {o.payment === "card" &&
                   (o.paidAt ? (
                     <span className="ml-1.5 rounded bg-emerald-100 px-1.5 py-0.5 font-medium text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200" title={o.paymentRef}>
@@ -92,7 +98,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/website/o
                     </span>
                   ))}{" "}
                 ·{" "}
-                {o.delivery === "pickup" ? "Collect from our office" : [o.address.street, o.address.area, o.address.emirate].filter(Boolean).join(", ")}
+                {o.delivery === "export" ? `To ${o.address.area}, ${countryName(o.address.country ?? "")}` : o.delivery === "pickup" ? "Collect from our office" : [o.address.street, o.address.area, o.address.emirate].filter(Boolean).join(", ")}
                 {o.location && (
                   <>
                     {" · "}
@@ -102,6 +108,11 @@ export default async function OrdersPage({ searchParams }: PageProps<"/website/o
                   </>
                 )}
               </p>
+              {o.delivery === "export" && (
+                <p className="text-xs">
+                  <span className="font-medium">Cargo agent in Dubai:</span> {[o.address.agent?.name, o.address.agent?.phone, o.address.agent?.address].filter(Boolean).join(" · ") || <span className="font-medium text-amber-700 dark:text-amber-300">not given yet, ask the customer</span>}
+                </p>
+              )}
               {o.notes && <p className="text-xs whitespace-pre-wrap">Customer note: {o.notes}</p>}
             </div>
             <div className="grid content-start gap-2 lg:w-60">
@@ -109,6 +120,11 @@ export default async function OrdersPage({ searchParams }: PageProps<"/website/o
                 <AppLink href={`/sales/orders/${o.salesOrderId}`} className={cn("inline-flex items-center gap-1.5 justify-self-start rounded-md border px-2 py-1 text-xs font-medium hover:bg-muted", o.syncNote && "line-through opacity-70")}>
                   <FileOutput className="size-3.5 text-muted-foreground" /> {o.salesOrderNumber}
                 </AppLink>
+              )}
+              {o.delivery === "export" && o.phone && (
+                <a href={photosLink(o)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 justify-self-start rounded-md border px-2 py-1 text-xs font-medium hover:bg-muted">
+                  <MessageCircle className="size-3.5 text-muted-foreground" /> Send photos on WhatsApp
+                </a>
               )}
               {/* no Sales order yet, or the one it had was cancelled (the sync note says so) */}
               {(!o.salesOrderId || o.syncNote) && o.status !== "cancelled" && <SalesOrderDialog orderId={o.id} number={o.number} />}

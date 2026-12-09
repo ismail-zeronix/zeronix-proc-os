@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyCartOffer, cartSyncSchema, cartValue, idleFor, reminderDraft } from "@/lib/website/carts-core";
+import { alertWorthy, itemsLine, applyCartOffer, cartSyncSchema, cartValue, idleFor, reminderDraft } from "@/lib/website/carts-core";
 import { readRecoveryToken, recoveryToken } from "@/lib/website/carts-token";
 
 const SECRET = "test-secret-long-enough";
@@ -38,6 +38,21 @@ describe("abandoned carts: the reminder link", () => {
     expect(readRecoveryToken(t, "another-secret-entirely")).toBeNull();
     expect(readRecoveryToken(recoveryToken(42, Date.now() - 1, SECRET), SECRET)).toBeNull();
     expect(readRecoveryToken("garbage", SECRET)).toBeNull();
+  });
+});
+
+describe("checkout alert", () => {
+  const c = { stage: "checkout", itemCount: 1, email: "a@example.com", phone: "+971 501234567" };
+  it("waits for an email and a mobile, or for an email and a code asked for", () => {
+    expect(alertWorthy(c, false)).toBe(true);
+    expect(alertWorthy({ ...c, phone: "" }, false)).toBe(false);
+    expect(alertWorthy({ ...c, phone: "" }, true)).toBe(true);
+    expect(alertWorthy({ ...c, email: "" }, true)).toBe(false);
+    expect(alertWorthy({ ...c, stage: "cart" }, true)).toBe(false);
+    expect(alertWorthy({ ...c, itemCount: 0 }, true)).toBe(false);
+  });
+  it("names the first three items", () => {
+    expect(itemsLine([1, 2, 3, 4, 5].map((n) => ({ name: `P${n}`, qty: n })))).toBe("1 × P1, 2 × P2, 3 × P3, +2 more");
   });
 });
 

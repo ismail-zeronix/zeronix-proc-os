@@ -15,14 +15,12 @@ describe("industry templates", () => {
         if (c.unit) expect([...(c.kind === "service" ? SERVICE_UNITS : GOODS_UNITS)] as string[]).toContain(c.unit);
         if (t.businessType === "services") expect(c.kind, `${t.key}: ${c.name}`).toBe("service");
       }
-      // only traders are offered the Inventory app
-      expect(t.apps.includes("inventory" as never)).toBe(t.businessType === "trader");
     }
   });
 
   it("suggest apps only within what the plan allows", () => {
     expect(industryApps("contracting", ["crm", "sales", "projects"])).toEqual(["crm", "sales", "projects"]);
-    expect(industryApps("consulting", ["crm", "sales", "inventory"])).toEqual(["crm", "sales"]);
+    expect(industryApps("consulting", ["crm", "sales", "projects"])).toEqual(["crm", "sales"]);
     expect(industryByKey("nope")).toBeUndefined();
   });
 });

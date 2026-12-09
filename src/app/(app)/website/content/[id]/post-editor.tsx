@@ -208,7 +208,7 @@ export function PostEditor({ id, initial, status, publishAt, checks, revisions, 
               </Button>
             </div>
           )}
-          {status === "scheduled" && publishAt && <p className="text-xs text-muted-foreground">Goes live {new Date(publishAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}.</p>}
+          {status === "scheduled" && publishAt && <p className="text-xs text-muted-foreground">Goes live {new Date(publishAt).toLocaleString("en-GB", { timeZone: "Asia/Dubai", dateStyle: "medium", timeStyle: "short" })}.</p>}
           {status !== "archived" && (
             <Button size="sm" variant="ghost" className="w-fit text-muted-foreground" pending={pending} onClick={() => status_("archive", "Archived")}>
               Archive

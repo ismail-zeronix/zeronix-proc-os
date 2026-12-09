@@ -19,7 +19,7 @@ export interface DfsView {
   lastError: string;
 }
 
-/** DataForSEO: API login (password write-only), monthly budget, competitor domains. Feeds Website › SEO › Rankings. */
+/** DataForSEO: API login (password write-only), monthly budget, competitor domains. Feeds the tabs of Website › SEO. */
 export function DataForSeoForm({ dfs, canEdit }: { dfs: DfsView; canEdit: boolean }) {
   const router = useRouter();
   const [login, setLogin] = useState(dfs.login);
@@ -56,12 +56,12 @@ export function DataForSeoForm({ dfs, canEdit }: { dfs: DfsView; canEdit: boolea
         </div>
       </div>
       <p className="text-xs text-muted-foreground">
-        dataforseo.com › API Access gives the login and password (not your account password). Calls stop once the month&apos;s budget is reached; 0 switches them off. At live prices a weekly ranking check of 100 keywords is a few US dollars a month; each call&apos;s real cost is counted.
+        dataforseo.com › API Access gives the login and password (not your account password). Calls stop once the month&apos;s budget is reached; 0 switches them off. USD 10 a month covers the weekly ranking check (about USD 0.30 for 100 keywords), the monthly site check and the AI questions; each call&apos;s real cost is counted.
       </p>
       <div className="grid gap-1.5">
         <Label htmlFor="dfs-competitors">Competitor domains</Label>
         <Textarea id="dfs-competitors" rows={4} value={competitors} disabled={!canEdit} onChange={(e) => setCompetitors(e.target.value)} className="font-mono text-xs" />
-        <p className="text-xs text-muted-foreground">One per line. Website › SEO › Rankings lists the searches they rank for in the UAE that we do not.</p>
+        <p className="text-xs text-muted-foreground">One per line. Website › SEO › Competitors lists the searches they rank for in the UAE that we do not.</p>
       </div>
       {canEdit && (
         <div className="flex flex-wrap gap-2">

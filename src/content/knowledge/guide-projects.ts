@@ -229,9 +229,27 @@ export const PROJECTS_GUIDE: Article[] = [
       {
         ul: [
           "Quotes & orders: the project's quotes and its sales order.",
+          "Money (for people with Accounts): the BOQ budget beside what was invoiced, spent and earned.",
           "Chat: talk about the project with the team.",
           "Activity: calls, meetings and status changes, as on the deal.",
           "The right side shows the customer with call and WhatsApp buttons, the site and what the customer asked for.",
+        ],
+      },
+      { h: "Invoicing a project in parts" },
+      {
+        ol: [
+          "Open the project in Accounts › Projects and press Invoice, or press Make invoice on its quote.",
+          "The bar above the lines shows what was agreed, invoiced and left. Pick Whole quote, Part or Own lines.",
+          "For a part, type a share (50%) or an amount before VAT. It prints as one line, such as \"50% advance, quotation ZQ-2026-0020\".",
+          "Press Invoice again for the next part: it starts with what is left. You are warned when the total goes over what was agreed.",
+        ],
+      },
+      { h: "What a project costs" },
+      {
+        ul: [
+          "Book supplier bills and expenses to the project. Goods bought for it never go into general stock: they become its cost with its first invoice.",
+          "Cable or parts taken from the office: press Stock used on the project in Accounts (accountant).",
+          "Your own team's time is in Salaries, so it is not charged to the project.",
         ],
       },
       { tip: "Take photos before closing ceilings and after every rack is dressed, and keep them in Files. They answer most questions at handover." },

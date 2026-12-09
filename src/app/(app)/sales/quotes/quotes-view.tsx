@@ -1,6 +1,7 @@
 import { FilePlus2 } from "lucide-react";
 import Link from "next/link";
 import { AppLink } from "@/components/app-link";
+import { Drafts } from "@/components/doc-editor/drafts";
 import { DataTable } from "@/components/data-table";
 import { ExportActions } from "@/components/list-actions";
 import { ListPager, SortHead } from "@/components/list-controls";
@@ -49,9 +50,12 @@ export async function QuotesView({ access, base, searchParams }: { access: Acces
         <span className="text-xs text-muted-foreground">
           {waiting.length ? `${waiting.length} waiting for an answer · ${aedShort(waitingValue)} before VAT` : "Nothing waiting for an answer"}
         </span>
-        <Button size="sm" className="ml-auto" nativeButton={false} render={<Link href={`${base}/quotes/new`} />}>
-          <FilePlus2 /> New quote
-        </Button>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <Drafts access={access} type="quote" base={base} />
+          <Button size="sm" nativeButton={false} render={<Link href={`${base}/quotes/new`} />}>
+            <FilePlus2 /> New quote
+          </Button>
+        </div>
       </div>
 
       <DataTable

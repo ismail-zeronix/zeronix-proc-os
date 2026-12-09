@@ -1,7 +1,8 @@
 import "server-only";
 import { siteDbConfigured } from "@/db/site";
+import { countryName } from "@/lib/countries";
 import { listOrders, orderCounts } from "./store";
-import type { OrderStatus } from "./store-core";
+import { paymentLabel, type OrderStatus } from "./store-core";
 
 /**
  * Web shop orders for the Claude connector (lib/mcp): counts per status and one status's newest orders. Lives here
@@ -21,7 +22,10 @@ export async function webOrdersSnapshot(status: OrderStatus, limit: number) {
       email: o.email,
       phone: o.phone,
       totalAed: Number(o.total),
-      payment: o.payment,
+      payment: paymentLabel(o),
+      delivery: o.delivery,
+      /** Export orders (VAT 0%, paid at the buyer's cargo agent in Dubai): where they go. */
+      exportTo: o.delivery === "export" ? countryName(o.address.country ?? "") : null,
       placed: o.createdAt.toISOString().slice(0, 16),
     })),
   };

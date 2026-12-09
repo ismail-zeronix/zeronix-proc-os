@@ -53,7 +53,7 @@ export const AE_TRADING: CoaTemplate = {
     g("1300", "Inventory", "asset", "1000"),
     { code: "1310", name: "Inventory", type: "asset", subtype: "inventory", parent: "1300", systemKey: "inventory", description: "Goods bought and not yet sold (moves to cost of goods sold when invoiced)" },
     { code: "1320", name: "Goods in transit", type: "asset", subtype: "inventory", parent: "1300", systemKey: "goods_in_transit" },
-    { code: "1330", name: "Inventory, stock items", type: "asset", subtype: "inventory", parent: "1300", systemKey: "inventory_items", description: "Items tracked in the Inventory app, at average cost (moves with bills and invoices)" },
+    { code: "1330", name: "Inventory, stock items", type: "asset", subtype: "inventory", parent: "1300", systemKey: "inventory_items", description: "Items in stock, at average cost (moves with bills and invoices)" },
     g("1400", "Tax recoverable", "asset", "1000"),
     { code: "1410", name: "VAT input", type: "asset", subtype: "tax", parent: "1400", systemKey: "vat_input", description: "VAT on purchases we reclaim (VAT 201 box 9)" },
     { code: "1420", name: "VAT input, reverse charge", type: "asset", subtype: "tax", parent: "1400", systemKey: "vat_input_rc", description: "VAT we self-assess on imports and foreign services and reclaim (box 10)" },

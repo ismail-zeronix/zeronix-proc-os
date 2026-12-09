@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { asAdmin } from "./as-admin";
 
 let cookieValue: string | undefined;
 vi.mock("server-only", () => ({}));
@@ -32,7 +33,7 @@ describe.skipIf(!live)("starting stock and adjusting it (throwaway organisation)
   let N: typeof import("@/app/(app)/accounts/note-actions");
   let IA: typeof import("@/app/(app)/sales/items/item-actions");
   let E: typeof import("@/lib/inventory/engine");
-  let INV: typeof import("@/app/(app)/inventory/actions");
+  let INV: typeof import("@/app/(app)/accounts/stock-actions");
   const tag = `ZZSTS${Date.now()}`;
   let orgId = 0;
   let accountant = 0;
@@ -74,7 +75,7 @@ describe.skipIf(!live)("starting stock and adjusting it (throwaway organisation)
     N = await import("@/app/(app)/accounts/note-actions");
     IA = await import("@/app/(app)/sales/items/item-actions");
     E = await import("@/lib/inventory/engine");
-    INV = await import("@/app/(app)/inventory/actions");
+    INV = await import("@/app/(app)/accounts/stock-actions");
     const S = await import("@/lib/ledger/setup");
     today = (await import("@/lib/dates")).dubaiToday();
     orgId = (await db.insert(schema.organizations).values({ name: tag, businessType: "trader" }).returning({ id: schema.organizations.id }))[0].id;
@@ -135,7 +136,7 @@ describe.skipIf(!live)("starting stock and adjusting it (throwaway organisation)
     cable = (await IA.saveItem({ name: `${tag} Cable`, trackStock: true, salePrice: 20 })).id;
     const b = await bill([{ qty: 1, unitCost: 900, itemId: cable }]);
     await expect(INV.startStock({ date: today, offset: "opening_equity", lines: [] }, { check: true })).rejects.toThrow(/saved before stock started/);
-    await P.voidBill(b.id, "typed before the start");
+    await asAdmin(cookieValue, () => P.voidBill(b.id, "typed before the start"));
     expect(await startedOn()).toBeNull();
   });
 

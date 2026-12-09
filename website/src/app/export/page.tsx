@@ -27,8 +27,8 @@ export const metadata: Metadata = {
 const STEPS = [
   { icon: FileText, title: "Send your list", text: "Models, part numbers and quantities, on WhatsApp or by email. A rough list is fine; we suggest the right models." },
   { icon: MessageCircle, title: "Get a quotation", text: "Prices for your quantities from current UAE stock, with what is ready now and what needs ordering." },
-  { icon: BadgeCheck, title: "Confirm and pay", text: "Payment terms are agreed on the quotation. We hold the stock for you once the order is confirmed." },
-  { icon: PackageCheck, title: "Packed for the trip", text: "Brand-new, sealed boxes, packed and labelled per your instructions, with photos before dispatch on request." },
+  { icon: BadgeCheck, title: "Confirm and pay", text: "Order online and pay after your cargo agent in Dubai inspects the goods. On a quotation, the payment terms are agreed with you." },
+  { icon: PackageCheck, title: "Packed for the trip", text: "Brand-new, sealed boxes, packed and labelled per your instructions, with photos on WhatsApp before we hand them over." },
   { icon: Ship, title: "Hand-over in Dubai", text: "We deliver to your cargo agent or freight forwarder in Dubai, or you collect from us." },
   { icon: Truck, title: "Documents that travel", text: "Invoice and packing list with models, part numbers and quantities, as your agent and customs need them." },
 ];

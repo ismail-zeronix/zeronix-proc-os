@@ -21,12 +21,13 @@ vi.mock("@/lib/org", async (importOriginal) => {
 });
 
 describe("invoice lines under 'from Items only'", () => {
-  it("refuses a typed product line, and makes a typed project line a service", async () => {
+  it("refuses a typed product line, and makes every project line a service", async () => {
     const { invoiceLinesRule } = await import("@/lib/items-check");
     const typed = [{ description: "Laptop", lineKind: "product" as const, itemId: null }];
     expect(() => invoiceLinesRule(typed, { itemsOnly: true, project: false })).toThrow(/pick it from Items/);
     expect(invoiceLinesRule(typed, { itemsOnly: false, project: false })[0].lineKind).toBe("product");
     expect(invoiceLinesRule(typed, { itemsOnly: true, project: true })[0].lineKind).toBe("service");
+    expect(invoiceLinesRule([{ description: "Camera", lineKind: "product" as const, itemId: 7 }], { itemsOnly: true, project: true })[0]).toMatchObject({ lineKind: "service", itemId: 7 });
     expect(invoiceLinesRule([{ description: "Laptop", lineKind: "product" as const, itemId: 7 }], { itemsOnly: true, project: false })[0].itemId).toBe(7);
   });
 });
@@ -76,7 +77,7 @@ describe.skipIf(!live)("product and project invoices, deals, and project costs (
     await S.ledgerReady(orgId);
     await db.update(schema.accountingSettings).set({ cutoverDate: today }).where(D.eq(schema.accountingSettings.organizationId, orgId));
     mockOrg.id = orgId;
-    user = (await db.insert(schema.users).values({ name: tag, email: `${tag}@example.test`, passwordHash: "x", role: "sales", apps: ["accounts", "inventory", "sales", "crm"], isAccountant: true }).returning({ id: schema.users.id }))[0].id;
+    user = (await db.insert(schema.users).values({ name: tag, email: `${tag}@example.test`, passwordHash: "x", role: "sales", apps: ["accounts", "sales", "crm"], isAccountant: true }).returning({ id: schema.users.id }))[0].id;
     await db.insert(schema.attendancePunches).values({ userId: user, day: today });
     await db.insert(schema.projectTypes).values({ key: typeKey, label: `${tag} CCTV` });
     supplierId = (await db.insert(schema.suppliers).values({ organizationId: orgId, name: `${tag} Supplier`, termsDays: 30 }).returning({ id: schema.suppliers.id }))[0].id;
@@ -117,7 +118,7 @@ describe.skipIf(!live)("product and project invoices, deals, and project costs (
     await expect(A.createInvoice({ ...base, companyId, kind: "product", dealId: p.dealId, lines: [{ description: "X", qty: 1, unitPrice: 10, lineKind: "product" }] })).rejects.toThrow(/is a project/);
   });
 
-  it("with lines from Items only: a typed product line is refused, a project's typed line is a service in Sales – services", async () => {
+  it("with lines from Items only: a typed product line is refused, a project's lines are all services in Sales – services", async () => {
     await setRule({ invoiceItemsOnly: true });
     try {
       await expect(A.createInvoice({ ...base, companyId, lines: [{ description: "Typed laptop", qty: 1, unitPrice: 900, lineKind: "product" }] })).rejects.toThrow(/pick it from Items/);
@@ -135,9 +136,18 @@ describe.skipIf(!live)("product and project invoices, deals, and project costs (
         ],
       });
       const lines = await db.select().from(schema.invoiceItems).where(D.eq(schema.invoiceItems.invoiceId, inv.id));
-      expect(lines.map((l) => l.lineKind).sort()).toEqual(["product", "service"]);
-      expect(await balance("sales_services", p.dealId)).toBe(800);
-      expect(await balance("sales_products", p.dealId)).toBe(1200);
+      expect(lines.map((l) => l.lineKind).sort()).toEqual(["service", "service"]);
+      expect(await balance("sales_services", p.dealId)).toBe(2000);
+      expect(await balance("sales_products", p.dealId)).toBe(0);
+      // one saved before that rule keeps its item under Sales, products when it is edited
+      await db.update(schema.invoiceItems).set({ lineKind: "product" }).where(D.and(D.eq(schema.invoiceItems.invoiceId, inv.id), D.eq(schema.invoiceItems.itemId, camera)));
+      await db.update(schema.users).set({ role: "admin" }).where(D.eq(schema.users.id, user));
+      try {
+        await A.updateInvoice(inv.id, { ...base, companyId, customerRef: "PO-1", reason: "PO number", lines: lines.map((l) => ({ description: l.description, qty: l.qty, unitPrice: l.unitPrice, lineKind: "service", itemId: l.itemId })) });
+      } finally {
+        await db.update(schema.users).set({ role: "sales" }).where(D.eq(schema.users.id, user));
+      }
+      expect([await balance("sales_products", p.dealId), await balance("sales_services", p.dealId)]).toEqual([1200, 800]);
     } finally {
       await setRule({ invoiceItemsOnly: false });
     }

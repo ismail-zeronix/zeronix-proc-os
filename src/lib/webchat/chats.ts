@@ -192,8 +192,16 @@ export async function visitorInfo(c: Chat): Promise<WebVisitorInfo> {
     network,
     known: known ? { chatId: known.id, name: known.name, email: known.email, phone: known.phone, company: known.company, at: known.leadAt!.toISOString() } : null,
     record: await visitorRecord(c),
+    cart: await cartOf(c.visitorKey),
     crm: await crmMatch([c.email, known?.email ?? ""], network === "business" ? (c.geo?.ip?.domain ?? "") : ""),
   };
+}
+
+/** Their cart in the shop, read by the Website code (only it may open the website database); never in the way of the chat. */
+async function cartOf(visitorKey: string | null): Promise<WebVisitorInfo["cart"]> {
+  if (!visitorKey || !process.env.SITE_DATABASE_URL) return null;
+  // loaded when needed: the cart code imports this file for its alerts
+  return import("@/lib/website/carts").then((m) => m.cartOfVisitor(visitorKey)).catch(() => null);
 }
 
 /** Bare host of a website or domain: "https://www.acme.ae/about" → "acme.ae". */

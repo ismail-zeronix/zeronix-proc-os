@@ -1,10 +1,10 @@
 "use server";
 
-import { and, eq, inArray, ne } from "drizzle-orm";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db, schema } from "@/db";
-import { assertAnyApp, assertApp } from "@/lib/auth/session";
+import { assertAnyApp, assertApp, loadAccess } from "@/lib/auth/session";
 import { assertCompany, assertContact, assertDeal, canSeeCompany, canSeeDeal, currentViewer } from "@/lib/auth/visibility";
 import { deleteDealThread, syncDealThread } from "@/lib/chat/channels";
 import { notifyMentions } from "@/lib/chat/mentions";
@@ -76,6 +76,8 @@ const companySchema = z.object({
   source: text(60),
   notes: text(4000),
   ownerId: id.nullable().optional(),
+  /** Only the accounts team sets it; from anyone else it is ignored. */
+  creditLimit: z.number().min(0, "The credit limit cannot be below 0").max(1e9).nullable().optional(),
 });
 export type CompanyInput = z.input<typeof companySchema>;
 
@@ -116,7 +118,7 @@ export async function createCompany(input: CompanyInput) {
   const [row] = await db
     .insert(schema.companies)
     // only admins and "All data" users create a company for someone else
-    .values({ ...d, ...ph, emirate: placeOf(d), nameNorm: normName(d.name), ownerId: v.seesAll ? (d.ownerId ?? me.id) : me.id })
+    .values({ ...d, ...ph, emirate: placeOf(d), nameNorm: normName(d.name), ownerId: v.seesAll ? (d.ownerId ?? me.id) : me.id, creditLimit: undefined })
     .returning({ id: schema.companies.id })
     .catch((e) => phoneTakenError(e, "customer", ph.phoneE164));
   refresh();
@@ -138,7 +140,7 @@ export async function updateCompany(companyId: number, input: CompanyInput) {
     // (left out of the form = keep the owner; the edit dialog does not send one)
     await tx
       .update(schema.companies)
-      .set({ ...d, ...ph, emirate: placeOf(d), nameNorm: normName(d.name), ownerId: undefined })
+      .set({ ...d, ...ph, emirate: placeOf(d), nameNorm: normName(d.name), ownerId: undefined, creditLimit: (await loadAccess())?.finance ? d.creditLimit : undefined })
       .where(eq(schema.companies.id, companyId))
       .catch((e) => phoneTakenError(e, "customer", ph.phoneE164));
     if (handOver) {
@@ -441,6 +443,11 @@ export async function setDealKind(dealId: number, kind: "product" | "project", p
   const [deal] = await db.select({ kind: schema.deals.kind, companyId: schema.deals.companyId, ownerId: schema.deals.ownerId }).from(schema.deals).where(eq(schema.deals.id, dealId));
   if (!deal) throw new UserError("That deal no longer exists.");
   const result = await db.transaction(async (tx) => {
+    // invoices and bills of a project follow other rules (lib/ledger/stock-docs.ts): the kind is fixed once there are any
+    if (deal.kind !== k) {
+      const [doc] = (await tx.execute<{ number: string }>(sql`SELECT number FROM invoices WHERE deal_id = ${dealId} AND status <> 'cancelled' UNION ALL SELECT number FROM bills WHERE deal_id = ${dealId} AND status <> 'void' LIMIT 1`)).rows;
+      if (doc) throw new UserError(`${doc.number} is already booked to this deal, so it stays a ${deal.kind === "project" ? "project" : "product deal"}.`);
+    }
     if (k === "project") {
       if (!type) throw new UserError("Pick the project type.");
       const p = await ensureProject(tx, dealId, type, deal.ownerId, me.id);
@@ -721,6 +728,8 @@ export async function deleteDeal(dealId: number) {
   // a tax invoice is never deleted, so neither is the deal it belongs to (it would fail on the database link anyway)
   const [invoice] = await db.select({ number: schema.invoices.number }).from(schema.invoices).where(eq(schema.invoices.dealId, dealId)).limit(1);
   if (invoice) throw new UserError(`This deal has invoice ${invoice.number}, so it cannot be deleted. Mark it lost instead.`);
+  const [used] = await db.select({ number: schema.stockAdjustments.number }).from(schema.stockAdjustments).where(eq(schema.stockAdjustments.dealId, dealId)).limit(1);
+  if (used) throw new UserError(`Office stock was used on this project (${used.number}), so it cannot be deleted. Mark it lost instead.`);
   const quotes = await db.select({ number: schema.quotes.number, status: schema.quotes.status }).from(schema.quotes).where(eq(schema.quotes.dealId, dealId));
   await audit(db, { userId: me.id, action: "deal.delete", entity: "deal", entityId: dealId, summary: `Deal "${deal.title}" deleted${quotes.length ? ` with quotes ${quotes.map((q) => q.number).join(", ")}` : ""}`, before: { ...deal, quotes } });
   await db.delete(schema.tasks).where(and(eq(schema.tasks.relatedType, "deal"), eq(schema.tasks.relatedId, dealId)));

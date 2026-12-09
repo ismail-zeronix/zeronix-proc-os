@@ -46,9 +46,9 @@ export function docHref(type: DocType, id: number, extra?: { invoiceId?: number 
 export function editHref(type: DocType, id: number, requestId: number, extra?: { invoiceId?: number | null; billId?: number | null }): string {
   switch (type) {
     case "invoice":
-      return `/accounts/invoices/${id}/edit?request=${requestId}`;
+      return `/accounts/invoices/${id}?edit=1&request=${requestId}`;
     case "bill":
-      return `/accounts/bills/${id}/edit?request=${requestId}`;
+      return `/accounts/bills/${id}?edit=1&request=${requestId}`;
     case "journal":
       return `/accounts/journals/${id}/edit?request=${requestId}`;
     case "receipt":
@@ -60,6 +60,12 @@ export function editHref(type: DocType, id: number, requestId: number, extra?: {
     }
   }
 }
+
+/** A change request that asks to cancel or void the document, not to edit it: its note starts with one of these. */
+export const voidNote = (type: DocType, why: string) => `${type === "invoice" ? "Cancel" : "Void"} it: ${why.trim()}`;
+export const isVoidRequest = (note: string) => /^(Cancel|Void) it: /.test(note);
+/** The reason inside such a note. */
+export const voidReasonOf = (note: string) => note.replace(/^(Cancel|Void) it: /, "").slice(0, 300);
 
 export type Snapshot = Record<string, unknown>;
 
@@ -114,4 +120,11 @@ export const FIELD_LABELS: Record<string, string> = {
   memo: "Memo",
   date: "Date",
   bookedTo: "Booked to (project / order)",
+  contact: "Contact",
+  salesperson: "Salesperson",
+  deal: "Deal",
+  validUntil: "Valid until",
+  vatPct: "VAT %",
+  deliveryAddress: "Delivery address",
+  terms: "Terms",
 };

@@ -6,7 +6,7 @@ import { TrendPanel } from "@/components/charts/trend-panel";
 import { InvoiceStateBadge } from "@/components/order-bits";
 import { QuoteStatusBadge } from "@/components/quote-bits";
 import { listPayments, receivables } from "@/lib/accounts-data";
-import { booksState, costsByCategory, ledgerBalances, ledgerByMonth, ledgerResult, ledgerVat, moneyBetween, moneyByMonth, salesBetween, salesByMonth, soldWithoutCost, topCustomers, topSuppliers } from "@/lib/accounts-dashboard";
+import { booksState, costsByCategory, ledgerBalances, ledgerByMonth, ledgerResult, ledgerVat, moneyBetween, moneyByMonth, openSales, salesBetween, salesByMonth, topCustomers, topSuppliers } from "@/lib/accounts-dashboard";
 import type { Access } from "@/lib/auth/session";
 import { financeViewerOf } from "@/lib/auth/visibility";
 import { dubaiToday } from "@/lib/dates";
@@ -19,6 +19,7 @@ import { longDay, money, round2 } from "@/lib/quotation";
 import { listQuotes } from "@/lib/quotes-data";
 import { compareRange } from "@/lib/report-centre";
 import { monthLabel, monthsBetween, pct } from "@/lib/reports";
+import { COST_STATES } from "@/lib/sale-cost-rules";
 
 export interface WidgetContext {
   access: Access;
@@ -31,6 +32,7 @@ const NO_LEDGER = "Switch the ledger on in Settings";
 // several widgets read the same lists; one page reads them once
 const cachedReceivables = cache(receivables);
 const cachedPayables = cache(payables);
+const noFinalCost = (goods: number) => `${money(goods)} sold has no final cost yet`;
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 /** A headline number: label, value and one line of context, opening what it adds up. */
@@ -122,12 +124,12 @@ const WIDGETS: Record<string, Render> = {
     return <Tile label={`Sales, ${c.period.label.toLowerCase()}`} value={money(now.net)} hint={change(now.net, before.net)} href={reportHref("invoices", c)} />;
   },
   profit: async (c) => {
-    const [r, s] = await Promise.all([ledgerResult(c.orgId, c.period.from, c.period.to), booksState(c.orgId)]);
-    return <Tile label={`Net profit, ${c.period.label.toLowerCase()}`} value={s.on ? money(r.profit) : "-"} hint={!s.on ? NO_LEDGER : r.income ? `${pct(r.profit, r.income)}% of income` : "No income in this period"} href={reportHref("pl", c)} />;
+    const [r, s, open] = await Promise.all([ledgerResult(c.orgId, c.period.from, c.period.to), booksState(c.orgId), openSales(c.orgId, c.period.from, c.period.to)]);
+    return <Tile label={`Net profit, ${c.period.label.toLowerCase()}`} value={s.on ? money(r.profit) : "-"} hint={!s.on ? NO_LEDGER : open.goods > 0 ? noFinalCost(open.goods) : r.income ? `${pct(r.profit, r.income)}% of income` : "No income in this period"} href={reportHref("pl", c)} />;
   },
   margin: async (c) => {
-    const [r, s] = await Promise.all([ledgerResult(c.orgId, c.period.from, c.period.to), booksState(c.orgId)]);
-    return <Tile label={`Gross margin, ${c.period.label.toLowerCase()}`} value={s.on && r.income ? `${pct(r.gross, r.income)}%` : "-"} hint={s.on ? `${money(r.gross)} gross profit` : NO_LEDGER} href={reportHref("pl", c)} />;
+    const [r, s, open] = await Promise.all([ledgerResult(c.orgId, c.period.from, c.period.to), booksState(c.orgId), openSales(c.orgId, c.period.from, c.period.to)]);
+    return <Tile label={`Gross margin, ${c.period.label.toLowerCase()}`} value={s.on && r.income ? `${pct(r.gross, r.income)}%` : "-"} hint={!s.on ? NO_LEDGER : open.goods > 0 ? noFinalCost(open.goods) : `${money(r.gross)} gross profit`} href={reportHref("pl", c)} />;
   },
   expenses: async (c) => {
     const [r, s] = await Promise.all([ledgerResult(c.orgId, c.period.from, c.period.to), booksState(c.orgId)]);
@@ -147,7 +149,7 @@ const WIDGETS: Record<string, Render> = {
   },
   stock: async (c) => {
     const [b, s] = await Promise.all([ledgerBalances(c.orgId), booksState(c.orgId)]);
-    return <Tile label="Stock value" value={s.on ? money(b.stock) : "-"} hint={s.on ? "What Inventory holds in the ledger" : NO_LEDGER} href="/accounts/reports?r=bs" />;
+    return <Tile label="Stock value" value={s.on ? money(b.stock) : "-"} hint={s.on ? "Goods bought and not yet sold" : NO_LEDGER} href="/accounts/reports?r=bs" />;
   },
   advances: async (c) => {
     const [b, s] = await Promise.all([ledgerBalances(c.orgId), booksState(c.orgId)]);
@@ -276,11 +278,11 @@ const WIDGETS: Record<string, Render> = {
     );
   },
   "no-cost": async (c) => {
-    const list = await soldWithoutCost(c.period.from, c.period.to);
+    const { list } = await openSales(c.orgId, c.period.from, c.period.to);
     return (
-      <ListCard title="Sold without a cost" hint={`Profit looks too high until the bill arrives, ${c.period.label.toLowerCase()}`} href={reportHref("uninvoiced", c)} empty="Every sale in this period has a cost.">
-        {list.map((r) => (
-          <Row key={r.id} href={`/accounts/invoices/${r.id}`} title={r.name} sub={`${r.number} · ${longDay(r.date)}`} right={money(Number(r.net))} />
+      <ListCard title="Sold without a cost" hint={`Profit looks too high until the bill arrives, ${c.period.label.toLowerCase()}`} href={`/accounts/no-cost?from=${c.period.from}&to=${c.period.to}`} count={list.length} empty="Every sale in this period has its final cost.">
+        {list.slice(0, 7).map((r) => (
+          <Row key={r.id} href={`/accounts/invoices/${r.id}`} title={r.customer} sub={`${r.number} · ${longDay(r.date)} · ${COST_STATES[r.state].label}`} right={money(r.openGoods)} />
         ))}
       </ListCard>
     );

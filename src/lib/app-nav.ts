@@ -9,6 +9,8 @@ export interface NavItem {
   badge?: string;
   /** Match only this exact path (for an app's overview page). */
   exact?: boolean;
+  /** Shown only to users with this extra permission (see NavPerms). */
+  need?: keyof NavPerms;
   /** Other paths whose pages (`/procurement/import/3`) belong to this item, so it stays lit there. */
   also?: string[];
 }
@@ -26,6 +28,10 @@ export interface NavGroup {
 export interface NavPerms {
   /** The Accountant switch (Admin › Users): journals, chart of accounts, tax codes. */
   accountant?: boolean;
+  /** The company sells goods: the Stock pages in Accounts. */
+  trader?: boolean;
+  /** The old month-end stock value screen: only while item stock has not started. */
+  closingStock?: boolean;
   /** An admin: approves change requests to saved Accounts documents. */
   admin?: boolean;
   /** Sees everyone's sales data (admins and "All data" users): the CRM Team page. */
@@ -82,7 +88,7 @@ export const APP_NAV: Partial<Record<AppKey, NavGroup[]>> = {
       items: [
         { href: "/website", label: "Overview", icon: LayoutDashboard, exact: true },
         { href: "/website/content", label: "Content", icon: Newspaper },
-        { href: "/website/seo", label: "SEO plan", icon: SearchCheck },
+        { href: "/website/seo", label: "SEO", icon: SearchCheck },
       ],
     },
     {
@@ -92,6 +98,7 @@ export const APP_NAV: Partial<Record<AppKey, NavGroup[]>> = {
         { href: "/website/leads", label: "Leads", icon: Inbox, badge: "leads" },
         { href: "/website/orders", label: "Orders", icon: ShoppingCart, badge: "orders" },
         { href: "/website/carts", label: "Abandoned carts", icon: ShoppingBasket, badge: "carts" },
+        { href: "/website/customers", label: "Customers", icon: UsersRound },
       ],
     },
     {
@@ -184,19 +191,6 @@ export const APP_NAV: Partial<Record<AppKey, NavGroup[]>> = {
     },
     setup("sales"),
   ],
-  inventory: [
-    {
-      label: "Stock",
-      items: [
-        { href: "/inventory", label: "Overview", icon: LayoutDashboard, exact: true },
-        { href: "/inventory/stock", label: "Stock on hand", icon: Boxes },
-        { href: "/inventory/items", label: "Items", icon: Package },
-        { href: "/inventory/adjustments", label: "Adjustments", icon: ClipboardCheck, also: ["/inventory/adjustments/new"] },
-        { href: "/inventory/serials", label: "Serial numbers", icon: ScanBarcode },
-      ],
-    },
-    setup("inventory"),
-  ],
   accounts: [
     {
       label: "Overview",
@@ -222,9 +216,19 @@ export const APP_NAV: Partial<Record<AppKey, NavGroup[]>> = {
       items: [
         { href: "/accounts/suppliers", label: "Suppliers", icon: Truck },
         { href: "/accounts/bills", label: "Bills", icon: ReceiptText, badge: "billsDue" },
+        { href: "/accounts/no-cost", label: "Sold without a cost", icon: ListChecks, badge: "noCost" },
         { href: "/accounts/debit-notes", label: "Debit notes", icon: FileMinus },
         { href: "/accounts/expenses", label: "Expenses", icon: HandCoins },
         { href: "/accounts/payments-made", label: "Payments made", icon: Wallet },
+      ],
+    },
+    {
+      label: "Stock",
+      need: "trader",
+      items: [
+        { href: "/accounts/stock", label: "Stock on hand", icon: Boxes, exact: true, also: ["/accounts/stock/items"] },
+        { href: "/accounts/stock/adjustments", label: "Adjustments", icon: ClipboardCheck },
+        { href: "/accounts/stock/serials", label: "Serial numbers", icon: ScanBarcode },
       ],
     },
     {
@@ -234,7 +238,7 @@ export const APP_NAV: Partial<Record<AppKey, NavGroup[]>> = {
         { href: "/accounts/vat", label: "VAT return", icon: Percent },
         { href: "/accounts/journals", label: "Journal entries", icon: NotebookPen },
         { href: "/accounts/chart", label: "Chart of accounts", icon: ListTree },
-        { href: "/accounts/closing-stock", label: "Closing stock", icon: Boxes },
+        { href: "/accounts/closing-stock", label: "Closing stock", icon: Boxes, need: "closingStock" },
       ],
     },
     {
@@ -289,7 +293,9 @@ export const APP_NAV: Partial<Record<AppKey, NavGroup[]>> = {
 
 /** The sidebar groups of an app, without the groups this user lacks the permission for. */
 export function navFor(app: AppKey, perms: NavPerms = {}): NavGroup[] {
-  return (APP_NAV[app] ?? []).filter((g) => (g.need === "settingsApps" ? !!perms.settingsApps?.includes(app) : !g.need || perms[g.need]));
+  return (APP_NAV[app] ?? [])
+    .filter((g) => (g.need === "settingsApps" ? !!perms.settingsApps?.includes(app) : !g.need || perms[g.need]))
+    .map((g) => ({ ...g, items: g.items.filter((i) => !i.need || perms[i.need]) }));
 }
 
 /** Hover text for a sidebar badge. */
@@ -301,6 +307,7 @@ export const BADGE_LABELS: Record<string, string> = {
   inbox: "supplier messages waiting for a check",
   overdue: "invoices overdue",
   toInvoice: "sales orders waiting for an invoice",
+  noCost: "invoices waiting for a supplier bill",
   billsDue: "supplier bills due this week or overdue",
   // Projects
   projOverdue: "projects with an overdue task",

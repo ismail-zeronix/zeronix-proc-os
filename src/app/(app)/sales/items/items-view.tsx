@@ -22,15 +22,17 @@ const TABS = [
   { key: "brands", label: "Brands" },
 ] as const;
 
-/** Where the list is opened from: the same items in Sales, Accounts and Inventory. */
-export type ItemsBase = "/sales" | "/accounts" | "/inventory";
+/** Where the list is opened from: the same items in Sales and Accounts. */
+export type ItemsBase = "/sales" | "/accounts";
 
 const TRADER_VIEWS = [
-  { key: "all", label: "Active", match: (i: ItemRow) => i.isActive },
-  { key: "goods", label: "Goods", match: (i: ItemRow) => i.isActive && i.kind === "goods" },
-  { key: "stock", label: "Stock tracked", match: (i: ItemRow) => i.isActive && i.trackStock },
-  { key: "services", label: "Services", match: (i: ItemRow) => i.isActive && i.kind === "service" },
-  { key: "off", label: "Off", match: (i: ItemRow) => !i.isActive },
+  { key: "all", label: "Active", match: (i: ItemRow) => i.isActive && !i.oneOff },
+  { key: "goods", label: "Goods", match: (i: ItemRow) => i.isActive && !i.oneOff && i.kind === "goods" },
+  { key: "stock", label: "Stock tracked", match: (i: ItemRow) => i.isActive && !i.oneOff && i.trackStock },
+  { key: "services", label: "Services", match: (i: ItemRow) => i.isActive && !i.oneOff && i.kind === "service" },
+  { key: "off", label: "Off", match: (i: ItemRow) => !i.isActive && !i.oneOff },
+  // products typed on an invoice or bill: "Keep in Items" moves them to the normal list
+  { key: "oneoff", label: "One-off", match: (i: ItemRow) => i.oneOff },
 ] as const;
 const SERVICE_VIEWS = [TRADER_VIEWS[0], TRADER_VIEWS[4]] as const;
 
@@ -139,7 +141,7 @@ export async function ItemsView({ access, base, searchParams }: { access: Access
     <div className={LIST_PAGE}>
       <PageToolbar
         title={trader ? "Items" : "Services"}
-        meta={`${all.filter((i) => i.isActive).length} active${cat ? ` · ${categoryPath(cat.name, cat.parentName)}` : ""}${brand ? ` · ${brand}` : ""}${!business ? " · set what the company does in Admin › Settings" : ""}`}
+        meta={`${all.filter(VIEWS[0].match).length} active${cat ? ` · ${categoryPath(cat.name, cat.parentName)}` : ""}${brand ? ` · ${brand}` : ""}${!business ? " · set what the company does in Admin › Settings" : ""}`}
       >
         {tabs}
       </PageToolbar>
@@ -228,8 +230,8 @@ export async function ItemsView({ access, base, searchParams }: { access: Access
               ? [
                   <span key="q" className={`tabular-nums ${i.trackStock && i.reorderLevel != null && i.onHand < i.reorderLevel ? "text-amber-600 dark:text-amber-400" : ""}`}>
                     {i.trackStock ? (
-                      base === "/inventory" ? (
-                        <Link href={`/inventory/items/${i.id}`} className="hover:underline" title="Stock card">
+                      base === "/accounts" ? (
+                        <Link href={`/accounts/stock/items/${i.id}`} className="hover:underline" title="Stock card">
                           {i.onHand}
                         </Link>
                       ) : (
@@ -241,7 +243,7 @@ export async function ItemsView({ access, base, searchParams }: { access: Access
                   </span>,
                 ]
               : []),
-            <ItemRowMenu key="m" id={i.id} name={i.name} active={i.isActive} />,
+            <ItemRowMenu key="m" id={i.id} name={i.name} active={i.isActive} oneOff={i.oneOff} />,
           ],
         }))}
       />

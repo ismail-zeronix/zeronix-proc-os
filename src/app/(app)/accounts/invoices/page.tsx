@@ -1,5 +1,6 @@
 import { ReceiptText } from "lucide-react";
 import Link from "next/link";
+import { Drafts } from "@/components/doc-editor/drafts";
 import { DataTable } from "@/components/data-table";
 import { ExportActions } from "@/components/list-actions";
 import { ListPager, SortHead } from "@/components/list-controls";
@@ -31,7 +32,7 @@ const PATH = "/accounts/invoices";
 
 /** Every tax invoice, filtered by where it stands today. */
 export default async function InvoicesPage({ searchParams }: PageProps<"/accounts/invoices">) {
-  await requireFinance();
+  const access = await requireFinance();
   const sp = await searchParams;
   const view = VIEWS.find((x) => x.key === sp.view) ?? VIEWS[0];
   const list = readList(sp, INVOICE_SORT_KEYS, { sort: "date", dir: "desc" });
@@ -49,6 +50,7 @@ export default async function InvoicesPage({ searchParams }: PageProps<"/account
             active: view.key === x.key,
           }))}
         />
+        <Drafts access={access} type="invoice" base="/accounts" />
         <OpeningInvoiceDialog />
         <ImportDocsDialog kind="invoice" />
         <Button size="sm" nativeButton={false} render={<Link href="/accounts/invoices/new" />}>

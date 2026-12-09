@@ -271,10 +271,19 @@ function noteFigures<T extends { id: number; net: number; taxCode: string; descr
   return { lines, subtotal, vat, total: round2(subtotal + vat) };
 }
 
+/** The stock a note moved stays; it now points at the note's new lines. */
+async function keepNoteMoves(tx: Tx, orgId: number, type: "credit_note" | "debit_note", noteId: number, was: { id: number; lineId: number | null }[], now: { id: number; lineId: number | null }[]) {
+  const m = schema.stockMoves;
+  for (const w of was) {
+    const next = now.find((n) => n.lineId === w.lineId);
+    if (next) await tx.update(m).set({ sourceLineId: next.id }).where(and(eq(m.organizationId, orgId), eq(m.sourceType, type), eq(m.sourceId, noteId), eq(m.sourceLineId, w.id)));
+  }
+}
+
 /**
  * Corrects a saved credit note in place (same number): new lines, date and reason, the invoice's credited totals moved by
- * the difference, the ledger entry reversed and posted again. The caller checks it may be edited (newest note, no goods
- * back, dates open); this refuses a correction that would cancel the invoice or leave it worth less than is paid on it.
+ * the difference, the ledger entry reversed and posted again. The caller checks it may be edited (newest note, dates open,
+ * and the same units when goods came back); this refuses a correction that would cancel the invoice or leave it worth less than is paid on it.
  */
 export async function rewriteCreditNote(tx: Tx, orgId: number, userId: number, inv: Invoice, cn: typeof schema.creditNotes.$inferSelect, d: NoteEditInput, why: string) {
   const items = (await tx.select().from(schema.invoiceItems).where(eq(schema.invoiceItems.invoiceId, inv.id)).orderBy(asc(schema.invoiceItems.position), asc(schema.invoiceItems.id))).map((i) => ({ ...i, net: lineTotal(i) }));
@@ -287,8 +296,9 @@ export async function rewriteCreditNote(tx: Tx, orgId: number, userId: number, i
   const paid = await paidOn(tx, inv.id);
   if (round2(inv.total - creditedTotal) < paid) throw new UserError(`${money(paid)} is paid on ${inv.number}, more than the ${money(round2(inv.total - creditedTotal))} it would still be worth. Take the payment off it first, then edit the note.`);
   await tx.update(n).set({ issueDate: d.date, eventDate: d.eventDate ?? d.date, reason: d.reason, subtotal: f.subtotal, vatAmount: f.vat, total: f.total }).where(eq(n.id, cn.id));
-  await tx.delete(cItems).where(eq(cItems.creditNoteId, cn.id));
-  await tx.insert(cItems).values(f.lines.map((l, position) => ({ organizationId: orgId, creditNoteId: cn.id, invoiceItemId: l.item.id, position, description: l.item.description, qty: l.w.qty, unitPrice: round2(l.w.unitPrice), lineKind: l.item.lineKind, taxCode: l.item.taxCode, itemId: l.item.itemId, qtyBack: null, serials: [] })));
+  const was = await tx.delete(cItems).where(eq(cItems.creditNoteId, cn.id)).returning();
+  const saved = await tx.insert(cItems).values(f.lines.map((l, position) => ({ organizationId: orgId, creditNoteId: cn.id, invoiceItemId: l.item.id, position, description: l.item.description, qty: l.w.qty, unitPrice: round2(l.w.unitPrice), lineKind: l.item.lineKind, taxCode: l.item.taxCode, itemId: l.item.itemId, qtyBack: was.find((w) => w.invoiceItemId === l.item.id)?.qtyBack ?? null, serials: was.find((w) => w.invoiceItemId === l.item.id)?.serials ?? [] }))).returning({ id: cItems.id, lineId: cItems.invoiceItemId });
+  await keepNoteMoves(tx, orgId, "credit_note", cn.id, was.map((w) => ({ id: w.id, lineId: w.invoiceItemId })), saved);
   await tx.update(schema.invoices).set({ creditedNet: round2(inv.creditedNet - cn.subtotal + f.subtotal), creditedTotal }).where(eq(schema.invoices.id, inv.id));
   await reverseDocument(tx, orgId, "credit_note", cn.id, why, userId, { edit: true });
   await postCreditNoteDoc(tx, orgId, cn.id, userId);
@@ -314,8 +324,9 @@ export async function rewriteDebitNote(tx: Tx, orgId: number, userId: number, b:
   const paid = fromMinor(sumMinor((await tx.select({ amount: a.amount }).from(a).where(and(eq(a.billId, b.id), isNull(a.voidedAt)))).map((r) => toMinor(r.amount))));
   if (round2(b.total - creditedTotal) < paid) throw new UserError(`${money(paid)} is paid on ${b.number}, more than the ${money(round2(b.total - creditedTotal))} it would still be worth. Take the payment off it first, then edit the note.`);
   await tx.update(n).set({ issueDate: d.date, reason: d.reason, supplierRef: d.supplierRef ?? dn.supplierRef, subtotal: f.subtotal, vatAmount: f.vat, total: f.total }).where(eq(n.id, dn.id));
-  await tx.delete(cItems).where(eq(cItems.debitNoteId, dn.id));
-  await tx.insert(cItems).values(f.lines.map((l, position) => ({ organizationId: orgId, debitNoteId: dn.id, billItemId: l.item.id, position, description: l.item.description, qty: l.w.qty, unitCost: round2(l.w.unitPrice), taxCode: l.item.taxCode, itemId: l.item.itemId, serials: [] })));
+  const was = await tx.delete(cItems).where(eq(cItems.debitNoteId, dn.id)).returning();
+  const saved = await tx.insert(cItems).values(f.lines.map((l, position) => ({ organizationId: orgId, debitNoteId: dn.id, billItemId: l.item.id, position, description: l.item.description, qty: l.w.qty, unitCost: round2(l.w.unitPrice), taxCode: l.item.taxCode, itemId: l.item.itemId, serials: was.find((w) => w.billItemId === l.item.id)?.serials ?? [] }))).returning({ id: cItems.id, lineId: cItems.billItemId });
+  await keepNoteMoves(tx, orgId, "debit_note", dn.id, was.map((w) => ({ id: w.id, lineId: w.billItemId })), saved);
   await tx.update(schema.bills).set({ creditedNet: round2(b.creditedNet - dn.subtotal + f.subtotal), creditedTotal }).where(eq(schema.bills.id, b.id));
   const live = await liveEntry(tx, orgId, "bill", b.id, `debit:${dn.id}`);
   if (live && !live.reversedBy) await reverseEntry(tx, { orgId, entryId: live.id, reason: why, createdBy: userId, edit: true });

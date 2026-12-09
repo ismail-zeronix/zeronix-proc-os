@@ -98,6 +98,7 @@ DELETE FROM journal_entries WHERE reversal_of_id IS NOT NULL;
 DELETE FROM journal_entries;
 DELETE FROM vat_returns;
 DELETE FROM change_requests;
+DELETE FROM doc_drafts;
 DELETE FROM document_revisions;
 
 -- payroll

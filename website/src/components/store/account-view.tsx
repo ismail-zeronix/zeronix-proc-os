@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, Check, Globe2, Home, LogOut, Mail, MapPin, MessageCircle, Package, Pencil, Plus, ShieldCheck, Star, Trash2, Truck } from "lucide-react";
+import { Building2, Check, Globe2, Home, LogOut, MapPin, MessageCircle, Package, Pencil, Plus, ShieldCheck, Star, Trash2, Truck } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -12,7 +12,8 @@ import { splitPhone, type Country } from "@/lib/countries";
 import { focusFirst, fullPhone, hasErrors, invalidProps, rules, validate, type Errors } from "@/lib/validate";
 import { cn } from "@/lib/utils";
 import { aed, Field, input } from "./fields";
-import { OtpInput } from "./otp-input";
+import { accountPost as post, EmailCode } from "./email-code";
+import { SIGNED_OUT } from "./session-watch";
 
 /**
  * My account (owner 2026-11-29): a branded sign-in (email, then a 6-box code), and once signed in a warm "Hello" header,
@@ -37,12 +38,6 @@ const STATUS: Record<string, { label: string; tone: string }> = {
   cancelled: { label: "Cancelled", tone: "bg-red-50 text-red-700" },
 };
 
-async function post(body: Record<string, unknown>) {
-  const res = await fetch("/api/account", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
-  const data = await res?.json().catch(() => ({}));
-  return { ok: Boolean(res?.ok), error: (data?.error as string) ?? "Something went wrong. Please try again.", isNew: data?.isNew === true };
-}
-
 async function saveProfile(c: Account["customer"]) {
   const res = await fetch("/api/account", {
     method: "PUT",
@@ -65,49 +60,11 @@ function dayGreeting() {
 const PERKS = [
   { icon: Truck, text: "Track every order and delivery" },
   { icon: MapPin, text: "Save your office and home addresses" },
-  { icon: ShieldCheck, text: "No password: a code by email each time" },
+  { icon: ShieldCheck, text: "No password: we email you a code" },
 ];
 
 function SignIn({ onDone }: { onDone: () => void }) {
   const [email, setEmail] = useState("");
-  const [code, setCode] = useState("");
-  const [step, setStep] = useState<"email" | "code">("email");
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState("");
-  const [wait, setWait] = useState(0);
-
-  useEffect(() => {
-    if (!wait) return;
-    const t = setTimeout(() => setWait((w) => w - 1), 1000);
-    return () => clearTimeout(t);
-  }, [wait]);
-
-  const sendCode = async () => {
-    setBusy(true);
-    setMsg("");
-    activity("email_typed", email);
-    const res = await post({ action: "code", email });
-    setBusy(false);
-    if (!res.ok) return setMsg(res.error);
-    activity("otp_sent", email);
-    setStep("code");
-    setCode("");
-    setWait(30);
-  };
-  const verify = async (c = code) => {
-    if (c.length !== 6) return setMsg("Please enter the 6-digit code.");
-    setBusy(true);
-    setMsg("");
-    const res = await post({ action: "verify", email, code: c });
-    setBusy(false);
-    if (!res.ok) {
-      activity("otp_fail", res.error);
-      return setMsg(res.error);
-    }
-    activity("otp_ok", email);
-    activity(res.isNew ? "register" : "login", email);
-    onDone();
-  };
 
   return (
     <div className="mx-auto grid w-full max-w-4xl overflow-hidden rounded-2xl bg-panel shadow-[0_20px_60px_-30px_rgb(27_7_92/0.45)] ring-1 ring-line md:grid-cols-[1fr_1.1fr]">
@@ -135,67 +92,7 @@ function SignIn({ onDone }: { onDone: () => void }) {
 
       {/* form side */}
       <div className="grid content-center gap-5 px-6 py-7 sm:px-8 md:py-10">
-        {step === "email" ? (
-          <>
-            <div>
-              <h2 className="font-heading text-xl font-semibold text-ink">Sign in or create an account</h2>
-              <p className="mt-1 text-sm text-muted-ink">Enter your email and we send you a 6-digit code.</p>
-            </div>
-            <form
-              className="grid gap-3"
-              noValidate
-              onSubmit={(e) => {
-                e.preventDefault();
-                const bad = rules.email(email);
-                if (bad) return setMsg(bad);
-                void sendCode();
-              }}
-            >
-              <label className="relative">
-                <Mail aria-hidden className="absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-ink" />
-                <input name="email" type="email" inputMode="email" autoComplete="email" maxLength={200} placeholder="you@company.com" aria-label="Email" className={cn(input, "h-12 pl-10 text-base")} value={email} onChange={(e) => (setEmail(e.target.value), msg && setMsg(""))} {...invalidProps("email", msg || undefined)} />
-              </label>
-              {msg && (
-                <p id="email-error" role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">
-                  {msg}
-                </p>
-              )}
-              <button type="submit" disabled={busy} className="inline-flex h-12 items-center justify-center rounded-lg bg-brand-900 px-5 text-[0.9375rem] font-semibold text-on-brand transition-colors hover:bg-brand-800 disabled:opacity-60">
-                {busy ? "Sending the code…" : "Email me a code"}
-              </button>
-            </form>
-          </>
-        ) : (
-          <>
-            <div>
-              <h2 className="font-heading text-xl font-semibold text-ink">Check your email</h2>
-              <p className="mt-1 text-sm text-muted-ink">
-                We sent a 6-digit code to <b className="font-semibold text-ink">{email}</b>. It works for 10 minutes.
-              </p>
-            </div>
-            <form
-              className="grid gap-4"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void verify();
-              }}
-            >
-              <OtpInput value={code} onChange={setCode} onComplete={(c) => void verify(c)} disabled={busy} invalid={Boolean(msg)} />
-              {msg && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">{msg}</p>}
-              <button type="submit" disabled={busy || code.length !== 6} className="inline-flex h-12 items-center justify-center rounded-lg bg-brand-900 px-5 text-[0.9375rem] font-semibold text-on-brand transition-colors hover:bg-brand-800 disabled:opacity-60">
-                {busy ? "Signing you in…" : "Sign in"}
-              </button>
-              <div className="flex items-center justify-between text-xs">
-                <button type="button" className="font-semibold text-brand-800 hover:text-brand-950" onClick={() => (setStep("email"), setCode(""), setMsg(""))}>
-                  Use another email
-                </button>
-                <button type="button" disabled={wait > 0 || busy} className="font-semibold text-brand-800 hover:text-brand-950 disabled:text-muted-ink" onClick={() => void sendCode()}>
-                  {wait > 0 ? `Send a new code in ${wait}s` : "Send a new code"}
-                </button>
-              </div>
-            </form>
-          </>
-        )}
+        <EmailCode title="Sign in or create an account" intro="Enter your email and we send you a 6-digit code." email={email} onEmail={setEmail} onDone={onDone} />
         <p className="text-xs text-muted-ink">
           By signing in you agree to our{" "}
           <Link href="/terms" className="underline">
@@ -472,7 +369,7 @@ function Addresses({ account, onSaved, whatsapp }: { account: Account; onSaved: 
       <p className="flex gap-2 rounded-xl bg-surface-soft px-3 py-2.5 text-xs text-ink">
         <Globe2 className="mt-0.5 size-4 shrink-0 text-brand-700" />
         <span>
-          We deliver within the UAE&apos;s seven emirates. <b className="font-semibold">Your country not listed?</b> Message us: we ship worldwide through your cargo agent in Dubai.{" "}
+          These are for delivery in the UAE. <b className="font-semibold">Outside the UAE?</b> Choose &quot;Outside the UAE&quot; at checkout: no VAT, we deliver to your cargo agent in Dubai, and you pay after they inspect the goods.{" "}
           {wa && (
             <a href={`https://wa.me/${wa}?text=${encodeURIComponent("Hi, I'd like to order from outside the UAE.")}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-brand-900 hover:underline">
               <MessageCircle className="size-3.5" /> WhatsApp us
@@ -533,6 +430,11 @@ export function AccountView({ whatsapp = "" }: { whatsapp?: string }) {
       .catch(() => setAccount(null));
   }, []);
   useEffect(load, [load]);
+  // the sign-in ran out while the page was open
+  useEffect(() => {
+    window.addEventListener(SIGNED_OUT, load);
+    return () => window.removeEventListener(SIGNED_OUT, load);
+  }, [load]);
 
   if (account === "loading")
     return (
@@ -575,6 +477,19 @@ export function AccountView({ whatsapp = "" }: { whatsapp?: string }) {
             </h1>
             <p className="truncate text-sm text-white/70">{c.email}</p>
           </div>
+          <button
+            type="button"
+            onClick={async () => {
+              if (!confirm("Sign out of all your devices, this one too?")) return;
+              const res = await post({ action: "logout", everywhere: true });
+              if (!res.ok) return alert(res.error);
+              activity("logout", "All devices");
+              setAccount(null);
+            }}
+            className="text-xs font-semibold text-white/80 hover:text-white hover:underline"
+          >
+            Sign out of all devices
+          </button>
           <button type="button" onClick={async () => (activity("logout"), await post({ action: "logout" }), setAccount(null))} className="inline-flex h-10 items-center gap-2 rounded-lg border border-white/30 px-4 text-sm font-semibold text-white transition-colors hover:bg-white/10">
             <LogOut className="size-4" /> Sign out
           </button>

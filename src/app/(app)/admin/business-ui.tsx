@@ -12,7 +12,7 @@ import { BUSINESS_TYPES, type BusinessType } from "@/lib/apps";
 import { errorText } from "@/lib/user-error";
 import { saveTaxRegistration, setBusinessType } from "./actions";
 
-/** Admin › Settings › Company: trader or service provider. Decides the item fields and whether there is an Inventory app. */
+/** Admin › Settings › Company: trader or service provider. Decides the item fields and whether Accounts has the Stock pages. */
 export function BusinessTypeCard({ value }: { value: BusinessType | null }) {
   const router = useRouter();
   const [pending, start] = useTransition();

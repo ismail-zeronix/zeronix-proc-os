@@ -24,6 +24,7 @@ export function OrderDone() {
   const sp = useSearchParams();
   const number = (sp.get("n") ?? "").slice(0, 20);
   const pay = sp.get("pay");
+  const abroad = sp.get("d") === "export";
   const token = (sp.get("t") ?? "").slice(0, 64);
   const result = sp.get("r");
   const [total, setTotal] = useState(Number(sp.get("total") ?? 0));
@@ -118,8 +119,9 @@ export function OrderDone() {
     );
   }
 
-  const next: string[] =
-    pay === "card"
+  const next: string[] = abroad
+    ? ["We confirm stock and your cargo agent in Dubai.", "We send you photos of your items on WhatsApp.", "We deliver to your cargo agent, who inspects the goods.", "You pay after the inspection, and the goods are released for shipping."]
+    : pay === "card"
       ? ["Your payment is received.", "We confirm stock and prepare your order.", "We call you to arrange delivery or collection."]
       : pay === "bank"
         ? ["Transfer the amount with your order number as the reference.", "We confirm once the payment arrives.", "We call you to arrange delivery or collection."]

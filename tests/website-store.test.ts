@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { totals } from "@/lib/quotation";
-import { checkoutSchema, deliveryFee, deliveryZones, highestDeliveryFee, markedUp, orderNumber, orderTotals, profileSchema, salesLinesForWebOrder } from "@/lib/website/store-core";
+import { applyCartOffer } from "@/lib/website/carts-core";
+import { exportUnit } from "../website/src/lib/price";
+import { checkoutSchema, deliveryFee, deliveryZones, exportLines, highestDeliveryFee, sessionOpen, markedUp, orderNumber, orderTotals, profileSchema, salesLinesForWebOrder } from "@/lib/website/store-core";
 
 const checkout = {
   items: [{ slug: "lenovo-thinkpad-e14", qty: 2 }],
@@ -47,6 +49,39 @@ describe("store", () => {
   it("checks the profile", () => {
     expect(profileSchema.safeParse({ name: "", phone: "", company: "", trn: "", address: { emirate: "", area: "", street: "" } }).success).toBe(true);
     expect(profileSchema.safeParse({ name: "A", phone: "abc", company: "", trn: "", address: { emirate: "", area: "", street: "" } }).success).toBe(false);
+  });
+});
+
+describe("orders from outside the UAE", () => {
+  const abroad = { ...checkout, phone: "+254 712345678", delivery: "export" as const, payment: "cod" as const, address: { emirate: "" as const, area: "Nairobi", street: "", country: "KE", agent: { name: "", phone: "", address: "" } } };
+  const lines = [{ qty: 2, unitPrice: "4489.00" }, { qty: 3, unitPrice: "99.99" }];
+
+  it("takes the 5% VAT out of each price, and adds none", () => {
+    expect(exportLines(lines).map((l) => l.unitPrice)).toEqual(["4275.24", "95.23"]);
+    expect(orderTotals(exportLines(lines), 0)).toEqual({ subtotal: "8836.17", vat: "0.00", total: "8836.17" });
+  });
+  it("shows the shopper the price the portal charges, with and without an offer", () => {
+    for (let fils = 101; fils < 900_000; fils += 997) {
+      const price = (fils / 100).toFixed(2);
+      for (const pct of ["", "5", "10"] as const) expect(exportUnit(price, Number(pct)).toFixed(2)).toBe(exportLines(applyCartOffer([{ unitPrice: price, qty: 1 }], "0", pct).lines)[0].unitPrice);
+    }
+  });
+  it("needs a country we can sell to, and a city", () => {
+    const at = (a: object) => checkoutSchema.safeParse({ ...abroad, address: { ...abroad.address, ...a } });
+    expect(at({}).success).toBe(true);
+    for (const country of ["AE", "IR", "SY", undefined]) expect(at({ country }).success).toBe(false);
+    expect(at({ area: "" }).error?.issues[0].message).toBe("Please enter your city");
+  });
+});
+
+describe("customer sessions", () => {
+  const day = 86400_000;
+  const s = (created: number, seen: number, ended = false) => ({ createdAt: new Date(Date.now() - created * day), lastSeenAt: new Date(Date.now() - seen * day), endedAt: ended ? new Date() : null });
+  it("lasts 90 days after the last visit, a year at most, and stops when ended", () => {
+    expect(sessionOpen(s(300, 89))).toBe(true);
+    expect(sessionOpen(s(300, 91))).toBe(false);
+    expect(sessionOpen(s(366, 0))).toBe(false);
+    expect(sessionOpen(s(1, 0, true))).toBe(false);
   });
 });
 

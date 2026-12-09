@@ -22,6 +22,18 @@ const MOVED_IN_ACCOUNTS = [
   { source: "/accounts/opening", destination: "/accounts/settings/opening" },
 ];
 
+/** December 2026: a saved document opens on one page; Edit opens it for changes there. */
+const EDIT_PAGES = ["/sales/quotes", "/accounts/quotes", "/accounts/invoices", "/accounts/bills"].map((p) => ({ source: `${p}/:id/edit`, destination: `${p}/:id?edit=1` }));
+
+/** December 2026: the Inventory app became the Stock pages of Accounts. */
+const MOVED_FROM_INVENTORY = [
+  { source: "/inventory", destination: "/accounts/stock" },
+  { source: "/inventory/stock", destination: "/accounts/stock" },
+  { source: "/inventory/items", destination: "/accounts/items" },
+  { source: "/inventory/settings", destination: "/accounts/settings/stock" },
+  { source: "/inventory/:path*", destination: "/accounts/stock/:path*" },
+];
+
 /**
  * November 2026: settings follow the app they configure (lib/settings/registry.ts). What every printing app shares went to
  * Admin › Settings, quote and sale defaults to Sales › Settings.
@@ -81,6 +93,8 @@ const nextConfig: NextConfig = {
       ]),
       ...MOVED_FROM_SALES.map((r) => ({ ...r, permanent: false })),
       ...MOVED_IN_ACCOUNTS.map((r) => ({ ...r, permanent: false })),
+      ...EDIT_PAGES.map((r) => ({ ...r, permanent: false })),
+      ...MOVED_FROM_INVENTORY.map((r) => ({ ...r, permanent: false })),
       ...MOVED_SETTINGS.map((r) => ({ ...r, permanent: false })),
     ];
   },

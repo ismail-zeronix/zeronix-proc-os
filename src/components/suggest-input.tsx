@@ -20,6 +20,8 @@ export function SuggestInput<T>({
   placeholder,
   onFocus,
   className,
+  autoFocus = false,
+  onEnter,
 }: {
   id: string;
   value: string;
@@ -33,6 +35,9 @@ export function SuggestInput<T>({
   placeholder?: string;
   onFocus?: () => void;
   className?: string;
+  autoFocus?: boolean;
+  /** Enter while no match is listed (a barcode scanner is faster than the list). */
+  onEnter?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -63,6 +68,10 @@ export function SuggestInput<T>({
             setOpen(false);
           } else if (!show || !items.length) {
             if (e.key === "ArrowDown") setOpen(true);
+            else if (e.key === "Enter" && onEnter) {
+              e.preventDefault();
+              onEnter();
+            }
           } else if (e.key === "ArrowDown") {
             e.preventDefault();
             setActive((act + 1) % items.length);
@@ -80,9 +89,10 @@ export function SuggestInput<T>({
         aria-autocomplete="list"
         autoComplete="off"
         placeholder={placeholder}
+        autoFocus={autoFocus}
       />
       {show && (
-        <div id={`${id}-list`} role="listbox" className="absolute inset-x-0 top-full z-50 mt-1 max-h-72 overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-lg ring-1 ring-foreground/10">
+        <div id={`${id}-list`} role="listbox" className="absolute inset-x-0 top-full z-50 mt-1 max-h-72 min-w-72 overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-lg ring-1 ring-foreground/10">
           {items.length ? (
             items.map((item, i) => (
               <button

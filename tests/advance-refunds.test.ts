@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { asAdmin } from "./as-admin";
 import { buildStatement } from "@/lib/invoicing";
 import { journalProblem } from "@/lib/ledger/journal";
 import { customerRefundLines, supplierRefundLines } from "@/lib/ledger/rules";
@@ -140,7 +141,7 @@ describe.skipIf(!live)("sales returns and refunds through the real actions (thro
     const r = await N.refundAdvance({ party: "customer", paymentId: payment.id, amount: 262.5, refundedOn: today, method: "cash", reason: "Returned goods" });
     const next = await A.createInvoice({ companyId, issueDate: day(1), termsDays: 0, customerAddress: "Dubai", vatPct: 5, lines: [{ description: "More", qty: 1, unitPrice: 100, lineKind: "product", taxCode: "SR" }] });
     await expect(A.applyAdvance({ paymentId: payment.id, invoiceId: next.id, amount: 50, appliedOn: today })).rejects.toThrow(/left to apply/);
-    await expect(A.voidPayment(payment.id, "Mistake")).rejects.toThrow(/refunded/);
+    await expect(asAdmin(cookieValue, () => A.voidPayment(payment.id, "Mistake"))).rejects.toThrow(/refunded/);
     const advancesBefore = await balance("customer_advances");
     await N.voidAdvanceRefund(r.id, "Entered twice");
     expect(await balance("customer_advances")).toBe(advancesBefore - 262.5);
@@ -195,7 +196,7 @@ describe.skipIf(!live)("sales returns and refunds through the real actions (thro
 
   it("dates a cancellation's return as the day of the note", async () => {
     const inv = await A.createInvoice({ companyId, issueDate: day(4), termsDays: 0, customerAddress: "Dubai", vatPct: 5, lines: [{ description: "X", qty: 1, unitPrice: 100, lineKind: "product", taxCode: "SR" }] });
-    await A.cancelInvoice(inv.id, "Wrong customer", { goodsBack: false });
+    await asAdmin(cookieValue, () => A.cancelInvoice(inv.id, "Wrong customer", { goodsBack: false }));
     const after = (await AD.getInvoice(inv.id))!;
     expect(after.credits[0].eventDate).toBe(today);
   });

@@ -59,20 +59,18 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   // Procurement (Zeronix's own app)
   { key: "comparison", home: "procurement", group: "Prices", label: "Price comparison", hint: "When a supplier price counts as old, and the dollar rate", href: "/procurement/settings/comparison", editBy: "admin", keys: ["stale_days", "fx_usd"] },
 
-  // Accounts (accountants)
-  { key: "vat", home: "accounts", group: "Company and tax", label: "VAT period", hint: "How often VAT is filed, and the TRN it is filed under", href: "/accounts/settings/vat", editBy: "accountant" },
-  { key: "tax-codes", home: "accounts", group: "Company and tax", label: "Tax codes", hint: "VAT codes and their return boxes", href: "/accounts/settings/tax-codes", editBy: "accountant" },
-  { key: "books", home: "accounts", group: "Books", label: "Financial year and lock date", hint: "When the year starts, and closing past periods", href: "/accounts/settings/books", editBy: "accountant" },
-  { key: "opening", home: "accounts", group: "Books", label: "Opening balances", hint: "Cut-over date and balances from the old system", href: "/accounts/settings/opening", editBy: "accountant" },
-  { key: "bank", home: "accounts", group: "Bank and cash", label: "Bank and cash accounts", hint: "Add accounts, pick the default for each method", href: "/accounts/settings/bank", editBy: "accountant" },
-  { key: "default-accounts", home: "accounts", group: "Default accounts", label: "Posting accounts", hint: "Where each sales type and expense category posts", href: "/accounts/settings/default-accounts", editBy: "accountant" },
-  { key: "invoice-text", home: "accounts", group: "Invoices", label: "Invoice notes and terms", hint: "The note and terms a new invoice prints under its totals", href: "/accounts/settings/invoices", editBy: "accountant", keys: ["invoice_notes", "invoice_terms"] },
+  // Accounts (accountants): an icon list (components/settings-list.tsx), most used first
+  { key: "invoice-text", home: "accounts", group: "Transactions", label: "Transactions", hint: "Quotes, orders, invoices and bills: auto save, columns, checks, margin warning, lines from Items only, invoice note and terms", href: "/accounts/settings/invoices", editBy: "accountant", keys: ["doc_editor", "invoice_notes", "invoice_terms"] },
+  { key: "stock", home: "accounts", group: "Stock", label: "Stock", hint: "Selling more than you have, stock start and the opening count", href: "/accounts/settings/stock", editBy: "accountant", need: { trader: true } },
+  { key: "vat", home: "accounts", group: "Tax and VAT", label: "VAT period", hint: "How often VAT is filed, and the TRN it is filed under", href: "/accounts/settings/vat", editBy: "accountant" },
+  { key: "tax-codes", home: "accounts", group: "Tax and VAT", label: "Tax codes", hint: "VAT codes and their return boxes", href: "/accounts/settings/tax-codes", editBy: "accountant" },
+  { key: "bank", home: "accounts", group: "Bank and cash", label: "Bank and cash", hint: "Add accounts, pick the default for each method", href: "/accounts/settings/bank", editBy: "accountant" },
+  { key: "default-accounts", home: "accounts", group: "Accounts", label: "Posting accounts", hint: "Where each sales type and expense category posts, chart of accounts", href: "/accounts/settings/default-accounts", editBy: "accountant" },
+  { key: "books", home: "accounts", group: "Books", label: "Year and lock date", hint: "When the financial year starts, and closing past periods", href: "/accounts/settings/books", editBy: "accountant" },
+  { key: "opening", home: "accounts", group: "Books", label: "Opening balances", hint: "Cut-over date, balances from the old system, post existing documents", href: "/accounts/settings/opening", editBy: "accountant" },
 
   // Strategy (the founders' workspace, Zeronix only)
   { key: "strategy", home: "strategy", group: "Strategy", label: "Strategy settings", hint: "Sales target, Eazytime match, templates and KPIs", href: "/strategy/settings", editBy: "admin", need: { zeronix: true }, keys: ["strategy_focus_limit", "strategy_roles", "strategy_sales_target", "strategy_eazytime_match"] },
-
-  // Inventory (traders)
-  { key: "stock", home: "inventory", group: "Stock", label: "Stock policy", hint: "Selling more than you have, and when stock starts", href: "/inventory/settings", editBy: "accountant", need: { trader: true } },
 
   // Zeronix's own apps that keep their settings on one page
   { key: "prospecting", home: "prospecting", group: "Prospecting", label: "Prospecting settings", hint: "Sources, segments and the do-not-contact list", href: "/prospecting/settings", editBy: "admin" },

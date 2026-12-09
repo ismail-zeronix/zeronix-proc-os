@@ -15,7 +15,7 @@ import { mySettingsApps } from "@/lib/settings/access";
  * (Home, Chat, Tasks, Alerts, Menu) takes its place.
  */
 export default async function AppLayout({ children }: LayoutProps<"/">) {
-  const { user, apps, accountant, seesAll, founder } = await requireAccess();
+  const { user, apps, accountant, trader, seesAll, founder } = await requireAccess();
   const { punchedIn } = await punchState(user.id);
   // the sales routine check-in rings only for people on it, while punched in
   const routine = punchedIn ? await routineFor(user.id) : null;
@@ -27,7 +27,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       {punchedIn && <ChatWidget me={{ id: user.id, name: user.name, isAdmin: user.role === "admin" }} />}
       {routine && <CheckInPrompt me={user.id} name={user.name} />}
       {children}
-      <MobileNav user={{ name: user.name, email: user.email, role: user.role }} apps={apps} visible={visible} punchedIn={punchedIn} perms={{ accountant, admin: user.role === "admin", seesAll, outreachFull: seesAll, settingsApps: await mySettingsApps() }} />
+      <MobileNav user={{ name: user.name, email: user.email, role: user.role }} apps={apps} visible={visible} punchedIn={punchedIn} perms={{ accountant, trader, admin: user.role === "admin", seesAll, outreachFull: seesAll, settingsApps: await mySettingsApps() }} />
     </>
   );
 }

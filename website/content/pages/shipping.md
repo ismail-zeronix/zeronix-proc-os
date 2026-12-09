@@ -14,7 +14,7 @@ This policy covers orders placed on zeronixtech.com. Orders placed on a written 
 
 ## Where we deliver
 
-We deliver to all seven emirates: Dubai, Abu Dhabi, Sharjah, Ajman, Ras Al Khaimah, Fujairah and Umm Al Quwain. Online orders are delivered in the UAE only. For other countries, see [export to Africa and the Middle East](/export): we quote and ship through your forwarder or agent.
+We deliver to all seven emirates: Dubai, Abu Dhabi, Sharjah, Ajman, Ras Al Khaimah, Fujairah and Umm Al Quwain. For other countries, see [orders from outside the UAE](#outside-the-uae).
 
 ## Delivery charges
 
@@ -34,7 +34,18 @@ Working days do not count weekends or UAE public holidays.
 2. We call or message you before delivery to agree a time.
 3. Please check the box when it arrives. If it is damaged, note it to the driver or send us a photo the same day.
 
-If you chose to pay on delivery, you can pay the driver in cash or by card. Every order comes with a UAE tax invoice showing 5% VAT.
+If you chose to pay on delivery, you can pay the driver in cash or by card. Every order delivered in the UAE comes with a tax invoice showing 5% VAT.
+
+## Outside the UAE
+
+Choose **Outside the UAE** at checkout. The price is without the 5% VAT and there is no delivery charge: we deliver to your cargo agent in Dubai, and shipping from there is between you and your agent.
+
+1. We confirm stock and your cargo agent.
+2. We send you photos of your items on WhatsApp.
+3. We deliver to your cargo agent, who inspects the goods.
+4. You pay after the inspection, and the goods are released for shipping.
+
+The goods must leave the UAE within 90 days, and we need a copy of the export papers from your agent. These orders cannot be collected from our office. For larger quantities, see [export to Africa and the Middle East](/export).
 
 ## Collect from our office
 

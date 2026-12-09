@@ -1,18 +1,19 @@
 import "server-only";
 import type { SalesDocData } from "@/components/sales-document";
 import { documentDetails, getInvoice } from "@/lib/accounts-data";
+import { dubaiToday } from "@/lib/dates";
 import { termLines, termsLabel } from "@/lib/invoicing";
 import { getOrder } from "@/lib/orders-data";
 import { getBill } from "@/lib/purchases-data";
-import { longDay, money, round2 } from "@/lib/quotation";
+import { discountNote, longDay, money, round2 } from "@/lib/quotation";
 import { bankFor } from "@/lib/seller";
 
 type Order = NonNullable<Awaited<ReturnType<typeof getOrder>>>;
 type Invoice = NonNullable<Awaited<ReturnType<typeof getInvoice>>>;
 
 /** Document lines; the serial numbers sold or delivered on a line are printed under its description. */
-const items = (rows: { id: number; description: string; qty: number; unitPrice: number; taxCode?: string; serials?: string[] }[]) =>
-  rows.map((i) => ({ id: i.id, description: i.serials?.length ? `${i.description}\nS/N: ${i.serials.join(", ")}` : i.description, qty: i.qty, unitPrice: i.unitPrice, taxCode: i.taxCode }));
+const items = (rows: { id: number; description: string; qty: number; unitPrice: number; taxCode?: string; serials?: string[]; section?: string; listPrice?: number | null; discountPct?: number | null }[], prices = true) =>
+  rows.map((i) => ({ id: i.id, description: [i.description, prices ? discountNote(i) : "", i.serials?.length ? `S/N: ${i.serials.join(", ")}` : ""].filter(Boolean).join("\n"), qty: i.qty, unitPrice: i.unitPrice, taxCode: i.taxCode, section: i.section }));
 
 function customerLines(o: Order): string[] {
   return [
@@ -29,7 +30,7 @@ export async function proformaDoc(o: Order): Promise<SalesDocData> {
     title: "PROFORMA INVOICE",
     number: o.number,
     meta: [
-      ["Date", longDay(o.createdAt.toISOString().slice(0, 10))],
+      ["Date", longDay(dubaiToday(o.createdAt))],
       ...(o.customerRef ? ([["Your PO", o.customerRef]] as [string, string][]) : []),
       ["Terms", termsLabel(o.termsDays)],
     ],
@@ -49,30 +50,66 @@ export async function proformaDoc(o: Order): Promise<SalesDocData> {
   };
 }
 
-/** Delivery note: quantities only, signature boxes for both sides. */
-/** `plain`: the version without our details, which shows prices and the total value instead (see print/order). */
-export function deliveryDoc(o: Order, plain = false): SalesDocData {
+/** A document number without its letters, for the note that must not show who we are: INV-ZRNX-0117490 is 0117490. */
+export const bareNumber = (n: string) => n.replace(/^\D+/, "") || n;
+
+/**
+ * What both delivery notes share. With our header: quantities and signatures for both sides. Without it (`plain`): nothing
+ * of ours at all, only the customer, the items with prices and totals, the number, the date and a "Received by" line.
+ */
+function deliveryNote(
+  plain: boolean,
+  n: Pick<SalesDocData, "number" | "to" | "shipTo" | "items" | "vatPct" | "subtotal" | "vatAmount" | "total" | "stamp" | "preparedBy"> & { date: string; order?: string; customerRef: string; receivedBy?: string },
+): SalesDocData {
+  const { date, order, customerRef, receivedBy, ...doc } = n;
   return {
+    ...doc,
     title: "DELIVERY NOTE",
+    number: plain ? bareNumber(n.number) : n.number,
+    meta: [["Date", date], ...(order && !plain ? ([["Order", order]] as [string, string][]) : []), ...(customerRef ? ([["Your PO", customerRef]] as [string, string][]) : [])],
+    showPrices: plain,
+    notes: plain ? [] : ["Please check the goods on delivery. Report anything missing or damaged within 2 working days.", ...(receivedBy ? [`Received by: ${receivedBy}`] : [])],
+    signatures: plain ? ["Received by"] : ["Delivered by (Zeronix)", "Received in good condition by (customer)"],
+    preparedBy: plain ? undefined : n.preparedBy,
+  };
+}
+
+/** The delivery note of a delivered order. */
+export function deliveryDoc(o: Order, plain = false): SalesDocData {
+  return deliveryNote(plain, {
     number: o.dnNumber ?? "(not delivered yet)",
-    meta: [
-      ["Date", o.deliveredOn ? longDay(o.deliveredOn) : "-"],
-      ["Order", o.number],
-      ...(o.customerRef ? ([["Your PO", o.customerRef]] as [string, string][]) : []),
-    ],
+    date: o.deliveredOn ? longDay(o.deliveredOn) : "-",
+    order: o.number,
+    customerRef: o.customerRef,
+    receivedBy: o.receivedBy,
     to: { name: o.company.name, lines: customerLines(o) },
     shipTo: o.deliveryAddress ? { label: "Delivered to", lines: [o.deliveryAddress] } : undefined,
-    items: items(o.items),
-    showPrices: plain,
+    items: items(o.items, plain),
     vatPct: o.vatPct,
     subtotal: o.subtotal,
     vatAmount: o.vatAmount,
     total: o.total,
-    notes: ["Please check the goods on delivery. Report anything missing or damaged within 2 working days.", ...(o.receivedBy ? [`Received by: ${o.receivedBy}`] : [])],
-    signatures: plain ? ["Delivered by", "Received in good condition by"] : ["Delivered by (Zeronix)", "Received in good condition by (customer)"],
     stamp: o.status === "cancelled" ? "CANCELLED" : undefined,
-    preparedBy: plain ? undefined : o.author?.name,
-  };
+    preparedBy: o.author?.name,
+  });
+}
+
+/** The delivery note of an invoice. No number series of its own: the order's note number, or the invoice's digits. */
+export function invoiceDeliveryDoc(inv: Invoice, plain = false): SalesDocData {
+  return deliveryNote(plain, {
+    number: inv.order?.dnNumber ?? `DN-${bareNumber(inv.number)}`,
+    date: longDay(inv.supplyDate),
+    order: inv.order?.number,
+    customerRef: inv.customerRef,
+    to: { name: inv.customerName, lines: [inv.customerAddress, inv.companyPhone] },
+    items: items(inv.items, plain),
+    vatPct: inv.vatPct,
+    subtotal: inv.subtotal,
+    vatAmount: inv.vatAmount,
+    total: inv.total,
+    stamp: inv.status === "cancelled" ? "CANCELLED" : undefined,
+    preparedBy: inv.author?.name,
+  });
 }
 
 /** The tax invoice, with everything the UAE asks for: both TRNs, date of supply, VAT per line, totals in AED. */

@@ -8,11 +8,13 @@ import { z } from "zod";
 import { db, schema } from "@/db";
 import { audit } from "@/lib/audit";
 import { assertFinance, requireAdmin } from "@/lib/auth/session";
-import { assertEditableDates, assertNoStockMoves, notifyDecided, recordRevision } from "@/lib/doc-edit";
+import { assertEditableDates, notifyDecided, recordRevision } from "@/lib/doc-edit";
+import { closeRequestsOnVoid, notifyClosed } from "@/lib/doc-void";
+import { assertSameVersion, consumeDraft, editorFields } from "@/lib/doc-drafts";
 import { dubaiToday } from "@/lib/dates";
 import { nextSeq } from "@/lib/doc-numbers";
 import { checkPaymentAmount, dueDateFor, yearNumber } from "@/lib/invoicing";
-import { billState, billTax, categoryLabel, isCategory } from "@/lib/purchases";
+import { billState, billTax, categoryLabel, isCategory, typedVatProblem } from "@/lib/purchases";
 import { purchaseTaxCode } from "@/lib/ledger/rules";
 import { PURCHASE_TAX_CODES } from "@/lib/tax/doc-tax";
 import { openBills, supplierAdvances } from "@/lib/purchases-data";
@@ -21,12 +23,14 @@ import { longDay, money, round2 } from "@/lib/quotation";
 import { assertInLedgerPeriod, assertOpeningDate, assertOpeningOpen, pickPaymentAccount, postBillDoc, postSupplierAllocationDoc, postSupplierAllocationRemoved, postSupplierPaymentDoc, reverseDocument, reverseSupplierPayment } from "@/lib/ledger/documents";
 import { currentOrgId, setTxOrg } from "@/lib/org";
 import { lineItems } from "@/lib/items-check";
-import { voidBillStock } from "@/lib/ledger/stock-docs";
-import { liveEntry } from "@/lib/ledger/period";
+import { billOneOffs } from "@/lib/one-off";
+import { editBillStock, itemsOfMoves, settleAfterEdit, voidBillStock } from "@/lib/ledger/stock-docs";
+import { isProject, liveEntry } from "@/lib/ledger/period";
 import { postEntry, reverseEntry } from "@/lib/ledger/post";
-import { linkEntry } from "@/lib/inventory/engine";
+import { linkEntry, movesOf, notUndone } from "@/lib/inventory/engine";
 import type { Tx } from "@/lib/tx";
 import { parseInput, UserError } from "@/lib/user-error";
+import { saleCostOf } from "@/lib/sale-cost";
 import { saveSupplierRecord, supplierRecord, type SupplierInput } from "@/lib/supplier-save";
 
 const day = dayString("Pick a valid date");
@@ -48,6 +52,10 @@ const lineSchema = z.object({
   taxCode: z.enum(PURCHASE_TAX_CODES).optional(),
   /** The item it was picked from (Items), if any. */
   itemId: z.number().int().positive().nullable().optional(),
+  /** The line of an open sales order these goods are for ("Waiting for a bill"). */
+  orderLineId: z.number().int().positive().nullable().optional(),
+  /** "Other cost": a category of its own (delivery, bank charge). Left out, the bill's. */
+  category: z.string().refine(isCategory, "Pick a category").nullable().optional(),
   /** Serial numbers received on this line (items with serials). */
   serials: z.array(z.string().trim().min(1).max(80)).max(1000).default([]),
 });
@@ -69,21 +77,48 @@ const billSchema = z.object({
   /** Only when the supplier's invoice shows a different VAT amount (rounding). */
   vatAmount: z.number().min(0).max(1e10).nullable().optional(),
   notes: z.string().trim().max(1000).default(""),
+  /** Ticked when goods lines at cost 0 really were free: a forgotten cost would make their sale look like pure profit. */
+  freeLines: z.boolean().optional(),
+  ...editorFields,
 });
 export type BillInput = z.input<typeof billSchema>;
+
+function checkFreeLines(d: { kind?: string; category: string; freeLines?: boolean; lines: { description: string; unitCost: number; category?: string | null }[] }) {
+  if (d.kind === "opening" || d.freeLines) return;
+  const zero = d.lines.find((l) => (l.category ?? d.category) === "cogs" && !(l.unitCost > 0));
+  if (zero) throw new UserError(`"${zero.description}" has no cost. Type its cost, or tick "Free of charge" if you did not pay for it.`);
+}
+
+type SavedLine = Omit<z.infer<typeof lineSchema>, "itemId" | "serials" | "taxCode"> & { taxCode: string; itemId?: number | null; serials?: string[] };
+
+/** The rows of a bill's lines, its items checked. A goods item is always goods; a category equal to the bill's is left empty. */
+async function billLineRows(tx: Tx, orgId: number | undefined, bill: { id: number; category: string }, lines: readonly SavedLine[]) {
+  const kinds = await lineItems(tx, lines.map((l) => l.itemId), orgId);
+  return lines.map((l, i) => {
+    const goodsItem = !!l.itemId && kinds.get(l.itemId)?.kind === "goods";
+    return { billId: bill.id, position: i, description: l.description, qty: l.qty, unitCost: round2(l.unitCost), taxCode: l.taxCode, itemId: l.itemId ?? null, category: goodsItem || !l.category || l.category === bill.category ? null : l.category, serials: l.itemId ? (l.serials ?? []) : [] };
+  });
+}
+
+/** Why the bill just saved cannot give its sale a cost (an item on one side, a typed line on the other), if so. */
+async function saleWarning(sale: { orderId: number | null; invoiceId: number | null } | null): Promise<string | null> {
+  if (!sale?.orderId && !sale?.invoiceId) return null;
+  const i = schema.invoices;
+  const [inv] = sale.invoiceId ? [{ id: sale.invoiceId }] : await db.select({ id: i.id }).from(i).where(and(eq(i.orderId, sale.orderId!), ne(i.status, "cancelled")));
+  return inv ? ((await saleCostOf(inv.id))?.mismatch ?? null) : null;
+}
 
 /** Next bill number and the bill row in one go, inside the transaction that saves it (no gaps, safe at the same moment). */
 async function insertBill(
   tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
   v: Omit<typeof schema.bills.$inferInsert, "year" | "seq" | "number">,
-  lines: (Omit<z.infer<typeof lineSchema>, "itemId" | "serials"> & { taxCode: string; itemId?: number | null; serials?: string[] })[],
+  lines: SavedLine[],
 ) {
   const year = Number(v.billDate.slice(0, 4));
   const seq = await nextSeq(tx, "bill", schema.bills, schema.bills.year, schema.bills.seq, year);
   const number = yearNumber("ZBL", year, seq);
   const [b] = await tx.insert(schema.bills).values({ ...v, year, seq, number }).returning({ id: schema.bills.id });
-  await lineItems(tx, lines.map((l) => l.itemId), v.organizationId ?? undefined);
-  await tx.insert(schema.billItems).values(lines.map((l, i) => ({ billId: b.id, position: i, description: l.description, qty: l.qty, unitCost: round2(l.unitCost), taxCode: l.taxCode, itemId: l.itemId ?? null, serials: l.itemId ? (l.serials ?? []) : [] })));
+  await tx.insert(schema.billItems).values(await billLineRows(tx, v.organizationId ?? undefined, { id: b.id, category: v.category }, lines));
   return { id: b.id, number };
 }
 
@@ -121,6 +156,12 @@ async function orderOrInvoice(orderId: number | null | undefined, invoiceId: num
   return null;
 }
 
+/** A VAT amount typed over ours may only differ by rounding. */
+function checkTypedVat(lines: Parameters<typeof typedVatProblem>[0], vatAmount: number | null | undefined) {
+  const bad = typedVatProblem(lines, vatAmount);
+  if (bad) throw new UserError(bad);
+}
+
 /**
  * Records a supplier's invoice to pay later (or, `opening`, one still unpaid from before the portal). Linked to a customer
  * order, its cost counts against that order's profit and shows on the deal timeline.
@@ -130,6 +171,7 @@ export async function createBill(input: BillInput) {
   const d = parseInput(billSchema, input);
   if (d.billDate > dubaiToday()) throw new UserError("The bill date cannot be in the future.");
   if (d.kind === "bill" && !d.supplierRef) throw new UserError("Enter the supplier's invoice number, so the same bill is never entered twice.");
+  checkFreeLines(d);
   const [supplier] = await db.select({ id: schema.suppliers.id, name: schema.suppliers.name }).from(schema.suppliers).where(eq(schema.suppliers.id, d.supplierId));
   if (!supplier) throw new UserError("That supplier no longer exists.");
   if (d.supplierRef) {
@@ -143,15 +185,18 @@ export async function createBill(input: BillInput) {
   // an opening balance was reported in Zoho's VAT returns already
   const coded = d.lines.map((l) => ({ ...l, taxCode: d.kind === "opening" ? "OS" : (l.taxCode ?? purchaseTaxCode(d.vatPct)) }));
   const t = billTax(coded, d.kind === "opening" ? null : d.vatAmount);
+  if (d.kind === "bill") checkTypedVat(coded, d.vatAmount);
   if (t.total <= 0) throw new UserError("The bill total must be above zero.");
   const orgId = await currentOrgId();
 
   const r = await db.transaction(async (tx) => {
     await setTxOrg(tx, orgId);
+    await consumeDraft(tx, me.id, d.draftId);
     if (d.kind === "opening") {
       await assertOpeningDate(tx, orgId, d.billDate);
       await assertOpeningOpen(tx, orgId);
     } else await assertInLedgerPeriod(tx, orgId, d.billDate);
+    const lines = d.kind === "opening" ? coded : await billOneOffs(tx, orgId, coded, { date: d.billDate, category: d.category, sale, userId: me.id });
     const b = await insertBill(
       tx,
       {
@@ -172,7 +217,7 @@ export async function createBill(input: BillInput) {
         notes: d.notes,
         createdBy: me.id,
       },
-      coded,
+      lines,
     );
     if (sale) {
       await tx.insert(schema.activities).values({
@@ -195,7 +240,7 @@ export async function createBill(input: BillInput) {
     return b;
   });
   refresh({ billId: r.id, supplierId: d.supplierId, orderId: sale?.orderId, dealId: sale?.dealId });
-  return r;
+  return { ...r, warning: await saleWarning(sale) };
 }
 
 const expenseSchema = z.object({
@@ -259,7 +304,7 @@ export async function createExpense(input: ExpenseInput) {
         notes: d.notes,
         createdBy: me.id,
       },
-      lines,
+      await billOneOffs(tx, orgId, lines, { date: d.paidOn, category: d.category, sale, userId: me.id, expense: true }),
     );
     const seq = await nextSeq(tx, "voucher", schema.supplierPayments, schema.supplierPayments.year, schema.supplierPayments.seq, year);
     const number = yearNumber("ZPV", year, seq);
@@ -458,7 +503,7 @@ export async function removeSupplierAllocation(allocationId: number, reason: str
 
 /** A payment entered by mistake is voided (kept, crossed out) with a reason; every bill it paid is owed again. */
 export async function voidSupplierPayment(paymentId: number, reason: string) {
-  const me = await assertFinance();
+  const me = await requireAdmin();
   const why = parseInput(z.string().trim().min(3, "Say why the payment is voided").max(300), reason);
   const orgId = await currentOrgId();
   const a = schema.supplierPaymentAllocations;
@@ -485,8 +530,9 @@ export async function voidSupplierPayment(paymentId: number, reason: string) {
       before: { amount: p.amount, paidOn: p.paidOn, allocations: docs.filter((d) => !d.voidedAt).map((d) => ({ billId: d.billId, amount: d.amount })) },
       after: { voided: true, reason: why },
     });
-    return { supplierId: p.supplierId, bills: docs.map((d) => d.billId) };
+    return { supplierId: p.supplierId, bills: docs.map((d) => d.billId), closed: await closeRequestsOnVoid(tx, ["supplier_payment"], paymentId, me.id) };
   });
+  await notifyClosed(r.closed);
   refresh({ supplierId: r.supplierId });
   for (const billId of r.bills) refresh({ billId });
 }
@@ -496,7 +542,7 @@ export async function voidSupplierPayment(paymentId: number, reason: string) {
  * voided first; an expense takes its own payment with it.
  */
 export async function voidBill(billId: number, reason: string) {
-  const me = await assertFinance();
+  const me = await requireAdmin();
   const why = parseInput(z.string().trim().min(3, "Say why it is voided").max(300), reason);
   const orgId = await currentOrgId();
   const r = await db.transaction(async (tx) => {
@@ -515,7 +561,9 @@ export async function voidBill(billId: number, reason: string) {
       await tx.update(schema.supplierPayments).set({ voidedAt: now, voidReason: `Expense ${b.number} voided: ${why}` }).where(inArray(schema.supplierPayments.id, live.map((x) => x.paymentId)));
       await tx.update(a).set({ voidedAt: now }).where(and(eq(a.billId, billId), isNull(a.voidedAt)));
     }
-    // its stock items leave stock again first (refused when they have moved since: then a debit note is the way)
+    // its stock items leave stock again first (refused when later movements depend on them, or its day is closed)
+    const moved = await itemsOfMoves(tx, orgId, b.kind === "expense" ? "expense" : "bill", [b.id]);
+    if (moved.length) await assertEditableDates(tx, orgId, [b.billDate]);
     await voidBillStock(tx, orgId, b, `${b.number} voided: ${why}`, me.id);
     await tx.update(schema.bills).set({ status: "void", voidedAt: new Date(), voidReason: why }).where(eq(schema.bills.id, billId));
     await reverseDocument(tx, orgId, b.kind === "expense" ? "expense" : "bill", billId, `${b.number} voided: ${why}`, me.id);
@@ -532,9 +580,10 @@ export async function voidBill(billId: number, reason: string) {
       const [o] = b.orderId ? await tx.select({ companyId: schema.salesOrders.companyId }).from(schema.salesOrders).where(eq(schema.salesOrders.id, b.orderId)) : [];
       await tx.insert(schema.activities).values({ type: "system", body: `Supplier bill ${b.number} (${categoryLabel(b.category)}, ${money(b.subtotal)}) voided: ${why}`, dealId: b.dealId, companyId: o?.companyId ?? null, userId: me.id });
     }
-    return { billId, supplierId: b.supplierId, orderId: b.orderId, dealId: b.dealId };
+    return { touched: { billId, supplierId: b.supplierId, orderId: b.orderId, dealId: b.dealId }, closed: await closeRequestsOnVoid(tx, ["bill", "expense"], billId, me.id) };
   });
-  refresh(r);
+  await notifyClosed(r.closed);
+  refresh(r.touched);
 }
 
 /* ---------- edits by an admin (lib/doc-edit.ts): same number, reversed as an edit and posted again ---------- */
@@ -544,7 +593,7 @@ const editSchema = z.object({
   requestId: id.nullable().optional(),
 });
 
-const lineText = (l: { description: string; qty: number; unitCost: number; taxCode: string }) => `${l.description} · ${l.qty} × ${money(l.unitCost)} · ${l.taxCode}`;
+const lineText = (l: { description: string; qty: number; unitCost: number; taxCode: string; category: string | null }) => `${l.description} · ${l.qty} × ${money(l.unitCost)} · ${l.taxCode}${l.category ? ` · ${categoryLabel(l.category)}` : ""}`;
 
 /** What a bill or expense says, for its History. */
 async function billSnapshot(tx: Tx, b: typeof schema.bills.$inferSelect) {
@@ -553,7 +602,7 @@ async function billSnapshot(tx: Tx, b: typeof schema.bills.$inferSelect) {
   return { supplier: s?.name ?? b.paidTo, supplierRef: b.supplierRef, billDate: b.billDate, termsDays: b.termsDays, dueDate: b.dueDate, category: categoryLabel(b.category), lines: lines.map(lineText), subtotal: b.subtotal, vatAmount: b.vatAmount, total: b.total, notes: b.notes };
 }
 
-/** A bill or expense: refused once it is void, has a debit note or moved stock items, or its days are closed. */
+/** A bill or expense: refused once it is void or has a debit note, or its days are closed. */
 async function lockForEdit(tx: Tx, orgId: number, billId: number, days: string[]) {
   const [b] = await tx.select().from(schema.bills).where(eq(schema.bills.id, billId)).for("update");
   if (!b) throw new UserError("That bill no longer exists.");
@@ -561,9 +610,6 @@ async function lockForEdit(tx: Tx, orgId: number, billId: number, days: string[]
   if (b.kind === "opening") throw new UserError("An opening bill from Zoho is not edited: void it and enter it again.");
   if (b.creditedTotal > 0) throw new UserError("This bill has a debit note. Edits would no longer match it: issue another debit note instead.");
   const sourceType = b.kind === "expense" ? "expense" : "bill";
-  await assertNoStockMoves(tx, orgId, sourceType, b.id, b.number).catch((e: unknown) => {
-    throw e instanceof UserError ? new UserError(`${e.message} To book it to a project or order, use "Move" on its page.`) : e;
-  });
   await assertEditableDates(tx, orgId, [b.billDate, ...days]);
   return { b, sourceType };
 }
@@ -578,11 +624,13 @@ export type BillEditInput = z.input<typeof billEditSchema>;
 export async function updateBill(billId: number, input: BillEditInput) {
   const me = await requireAdmin();
   const d = parseInput(billEditSchema, input);
+  checkFreeLines(d);
   if (d.billDate > dubaiToday()) throw new UserError("The bill date cannot be in the future.");
   if (!d.supplierRef) throw new UserError("Enter the supplier's invoice number, so the same bill is never entered twice.");
   const sale = await saleLink(d.orderId, d.invoiceId, d.projectDealId);
   const coded = d.lines.map((l) => ({ ...l, taxCode: l.taxCode ?? purchaseTaxCode(d.vatPct) }));
   const t = billTax(coded, d.vatAmount);
+  checkTypedVat(coded, d.vatAmount);
   if (t.total <= 0) throw new UserError("The bill total must be above zero.");
   const orgId = await currentOrgId();
 
@@ -590,6 +638,8 @@ export async function updateBill(billId: number, input: BillEditInput) {
     await setTxOrg(tx, orgId);
     const { b } = await lockForEdit(tx, orgId, billId, [d.billDate]);
     if (b.kind !== "bill") throw new UserError("This is an expense: edit it as an expense.");
+    await assertSameVersion(tx, "bill", b.id, d.version);
+    await consumeDraft(tx, me.id, d.draftId);
     const [supplier] = await tx.select({ id: schema.suppliers.id, name: schema.suppliers.name }).from(schema.suppliers).where(eq(schema.suppliers.id, d.supplierId));
     if (!supplier) throw new UserError("That supplier no longer exists.");
     const a = schema.supplierPaymentAllocations;
@@ -611,19 +661,60 @@ export async function updateBill(billId: number, input: BillEditInput) {
       .set({ supplierId: d.supplierId, supplierRef: d.supplierRef, billDate: d.billDate, termsDays: d.termsDays, dueDate: dueDateFor(d.billDate, d.termsDays), category: d.category, orderId: sale?.orderId ?? null, invoiceId: sale?.invoiceId ?? null, dealId: sale?.dealId ?? null, vatPct: t.vatPct, subtotal: t.subtotal, vatAmount: t.vat, total: t.total, notes: d.notes })
       .where(eq(schema.bills.id, b.id))
       .returning();
-    await tx.delete(schema.billItems).where(eq(schema.billItems.billId, b.id));
-    await lineItems(tx, coded.map((l) => l.itemId), orgId);
-    await tx.insert(schema.billItems).values(coded.map((l, i) => ({ billId: b.id, position: i, description: l.description, qty: l.qty, unitCost: round2(l.unitCost), taxCode: l.taxCode, itemId: l.itemId ?? null, serials: l.itemId ? (l.serials ?? []) : [] })));
+    const old = (await tx.delete(schema.billItems).where(eq(schema.billItems.billId, b.id)).returning()).map((l) => ({ ...l, category: l.category ?? b.category }));
+    const lines = await billOneOffs(tx, orgId, coded, { date: d.billDate, category: d.category, sale, userId: me.id, old: (await offProject(tx, b, sale)) ? [] : old });
+    await tx.insert(schema.billItems).values(await billLineRows(tx, orgId, { id: b.id, category: d.category }, lines));
 
-    await reverseDocument(tx, orgId, "bill", b.id, `bill ${b.number} edited: ${d.reason}`, me.id, { edit: true });
-    await postBillDoc(tx, orgId, b.id, me.id);
+    const why = `bill ${b.number} edited: ${d.reason}`;
+    await editBillStock(tx, orgId, b, why, me.id);
+    await reverseDocument(tx, orgId, "bill", b.id, why, me.id, { edit: true });
+    await postBillDoc(tx, orgId, b.id, me.id, { edited: true });
+    await settleAfterEdit(tx, orgId, await itemsOfMoves(tx, orgId, "bill", [b.id]), me.id);
     const done = await recordRevision(tx, { orgId, userId: me.id, docType: "bill", docId: b.id, docNumber: b.number, reason: d.reason, before, after: await billSnapshot(tx, updated), requestId: d.requestId });
     return { b, done };
   });
   if (r.done.request) await notifyDecided({ requestId: r.done.request.id, requestedBy: r.done.request.requestedBy, docType: "bill", docId: billId, docNumber: r.b.number, approved: true, actorId: me.id });
   refresh({ billId, supplierId: d.supplierId, orderId: sale?.orderId ?? r.b.orderId, dealId: sale?.dealId ?? r.b.dealId });
   if (r.b.supplierId && r.b.supplierId !== d.supplierId) refresh({ supplierId: r.b.supplierId });
-  return { id: billId, number: r.b.number };
+  return { id: billId, number: r.b.number, warning: await saleWarning(sale) };
+}
+
+/** It was bought for a project and no longer is: its typed goods become stock like any other. */
+const offProject = async (tx: Tx, b: { dealId: number | null }, sale: { dealId: number | null } | null) => b.dealId !== (sale?.dealId ?? null) && (await isProject(tx, b.dealId));
+
+/**
+ * A bill whose items are in general stock turns out to be for a project: they leave stock again. Not when they already
+ * gave a sale its cost or were sold, counted or sent back since: then they stay, and only the booking changes.
+ */
+async function outOfStock(tx: Tx, orgId: number, b: typeof schema.bills.$inferSelect, reason: string, userId: number): Promise<boolean> {
+  const M = schema.stockMoves;
+  const moves = await movesOf(tx, orgId, b.kind === "expense" ? "expense" : "bill", b.id, ["purchase"]);
+  if (!moves.length) return true;
+  const [costed] = await tx.select({ id: M.id }).from(M).where(and(inArray(M.settledByMoveId, moves.map((m) => m.id)), notUndone)).limit(1);
+  if (costed) return false;
+  try {
+    await tx.transaction((sp) => editBillStock(sp, orgId, b, reason, userId));
+    return true;
+  } catch (e) {
+    if (e instanceof UserError) return false;
+    throw e;
+  }
+}
+
+/** Lines whose stock was undone come in again as new lines: a line comes into stock once (stock_moves_line_uq). */
+async function freshLines(tx: Tx, orgId: number, b: typeof schema.bills.$inferSelect): Promise<void> {
+  const M = schema.stockMoves;
+  const L = schema.billItems;
+  const sourceType = b.kind === "expense" ? "expense" : "bill";
+  if ((await movesOf(tx, orgId, sourceType, b.id, ["purchase"])).length) return;
+  const undone = await tx.selectDistinct({ id: M.sourceLineId }).from(M).where(and(eq(M.organizationId, orgId), eq(M.sourceType, sourceType), eq(M.sourceId, b.id), eq(M.kind, "purchase")));
+  for (const { id: old } of undone) {
+    const [line] = old ? await tx.select().from(L).where(and(eq(L.id, old), eq(L.billId, b.id))) : [];
+    if (!line) continue;
+    const [copy] = await tx.insert(L).values({ ...line, id: undefined }).returning({ id: L.id });
+    await tx.update(schema.debitNoteItems).set({ billItemId: copy.id }).where(eq(schema.debitNoteItems.billItemId, line.id));
+    await tx.delete(L).where(eq(L.id, line.id));
+  }
 }
 
 const moveSchema = z.object({ orderId: id.nullable().optional(), invoiceId: id.nullable().optional(), projectDealId: id.nullable().optional() }).extend(editSchema.shape);
@@ -642,8 +733,9 @@ async function saleLabel(tx: Tx, b: { orderId: number | null; invoiceId: number 
 
 /**
  * An admin moves a saved bill or expense to another project, order or invoice (or off one), and nothing else. Unlike a
- * full edit this is allowed once it is paid or its items came into stock: amounts, stock and payments stay as they are,
- * only what the costs are booked against changes. Its entries are reversed as an edit and posted again with the new
+ * full edit this is allowed once it is paid or its items came into stock: amounts and payments stay as they are, only
+ * what the costs are booked against changes. Moved to a project its items leave general stock, moved off one they come in.
+ * Its entries are reversed as an edit and posted again with the new
  * project/order on them; the stock entry is re-tagged the same way so the cost sitting in stock does not count twice.
  */
 export async function moveBillSale(billId: number, input: MoveBillInput) {
@@ -666,6 +758,13 @@ export async function moveBillSale(billId: number, input: MoveBillInput) {
 
     const [updated] = await tx.update(schema.bills).set(next).where(eq(schema.bills.id, b.id)).returning();
     const why = `${b.number} moved: ${d.reason}`;
+    const kept = next.dealId !== b.dealId && (await isProject(tx, next.dealId)) ? !(await outOfStock(tx, orgId, b, why, me.id)) : false;
+    if (await offProject(tx, b, sale)) {
+      const L = schema.billItems;
+      await freshLines(tx, orgId, b);
+      const lines = await tx.select().from(L).where(eq(L.billId, b.id));
+      for (const l of await billOneOffs(tx, orgId, lines, { date: b.billDate, category: b.category, sale, userId: me.id, expense: b.kind === "expense" })) if (l.itemId && !lines.find((x) => x.id === l.id)?.itemId) await tx.update(L).set({ itemId: l.itemId }).where(eq(L.id, l.id));
+    }
     await reverseDocument(tx, orgId, sourceType, b.id, why, me.id, { edit: true });
     // the items it brought into stock: same amounts, booked against the new project/order
     const stock = await liveEntry(tx, orgId, sourceType, b.id, "stock");
@@ -688,13 +787,13 @@ export async function moveBillSale(billId: number, input: MoveBillInput) {
     }
     await postBillDoc(tx, orgId, b.id, me.id);
     const done = await recordRevision(tx, { orgId, userId: me.id, docType: sourceType, docId: b.id, docNumber: b.number, reason: d.reason, before, after: { ...(await billSnapshot(tx, updated)), bookedTo: await saleLabel(tx, updated) }, requestId: d.requestId });
-    return { b, done };
+    return { b, done, kept };
   });
   if (r.done.request) await notifyDecided({ requestId: r.done.request.id, requestedBy: r.done.request.requestedBy, docType: r.b.kind === "expense" ? "expense" : "bill", docId: billId, docNumber: r.b.number, approved: true, actorId: me.id });
   refresh({ billId, supplierId: r.b.supplierId, orderId: r.b.orderId, dealId: r.b.dealId });
   refresh({ orderId: sale?.orderId, dealId: sale?.dealId });
   revalidatePath("/projects", "layout");
-  return { id: billId, number: r.b.number };
+  return { id: billId, number: r.b.number, warning: r.kept ? "Some of its items were already sold or counted, so they stayed in general stock. If the project used any, charge them with Stock used on the project." : null };
 }
 
 const expenseEditSchema = expenseSchema.extend(editSchema.shape);
@@ -728,8 +827,10 @@ export async function updateExpense(billId: number, input: ExpenseEditInput) {
       .set({ supplierId: supplier?.id ?? null, paidTo: supplier ? "" : d.paidTo, billDate: d.paidOn, dueDate: d.paidOn, category: d.category, orderId: sale?.orderId ?? null, invoiceId: sale?.invoiceId ?? null, dealId: sale?.dealId ?? null, vatPct: t.vatPct, subtotal: t.subtotal, vatAmount: t.vat, total: t.total, notes: d.notes })
       .where(eq(schema.bills.id, b.id))
       .returning();
-    await tx.delete(schema.billItems).where(eq(schema.billItems.billId, b.id));
-    await tx.insert(schema.billItems).values(lines.map((l, i) => ({ billId: b.id, position: i, description: l.description, qty: l.qty, unitCost: round2(l.unitCost), taxCode: l.taxCode })));
+    const old = (await tx.delete(schema.billItems).where(eq(schema.billItems.billId, b.id)).returning()).map((l) => ({ ...l, category: l.category ?? b.category }));
+    // goods that came into stock with it stay the same item
+    const same = lines.map((l) => ({ ...l, itemId: d.category === "cogs" && old.length === 1 ? old[0].itemId : null }));
+    await tx.insert(schema.billItems).values(await billLineRows(tx, orgId, { id: b.id, category: d.category }, await billOneOffs(tx, orgId, same, { date: d.paidOn, category: d.category, sale, userId: me.id, expense: true, old: (await offProject(tx, b, sale)) ? [] : old })));
     // its own payment voucher follows (the expense's entry carries the payment)
     const bankAccountId = await pickPaymentAccount(tx, orgId, d.bankAccountId, d.method);
     if (alloc) {
@@ -737,8 +838,11 @@ export async function updateExpense(billId: number, input: ExpenseEditInput) {
       await tx.update(a).set({ amount: t.total, appliedOn: d.paidOn }).where(eq(a.id, alloc.id));
     }
 
-    await reverseDocument(tx, orgId, "expense", b.id, `expense ${b.number} edited: ${d.reason}`, me.id, { edit: true });
-    await postBillDoc(tx, orgId, b.id, me.id);
+    const why = `expense ${b.number} edited: ${d.reason}`;
+    await editBillStock(tx, orgId, b, why, me.id);
+    await reverseDocument(tx, orgId, "expense", b.id, why, me.id, { edit: true });
+    await postBillDoc(tx, orgId, b.id, me.id, { edited: true });
+    await settleAfterEdit(tx, orgId, await itemsOfMoves(tx, orgId, "expense", [b.id]), me.id);
     const pay = (v: { method: string; reference: string } | undefined) => (v ? `${v.method === "cash" ? "Cash" : "Bank transfer"}${v.reference ? ` (${v.reference})` : ""}` : "");
     const done = await recordRevision(tx, {
       orgId,

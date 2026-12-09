@@ -1,8 +1,8 @@
 import "server-only";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { siteDb, siteSchema } from "@/db/site";
-import { budgetAllows, costOf, hostOf, ideasBody, marketName, monthOf, referringBody } from "./dataforseo-core";
-import { call, getDfs, ourHost, putDfs } from "./dataforseo";
+import { budgetAllows, costOf, hostOf, ideasBody, marketName, monthOf, NoCredit, referringBody } from "./dataforseo-core";
+import { call, getDfs, ourHost, patchDfs } from "./dataforseo";
 import {
   AI_ENGINES,
   aiBody,
@@ -196,8 +196,7 @@ export async function findLinkGap(): Promise<{ prospects: number; competitors: n
   // a prospect that now links to us is done: mark it listed
   const mine = ours.map((o) => o.domain);
   if (mine.length) await siteDb.update(L).set({ linksToUs: true, status: "listed", updatedAt: new Date() }).where(inArray(L.domain, mine));
-  const latest = (await getDfs()) ?? s;
-  await putDfs({ ...latest, linksAt: new Date().toISOString() }, null);
+  await patchDfs({ linksAt: new Date().toISOString() });
   return { prospects: rows.length, competitors: byCompetitor.size };
 }
 
@@ -259,7 +258,7 @@ async function modelFor(engine: AiEngine): Promise<string> {
   g.__dfsAiModels ??= {};
   const known = g.__dfsAiModels[engine];
   if (known) return known;
-  const offered = await call("test", `/ai_optimization/${engine}/llm_responses/models`, undefined)
+  const offered = await call("free", `/ai_optimization/${engine}/llm_responses/models`, undefined)
     .then(parseModels)
     .catch(() => []);
   const model = pickModel(engine, offered);
@@ -298,7 +297,8 @@ export async function runAiCheck(): Promise<{ asked: number; mentioned: number; 
         row = { model: a.model || model, mentioned: a.mentioned, cited: a.cited, answer: a.answer, sources: a.sources, error: "", costUsd: costOf(res) };
         if (a.mentioned) mentioned++;
       } catch (e) {
-        if (/budget|login|refused|connect/i.test((e as Error).message)) throw e;
+        // nothing else will work either: stop instead of saving a failed answer per question
+        if (e instanceof NoCredit || /budget|login|refused|connect/i.test((e as Error).message)) throw e;
         row = { model, mentioned: false, cited: false, answer: "", sources: [], error: (e as Error).message.slice(0, 300), costUsd: 0 };
       }
       await siteDb
@@ -308,8 +308,7 @@ export async function runAiCheck(): Promise<{ asked: number; mentioned: number; 
       asked++;
     }
   }
-  const s = await getDfs();
-  if (s) await putDfs({ ...s, lastAiMonth: monthOf(day) }, null);
+  await patchDfs({ lastAiMonth: monthOf(day) });
   return { asked, mentioned, stopped: false };
 }
 
@@ -320,8 +319,13 @@ export async function monthlyAiCheck(): Promise<number> {
   if (!s?.login || !s.password || !(s.budgetUsd > 0) || s.lastAiMonth === month) return 0;
   const [any] = await siteDb.select({ id: P.id }).from(P).where(eq(P.active, true)).limit(1);
   if (!any) return 0;
-  await putDfs({ ...s, lastAiMonth: month }, null); // marked first: a failing run is not retried every minute
-  return (await runAiCheck()).asked;
+  await patchDfs({ lastAiMonth: month }); // marked first: a failing run is not retried every minute
+  try {
+    return (await runAiCheck()).asked;
+  } catch (e) {
+    if (e instanceof NoCredit) await patchDfs({ lastAiMonth: s.lastAiMonth }); // tomorrow again
+    throw e;
+  }
 }
 
 export interface AiCheckView {
@@ -363,7 +367,8 @@ export async function aiOverview() {
   return {
     prompts: prompts.map((p) => ({ ...p, checks: Object.fromEntries(AI_ENGINES.map((e) => [e, latest.get(`${p.id}:${e}`) ?? null])) as Record<AiEngine, (AiCheckView & { previous: boolean | null }) | null> })),
     byEngine,
-    sources: aiSourceShare(answered, ourHost()).slice(0, 20),
+    sources: aiSourceShare(answered, ourHost()),
+    failed: [...latest.values()].filter((c) => c.error).length,
     lastDay,
     lastRunUsd: Math.round(spent * 100) / 100,
     ourHost: hostOf(ourHost()),

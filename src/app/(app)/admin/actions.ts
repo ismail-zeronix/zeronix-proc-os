@@ -239,7 +239,7 @@ export async function requeueStuckLists() {
 }
 
 /**
- * What the company does: a trader (goods with stock, serial numbers, the Inventory app) or a service provider (a plain
+ * What the company does: a trader (goods with stock and serial numbers) or a service provider (a plain
  * list of services). A trader with stock cannot become a service provider until that stock is zero.
  */
 export async function setBusinessType(type: "trader" | "services") {
@@ -256,7 +256,7 @@ export async function setBusinessType(type: "trader" | "services") {
         .select({ n: sql<number>`count(*)::int` })
         .from(schema.items)
         .where(and(eq(schema.items.organizationId, orgId), or(ne(schema.items.onHand, 0), ne(schema.items.stockValue, 0))));
-      if (held.n > 0) throw new UserError(`${held.n} item${held.n === 1 ? " still has" : "s still have"} stock. Bring the stock to zero in Inventory first, then switch to service provider.`);
+      if (held.n > 0) throw new UserError(`${held.n} item${held.n === 1 ? " still has" : "s still have"} stock. Bring the stock to zero in Accounts › Stock first, then switch to service provider.`);
     }
     await tx.update(schema.organizations).set({ businessType: t, updatedAt: new Date() }).where(eq(schema.organizations.id, orgId));
     await configChanged(orgId, "org", tx);

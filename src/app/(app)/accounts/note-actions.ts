@@ -7,7 +7,7 @@ import { z } from "zod";
 import { db, schema } from "@/db";
 import { audit } from "@/lib/audit";
 import { assertFinance, requireAdmin } from "@/lib/auth/session";
-import { assertEditableDates, assertNoStockMoves, notifyDecided, recordRevision } from "@/lib/doc-edit";
+import { assertEditableDates, notifyDecided, recordRevision } from "@/lib/doc-edit";
 import { dubaiToday } from "@/lib/dates";
 import { assertInLedgerPeriod, paymentAccount, pickPaymentAccount, postRefundDoc, reverseDocument } from "@/lib/ledger/documents";
 import { nextSeq } from "@/lib/doc-numbers";
@@ -194,13 +194,18 @@ export type NoteEditInput = z.input<typeof noteEditSchema>;
 
 const noteLineText = (l: { description: string; qty: number; price: number; taxCode: string }) => `${l.description} · ${l.qty} × ${money(l.price)} · ${l.taxCode}`;
 
-/** A note may be corrected while it is the newest on its document, took no goods back and both days are open. */
-async function noteGuards(tx: Parameters<Parameters<typeof db.transaction>[0]>[0], orgId: number, p: { type: "credit_note" | "debit_note"; id: number; number: string; goodsBack: boolean; newer: boolean; days: string[] }) {
-  if (p.goodsBack) throw new UserError(`Goods came back on ${p.number}, so stock moved with it. Issue another note instead.`);
+/**
+ * A note may be corrected while it is the newest on its document and both days are open. Once goods came back with it, only
+ * its prices, reason and reference change: the date and the units stay, so stock stays as it is.
+ */
+async function noteGuards(tx: Parameters<Parameters<typeof db.transaction>[0]>[0], orgId: number, p: { type: "credit_note" | "debit_note"; id: number; number: string; sameGoods: boolean; newer: boolean; days: string[] }) {
+  if (!p.sameGoods) throw new UserError(`Goods came back on ${p.number}: its date and quantities stay as they are (prices and the reason can change). Issue another note instead.`);
   if (p.newer) throw new UserError(`A later note was issued after ${p.number}. Only the newest note on a document can be edited.`);
-  await assertNoStockMoves(tx, orgId, p.type, p.id, p.number);
   await assertEditableDates(tx, orgId, p.days);
 }
+
+/** The edit keeps the units of every line (the same lines, the same quantities). */
+const sameUnits = (was: readonly { lineId: number | null; qty: number }[], now: readonly { itemId: number; qty: number }[]) => was.length === now.length && was.every((w) => now.some((n) => n.itemId === w.lineId && n.qty === w.qty));
 
 /** An admin corrects a saved credit note: its date, reason and how much each line gives back. */
 export async function updateCreditNote(noteId: number, input: NoteEditInput) {
@@ -218,7 +223,9 @@ export async function updateCreditNote(noteId: number, input: NoteEditInput) {
     if (d.issueDate < inv.issueDate) throw new UserError("The credit note cannot be dated before the invoice.");
     if (d.eventDate && (d.eventDate > d.issueDate || d.eventDate < inv.issueDate)) throw new UserError("The return date must fall between the invoice and the credit note.");
     const [newer] = await tx.select({ id: n.id }).from(n).where(and(eq(n.invoiceId, inv.id), sql`${n.id} > ${cn.id}`)).limit(1);
-    await noteGuards(tx, orgId, { type: "credit_note", id: cn.id, number: cn.number, goodsBack: cn.goodsBack, newer: !!newer, days: [cn.issueDate, d.issueDate] });
+    const was = await tx.select({ lineId: schema.creditNoteItems.invoiceItemId, qty: schema.creditNoteItems.qty }).from(schema.creditNoteItems).where(eq(schema.creditNoteItems.creditNoteId, cn.id));
+    // with no typed cost (goodsCost empty) posting it again would also take back a bill's cost that came in later
+    await noteGuards(tx, orgId, { type: "credit_note", id: cn.id, number: cn.number, sameGoods: !cn.goodsBack || (cn.goodsCost != null && d.issueDate === cn.issueDate && sameUnits(was, d.lines)), newer: !!newer, days: [cn.issueDate, d.issueDate] });
     const snap = async () => {
       const [x] = await tx.select().from(n).where(eq(n.id, cn.id));
       const lines = await tx.select().from(schema.creditNoteItems).where(eq(schema.creditNoteItems.creditNoteId, cn.id)).orderBy(schema.creditNoteItems.position);
@@ -253,7 +260,8 @@ export async function updateDebitNote(noteId: number, input: NoteEditInput) {
     if (!b || b.status === "void") throw new UserError("Its bill was voided.");
     if (d.issueDate < b.billDate) throw new UserError("The debit note cannot be dated before the bill.");
     const [newer] = await tx.select({ id: n.id }).from(n).where(and(eq(n.billId, b.id), sql`${n.id} > ${dn.id}`)).limit(1);
-    await noteGuards(tx, orgId, { type: "debit_note", id: dn.id, number: dn.number, goodsBack: dn.goodsBack, newer: !!newer, days: [dn.issueDate, d.issueDate] });
+    const was = await tx.select({ lineId: schema.debitNoteItems.billItemId, qty: schema.debitNoteItems.qty }).from(schema.debitNoteItems).where(eq(schema.debitNoteItems.debitNoteId, dn.id));
+    await noteGuards(tx, orgId, { type: "debit_note", id: dn.id, number: dn.number, sameGoods: !dn.goodsBack || (d.issueDate === dn.issueDate && sameUnits(was, d.lines)), newer: !!newer, days: [dn.issueDate, d.issueDate] });
     const snap = async () => {
       const [x] = await tx.select().from(n).where(eq(n.id, dn.id));
       const lines = await tx.select().from(schema.debitNoteItems).where(eq(schema.debitNoteItems.debitNoteId, dn.id)).orderBy(schema.debitNoteItems.position);

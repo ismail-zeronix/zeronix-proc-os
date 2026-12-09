@@ -11,7 +11,7 @@ import { requireFinance } from "@/lib/auth/session";
 import { dubaiToday } from "@/lib/dates";
 import { ledgerIsOn, reportPickOptions } from "@/lib/ledger/reports/data";
 import { parseReportParams, REPORT_GROUPS, reportDef, reportQuery, type ReportParams } from "@/lib/report-centre";
-import { canOpenReport, runCentreReport } from "@/lib/report-run";
+import { canOpenReport, liveReport, runCentreReport } from "@/lib/report-run";
 import { PERIODS } from "@/lib/reports";
 
 export const metadata = { title: "Reports · Zeronix Accounts" };
@@ -40,8 +40,8 @@ export default async function ReportsPage({ searchParams }: PageProps<"/accounts
   const access = await requireFinance();
   const sp = await searchParams;
   // until the ledger is on, the reports that read it are empty: start on one that has something to show
-  const fallback = one(sp.r) ? "pl" : (await ledgerIsOn()) ? "pl" : "aged-ar";
-  const p = parseReportParams((k) => one(sp[k]), dubaiToday(), fallback);
+  const ledgerOn = await ledgerIsOn();
+  const p = await liveReport(parseReportParams((k) => one(sp[k]), dubaiToday(), one(sp.r) || ledgerOn ? "pl" : "aged-ar"));
   if (!canOpenReport(p.key, access)) notFound();
   const def = reportDef(p.key);
   const [report, options] = await Promise.all([runCentreReport(p), def?.pick ? reportPickOptions(def.pick) : Promise.resolve([])]);
@@ -50,7 +50,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/accounts
   const picked = def?.pick === "account" ? p.account : p.party;
   const groups = REPORT_GROUPS.map((g) => ({
     label: g.label,
-    reports: g.reports.filter((r) => canOpenReport(r.key, access)).map((r) => ({ key: r.key, label: r.label, hint: r.hint, href: hrefTo(p, r.key) })),
+    reports: g.reports.filter((r) => canOpenReport(r.key, access) && !(ledgerOn && r.key === "pnl")).map((r) => ({ key: r.key, label: r.label, hint: r.hint, href: hrefTo(p, r.key) })),
   })).filter((g) => g.reports.length);
 
   // what the period and picker forms must carry along so nothing else on the page changes

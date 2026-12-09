@@ -1,9 +1,14 @@
 import "server-only";
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
+import { billsByCategory } from "@/lib/bill-costs";
 import { methodLabel } from "@/lib/invoicing";
 import { categoryLabel } from "@/lib/purchases";
-import { round2 } from "@/lib/quotation";
+import { money, round2 } from "@/lib/quotation";
+import { COST_STATES } from "@/lib/sale-cost-rules";
+import { saleCosts } from "@/lib/sale-cost";
+import { booksState, ledgerVat } from "@/lib/accounts-dashboard";
+import { currentOrgId } from "@/lib/org";
 import { buildPnl, monthLabel, monthsBetween, pct, REPORTS, type Report, type ReportKey } from "@/lib/reports";
 
 type Row = Record<string, unknown>;
@@ -23,8 +28,8 @@ async function salesByMonth(from: string, to: string) {
 
 /** Bills and expenses (before VAT) per month and category, voids and opening balances left out. */
 async function costsByMonth(from: string, to: string) {
-  return rows<{ m: string; category: string; s: number; v: number }>(sql`SELECT to_char(bill_date, 'YYYY-MM') m, category, sum(subtotal)::float s, sum(vat_amount)::float v FROM bills
-    WHERE status <> 'void' AND kind <> 'opening' AND bill_date BETWEEN ${from} AND ${to} GROUP BY 1, 2`);
+  return rows<{ m: string; category: string; s: number; v: number }>(sql`SELECT to_char(b.bill_date, 'YYYY-MM') m, c.category, sum(c.gross)::float s, sum(c.vat)::float v FROM bills b JOIN ${billsByCategory} c ON c.bill_id = b.id
+    WHERE b.status <> 'void' AND b.kind <> 'opening' AND b.bill_date BETWEEN ${from} AND ${to} GROUP BY 1, 2`);
 }
 
 async function pnlReport(from: string, to: string, period: string): Promise<Report> {
@@ -90,14 +95,24 @@ async function vatReport(from: string, to: string, period: string): Promise<Repo
   ]);
   const sum = (a: { subtotal: number; vat_amount: number }[], k: "subtotal" | "vat_amount") => round2(a.reduce((s, r) => s + n(r[k]), 0));
   const outNet = round2(sum(inv, "subtotal") - sum(cn, "subtotal"));
-  const outVat = round2(sum(inv, "vat_amount") - sum(cn, "vat_amount"));
+  const docOut = round2(sum(inv, "vat_amount") - sum(cn, "vat_amount"));
   const taxed = bills.filter((b) => n(b.vat_amount) > 0);
   const inNet = round2(sum(taxed, "subtotal") - sum(dn, "subtotal"));
-  const inVat = round2(sum(taxed, "vat_amount") - sum(dn, "vat_amount"));
+  const docIn = round2(sum(taxed, "vat_amount") - sum(dn, "vat_amount"));
+  // once the ledger runs, the VAT is what it says, as on the return; the documents below are the detail
+  const orgId = await currentOrgId();
+  const { cutover } = await booksState(orgId);
+  const ledger = cutover && from >= cutover ? await ledgerVat(orgId, from, to) : null;
+  const outVat = ledger?.output ?? docOut;
+  const inVat = ledger?.input ?? docIn;
   const payable = round2(outVat - inVat);
   return {
     title: "VAT summary",
     period,
+    notice:
+      outVat !== docOut || inVat !== docIn
+        ? `The books and the documents do not agree: the documents add up to ${money(docOut)} on sales and ${money(docIn)} on purchases. A document may be missing from the books, or a journal entry changed the VAT. An accountant can see why in Settings › Opening balances.`
+        : undefined,
     kpis: [
       { label: "VAT on sales", value: outVat, kind: "money" },
       { label: "VAT on purchases", value: inVat, kind: "money", hint: "recoverable, with a tax invoice" },
@@ -108,11 +123,11 @@ async function vatReport(from: string, to: string, period: string): Promise<Repo
         title: "Summary",
         columns: [{ label: "" }, { label: "Amount before VAT", kind: "money" }, { label: "VAT", kind: "money" }],
         rows: [
-          ["Standard-rated sales (5%), after credit notes", outNet, outVat],
+          ["Sales at every VAT rate, after credit notes", outNet, outVat],
           ["Purchases and expenses with VAT", inNet, inVat],
         ],
         total: [payable >= 0 ? "Net VAT to pay" : "Net VAT to reclaim", null, Math.abs(payable)],
-        note: "A quick look from the documents. The return itself, box by box, is the VAT return report. Opening balances are not included.",
+        note: "VAT from the books once the ledger is on; amounts before VAT from the documents. The return itself, box by box, is the VAT return report. Opening balances are not included.",
       },
       {
         title: "Sales invoices",
@@ -176,43 +191,30 @@ async function salesReport(from: string, to: string, period: string): Promise<Re
 }
 
 async function profitReport(from: string, to: string, period: string): Promise<Report> {
-  // every sale (not cancelled) invoiced in the period, by order or direct; real cost = supplier bills bought for it
-  const list = await rows<{ number: string; customer: string; invoice: string; sale: number; quoted: number | null; covered: number | null; quoteSub: number | null; uncosted: number; billed: number; bills: number }>(sql`
-    SELECT coalesce(o.number, 'Direct') AS number, i.customer_name customer, i.number invoice, (i.subtotal - i.credited_net)::float sale, coalesce(o.cost_total, q.cost_total)::float quoted,
-      coalesce(o.sold_with_cost, q.sold_with_cost)::float covered, coalesce(o.subtotal, q.subtotal)::float "quoteSub", coalesce(o.uncosted_lines, q.uncosted_lines, 0)::int uncosted,
-      coalesce((SELECT sum(b.subtotal - b.credited_net) FROM bills b WHERE (b.invoice_id = i.id OR (i.order_id IS NOT NULL AND b.order_id = i.order_id)) AND b.status <> 'void'), 0)::float billed,
-      (SELECT count(*) FROM bills b WHERE (b.invoice_id = i.id OR (i.order_id IS NOT NULL AND b.order_id = i.order_id)) AND b.status <> 'void')::int bills
-    FROM invoices i LEFT JOIN sales_orders o ON o.id = i.order_id LEFT JOIN quotes q ON q.id = i.quote_id
-    WHERE i.kind = 'sale' AND i.status <> 'cancelled' AND i.issue_date BETWEEN ${from} AND ${to}`);
-  const data = list
-    .map((r) => {
-      const cost = r.bills > 0 ? n(r.billed) : r.quoted != null ? n(r.quoted) : null;
-      // quote cost with uncosted lines: compare it with the part of the sale those costed lines make up, never the whole sale
-      const partial = r.bills === 0 && r.quoted != null && r.uncosted > 0 && r.covered != null && n(r.quoteSub) > 0;
-      const base = partial ? round2((n(r.sale) * n(r.covered)) / n(r.quoteSub)) : n(r.sale);
-      const profit = cost != null ? round2(base - cost) : null;
-      return { ...r, cost, profit, margin: profit != null ? pct(profit, base) : null, basis: r.bills > 0 ? "Bills" : r.quoted != null ? (partial ? "Quote (partial)" : "Quote") : "No cost" };
-    })
-    .sort((a, b) => (a.margin ?? 999) - (b.margin ?? 999));
-  const sale = round2(data.reduce((s, r) => s + n(r.sale), 0));
+  const data = (await saleCosts(from, to)).sort((a, b) => (a.margin ?? 999) - (b.margin ?? 999));
+  const sale = round2(data.reduce((s, r) => s + r.sale, 0));
   const withCost = data.filter((r) => r.profit != null);
+  const projects = data.filter((r) => r.state === "project").length;
+  const noCost = data.length - withCost.length - projects;
   const profit = round2(withCost.reduce((s, r) => s + (r.profit ?? 0), 0));
+  const left = [noCost ? `${noCost} without a full cost` : "", projects ? `${projects} for projects` : ""].filter(Boolean).join(" and ");
   return {
     title: "Profit per sale",
     period,
     kpis: [
-      { label: "Orders invoiced", value: data.length, kind: "int" },
+      { label: "Invoices", value: data.length, kind: "int" },
       { label: "Sales", value: sale, kind: "money", hint: "before VAT" },
-      { label: "Profit", value: profit, kind: "money", hint: withCost.length < data.length ? `${data.length - withCost.length} without a cost left out` : undefined },
-      { label: "Average margin", value: pct(profit, round2(withCost.reduce((s, r) => s + n(r.sale), 0))) ?? 0, kind: "pct" },
+      { label: "Profit", value: profit, kind: "money", hint: left ? `${left} left out` : undefined },
+      { label: "Average margin", value: pct(profit, round2(withCost.reduce((s, r) => s + r.base, 0))) ?? 0, kind: "pct" },
     ],
     tables: [
       {
         title: "Sales, lowest margin first",
-        columns: [{ label: "Order" }, { label: "Customer" }, { label: "Invoice" }, { label: "Sale", kind: "money" }, { label: "Cost", kind: "money" }, { label: "Cost from" }, { label: "Profit", kind: "money" }, { label: "Margin", kind: "pct" }],
-        rows: data.map((r) => [r.number, r.customer, r.invoice, n(r.sale), r.cost, r.basis, r.profit, r.margin]),
+        columns: [{ label: "Order" }, { label: "Customer" }, { label: "Invoice" }, { label: "Sale", kind: "money" }, { label: "Cost", kind: "money" }, { label: "Cost is" }, { label: "Profit", kind: "money" }, { label: "Margin", kind: "pct" }],
+        rows: data.map((r) => [r.orderNumber ?? "Direct", r.customer, r.number, r.sale, r.cost, `${COST_STATES[r.state].label}${r.partial ? " (some lines)" : ""}`, r.profit, r.margin]),
+        links: Object.fromEntries(data.map((r, i) => [i, `/accounts/invoices/${r.id}`])),
         total: ["Total", null, null, sale, null, null, profit, null],
-        note: "Cost is the supplier bills linked to the sale; without bills, the cost saved on the quote. Quote (partial): some quote lines had no cost, so the profit covers only the costed lines.",
+        note: "Final: the real cost from the books, with other bills linked to the sale. Estimated or Part billed: the cost saved on the quote, until every supplier bill is in. Some lines: part of the quote had no cost, so the profit covers only the rest. Project sales are in Profit per project.",
       },
     ],
   };
@@ -261,7 +263,8 @@ async function cashReport(from: string, to: string, period: string): Promise<Rep
 
 /** One report for a period (`receivables` and `payables` are as of today). */
 export async function runReport(key: ReportKey, from: string, to: string, periodLabel: string): Promise<Report> {
-  const period = `${periodLabel}: ${from} to ${to}`;
+  // typed dates are already in the label
+  const period = periodLabel.includes(" to ") ? periodLabel : `${periodLabel}: ${from} to ${to}`;
   switch (key) {
     case "pnl":
       return pnlReport(from, to, period);

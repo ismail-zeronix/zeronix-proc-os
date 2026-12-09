@@ -603,6 +603,34 @@
       "when": 1796462341692,
       "tag": "0085_invoice_notes_terms",
       "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1796699823738,
+      "tag": "0086_stock_settled_by",
+      "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1796702976628,
+      "tag": "0087_one_off_items",
+      "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1796719068887,
+      "tag": "0088_doc_editor",
+      "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1796728834606,
+      "tag": "0089_project_stages",
+      "breakpoints": true
     }
   ]
 }

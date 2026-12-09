@@ -2,7 +2,9 @@ import "server-only";
 import { and, eq, sql } from "drizzle-orm";
 import { cache } from "react";
 import { db, schema } from "@/db";
-import { round2 } from "@/lib/quotation";
+import { billsByCategory } from "@/lib/bill-costs";
+import { money, round2 } from "@/lib/quotation";
+import { openCosts } from "@/lib/sale-cost";
 import { cleanLayout, type WidgetPlacement } from "@/lib/dashboard-widgets";
 
 /** The figures behind the Accounts overview. Each widget asks only for what it shows, and a page asks once (cache). */
@@ -34,7 +36,8 @@ export const ledgerBalances = cache(async (orgId: number) => {
   const byKey = (k: string) => Number(list.find((r) => r.key === k)?.b ?? 0);
   return {
     cash: round2(list.filter((r) => r.subtype === "cash" || r.subtype === "bank").reduce((s, r) => s + Number(r.b), 0)),
-    stock: round2(byKey("inventory")),
+    // goods bought for a sale and waiting for it (1310), and item stock (1330)
+    stock: round2(byKey("inventory") + byKey("inventory_items")),
     customerAdvances: round2(-byKey("customer_advances")),
     supplierAdvances: round2(byKey("supplier_advances")),
   };
@@ -130,15 +133,19 @@ export const topSuppliers = (from: string, to: string, limit = 8) =>
 /** Running costs by category: goods and services bought for sale are cost of sales, not running costs. */
 export const costsByCategory = (from: string, to: string) =>
   rows<{ category: string; net: number }>(sql`
-    SELECT category, sum(subtotal)::float AS net
-    FROM bills WHERE status <> 'void' AND kind IN ('bill', 'expense') AND category NOT IN ('cogs', 'services') AND bill_date BETWEEN ${from} AND ${to}
+    SELECT c.category, sum(c.gross)::float AS net
+    FROM bills b JOIN ${billsByCategory} c ON c.bill_id = b.id
+    WHERE b.status <> 'void' AND b.kind IN ('bill', 'expense') AND c.category NOT IN ('cogs', 'services') AND b.bill_date BETWEEN ${from} AND ${to}
     GROUP BY 1 ORDER BY net DESC`);
 
-/** Invoices in a period with no supplier bill behind them: their profit looks too high. */
-export const soldWithoutCost = (from: string, to: string, limit = 8) =>
-  rows<{ id: number; number: string; name: string; date: string; net: number }>(sql`
-    SELECT i.id, i.number, i.customer_name AS name, i.issue_date::text AS date, i.subtotal::float AS net
-    FROM invoices i
-    WHERE i.kind = 'sale' AND i.status = 'issued' AND i.issue_date BETWEEN ${from} AND ${to}
-      AND NOT EXISTS (SELECT 1 FROM bills b WHERE (b.invoice_id = i.id OR (i.order_id IS NOT NULL AND b.order_id = i.order_id)) AND b.status <> 'void' AND b.category IN ('cogs', 'services'))
-    ORDER BY i.subtotal DESC LIMIT ${limit}`);
+/** Sales in a period whose goods have no final cost yet. Sales from before the books start are not in them, so they are left out. */
+export const openSales = cache(async (orgId: number, from: string, to: string) => {
+  const { cutover } = await booksState(orgId);
+  return openCosts(cutover && cutover > from ? cutover : from, to);
+});
+
+/** "AED 5,000.00 of sales has no final cost yet", or null when every sale has one. */
+export async function openCostText(orgId: number, from: string, to: string): Promise<string | null> {
+  const { list, goods } = await openSales(orgId, from, to);
+  return goods > 0 ? `${money(goods)} of sales has no final cost yet (${list.length} invoice${list.length === 1 ? "" : "s"})` : null;
+}

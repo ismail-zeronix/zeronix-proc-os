@@ -232,3 +232,32 @@ A crawl of all 290 sitemap pages plus phone-speed measurements.
 | hreflang | English only | Arabic when volumes justify it |
 | drift | None | Monthly `/seo drift compare` (local claude-seo) |
 | google (GSC, GA4) | Daily Search Console import; GA4 on | Merchant Center |
+
+---
+
+## 8. Audit, 8 December 2026
+
+Sources: the Website app's data as copied from production on 6 December (Search Console 2 November to 3 December), and a crawl of all 403 public pages. Nothing here was read from the production server itself.
+
+**The site itself is in good shape.** All 403 pages answer 200. No missing or copied titles or descriptions, no title over 60 characters, one H1 each, canonicals and alt texts in place. Median response 0.4 s. Nine pages have under 250 words (`/products` and some brand pages).
+
+**What holds it back**
+- 9 clicks from 3,171 impressions. Views grow each week (6, 194, 333, 901, 1,737).
+- About 79% of the impressions are "AV product + emirate" searches: nearly all desktop, average position 39, one click, 0 monthly searches for the ones in the plan. Probably rank-checking tools. Do not write more of these pages.
+- The clicks that did come were mostly part numbers and models (4), GTA 6 (2) and the brand (2). Exact-model product pages work.
+- 15 published categories had no products (networking, servers, software, video conferencing, gaming laptops and others), so they are kept out of Google.
+- 49 searches have several of our own pages competing.
+- 340 of the 403 pages do not appear in the stored search data. That does not prove they are missing from Google; SEO › Searches › In Google? answers it.
+
+**What was wrong in the tools**
+- Every ranking check had stored the results as "google.com", so our position was never found. Google wraps its links since November 2026. Checks now use DataForSEO's standard queue, which resolves them, at about half the price.
+- All 64 AI-answer checks failed with "Payment Required".
+
+**Website › SEO now has** Overview (what to do next), Searches (with In Google?), Opportunities, Rankings, Competitors, Site check (pages, phone speed, Google Business Profile), Clusters, Calendar, Keyword ideas, Links, AI answers. Every list has paging.
+
+**Next, in order**
+1. Set the DataForSEO monthly budget (USD 10), then press Check rankings now, Crawl the site and Ask AI now.
+2. Put products in the empty categories, networking first (the export plan needs it), or unpublish them.
+3. Keep adding exact-model products with part numbers.
+4. Links and reviews: partner listings, UAE directories, 10 or more Google reviews.
+5. One main page per video-conferencing search; link the others to it.

@@ -122,7 +122,7 @@ function Line({
   const [pending, run] = useRun();
   const rowRef = useRef<HTMLDivElement>(null);
 
-  const q = Math.max(1, Math.round(parse(qty) ?? 1));
+  const q = Math.max(0.01, round2(parse(qty) ?? 1));
   const c = parse(cost);
   const p = parse(price) ?? 0;
   const m = parse(margin);

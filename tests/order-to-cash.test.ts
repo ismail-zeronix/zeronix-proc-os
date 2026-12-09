@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { asAdmin } from "./as-admin";
 
 // The actions read the session cookie and ask Next to refresh pages. Here the cookie is ours to set, and refreshing is a no-op.
 let cookieValue: string | undefined;
@@ -34,6 +35,7 @@ describe.skipIf(!live)("order to cash (needs the dev database)", () => {
   let today = "";
   let seller = 0;
   let accountant = 0;
+  let boss = 0;
   let userIds: number[] = [];
   const tag = `ZZO2C${Date.now()}`;
   const prefix = `T${String(Date.now()).slice(-6)}-`;
@@ -79,7 +81,8 @@ describe.skipIf(!live)("order to cash (needs the dev database)", () => {
       (await db.insert(schema.users).values({ name: `${tag}-${name}`, email: `${tag}-${name}@example.test`, passwordHash: "x", role: "sales", apps }).returning({ id: schema.users.id }))[0].id;
     seller = await mk("seller", ["crm", "sales"]);
     accountant = await mk("accountant", ["crm", "sales", "accounts"]);
-    userIds = [seller, accountant];
+    boss = (await db.insert(schema.users).values({ name: `${tag}-boss`, email: `${tag}-boss@example.test`, passwordHash: "x", role: "admin" }).returning({ id: schema.users.id }))[0].id;
+    userIds = [seller, accountant, boss];
     await db.insert(schema.attendancePunches).values(userIds.map((userId) => ({ userId, day: today })));
     savedSeries = await db.select({ key: schema.settings.key, value: schema.settings.value }).from(schema.settings).where(inArray(schema.settings.key, ["invoice_prefix", "invoice_next_number", "invoice_digits", "quote_trn", "receipt_prefix", "receipt_next_number", "receipt_digits"]));
     for (const [key, value] of [["invoice_prefix", prefix], ["invoice_next_number", "41"], ["invoice_digits", "3"], ["quote_trn", "100000000000003"]] as const)
@@ -126,6 +129,32 @@ describe.skipIf(!live)("order to cash (needs the dev database)", () => {
     await expect(O.convertQuoteToOrder(quoteId, { termsDays: 30 })).rejects.toThrow(/already order/);
     await expect(Q.deleteQuote(quoteId)).rejects.toThrow(/became sales order/);
     await expect(Q.setQuoteStatus(quoteId, "rejected")).rejects.toThrow(/became sales order/);
+  });
+
+  it("lets only an admin change a confirmed order, and leaves its quote and its invoice alone", async () => {
+    const { dealId, quoteId, orderId } = await deliveredOrder("EditOrder");
+    const [old] = await db.select().from(schema.salesOrderItems).where(eq(schema.salesOrderItems.orderId, orderId));
+    const edit = { customerRef: "PO-78", termsDays: 30, deliveryAddress: "Gate 2", notes: "Call first", vatPct: 5, lines: [{ description: "Laptop", qty: 3, costAed: 900, unitPriceAed: 1000 }], reason: "One more laptop" };
+    await expect(O.saveOrder(orderId, edit)).rejects.toThrow(/Only an admin/);
+    await as(boss, "admin");
+    await O.saveOrder(orderId, edit);
+    const order = async () => (await db.select().from(schema.salesOrders).where(eq(schema.salesOrders.id, orderId)))[0];
+    expect(await order()).toMatchObject({ status: "delivered", customerRef: "PO-78", subtotal: 3000, vatAmount: 150, total: 3150, costTotal: 2700, deliveryAddress: "Gate 2" });
+    expect((await db.select().from(schema.quotes).where(eq(schema.quotes.id, quoteId)))[0]).toMatchObject({ status: "accepted", total: 2625 });
+    expect((await db.select().from(schema.deals).where(eq(schema.deals.id, dealId)))[0]).toMatchObject({ stage: "won", valueAed: 3000 });
+    const { revisionsOf } = await import("@/lib/doc-edit");
+    expect(await revisionsOf("order", orderId)).toMatchObject([{ revision: 1, reason: "One more laptop" }]);
+    // a form opened before that save cannot overwrite it
+    await expect(O.saveOrder(orderId, { ...edit, version: old.id })).rejects.toThrow(/Someone else changed/);
+    const inv = await A.issueInvoice(orderId, { issueDate: today, termsDays: 30 });
+    await O.saveOrder(orderId, { ...edit, lines: [{ description: "Laptop", qty: 1, unitPriceAed: 1000 }] });
+    expect(await order()).toMatchObject({ status: "invoiced", total: 1050 });
+    expect((await db.select().from(schema.invoices).where(eq(schema.invoices.id, inv.id)))[0].total).toBe(3150);
+    expect((await db.select().from(schema.deals).where(eq(schema.deals.id, dealId)))[0].valueAed).toBe(3000);
+    // the next tests count invoice numbers from 41
+    await db.update(schema.settings).set({ value: "41" }).where(eq(schema.settings.key, "invoice_next_number"));
+    await db.update(schema.invoices).set({ number: `${tag}-edit` }).where(eq(schema.invoices.id, inv.id));
+    await as(seller);
   });
 
   it("will not issue a tax invoice before our TRN is set", async () => {
@@ -217,7 +246,7 @@ describe.skipIf(!live)("order to cash (needs the dev database)", () => {
     expect(task.status).toBe("done");
     await expect(A.recordPayment(inv.id, { paidOn: today, amount: 1, method: "cash" })).rejects.toThrow(/more than/);
     // a voided payment brings the balance back
-    await A.voidPayment(p2.id, "Entered twice by mistake");
+    await asAdmin(cookieValue, () => A.voidPayment(p2.id, "Entered twice by mistake"));
     full = await AD.getInvoice(inv.id);
     expect(full!.state).toMatchObject({ key: "part", balance: 1625 });
     expect(dealId).toBeGreaterThan(0);
@@ -228,9 +257,9 @@ describe.skipIf(!live)("order to cash (needs the dev database)", () => {
     await as(accountant);
     const inv = await A.issueInvoice(orderId, { issueDate: today, termsDays: 0 });
     const pay = await A.recordPayment(inv.id, { paidOn: today, amount: 100, method: "cash" });
-    await expect(A.cancelInvoice(inv.id, "Wrong customer TRN")).rejects.toThrow(/Void them or take them off/);
-    await A.voidPayment(pay.id, "Refunded in cash");
-    const cn = await A.cancelInvoice(inv.id, "Wrong customer TRN");
+    await expect(asAdmin(cookieValue, () => A.cancelInvoice(inv.id, "Wrong customer TRN"))).rejects.toThrow(/Void them or take them off/);
+    await asAdmin(cookieValue, () => A.voidPayment(pay.id, "Refunded in cash"));
+    const cn = await asAdmin(cookieValue, () => A.cancelInvoice(inv.id, "Wrong customer TRN"));
     expect(cn.creditNote).toMatch(/^ZCN-\d{4}-\d{4,}$/);
     const [order] = await db.select({ status: schema.salesOrders.status }).from(schema.salesOrders).where(eq(schema.salesOrders.id, orderId));
     expect(order.status).toBe("delivered");
@@ -323,8 +352,11 @@ describe.skipIf(!live)("order to cash (needs the dev database)", () => {
     const deals = await db.select({ id: schema.deals.id, stage: schema.deals.stage, valueAed: schema.deals.valueAed, closedAt: schema.deals.closedAt }).from(schema.deals).where(inArray(schema.deals.id, [a.dealId, b.dealId]));
     for (const d of deals) expect(d).toMatchObject({ stage: "won", valueAed: 2500 });
     for (const d of deals) expect(d.closedAt).not.toBeNull();
-    // taking the acceptance back opens the deal again
+    // taking the acceptance back opens the deal again: an admin's decision
+    await expect(Q.setQuoteStatus(a.quoteId, "sent")).rejects.toThrow(/Only an admin/);
+    await as(boss, "admin");
     await Q.setQuoteStatus(a.quoteId, "sent");
+    await as(seller);
     const [da] = await db.select({ stage: schema.deals.stage }).from(schema.deals).where(eq(schema.deals.id, a.dealId));
     expect(da.stage).toBe("negotiation");
     // a deal with a live order cannot be marked lost
@@ -347,7 +379,7 @@ describe.skipIf(!live)("order to cash (needs the dev database)", () => {
     expect(row.subtotal).toBe(items.reduce((s, i) => s + Math.round(i.qty * i.unitPrice * 100) / 100, 0));
     // an impossible date is refused with a plain message, never a database error
     await expect(A.createInvoice({ companyId: deal.companyId, issueDate: "2026-02-31", termsDays: 0, customerAddress: "Dubai", vatPct: 5, lines: [{ description: "x", qty: 1, unitPrice: 1 }] })).rejects.toThrow(/valid date/);
-    await A.cancelInvoice(inv.id, "Test invoice only");
+    await asAdmin(cookieValue, () => A.cancelInvoice(inv.id, "Test invoice only"));
     await as(seller);
   });
 
@@ -395,7 +427,7 @@ describe.skipIf(!live)("order to cash (needs the dev database)", () => {
     const o = await O.convertQuoteToOrder(quoteId, { termsDays: 7 });
     await as(accountant);
     const inv = await A.issueInvoice(o.id, { issueDate: today, termsDays: 7 });
-    await A.cancelInvoice(inv.id, "Wrong prices");
+    await asAdmin(cookieValue, () => A.cancelInvoice(inv.id, "Wrong prices"));
     const [order] = await db.select({ status: schema.salesOrders.status }).from(schema.salesOrders).where(eq(schema.salesOrders.id, o.id));
     expect(order.status).toBe("open");
     await as(seller);
