@@ -128,7 +128,7 @@ function EazyTimeBanner() {
         <p className="text-sm font-medium text-white/85 sm:text-base">Biometric and mobile attendance, payroll-ready.</p>
       </div>
       <div className="absolute top-[12%] right-[8%] w-[28%] overflow-hidden rounded-t-2xl border-4 border-b-0 border-white/90 shadow-2xl">
-        <Image src="/images/sister-brands/eazytime-app.png" alt="" width={640} height={1336} sizes="(min-width: 1024px) 160px, 30vw" className="h-auto w-full" />
+        <Image src="/images/sister-brands/eazytime-app.png" alt="The EazyTime attendance app on a phone" width={640} height={1336} sizes="(min-width: 1024px) 160px, 30vw" className="h-auto w-full" />
       </div>
     </div>
   );
@@ -148,7 +148,7 @@ function BiometricBanner() {
       <div aria-hidden className="absolute inset-0 bg-linear-to-r from-[#0b1114] via-[#0b1114]/75 to-transparent" />
       <div className="relative flex h-full flex-col justify-center gap-3 p-5 sm:p-8">
         <div className="flex items-center gap-2.5">
-          <Image src="/images/sister-brands/biometricdevice-icon.svg" alt="" width={40} height={40} unoptimized className="size-8 sm:size-10" />
+          <Image src="/images/sister-brands/biometricdevice-icon.svg" alt="Biometric Device logo" width={40} height={40} unoptimized className="size-8 sm:size-10" />
           <div className="leading-none text-white">
             <p className="text-xl tracking-tight sm:text-2xl">
               biometric<span className="font-bold">device</span>

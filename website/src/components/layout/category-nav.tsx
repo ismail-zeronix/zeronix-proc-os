@@ -240,7 +240,7 @@ export function CategoryNav({ entries, start, end }: { entries: MenuEntry[]; sta
                     {current.products.map((p) => (
                       <Link key={p.href} href={p.href} className="flex items-center gap-3 rounded-lg border border-line bg-panel p-2 transition-colors hover:border-brand-900">
                         <span className="relative size-14 shrink-0 overflow-hidden rounded-md bg-panel">
-                          {p.image && <Image src={p.image} alt="" fill sizes="56px" className="object-contain p-1" />}
+                          {p.image && <Image src={p.image} alt={p.name} fill sizes="56px" className="object-contain p-1" />}
                         </span>
                         <span className="grid min-w-0 gap-0.5 leading-tight">
                           <span className="line-clamp-2 text-xs font-medium text-ink">{p.name}</span>

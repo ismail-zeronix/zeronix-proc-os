@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { BlogHub, pageHref } from "@/components/blog/blog-hub";
 import { pageOf } from "@/components/blog/term-page";
 import { getPosts } from "@/lib/api";
+import { pagedDescription } from "@/lib/seo";
 
 const TITLE = "Blog: business IT in the UAE";
 const LEAD = "Buying advice, comparisons and setup notes on laptops, desktops, servers, networking and meeting rooms, for UAE companies and resellers.";
@@ -12,7 +13,7 @@ export async function generateMetadata({ searchParams }: PageProps<"/blog">): Pr
   const page = pageOf(await searchParams);
   return {
     title: page > 1 ? `${TITLE}, page ${page}` : TITLE,
-    description: LEAD,
+    description: page > 1 ? pagedDescription(LEAD, page) : LEAD,
     alternates: { canonical: pageHref("/blog", page) },
   };
 }

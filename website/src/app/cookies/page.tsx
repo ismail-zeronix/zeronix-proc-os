@@ -6,7 +6,7 @@ import { CookieSettingsLink } from "@/components/layout/consent-banner";
 export const revalidate = 86400;
 
 export const metadata: Metadata = {
-  title: "Cookie policy",
+  title: "Cookie policy and consent settings",
   description: "Which cookies and browser storage ZeronixTech uses, why, for how long, and how to change your choice.",
   alternates: { canonical: "/cookies" },
 };

@@ -14,6 +14,7 @@ import { imageFor } from "@/lib/images";
 import { categoryTitle } from "@/lib/product-copy";
 import { BuyingLead, ChipLinks, CompareTable, mergeFaq, SpecGuide } from "@/components/catalog/seo-blocks";
 import { ShortQuote } from "@/components/quote/short-quote";
+import { pagedDescription } from "@/lib/seo";
 import { BRAND_SEO } from "@/lib/seo-brands";
 import { CATEGORY_SEO, isVc, VC_NAMES, VC_PARENT, VC_SUBS } from "@/lib/seo-categories";
 import { EMIRATE_PAGES } from "@/lib/seo-emirates";
@@ -42,13 +43,15 @@ export async function generateMetadata({ params, searchParams }: PageProps<"/pro
   // meeting-room parent shows its kinds' products instead of its own (SEO, 2026-12-06)
   const empty = !c.products.length && c.slug !== VC_PARENT;
   const title = c.seo.title || CATEGORY_SEO[c.slug]?.title || categoryTitle(c.name, c.brands.slice(0, 3).map((b) => b.name));
+  const description =
+    c.seo.description ||
+    CATEGORY_SEO[c.slug]?.description ||
+    c.summary ||
+    `Compare ${c.name.toLowerCase()} for business${c.brands.length ? ` from ${c.brands.slice(0, 3).map((b) => b.name).join(", ")}` : ""}. UAE stock, VAT invoice and B2B pricing from Dubai.`.slice(0, 155);
   return {
     title: page > 1 ? `${title} · Page ${page}` : title,
-    description:
-      c.seo.description ||
-      CATEGORY_SEO[c.slug]?.description ||
-      c.summary ||
-      `Compare ${c.name.toLowerCase()} for business${c.brands.length ? ` from ${c.brands.slice(0, 3).map((b) => b.name).join(", ")}` : ""}. UAE stock, VAT invoice and B2B pricing from Dubai.`.slice(0, 155),
+    // each numbered page says which page it is, so no two pages share a description (site check, 2026-12-09)
+    description: page > 1 ? pagedDescription(description, page) : description,
     // each numbered page is its own canonical; filtered views point at the plain category and stay out of the index
     alternates: { canonical: filtered ? base : listHref(base, { page }) },
     ...(filtered || empty ? { robots: { index: false, follow: true } } : {}),

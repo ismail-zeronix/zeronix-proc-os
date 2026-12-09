@@ -85,7 +85,7 @@ function ShopRange({ links, compact = false }: { links: ShopLink[]; compact?: bo
             <Link href={l.href} data-track="guide-shop" className="group flex h-full flex-col overflow-hidden rounded-card border border-line bg-panel transition-shadow hover:shadow-lift">
               <span className="relative block aspect-4/3 bg-white">
                 {l.image ? (
-                  <SafeImage src={l.image} alt="" fill sizes="(min-width: 1024px) 220px, 45vw" quality={60} className="object-contain p-3 transition-transform duration-300 group-hover:scale-[1.03]" />
+                  <SafeImage src={l.image} alt={l.title} fill sizes="(min-width: 1024px) 220px, 45vw" quality={60} className="object-contain p-3 transition-transform duration-300 group-hover:scale-[1.03]" />
                 ) : (
                   <ImagePlaceholder />
                 )}

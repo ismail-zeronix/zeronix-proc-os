@@ -15,6 +15,7 @@ import { BuildPerformance } from "@/components/gaming/build-performance";
 import { getProduct, getSettings } from "@/lib/api";
 import { buildBySlug } from "@/lib/gaming";
 import { SITE_URL } from "@/lib/defaults";
+import { canonicalPair } from "@/lib/seo";
 import { aboutModel, productDescription, productFaq, productTitle, shortName } from "@/lib/product-copy";
 
 export const revalidate = 600;
@@ -152,7 +153,7 @@ export default async function ProductPage({ params }: PageProps<"/products/[cate
                 <Action href={quote} variant="light">Get B2B price</Action>
                 <AddToQuote slug={p.slug} name={p.name} label className="border-white/20 text-white hover:border-cta" />
                 {p.related[0] && (
-                  <Action href={`/compare/${p.slug}-vs-${p.related[0].slug}`} variant="onDark" arrow={false}>
+                  <Action href={canonicalPair([p.slug, p.related[0].slug])} variant="onDark" arrow={false}>
                     Compare
                   </Action>
                 )}
@@ -169,7 +170,7 @@ export default async function ProductPage({ params }: PageProps<"/products/[cate
             </div>
             )}
             {sold && p.related[0] && (
-              <Link href={`/compare/${p.slug}-vs-${p.related[0].slug}`} className="group flex items-center gap-3 rounded-card border border-line/70 bg-panel px-4 py-3 text-sm transition-colors hover:border-brand-700/40">
+              <Link href={canonicalPair([p.slug, p.related[0].slug])} className="group flex items-center gap-3 rounded-card border border-line/70 bg-panel px-4 py-3 text-sm transition-colors hover:border-brand-700/40">
                 <span className="grid size-9 shrink-0 place-items-center rounded-full bg-surface text-brand-800">
                   <ArrowLeftRight className="size-4" />
                 </span>
@@ -309,7 +310,7 @@ export default async function ProductPage({ params }: PageProps<"/products/[cate
           </div>
           <div className="mt-5 flex flex-wrap gap-2 sm:mt-8">
             {p.related.slice(0, 3).map((r) => (
-              <Link key={r.slug} href={`/compare/${p.slug}-vs-${r.slug}`} className="inline-flex max-w-full items-center gap-2 rounded-full border border-line bg-panel px-4 py-2 text-sm hover:border-brand-700/40">
+              <Link key={r.slug} href={canonicalPair([p.slug, r.slug])} className="inline-flex max-w-full items-center gap-2 rounded-full border border-line bg-panel px-4 py-2 text-sm hover:border-brand-700/40">
                 <ArrowLeftRight className="size-3.5 shrink-0 text-brand-700" />
                 <span className="truncate">Compare with {r.name}</span>
               </Link>

@@ -105,7 +105,7 @@ export function BuyBox({ item, quoteHref, stock }: { item: Omit<CartItem, "qty">
         <div className="container-site flex h-16 items-center gap-4">
           {item.image && (
             <span className="relative size-11 shrink-0 overflow-hidden rounded-md bg-surface-soft">
-              <Image src={item.image} alt="" fill sizes="44px" className="object-contain p-1" />
+              <Image src={item.image} alt={item.name} fill sizes="44px" className="object-contain p-1" />
             </span>
           )}
           <p className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{item.name}</p>
