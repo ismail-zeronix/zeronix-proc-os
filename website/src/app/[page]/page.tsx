@@ -6,6 +6,7 @@ import { SisterBrands } from "@/components/brand/sister-brands";
 import { WHATSAPP_CHANNEL } from "@/lib/sales-team";
 import { Breadcrumbs, CtaStrip, quoteLink } from "@/components/catalog/page-parts";
 import { getDeliveryRules, getPost, getSettings } from "@/lib/api";
+import { LEGAL_NAME } from "@/lib/company";
 import { deliveryZones, emirateList, type DeliveryRules } from "@/lib/delivery";
 import { formatPrice } from "@/lib/price";
 
@@ -25,7 +26,9 @@ export async function generateMetadata({ params }: PageProps<"/[page]">): Promis
   // an SEO title that already ends with the brand ("Privacy Policy · Zeronix Tech") must not get the template's brand again
   const { brand } = await getSettings();
   const own = p.seo.title;
-  return { title: own ? (own.includes(brand.name) ? { absolute: own } : own) : p.title, description: p.seo.description || p.excerpt, alternates: { canonical: p.path } };
+  // short policy titles ("Terms of Use") name the legal company instead of the shop: Google flags titles under 30 characters
+  const plain = p.title.length + brand.name.length + 3 < 30 ? { absolute: `${p.title} · ${LEGAL_NAME}` } : p.title;
+  return { title: own ? (own.includes(brand.name) ? { absolute: own } : own) : plain, description: p.seo.description || p.excerpt, alternates: { canonical: p.path } };
 }
 
 export default async function CompanyPage({ params }: PageProps<"/[page]">) {

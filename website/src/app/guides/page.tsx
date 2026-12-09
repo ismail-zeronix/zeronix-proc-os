@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { BlogHub, pageHref } from "@/components/blog/blog-hub";
 import { pageOf } from "@/components/blog/term-page";
 import { getNav, getPosts } from "@/lib/api";
+import { pagedDescription } from "@/lib/seo";
 
 const TITLE = "Buying guides for business IT in the UAE";
 const LEAD = "Which laptop, desktop, workstation or server fits each industry and role: what matters, which UAE models fit, and how they compare.";
@@ -11,7 +12,7 @@ const LEAD = "Which laptop, desktop, workstation or server fits each industry an
 export async function generateMetadata({ searchParams }: PageProps<"/guides">): Promise<Metadata> {
   const sp = await searchParams;
   const page = typeof sp.industry === "string" ? 1 : pageOf(sp);
-  return { title: page > 1 ? `${TITLE}, page ${page}` : TITLE, description: LEAD, alternates: { canonical: pageHref("/guides", page) } };
+  return { title: page > 1 ? `${TITLE}, page ${page}` : TITLE, description: page > 1 ? pagedDescription(LEAD, page) : LEAD, alternates: { canonical: pageHref("/guides", page) } };
 }
 
 /** The buying guides: the blog's "Buying guides" category, at its own long-standing address. */

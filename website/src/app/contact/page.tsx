@@ -14,7 +14,7 @@ import Link from "next/link";
 export const revalidate = 600;
 
 export const metadata: Metadata = {
-  title: "Contact us",
+  title: "Contact us: IT supplier in Bur Dubai",
   description: "Call, WhatsApp or email the Zeronix Tech sales team, or send us your requirement. Business IT for UAE companies with B2B pricing and VAT invoices.",
   alternates: { canonical: "/contact" },
 };

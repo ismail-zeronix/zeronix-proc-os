@@ -84,11 +84,11 @@ export function ProductGallery({ images, name }: { images: GalleryImage[]; name:
               <button
                 type="button"
                 onClick={() => setI(k)}
-                aria-label={`Picture ${k + 1}`}
                 aria-current={k === i}
                 className={cn("relative block size-13 overflow-hidden rounded-inner border-2 bg-panel sm:size-18", k === i ? "border-brand-900" : "border-line/70 hover:border-brand-700")}
               >
-                <Image src={img.src} alt="" fill sizes="72px" className="object-contain p-1" />
+                {/* the picture names the button (and search crawlers count pictures without a description) */}
+                <Image src={img.src} alt={`${img.alt || name}, picture ${k + 1}`} fill sizes="72px" className="object-contain p-1" />
               </button>
             </li>
           ))}

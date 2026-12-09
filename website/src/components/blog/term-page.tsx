@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 import { getPosts } from "@/lib/api";
 import { OLD_BLOG_CATEGORIES, type BlogTermKind } from "@/lib/blog-redirects";
-import { fitTitle } from "@/lib/seo";
+import { fitTitle, pagedDescription } from "@/lib/seo";
 import { BlogHub, pageHref } from "./blog-hub";
 
 /**
@@ -30,13 +30,14 @@ async function load(kind: BlogTermKind, slug: string, page: number) {
 export async function termMetadata(kind: BlogTermKind, slug: string, page: number): Promise<Metadata> {
   const { term } = await load(kind, slug, page);
   const title = page > 1 ? `${term.title}, page ${page}` : term.title;
+  const description = page > 1 ? pagedDescription(term.description, page) : term.description;
   return {
     title: fitTitle(title),
-    description: term.description,
+    description,
     alternates: { canonical: pageHref(term.href, page) },
     // left out when indexable, so the layout's robots (max-image-preview etc.) apply; `robots: undefined` would clear it
     ...(term.indexable ? {} : { robots: { index: false, follow: true } }),
-    openGraph: { title, description: term.description, url: pageHref(term.href, page), type: "website" },
+    openGraph: { title, description, url: pageHref(term.href, page), type: "website" },
   };
 }
 

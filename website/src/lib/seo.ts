@@ -15,6 +15,15 @@ const TITLE_SUFFIX = 3 + "Zeronix Tech".length;
  */
 export const fitTitle = (title: string): string | { absolute: string } => (title.length + TITLE_SUFFIX > 60 ? { absolute: title } : title);
 
+/**
+ * "Page 2: …" in front of a list's description, kept within 160 characters at a whole word, so numbered pages never
+ * share page 1's description (the 2026-12-09 site check found 21 such pairs).
+ */
+export function pagedDescription(description: string, page: number): string {
+  const text = `Page ${page}: ${description}`;
+  return text.length <= 160 ? text : `${text.slice(0, 159).replace(/[\s,;:.-]+\S*$/, "")}…`;
+}
+
 /** The company's profiles from Website › Settings (schema.org sameAs). */
 export const profileLinks = (brand: SiteBrand) => (brand.profiles ?? "").split(/\s+/).filter((u) => /^https:\/\/\S+$/.test(u));
 
@@ -29,8 +38,13 @@ export const AI_CRAWLERS = {
   user: ["ChatGPT-User", "Claude-User", "Perplexity-User", "MistralAI-User", "Meta-ExternalFetcher"],
 };
 
-/** Pages with no value in search: carts, accounts, internal search results, the hidden style guide, Markdown copies (agents reach those by Accept header or .md). */
-export const PRIVATE_PATHS = ["/api/", "/cart", "/checkout", "/account", "/search", "/brand$", "/md/"];
+/**
+ * Pages with no value in search: carts, accounts, internal search results, the hidden style guide, Markdown copies
+ * (agents reach those by Accept header or .md). Also the pre-filled quote form and the filter views of /wholesale and
+ * /guides: every one has the plain page as its canonical, yet the 2026-12-09 site check spent 250 of its 600 pages on
+ * them (one /quote?product=… per product), crawl time Google would rather spend on products. The plain pages stay open.
+ */
+export const PRIVATE_PATHS = ["/api/", "/cart", "/checkout", "/account", "/search", "/brand$", "/md/", "/quote?", "/wholesale?", "/guides?industry="];
 
 const DAYS: Record<string, string> = { Mo: "Mon", Tu: "Tue", We: "Wed", Th: "Thu", Fr: "Fri", Sa: "Sat", Su: "Sun" };
 
@@ -95,3 +109,6 @@ export function siteJsonLd(brand: SiteBrand) {
   };
   return { "@context": "https://schema.org", "@graph": [org, site] };
 }
+
+/** "/compare/a-vs-b" for any order of the same products: the slugs sorted, so A vs B and B vs A share one canonical. */
+export const canonicalPair = (slugs: string[]): string => `/compare/${[...slugs].sort().join("-vs-")}`;
