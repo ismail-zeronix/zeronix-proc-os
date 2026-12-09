@@ -19,6 +19,7 @@ import { pickTrending } from "./blog-trending";
 import { slugify } from "./markdown";
 import { getBlogSettings, getBrand } from "./settings";
 import { MARKER, postPath, readingMinutes, tocOf } from "./post-parse";
+import { modelLeads } from "./same-model";
 import { viewsByPath } from "./analytics";
 import { imageRef, productCards, publicCompare } from "./site-catalog";
 import type { SiteImage } from "./types";
@@ -329,7 +330,7 @@ export async function publicSitemap(): Promise<SiteSitemapResponse> {
     siteDb.select({ slug: I.slug, at: I.updatedAt }).from(I).where(eq(I.status, "published")),
     siteDb.select({ id: Cat.id, slug: Cat.slug, parentId: Cat.parentId, at: Cat.createdAt }).from(Cat).where(eq(Cat.status, "published")),
     siteDb
-      .select({ slug: Prod.slug, cat: Cat.slug, catId: Prod.categoryId, brandId: Prod.brandId, at: Prod.updatedAt, images: Prod.images })
+      .select({ id: Prod.id, name: Prod.name, slug: Prod.slug, cat: Cat.slug, catId: Prod.categoryId, brandId: Prod.brandId, at: Prod.updatedAt, images: Prod.images })
       .from(Prod)
       .innerJoin(Cat, and(eq(Cat.id, Prod.categoryId), eq(Cat.status, "published")))
       .where(eq(Prod.status, "published")),
@@ -357,6 +358,8 @@ export async function publicSitemap(): Promise<SiteSitemapResponse> {
   for (const c of cats) if (c.parentId && stocked.has(c.id)) stocked.add(c.parentId);
   const branded = new Set(prods.map((p) => p.brandId));
   const noindex = (empty: boolean) => (empty ? { noindex: true as const } : {});
+  // a second part number of the same model points its canonical at the first one, so only the first is offered
+  const leads = modelLeads(prods.map((p) => ({ id: p.id, categoryId: p.catId, name: p.name })));
   // blog landing pages: each one with posts is a page (so it is never a 404), in search only when indexable
   const facets = blogFacets(posts, brands);
   const termAt = (href: string) => {
@@ -378,7 +381,7 @@ export async function publicSitemap(): Promise<SiteSitemapResponse> {
       { path: "/contact", updatedAt: iso(everything) },
       ...ind.map((x) => ({ path: `/industries/${x.slug}`, updatedAt: iso(x.at) })),
       ...cats.map((x) => ({ path: `/products/${x.slug}`, updatedAt: iso(latest(prods.filter((p) => p.catId === x.id).map((p) => p.at), x.at)), ...noindex(!stocked.has(x.id)) })),
-      ...prods.map((x) => ({ path: `/products/${x.cat}/${x.slug}`, updatedAt: iso(x.at), images: pics(x.images as SiteImage[]) })),
+      ...prods.map((x) => ({ path: `/products/${x.cat}/${x.slug}`, updatedAt: iso(x.at), images: pics(x.images as SiteImage[]), ...noindex(leads.get(x.id) !== x.id) })),
       ...brands.map((x) => ({ path: `/brands/${x.slug}`, updatedAt: iso(latest(prods.filter((p) => p.brandId === x.id).map((p) => p.at), everything)), ...noindex(!branded.has(x.id)) })),
       ...posts.map((p) => ({ path: postPath(p.type, p.slug), updatedAt: iso(postAt(p)), images: pics(p.cover ? [p.cover as SiteImage] : []) })),
       ...authors.map((a) => ({ path: `/blog/author/${a}`, updatedAt: iso(latest(posts.filter((p) => p.authorSlug === a).map(postAt), everything)) })),

@@ -261,3 +261,43 @@ Sources: the Website app's data as copied from production on 6 December (Search 
 3. Keep adding exact-model products with part numbers.
 4. Links and reviews: partner listings, UAE directories, 10 or more Google reviews.
 5. One main page per video-conferencing search; link the others to it.
+
+## 9. Site check and content plan, 9 December 2026
+
+Source: Website › SEO on production, read 9 December.
+
+**Fixed in code (commit b8fc691, not yet deployed)**
+- Pictures with no useful alt text: gallery thumbnails, buy box, category menu, "Shop the range" cards, sister-brand logos.
+- Page 2, 3 and later of categories, blog, guides and topic pages repeated page 1's description. They now start "Page N:".
+- "A vs B" and "B vs A" were two addresses for one comparison. Both now point to one canonical address, and product pages link to it.
+- Compare titles over 60 characters are cut at a word. Short page titles (Contact, Cookies, short CMS pages) are filled out.
+- robots.txt keeps crawlers off pre-filled quote forms (`/quote?`), wholesale filters and guide industry filters.
+- Phone speed: the 5.3 s blocking time on /products/laptops did not repeat (0.24–0.38 s in five runs). Pages are about 60–80 KB compressed. No change needed.
+
+**Not code: owner steps**
+1. 13 published categories are empty: servers, the video-conferencing kinds, gaming. "enterprise rack server" already sits at position 6.3, so put products in **Servers** first.
+2. 130 pages are not known to Google. Use Search Console › URL inspection › Request indexing on the top 20 product and category pages. The new internal links will do the rest.
+3. Backlink spam score is 62. Do not buy links. Get partner listings (Lenovo, HP, Dell partner locators) and UAE directories instead.
+4. The Google Business Profile check has never run. Press it in SEO › Site check.
+5. AI answers named us in 2 of 7 ChatGPT checks. The ChatGPT product feed (docs/feeds/CHATGPT-PRODUCT-FEED.md, still off) and the guides below help here.
+6. Rankings need one live run after the parser fix (Check rankings now, or wait for Monday).
+
+**Content plan: next 6 weeks, in order**
+
+Rule: write where we already rank 4–10 or where a buyer is close to ordering. No more "AV product + emirate" pages.
+
+| # | Page | Search it targets | Why now | Kind |
+|---|---|---|---|---|
+| 1 | Servers category + 6–10 real rack and tower servers | enterprise rack server, dell poweredge uae, hp proliant dubai | Position 6.3 with an empty category | Products |
+| 2 | Refresh **server-for-small-business-uae** | small business server uae | Link it to the filled category; add a "tower vs rack vs NAS" table and prices in AED | Refresh |
+| 3 | New: **Mobile workstation laptops in the UAE** | workstation laptop uae, mobile workstation dubai | The workstation cluster sits at 4.7–5.2 with no one page for it | New guide |
+| 4 | Refresh **laptops-for-engineers-uae** and **laptops-workstations-for-architects-uae** | laptop for autocad / revit / solidworks uae | Same cluster. Name the ISV certifications and link both to page 3 | Refresh |
+| 5 | Make **/quote** answer "business laptop quote" (H1, short text, what we need from you, reply time) | business laptop quote, laptop quotation dubai | Position 8, closest search to a sale | Page copy |
+| 6 | HP model pages: full spec table, part numbers, "compare with" link | HP EliteBook / ProBook model searches | Model pages sit around 7.5; exact-model pages bring the clicks we get | Product copy |
+| 7 | New: **Laptop wholesale in the UAE: MOQ, pricing, export** | laptop wholesale uae, laptops in bulk dubai | 99 keyword ideas in this group. Link from /wholesale and buying-laptops-in-bulk-uae | New guide |
+| 8 | Refresh **laptops-for-schools-uae** | school laptops uae, chromebook vs windows school | Term starts in January | Refresh |
+| 9 | One main video-conferencing page; link the emirate pages to it | video conferencing system uae | Stops our own pages competing (49 searches affected) | Merge |
+
+Each new or refreshed page: one H1 matching the search, a takeaways box, prices in AED with VAT stated, three or more links to real products, and a link to /quote.
+
+The 25 keywords in `content/keywords.csv` stay as planned. Add rows for pages 3, 5 and 7 above when they are written.
