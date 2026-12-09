@@ -19,6 +19,7 @@ import {
   type SiteSpecGroup,
 } from "./contract";
 import { postPath } from "./post-parse";
+import { modelKey, rankRelated, twinNote } from "./same-model";
 import { getStore } from "./store";
 import { deliveryZones, highestDeliveryFee } from "./store-core";
 import type { SiteImage, SiteSpecTemplate } from "./types";
@@ -279,7 +280,15 @@ export async function publicProduct(slug: string): Promise<SiteProductPage | nul
     .innerJoin(I, and(eq(I.id, siteSchema.siteProductLinks.industryId), eq(I.status, "published")))
     .where(eq(siteSchema.siteProductLinks.productId, row.id))
     .orderBy(asc(siteSchema.siteProductLinks.rank));
-  const [related, guides, store] = await Promise.all([products(and(eq(P.categoryId, row.categoryId!), ne(P.id, row.id)), 10).then((r) => r.map(toSummary)), guidesPicking([row.id]), getStore()]);
+  const [others, guides, store] = await Promise.all([products(and(eq(P.categoryId, row.categoryId!), ne(P.id, row.id)), 500), guidesPicking([row.id]), getStore()]);
+  // the same model under other part numbers: listed here, the oldest page is the canonical one (lib/website/same-model.ts)
+  const key = modelKey(row.categoryId, row.name ?? "");
+  const twins = others.filter((o) => modelKey(row.categoryId, o.name ?? "") === key).sort((a, b) => a.id - b.id);
+  const mySpecs = (row.specs ?? {}) as Record<string, string>;
+  const related = rankRelated(
+    others.filter((o) => !twins.includes(o)),
+    row,
+  ).map(toSummary);
   return {
     contract: CONTRACT_VERSION,
     ...toSummary(row),
@@ -297,6 +306,12 @@ export async function publicProduct(slug: string): Promise<SiteProductPage | nul
     faq: row.faq,
     bestFor,
     related,
+    ...(twins.length
+      ? {
+          sameModel: twins.map((t) => ({ slug: t.slug!, mpn: t.mpn ?? "", note: twinNote(mySpecs, (t.specs ?? {}) as Record<string, string>), price: t.priceMode === "public" ? (t.listPrice as string | null) : null })),
+          ...(twins[0].id < row.id ? { canonicalSlug: twins[0].slug! } : {}),
+        }
+      : {}),
     seo: { title: row.seo.title, description: row.seo.description },
     brandWarrantyNote: row.brandWarrantyNote ?? "",
     guides,

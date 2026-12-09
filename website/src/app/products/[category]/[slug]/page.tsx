@@ -16,6 +16,7 @@ import { getProduct, getSettings } from "@/lib/api";
 import { buildBySlug } from "@/lib/gaming";
 import { SITE_URL } from "@/lib/defaults";
 import { canonicalPair } from "@/lib/seo";
+import { formatPrice } from "@/lib/price";
 import { aboutModel, productDescription, productFaq, productTitle, shortName } from "@/lib/product-copy";
 
 export const revalidate = 600;
@@ -60,7 +61,8 @@ export async function generateMetadata({ params }: PageProps<"/products/[categor
   return {
     title: { absolute: productTitle(p) },
     description: productDescription(p),
-    alternates: { canonical: `/products/${p.categorySlug}/${p.slug}` },
+    // another part number of the same model: that page is the one for search (the portal's lib/website/same-model.ts)
+    alternates: { canonical: `/products/${p.categorySlug}/${p.canonicalSlug ?? p.slug}` },
     // no picture yet: the site's share image, so a shared link still shows a card
     openGraph: { images: [p.image ? p.image.src : "/opengraph-image"] },
   };
@@ -121,6 +123,18 @@ export default async function ProductPage({ params }: PageProps<"/products/[cate
                 </a>
               )}
             </div>
+            {p.sameModel && p.sameModel.length > 0 && (
+              <p className="-mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-ink sm:text-sm">
+                <span>Also sold as</span>
+                {p.sameModel.map((t) => (
+                  <Link key={t.slug} href={`/products/${p.categorySlug}/${t.slug}`} className="rounded-full border border-line bg-panel px-2.5 py-0.5 text-ink tabular-nums hover:border-brand-700/40">
+                    <span className="font-semibold">{t.mpn || "Other version"}</span>
+                    {t.note && <span className="text-muted-ink"> · {t.note}</span>}
+                    {t.price && <span className="text-muted-ink"> · {formatPrice(t.price, p.currency)}</span>}
+                  </Link>
+                ))}
+              </p>
+            )}
             {p.keySpecs.length > 0 && p.highlights.length > 0 && (
               <ul className="flex flex-wrap gap-1.5 sm:gap-2">
                 {p.keySpecs.map((s) => (

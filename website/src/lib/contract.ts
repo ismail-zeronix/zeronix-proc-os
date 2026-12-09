@@ -204,6 +204,10 @@ export interface SiteProductPage extends SiteProductSummary {
   guides?: SitePostLink[];
   /** Delivery and returns from Website › Settings › Store, for the page and the Offer's shipping and return policy. */
   store?: SiteStoreTerms;
+  /** The same model under other part numbers (same name, same category): part number, what differs, price. */
+  sameModel?: { slug: string; mpn: string; note: string; price: string | null }[];
+  /** Set when another part number's page is this model's canonical page (lib/website/same-model.ts). */
+  canonicalSlug?: string;
 }
 
 /** A link to a guide or article. */
