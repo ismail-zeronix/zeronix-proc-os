@@ -487,3 +487,50 @@ export interface SiteMerchantFeedResponse {
   enabled: boolean;
   items: SiteMerchantItem[];
 }
+
+/**
+ * ChatGPT product feed (/feeds/openai/products.jsonl and .csv): rows already in OpenAI's Stable schema, with absolute
+ * links, filtered and checked by the portal (Website › Settings › ChatGPT product feed). Search on, ads and checkout off.
+ */
+export interface SiteOpenAIRecord {
+  item_id: string;
+  title: string;
+  description: string;
+  url: string;
+  brand: string;
+  seller_name: string;
+  seller_url: string;
+  image_url: string;
+  additional_image_urls?: string[];
+  /** "8689.00 AED", incl. 5% VAT. */
+  price: string;
+  availability: "in_stock" | "out_of_stock" | "pre_order" | "backorder" | "unknown";
+  target_countries: string[];
+  store_country: string;
+  condition: "new";
+  product_category?: string;
+  mpn?: string;
+  gtin?: string;
+  color?: string;
+  weight?: string;
+  item_weight_unit?: "g" | "kg" | "oz" | "lb";
+  shipping_price?: string;
+  accepts_returns?: boolean;
+  return_deadline_in_days?: number;
+  return_policy?: string;
+  is_eligible_search: boolean;
+  is_ads_eligible: false;
+  is_eligible_checkout: false;
+}
+
+export interface SiteOpenAIFeedResponse {
+  contract: number;
+  /** Switched off in the portal: the site answers 404. */
+  enabled: boolean;
+  /** False while OpenAI has not confirmed the store's country and currency: the site marks the feed development-only. */
+  ready: boolean;
+  status: string;
+  /** Newest change to a product in the feed (ISO), for Last-Modified. */
+  updatedAt: string | null;
+  records: SiteOpenAIRecord[];
+}

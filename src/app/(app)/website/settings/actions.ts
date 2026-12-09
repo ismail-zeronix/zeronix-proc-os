@@ -15,6 +15,8 @@ import { dubaiDay } from "@/lib/website/traffic";
 import { parseInput } from "@/lib/user-error";
 import { checkMerchantFeed, saveMerchant } from "@/lib/website/merchant";
 import { GOOGLE_CATEGORIES, type MerchantSettings } from "@/lib/website/merchant-core";
+import { checkOpenAIFeed, portalOpenAIFeed, saveOpenAIFeedSettings } from "@/lib/website/openai-feed";
+import { toJsonl, type OpenAIFeedSettings } from "@/lib/website/openai-feed-core";
 
 const text = (max: number) => z.string().trim().max(max);
 
@@ -156,6 +158,57 @@ export async function regenerateMerchantAction(): Promise<Result<{ siteRefreshed
     const check = await checkMerchantFeed(me.id);
     revalidatePath("/website/settings", "layout");
     return { siteRefreshed, included: check.included, skipped: check.skipped.length, warnings: check.warnings.length };
+  });
+}
+
+// ---------- ChatGPT product feed (owner 2026-12-09) ----------
+
+const country = z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, "Use a two-letter country code, e.g. AE");
+const openaiSchema = z.object({
+  enabled: z.boolean(),
+  sellerName: text(70).min(2, "Enter the seller name"),
+  storeCountry: country,
+  targetCountries: z.array(country).min(1, "Pick at least one country you sell to").max(10),
+  currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, "Use a three-letter currency code, e.g. AED"),
+  marketConfirmed: z.boolean(),
+  searchEligible: z.boolean(),
+  shipsSoon: z.enum(["backorder", "exclude"]),
+  onOrder: z.enum(["backorder", "exclude"]),
+  stockFreshDays: z.number().int().min(0).max(365, "Use at most 365 days"),
+  staleStock: z.enum(["unknown", "exclude"]),
+  excluded: z.array(text(120)).max(2000),
+});
+
+/** What goes into /feeds/openai/products.*. Admins only; the site's copy refreshes straight away. */
+export async function saveOpenAIFeedAction(input: OpenAIFeedSettings): Promise<Result<{ siteRefreshed: boolean }>> {
+  return attempt(async () => {
+    const me = await assertApp("website");
+    if (me.role !== "admin") throw new Problem("Only an admin can change the ChatGPT product feed settings.");
+    const v = parseInput(openaiSchema, { ...input, excluded: input.excluded.map((x) => x.trim()).filter(Boolean) });
+    await saveOpenAIFeedSettings({ ...v, targetCountries: [...new Set(v.targetCountries)] }, me.id);
+    revalidatePath("/website/settings", "layout");
+    return { siteRefreshed: await revalidateSite(["openai-feed"]) };
+  });
+}
+
+/** Refreshes the site's copy of the feed now and checks every row, picture files included. */
+export async function validateOpenAIFeedAction(): Promise<Result<{ siteRefreshed: boolean; included: number; errors: number; warnings: number }>> {
+  return attempt(async () => {
+    const me = await assertApp("website");
+    const siteRefreshed = await revalidateSite(["openai-feed"]);
+    const check = await checkOpenAIFeed(me.id);
+    revalidatePath("/website/settings", "layout");
+    const run = check.runs[0];
+    return { siteRefreshed, included: check.summary.included, errors: run.errors, warnings: run.warnings };
+  });
+}
+
+/** The first rows exactly as the JSONL file has them, for Preview. */
+export async function previewOpenAIFeedAction(): Promise<Result<{ text: string; total: number }>> {
+  return attempt(async () => {
+    await assertApp("website");
+    const records = await portalOpenAIFeed();
+    return { text: toJsonl(records.slice(0, 5)), total: records.length };
   });
 }
 
