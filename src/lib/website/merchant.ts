@@ -36,8 +36,11 @@ export async function saveMerchant(value: MerchantSettings, userId: number) {
   await writeSetting("merchant", value, userId);
 }
 
-/** Published products in published categories, with what the feed needs. */
-async function merchantRows(): Promise<MerchantRow[]> {
+/**
+ * Published products in published categories, with what the feeds need: the one product source of every channel
+ * (Google here, ChatGPT in openai-feed.ts). uaeAvailable and updatedAt are only used by the ChatGPT feed.
+ */
+export async function merchantRows(): Promise<(MerchantRow & { uaeAvailable: boolean; updatedAt: Date })[]> {
   const P = S.siteProducts;
   const C = S.siteCategories;
   const B = S.siteBrands;
@@ -59,6 +62,8 @@ async function merchantRows(): Promise<MerchantRow[]> {
       category: C.name,
       categorySlug: C.slug,
       template: C.specTemplate,
+      uaeAvailable: P.uaeAvailable,
+      updatedAt: P.updatedAt,
     })
     .from(P)
     .innerJoin(C, eq(C.id, P.categoryId))

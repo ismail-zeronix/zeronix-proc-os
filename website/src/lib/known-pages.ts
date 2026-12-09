@@ -31,6 +31,7 @@ export const TOP_ROUTES = new Set([
   "cookies",
   "export",
   "feed",
+  "feeds",
   "fonts",
   "gaming",
   "guides",

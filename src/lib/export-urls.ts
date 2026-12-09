@@ -9,6 +9,7 @@ const ALLOWED: readonly RegExp[] = [
   /^\/api\/quotes\/\d+\/pdf$/,
   /^\/api\/projects\/proposals\/\d+\/pdf(\?[\w=&%.+~-]*)?$/,
   /^\/api\/export(\?[\w=&%.,+~-]*)?$/,
+  /^\/api\/website\/openai-feed\?format=(jsonl|csv|report)$/,
 ];
 
 /** Only our own download addresses: the worker opens this as the person who asked, so it must never be anything else. */

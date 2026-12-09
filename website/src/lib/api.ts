@@ -18,6 +18,7 @@ import {
   type SiteSettingsResponse,
   type SiteLlmsResponse,
   type SiteMerchantFeedResponse,
+  type SiteOpenAIFeedResponse,
   type SiteSitemapResponse,
   type SiteWholesaleResponse,
 } from "./contract";
@@ -122,6 +123,15 @@ export const getLlms = () => get<SiteLlmsResponse>("/llms", ["posts", "catalog"]
  */
 export async function getMerchantFeed(): Promise<SiteMerchantFeedResponse | null> {
   const got = await fetchPortal<SiteMerchantFeedResponse>("/merchant-feed", ["merchant", "catalog", "settings"]);
+  return got.ok ? got.data : null;
+}
+
+/**
+ * The ChatGPT product feed rows (/feeds/openai/products.jsonl and .csv). No fallback, like the Google feed: while the
+ * portal is away the routes answer 503, and a failed background refresh keeps serving the last good copy from the cache.
+ */
+export async function getOpenAIFeed(): Promise<SiteOpenAIFeedResponse | null> {
+  const got = await fetchPortal<SiteOpenAIFeedResponse>("/openai-feed", ["openai-feed", "catalog", "settings"]);
   return got.ok ? got.data : null;
 }
 
