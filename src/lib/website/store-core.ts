@@ -287,7 +287,7 @@ export const checkoutSchema = z
   })
   .refine((v) => v.delivery !== "export" || (v.address.country && !NO_EXPORT.includes(v.address.country)), { message: "We cannot take an online order for that country. Please contact us.", path: ["address"] })
   .refine((v) => v.delivery !== "export" || v.address.area.length >= 2, { message: "Please enter your city", path: ["address"] })
-  .refine((v) => v.delivery !== "delivery" || (v.address.emirate && v.address.area.length >= 2 && v.address.street.length >= 3), { message: "Please fill in the delivery address", path: ["address"] });
+  .refine((v) => v.delivery !== "delivery" || (v.address.emirate && `${v.address.area} ${v.address.street}`.trim().length >= 3), { message: "Please fill in the delivery address", path: ["address"] });
 export type CheckoutInput = z.infer<typeof checkoutSchema>;
 
 /** "WEB-00012". */
