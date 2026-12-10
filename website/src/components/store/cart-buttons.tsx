@@ -5,8 +5,9 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { cart, useCart, type CartItem } from "@/lib/cart";
 import { cn } from "@/lib/utils";
+import { announceAdded } from "./added-to-cart";
 
-/** "Add to cart" on product cards (icon) and pages (with a label); shows a tick for a moment after adding. */
+/** "Add to cart" on product cards (icon) and pages (with a label); shows a tick for a moment and the "Added to your cart" card. */
 export function AddToCart({ item, qty = 1, label = false, className }: { item: Omit<CartItem, "qty">; qty?: number; label?: boolean; className?: string }) {
   const inCart = useCart().some((i) => i.slug === item.slug);
   const [added, setAdded] = useState(false);
@@ -23,6 +24,7 @@ export function AddToCart({ item, qty = 1, label = false, className }: { item: O
       onClick={() => {
         cart.add(item, qty);
         setAdded(true);
+        announceAdded(item, qty);
       }}
       data-track="add-to-cart"
       className={cn(

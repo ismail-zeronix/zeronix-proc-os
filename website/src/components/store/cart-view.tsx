@@ -1,13 +1,13 @@
 "use client";
 
-import { Minus, Plus, ShoppingCart, Trash2 } from "lucide-react";
+import { MessageCircle, Minus, Plus, ShoppingCart, Trash2 } from "lucide-react";
 import { SafeImage as Image } from "@/components/brand/safe-image";
 import Link from "next/link";
 import { Action } from "@/components/brand/action";
 import { cart, cartTotal, useCart } from "@/lib/cart";
 import { deliveryFee, deliveryZones, freeDeliveryProgress, type DeliveryRules } from "@/lib/delivery";
 import { useStoreInfo } from "@/lib/store-info";
-import { FreeDeliveryBar, priceText, Totals, TrustNotes } from "./fields";
+import { aed, FreeDeliveryBar, priceText, Totals, TrustNotes } from "./fields";
 
 /** Quantity stepper used by the cart and the product buy box. */
 export function QtyStepper({ value, onChange, label }: { value: number; onChange: (n: number) => void; label: string }) {
@@ -37,7 +37,8 @@ function cartDelivery(rules: DeliveryRules | undefined, goods: number): number |
   return fees.size === 1 ? [...fees][0] : undefined;
 }
 
-export function CartView() {
+/** The cart; `whatsapp` (the brand number) adds "Order on WhatsApp" with the cart written out. */
+export function CartView({ whatsapp = "" }: { whatsapp?: string }) {
   const items = useCart();
   const store = useStoreInfo();
   if (!items.length) {
@@ -59,6 +60,7 @@ export function CartView() {
   const count = items.reduce((n, i) => n + i.qty, 0);
   const rules = store?.delivery;
   const progress = freeDeliveryProgress(rules, total);
+  const wa = whatsapp.replace(/\D/g, "");
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <ul className="grid gap-2.5">
@@ -88,9 +90,23 @@ export function CartView() {
         </h2>
         {progress && <FreeDeliveryBar {...progress} />}
         <Totals goods={total} delivery={cartDelivery(rules, total)} note="Final prices are confirmed at checkout." />
-        <Action href="/checkout" className="justify-center">
-          Checkout
-        </Action>
+        <div className="grid gap-1.5">
+          <Action href="/checkout" className="justify-center">
+            Checkout
+          </Action>
+          <p className="text-center text-xs text-muted-ink">No account needed · takes a minute</p>
+        </div>
+        {wa && (
+          <a
+            href={`https://wa.me/${wa}?text=${encodeURIComponent(`Hi Zeronix, I would like to order:\n${items.map((i) => `${i.qty} x ${i.name}`).join("\n")}\nTotal ${aed(total)}`)}`}
+            target="_blank"
+            rel="noreferrer"
+            data-track="cart-whatsapp"
+            className="inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-line text-sm font-semibold text-ink transition-colors hover:border-brand-700 hover:bg-surface"
+          >
+            <MessageCircle className="size-4 text-[#1a9e4b]" /> Order on WhatsApp
+          </a>
+        )}
         <Link href="/quote" className="text-center text-xs font-semibold text-brand-800 hover:text-brand-950">
           Buying 10 or more? Get a B2B quote
         </Link>

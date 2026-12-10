@@ -11,6 +11,7 @@ import { SmoothAnchors } from "@/components/layout/smooth-anchors";
 import { CONSENT_DEFAULT_SCRIPT } from "@/lib/consent";
 import { SwRegister } from "@/components/layout/sw-register";
 import { SessionWatch } from "@/components/store/session-watch";
+import { AddedToCart } from "@/components/store/added-to-cart";
 import { getNav, getSettings } from "@/lib/api";
 import { SITE_URL } from "@/lib/defaults";
 import { flags } from "@/lib/flags";
@@ -95,6 +96,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         <BottomBar />
         <SwRegister />
         <SessionWatch />
+        <AddedToCart />
         <JsonLd data={siteJsonLd(brand)} />
         <Tracker />
         <SmoothAnchors />

@@ -77,14 +77,15 @@ type Form = {
 };
 
 /**
- * One-page checkout. No guest orders (2026-12-09): a shopper who is not signed in first gives email and mobile and
- * enters the emailed code (email-code.tsx), with the order still beside it. Then three numbered steps: contact (company
- * and TRN optional), delivery (a saved address in one tap, a new one, collection, or outside the UAE) and how to pay.
+ * One-page checkout, kept short (owner 2026-12-10: the emailed code before ordering cost orders). No account needed:
+ * name, mobile and email, then delivery (emirate and one address line, a saved address in one tap, collection, or
+ * outside the UAE) and how to pay. Company/TRN and notes stay behind a link until wanted. Signing in is optional
+ * ("Sign in" opens the emailed-code step in place, email-code.tsx) and fills in saved details. The email and mobile go
+ * to the cart the moment they are valid, so sales can call a shopper who stops (Website › Abandoned carts).
  * Outside the UAE: no VAT, no delivery charge, handed to the buyer's cargo agent in Dubai, paid after they inspect it.
- * The country, the phone code and that choice start from where the shopper is (lib/locate.ts). A sign-in that ends
- * while they type brings the code step back, and what they typed stays. Every field is checked with the site's rules (lib/validate.ts) and
- * says what is wrong right under it. Placing the order shows the "placing your order" screen for a moment before the
- * thank-you page. Signed-in customers start filled in.
+ * The country, the phone code and that choice start from where the shopper is (lib/locate.ts). Every field is checked
+ * with the site's rules (lib/validate.ts) and says what is wrong right under it. On phones a bar at the bottom keeps
+ * the total and "Place order" in reach. Placing the order shows the "placing your order" screen for a moment.
  */
 export function CheckoutForm({ whatsapp = "" }: { whatsapp?: string }) {
   const router = useRouter();
@@ -102,6 +103,10 @@ export function CheckoutForm({ whatsapp = "" }: { whatsapp?: string }) {
   const [sending, setSending] = useState(false);
   const [book, setBook] = useState<Saved[]>([]);
   const [picked, setPicked] = useState<string>("new");
+  /** The optional sign-in step is open (it takes the form's place until done or closed). */
+  const [signingIn, setSigningIn] = useState(false);
+  const [showBiz, setShowBiz] = useState(false);
+  const [showNotes, setShowNotes] = useState(false);
   const offer = useOffer();
   const typedEmail = useRef("");
   const typed = useRef(f);
@@ -115,7 +120,8 @@ export function CheckoutForm({ whatsapp = "" }: { whatsapp?: string }) {
   const delivery: Delivery = f.delivery || (book.length || !located || located.code === UAE.code || phone.startsWith("+971") ? "delivery" : "export");
   const abroad = delivery === "export";
   const country = f.country || (located && located.code !== UAE.code ? located.code : "");
-  const gated = !signedIn && store?.signIn !== false;
+  const canSignIn = !signedIn && store?.signIn !== false;
+  const gated = canSignIn && signingIn;
   const usingSaved = book.length > 0 && picked !== "new";
   /** The rules for the fields on screen now (the address only for a delivery). */
   const fieldRules = (): Partial<Record<keyof Form, Rule>> => ({
@@ -132,7 +138,7 @@ export function CheckoutForm({ whatsapp = "" }: { whatsapp?: string }) {
           agentAddress: rules.text("the agent's address", 0, 300),
         }
       : { trn: rules.trn }),
-    ...(delivery === "delivery" ? { area: rules.text("the area", 2, 120), street: rules.text("the building and street", 3, 200) } : {}),
+    ...(delivery === "delivery" && !usingSaved ? { street: rules.text("the address (area and building)", 3, 200) } : {}),
     notes: rules.text("the notes", 0, 1000),
   });
   /** A field's message, worked out again as it is typed (only once it has one) and when the cursor leaves it. */
@@ -193,18 +199,19 @@ export function CheckoutForm({ whatsapp = "" }: { whatsapp?: string }) {
         if (d && !now.area && !now.street) setPicked(d.id);
         if (had && !now.phone) setCode(had.country);
         setF((x) => {
-          const address = x.area || x.street ? {} : { emirate: d?.emirate || c.address?.emirate || x.emirate, area: d?.area || c.address?.area || "", street: d?.street || c.address?.street || "" };
+          // a saved address keeps its two parts; otherwise one address line
+          const address = x.area || x.street ? {} : d ? { emirate: d.emirate, area: d.area, street: d.street } : { emirate: c.address?.emirate || x.emirate, area: "", street: [c.address?.street, c.address?.area].filter(Boolean).join(", ") };
           return { ...x, ...address, name: x.name || c.name, email: c.email, phone: x.phone || (had?.national ?? ""), company: x.company || c.company, trn: x.trn || c.trn };
         });
       })
       .catch(() => setSignedIn(null));
   }, []);
   useEffect(loadAccount, [loadAccount]);
-  // the sign-in ran out while the page was open: the code step, in place
+  // the sign-in ran out while the page was open: they can still order as they are, with what they typed
   useEffect(() => {
     const out = () => {
       setSignedIn(null);
-      setError("Your sign-in has ended. Please sign in again: what you typed is kept.");
+      setError("You were signed out. You can still place your order: please check your email address.");
     };
     window.addEventListener(SIGNED_OUT, out);
     return () => window.removeEventListener(SIGNED_OUT, out);
@@ -268,12 +275,13 @@ export function CheckoutForm({ whatsapp = "" }: { whatsapp?: string }) {
     const data = await res?.json().catch(() => ({}));
     if (!res?.ok) {
       setSending(false);
-      // the sign-in ended meanwhile: the code step comes back, and the form after it as it was
+      // an older portal still asking for a sign-in: the code step opens, and the form after it as it was
       if (res?.status === 401) {
         setSignedIn(null);
+        setSigningIn(true);
         void checkSession();
         window.scrollTo({ top: 0, behavior: "smooth" });
-        return setError("Your sign-in has ended. Please sign in again: what you typed is kept.");
+        return setError("Please sign in to place your order: what you typed is kept.");
       }
       // the reminder offer has ended or was used: it comes off, and the shopper sees the full total before trying again
       if (offer && res?.status === 409 && /offer/i.test(data?.error ?? "")) setOffer(null);
@@ -311,46 +319,17 @@ export function CheckoutForm({ whatsapp = "" }: { whatsapp?: string }) {
             </p>
           )}
           <EmailCode
-            title="Sign in or register to order"
-            intro="No password. We email you a 6-digit code, and you stay signed in on this device."
-            phone={{ country: phoneCountry, onCountry: setCode, value: f.phone, onChange: (v) => patch({ phone: v }) }}
+            title="Sign in"
+            intro="For your saved addresses and orders. No password: we email you a 6-digit code."
             email={f.email}
             onEmail={(v) => patch({ email: v })}
             onAsked={cartAsked}
-            onDone={() => (setError(""), loadAccount())}
-            help={
-              <p className="text-xs text-muted-ink">
-                No code? Check your spam folder
-                {wa && (
-                  <>
-                    , or{" "}
-                    <a href={`https://wa.me/${wa}?text=${encodeURIComponent(waOrder)}`} target="_blank" rel="noreferrer" className="font-semibold text-brand-800 hover:underline">
-                      order on WhatsApp
-                    </a>
-                  </>
-                )}
-                .
-              </p>
-            }
-          >
-            <label className="flex items-start gap-2 text-xs text-muted-ink">
-              <input
-                type="checkbox"
-                className="mt-0.5 size-4 shrink-0 accent-brand-900"
-                checked={noReminders}
-                onChange={(e) => {
-                  setNoReminders(e.target.checked);
-                  cartNoReminders(e.target.checked);
-                }}
-              />
-              <span>
-                We keep your cart for you and may contact you about this order. Tick here for no reminder emails.{" "}
-                <Link href="/privacy#shopping" target="_blank" className="font-semibold text-brand-800 hover:underline">
-                  Privacy
-                </Link>
-              </span>
-            </label>
-          </EmailCode>
+            onDone={() => (setError(""), setSigningIn(false), loadAccount())}
+            help={<p className="text-xs text-muted-ink">No code? Check your spam folder, or go back and order without signing in.</p>}
+          />
+          <button type="button" onClick={() => (setSigningIn(false), setError(""))} className="justify-self-start text-sm font-semibold text-brand-800 hover:text-brand-950">
+            ← Back to checkout, no account needed
+          </button>
         </section>
       ) : (
       <form id={FORM} ref={formRef} onSubmit={submit} noValidate className="grid gap-4">
@@ -361,6 +340,13 @@ export function CheckoutForm({ whatsapp = "" }: { whatsapp?: string }) {
             signedIn ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-surface px-2.5 py-1 text-xs font-medium text-brand-900">
                 <Check className="size-3.5" /> Signed in as {signedIn}
+              </span>
+            ) : canSignIn ? (
+              <span className="text-xs text-muted-ink">
+                No account needed ·{" "}
+                <button type="button" onClick={() => (setSigningIn(true), setError(""), window.scrollTo({ top: 0, behavior: "smooth" }))} className="font-semibold text-brand-800 hover:text-brand-950">
+                  Sign in
+                </button>
               </span>
             ) : null
           }
@@ -384,19 +370,27 @@ export function CheckoutForm({ whatsapp = "" }: { whatsapp?: string }) {
               />
               <ErrorText name="phone" error={errors.phone} />
             </div>
-            <Field label="Email" className="sm:col-span-2">
+            <Field label="Email" hint={signedIn || errors.email ? undefined : "For your order confirmation"} className="sm:col-span-2">
               <input name="email" type="email" inputMode="email" autoComplete="email" maxLength={200} className={input} value={f.email} disabled={Boolean(signedIn)} onChange={(e) => patch({ email: e.target.value })} onBlur={() => (blur("email")(), keepContact())} {...invalidProps("email", errors.email)} />
               <ErrorText name="email" error={errors.email} />
             </Field>
-            <Field label="Company (optional)">
-              <input name="company" autoComplete="organization" maxLength={160} className={input} value={f.company} onChange={(e) => patch({ company: e.target.value })} onBlur={blur("company")} {...invalidProps("company", errors.company)} />
-              <ErrorText name="company" error={errors.company} />
-            </Field>
-            {!abroad && (
-              <Field label="TRN (optional)" hint={errors.trn ? undefined : "For a tax invoice in your company's name"}>
-                <input name="trn" inputMode="numeric" maxLength={20} placeholder="100…" className={input} value={f.trn} onChange={(e) => patch({ trn: e.target.value })} onBlur={blur("trn")} {...invalidProps("trn", errors.trn)} />
-                <ErrorText name="trn" error={errors.trn} />
-              </Field>
+            {showBiz || f.company || f.trn || errors.company || errors.trn ? (
+              <>
+                <Field label="Company (optional)">
+                  <input name="company" autoComplete="organization" maxLength={160} className={input} value={f.company} onChange={(e) => patch({ company: e.target.value })} onBlur={blur("company")} {...invalidProps("company", errors.company)} />
+                  <ErrorText name="company" error={errors.company} />
+                </Field>
+                {!abroad && (
+                  <Field label="TRN (optional)" hint={errors.trn ? undefined : "For a tax invoice in your company's name"}>
+                    <input name="trn" inputMode="numeric" maxLength={20} placeholder="100…" className={input} value={f.trn} onChange={(e) => patch({ trn: e.target.value })} onBlur={blur("trn")} {...invalidProps("trn", errors.trn)} />
+                    <ErrorText name="trn" error={errors.trn} />
+                  </Field>
+                )}
+              </>
+            ) : (
+              <button type="button" onClick={() => setShowBiz(true)} className="inline-flex items-center gap-1 justify-self-start text-sm font-semibold text-brand-800 hover:text-brand-950 sm:col-span-2">
+                <Plus className="size-4" /> {abroad ? "Add a company name" : "Add company name and TRN (for a tax invoice)"}
+              </button>
             )}
             {!signedIn && (
               <label className="flex items-start gap-2 text-xs text-muted-ink sm:col-span-2">
@@ -410,7 +404,7 @@ export function CheckoutForm({ whatsapp = "" }: { whatsapp?: string }) {
                   }}
                 />
                 <span>
-                  We keep your cart for you and may email you once if you do not finish your order. Tick here for no reminder emails.{" "}
+                  We may contact you about this order, and remind you once if you do not finish. Tick for no reminder emails.{" "}
                   <Link href="/privacy#shopping" target="_blank" className="font-semibold text-brand-800 hover:underline">
                     Privacy
                   </Link>
@@ -514,7 +508,7 @@ export function CheckoutForm({ whatsapp = "" }: { whatsapp?: string }) {
               </div>
             </>
           ) : delivery === "delivery" ? (
-            <div className={cn("grid gap-3 sm:grid-cols-2", usingSaved && "hidden")}>
+            <div className={cn("grid gap-3 sm:grid-cols-[12rem_minmax(0,1fr)]", usingSaved && "hidden")}>
               <Field label="Emirate">
                 <select name="emirate" className={input} value={f.emirate} onChange={(e) => patch({ emirate: e.target.value })}>
                   {EMIRATES.map((x) => (
@@ -522,12 +516,8 @@ export function CheckoutForm({ whatsapp = "" }: { whatsapp?: string }) {
                   ))}
                 </select>
               </Field>
-              <Field label="Area">
-                <input name="area" maxLength={120} placeholder="Business Bay" className={input} value={f.area} onChange={(e) => patch({ area: e.target.value })} onBlur={blur("area")} {...invalidProps("area", errors.area)} />
-                <ErrorText name="area" error={errors.area} />
-              </Field>
-              <Field label="Building, street, office or villa" className="sm:col-span-2">
-                <input name="street" maxLength={200} autoComplete="street-address" className={input} value={f.street} onChange={(e) => patch({ street: e.target.value })} onBlur={blur("street")} {...invalidProps("street", errors.street)} />
+              <Field label="Address">
+                <input name="street" maxLength={200} autoComplete="street-address" placeholder="Area, building, office or villa" className={input} value={f.street} onChange={(e) => patch({ street: e.target.value, area: "" })} onBlur={blur("street")} {...invalidProps("street", errors.street)} />
                 <ErrorText name="street" error={errors.street} />
               </Field>
             </div>
@@ -555,10 +545,16 @@ export function CheckoutForm({ whatsapp = "" }: { whatsapp?: string }) {
               </label>
             ))}
           </div>
-          <Field label="Notes (optional)">
-            <textarea name="notes" rows={2} maxLength={1000} className={`${input} h-auto py-2.5`} value={f.notes} onChange={(e) => patch({ notes: e.target.value })} onBlur={blur("notes")} placeholder={abroad ? "Plug type, a PO number…" : "Delivery times, a PO number…"} {...invalidProps("notes", errors.notes)} />
-            <ErrorText name="notes" error={errors.notes} />
-          </Field>
+          {showNotes || f.notes || errors.notes ? (
+            <Field label="Notes (optional)">
+              <textarea name="notes" rows={2} maxLength={1000} autoFocus={showNotes && !f.notes} className={`${input} h-auto py-2.5`} value={f.notes} onChange={(e) => patch({ notes: e.target.value })} onBlur={blur("notes")} placeholder={abroad ? "Plug type, a PO number…" : "Delivery times, a PO number…"} {...invalidProps("notes", errors.notes)} />
+              <ErrorText name="notes" error={errors.notes} />
+            </Field>
+          ) : (
+            <button type="button" onClick={() => setShowNotes(true)} className="inline-flex items-center gap-1 justify-self-start text-sm font-semibold text-brand-800 hover:text-brand-950">
+              <Plus className="size-4" /> Add a note (delivery time, PO number)
+            </button>
+          )}
           <input name="website" tabIndex={-1} autoComplete="off" aria-hidden className="absolute -left-[9999px] h-0 w-0 opacity-0" value={f.website} onChange={(e) => setF((x) => ({ ...x, website: e.target.value }))} />
         </Step>
       </form>
@@ -596,7 +592,9 @@ export function CheckoutForm({ whatsapp = "" }: { whatsapp?: string }) {
           </p>
         )}
         {gated ? (
-          <p className="rounded-lg bg-surface-soft px-3 py-3 text-center text-sm text-muted-ink">Sign in to place your order</p>
+          <button type="button" onClick={() => (setSigningIn(false), setError(""))} className="inline-flex h-12 items-center justify-center rounded-lg border border-brand-900 px-6 text-[0.9375rem] font-semibold text-brand-900 transition-colors hover:bg-surface">
+            Order without signing in
+          </button>
         ) : (
         <button type="submit" form={FORM} disabled={sending} className="inline-flex h-12 items-center justify-center rounded-lg bg-brand-900 px-6 text-[0.9375rem] font-semibold text-on-brand transition-colors hover:bg-brand-800 disabled:opacity-60">
           {!abroad && payment === "card" ? (sending ? "Opening secure payment…" : "Pay now") : sending ? "Placing your order…" : "Place order"}
@@ -626,6 +624,21 @@ export function CheckoutForm({ whatsapp = "" }: { whatsapp?: string }) {
         </Link>
         <TrustNotes abroad={abroad} />
       </aside>
+
+      {/* phones and tablets: the total and the button always in reach (the tab bar is hidden on the checkout) */}
+      {!gated && signedIn !== undefined && located && (
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white/95 px-3 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] backdrop-blur-xl lg:hidden">
+          <div className="mx-auto flex max-w-xl items-center gap-3">
+            <p className="min-w-0 flex-1 leading-tight">
+              <span className="block text-base font-bold text-ink tabular-nums">{aed(total - discount + fee)}</span>
+              <span className="block text-[0.6875rem] text-muted-ink">{abroad ? "Export, VAT 0%" : delivery === "delivery" && fee ? "Incl. VAT and delivery" : "Incl. VAT"}</span>
+            </p>
+            <button type="submit" form={FORM} disabled={sending} className="inline-flex h-11 items-center justify-center rounded-lg bg-brand-900 px-6 text-sm font-semibold whitespace-nowrap text-on-brand transition-colors hover:bg-brand-800 disabled:opacity-60">
+              {!abroad && payment === "card" ? "Pay now" : sending ? "Placing…" : "Place order"}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

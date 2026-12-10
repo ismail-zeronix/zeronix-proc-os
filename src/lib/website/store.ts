@@ -171,8 +171,8 @@ export async function priceCart(items: { slug: string; qty: number }[]): Promise
 
 /**
  * Places an order (prices from the database), then emails the customer and the store and alerts the sales team. Emails
- * failing never lose an order. The buyer is signed in and the order carries their own verified email. Only while no store
- * mailbox is set (so nobody can be sent a code) is a guest let through: a missing setting must not close the shop.
+ * failing never lose an order. Signing in is optional again (owner 2026-12-10: the emailed code cost orders): a guest
+ * gives name, mobile and email; a signed-in buyer's order carries their own verified email.
  * Export (a buyer outside the UAE): no VAT, no delivery charge, handed to their cargo agent in Dubai and paid there.
  */
 export async function placeOrder(
@@ -182,7 +182,6 @@ export async function placeOrder(
 ): Promise<{ number: string; total: string; payment: CheckoutInput["payment"]; token?: string; payUrl?: string; payError?: string }> {
   const store = await getStore();
   const customer = customerId ? await getCustomer(customerId) : null;
-  if (!customer && (await canSignIn(store))) throw new StoreProblem("Please sign in to place your order.", 401);
   const abroad = form.delivery === "export";
   if (abroad && !isCountryCode(form.address.country)) throw new StoreProblem("Please choose your country.");
   const input: CheckoutInput = { ...form, email: customer?.email ?? form.email, ...(abroad ? { payment: "cod" as const } : {}) };

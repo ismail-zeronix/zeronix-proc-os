@@ -181,12 +181,8 @@
   html {
     -webkit-tap-highlight-color: transparent;
   }
-  /* phones: the chat bubble sits above the floating tab bar and the product buy bar */
-  @media (max-width: 1023px) {
-    #zeronix-chat {
-      transform: translateY(calc(-4.75rem - env(safe-area-inset-bottom)));
-    }
-  }
+  /* no transform (or filter) on #zeronix-chat: it would become the containing block of the chat's fixed panel, and the
+     full-screen phone chat would open at 0 x 0 (2026-12-10). Under 1024px the chat lives in the tab bar, no bubble. */
   /* the grey home page runs to the very bottom (behind the tab bar space) */
   body:has(.page-grey) {
     background-color: var(--color-page);
