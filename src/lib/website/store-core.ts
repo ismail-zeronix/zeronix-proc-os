@@ -13,7 +13,7 @@ export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 export const PAYMENT_LABEL: Record<PaymentMethod, string> = {
   card: "Pay online now: card, Apple Pay, Google Pay (Nomod)",
   request: "Order request: we confirm and send a payment link or invoice",
-  cod: "Cash or card on delivery",
+  cod: "Cash on delivery",
   bank: "Bank transfer",
 };
 
@@ -55,10 +55,15 @@ export interface StoreSettings {
   webOrderOwnerId: number | null;
   /** Days a customer has to return an item (as on the Delivery and warranty page); 0 = not stated, so no return policy is published. */
   returnDays: number;
-  /** Selling area (owner 2026-12-13): card and bank transfer only for shoppers whose IP is in the UAE. */
+  /**
+   * Selling area, stricter option: card and bank transfer also need a UAE IP. Off by default since the international
+   * checkout (2026-12-13): as on Microless, the UAE delivery address decides, wherever the shopper browses from.
+   */
   uaeOnlyPayments: boolean;
-  /** Selling area: show "Outside the UAE? Order on WhatsApp" in the cart and checkout. */
+  /** Selling area: show a WhatsApp link next to the international order request. */
   abroadWhatsApp: boolean;
+  /** ZeronixOS users.id who also hears about every international order request (the export salesperson); null = only the chat agents. */
+  exportOwnerId: number | null;
 }
 
 /**
@@ -90,8 +95,9 @@ export const STORE_DEFAULTS: StoreSettings = {
   delivery: DELIVERY_DEFAULTS,
   webOrderOwnerId: null,
   returnDays: 0,
-  uaeOnlyPayments: true,
+  uaeOnlyPayments: false,
   abroadWhatsApp: true,
+  exportOwnerId: null,
 };
 
 const isSet = (v: number | undefined): v is number => typeof v === "number" && v >= 0;
@@ -282,8 +288,16 @@ export function uaeMobileOk(v: string): boolean {
 }
 
 /**
- * Card and bank transfer only for shoppers in the UAE (owner 2026-12-13, money-laundering rules): `country` is where
- * the IP address says they are ("" = not known, which counts as the UAE). Cash on delivery is paid in the UAE.
+ * The two checkout modes (owner 2026-12-13): delivery to the UAE is the online checkout (pay online, on delivery or by
+ * transfer); any other country sends an order request with no payment, and sales confirm price, shipping and terms.
+ * "" (not chosen yet) counts as the UAE. The website has the same rule in lib/delivery-country.ts.
+ */
+export type CheckoutMode = "online" | "request";
+export const checkoutMode = (deliveryCountry: string): CheckoutMode => (!deliveryCountry || deliveryCountry.toUpperCase() === "AE" ? "online" : "request");
+
+/**
+ * Online orders are always to a UAE address (checkoutSchema). With the stricter Selling-area tick on, card and bank
+ * transfer also need a UAE IP (`country` = where the IP says they are, "" = not known, counted as the UAE).
  */
 export const ONLY_IN_UAE: PaymentMethod[] = ["card", "bank"];
 export function paymentsFrom(payments: PaymentMethod[], country: string, uaeOnly: boolean): PaymentMethod[] {
@@ -337,4 +351,47 @@ export const profileSchema = z.object({
   address: addressSchema.optional(),
   /** The whole address book; left out = unchanged. */
   addresses: z.array(savedAddressSchema).max(10, "Up to 10 addresses").optional(),
+  /** Where they want deliveries (the Deliver to dialog); left out = unchanged. */
+  country: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .refine((c) => c === "" || /^[A-Z]{2}$/.test(c), "Please choose a country")
+    .optional(),
 });
+
+// ---------- international order requests (owner 2026-12-13) ----------
+
+/** How the goods leave us: we ship, their cargo agent in Dubai, they collect, or talk it over with sales. */
+export const EXPORT_SHIPPING = ["zeronix", "agent", "collect", "discuss"] as const;
+export const EXPORT_SHIPPING_LABEL: Record<(typeof EXPORT_SHIPPING)[number], string> = {
+  zeronix: "Zeronix arranges international shipping",
+  agent: "My own cargo agent in Dubai",
+  collect: "I collect from Zeronix in Dubai",
+  discuss: "Discuss shipping with the sales team",
+};
+
+/**
+ * The delivery side of an order request from the cart. No payment, no delivery charge, no VAT decision: the export team
+ * confirms price, shipping and terms in a CRM quote. The country must be outside the UAE (UAE deliveries use checkout).
+ */
+export const requestDetailsSchema = z.object({
+  country: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .refine((c) => /^[A-Z]{2}$/.test(c), "Please choose the destination country")
+    .refine((c) => c !== "AE", "Delivery in the UAE uses the normal checkout"),
+  city: text(120).min(2, "Please enter the destination city"),
+  address: text(300),
+  postalCode: text(20),
+  customerType: z.enum(["individual", "business"]),
+  whatsapp: text(40).refine((v) => !v || phoneOk(v), "Please enter a valid WhatsApp number"),
+  taxNumber: text(40),
+  shipping: z.enum(EXPORT_SHIPPING),
+  agent: z.object({ company: text(160), contact: text(120), phone: text(40), address: text(300) }).default({ company: "", contact: "", phone: "", address: "" }),
+});
+export type RequestDetailsInput = z.infer<typeof requestDetailsSchema>;
+
+/** ZRX-REQ-000123 from the request's id. */
+export const requestReference = (id: number) => `ZRX-REQ-${String(id).padStart(6, "0")}`;

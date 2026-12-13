@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, Check, Home, MessageCircle, Plus } from "lucide-react";
+import { Building2, Check, Home, Plus } from "lucide-react";
 import { SafeImage as Image } from "@/components/brand/safe-image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -15,7 +15,10 @@ import { locateCountry } from "@/lib/locate";
 import { paymentsFor, useStoreInfo, type Payment } from "@/lib/store-info";
 import { cn } from "@/lib/utils";
 import { focusFirst, fullPhone, hasErrors, invalidProps, rules, validate, type Errors, type Rule } from "@/lib/validate";
+import { useCheckoutMode } from "@/lib/delivery-country";
+import { openDeliverTo, PICKED_ADDRESS } from "@/components/layout/deliver-to";
 import { CartView } from "./cart-view";
+import { RequestForm } from "./request-form";
 import { EmailCode } from "./email-code";
 import { aed, Field, FreeDeliveryBar, input, priceText, Totals, TrustNotes } from "./fields";
 import { PLACING_MIN_MS, PlacingOrder } from "./placing-order";
@@ -45,7 +48,7 @@ const EMIRATES = ["Dubai", "Abu Dhabi", "Sharjah", "Ajman", "Umm Al Quwain", "Ra
 const PAY_LABEL: Record<Payment, { title: string; text: string }> = {
   card: { title: "Pay online now", text: "Card, Apple Pay or Google Pay on Nomod's secure payment page." },
   request: { title: "Order request", text: "We confirm your order and send a payment link or invoice." },
-  cod: { title: "Cash or card on delivery", text: "Pay the driver when your order arrives." },
+  cod: { title: "Cash on delivery", text: "Pay the driver in cash when your order arrives." },
   bank: { title: "Bank transfer", text: "Bank details are shown after you order." },
 };
 type Delivery = "delivery" | "pickup";
@@ -73,12 +76,17 @@ type Form = {
  * and how to pay. Company/TRN and notes stay behind a link until wanted. Signing in is optional ("Sign in" opens the
  * emailed-code step in place, email-code.tsx) and fills in saved details. The email and mobile go to the cart the
  * moment they are valid, so sales can call a shopper who stops (Website › Abandoned carts).
- * Online orders are for the UAE only (owner 2026-12-13): a shopper abroad (lib/locate.ts) sees "Order on WhatsApp",
- * and card and bank transfer are not offered to them (the portal checks their IP again). Every field is checked with
+ * Online orders are for delivery in the UAE (owner 2026-12-13). The header's "Deliver to" decides: another country
+ * shows the order request instead (request-form.tsx, no payment). With the stricter store tick, card and bank transfer
+ * are also not offered to a shopper whose IP is abroad (lib/locate.ts; the portal checks their IP again). Every field is checked with
  * the site's rules (lib/validate.ts) and says what is wrong right under it. On phones a bar at the bottom keeps the
  * total and "Place order" in reach. Placing the order shows the "placing your order" screen for a moment.
  */
 export function CheckoutForm({ whatsapp = "" }: { whatsapp?: string }) {
+  return useCheckoutMode() === "request" ? <RequestForm whatsapp={whatsapp} /> : <OnlineCheckout whatsapp={whatsapp} />;
+}
+
+function OnlineCheckout({ whatsapp = "" }: { whatsapp?: string }) {
   const router = useRouter();
   const items = useCart();
   const store = useStoreInfo();
@@ -176,7 +184,18 @@ export function CheckoutForm({ whatsapp = "" }: { whatsapp?: string }) {
         const had = c.phone ? splitPhone(c.phone) : null;
         // what was typed before signing in (or before the sign-in ended) wins over what is saved
         const now = typed.current;
-        if (d && !now.area && !now.street) setPicked(d.id);
+        // an address picked in the "Deliver to" dialog comes first
+        let chosen = "";
+        try {
+          chosen = sessionStorage.getItem(PICKED_ADDRESS) ?? "";
+        } catch {
+          /* fine */
+        }
+        const pickedOne = saved.find((a) => a.id === chosen);
+        if (pickedOne && !now.area && !now.street) {
+          setPicked(pickedOne.id);
+          setF((x) => ({ ...x, emirate: pickedOne.emirate, area: pickedOne.area, street: pickedOne.street }));
+        } else if (d && !now.area && !now.street) setPicked(d.id);
         // only a UAE mobile fills in (the checkout takes UAE mobiles only)
         const mobile = had?.country.code === UAE.code ? had.national : "";
         setF((x) => {
@@ -202,7 +221,7 @@ export function CheckoutForm({ whatsapp = "" }: { whatsapp?: string }) {
     setPicked(a ? a.id : "new");
     patch(a ? { emirate: a.emirate, area: a.area, street: a.street } : { area: "", street: "" });
   };
-  if (!items.length && !sending) return <CartView />;
+  if (!items.length && !sending) return <CartView whatsapp={whatsapp} />;
   const total = cartTotal(items);
   // the ways to pay the store offers here (no card or transfer from abroad); one not offered falls back
   const payments = paymentsFor(store, located?.code ?? "");
@@ -279,10 +298,6 @@ export function CheckoutForm({ whatsapp = "" }: { whatsapp?: string }) {
     router.push(`/checkout/done?${q}`);
   };
 
-  const wa = whatsapp.replace(/\D/g, "");
-  const waOrder = `Hi Zeronix, I would like to order:\n${items.map((i) => `${i.qty} x ${i.name}`).join("\n")}\nTotal ${aed(total - discount + fee)}${abroad && located ? `\nI am in ${located.name}` : ""}${goodEmail ? `\nMy email: ${goodEmail}` : ""}`;
-  const waLink = wa && store?.abroadWhatsApp !== false ? `https://wa.me/${wa}?text=${encodeURIComponent(waOrder)}` : "";
-
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
       {sending && <PlacingOrder card={payment === "card"} />}
@@ -313,13 +328,11 @@ export function CheckoutForm({ whatsapp = "" }: { whatsapp?: string }) {
         {abroad && (
           <p className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-line/70 bg-surface-soft px-4 py-3 text-sm text-ink">
             <span className="min-w-0 flex-1">
-              <b className="font-semibold">Outside the UAE?</b> We deliver online orders in the UAE only. You can order here for delivery to a UAE address, paid on delivery.
+              <b className="font-semibold">Delivering to a UAE address.</b> Sending outside the UAE? Choose the country and send an order request instead (no payment).
             </span>
-            {waLink && (
-              <a href={waLink} target="_blank" rel="noreferrer" data-track="checkout-abroad-whatsapp" className="inline-flex items-center gap-1.5 font-semibold text-brand-800 hover:text-brand-950">
-                <MessageCircle className="size-4" /> Order on WhatsApp
-              </a>
-            )}
+            <button type="button" onClick={openDeliverTo} data-track="checkout-change-country" className="inline-flex items-center gap-1.5 font-semibold text-brand-800 hover:text-brand-950">
+              Change country
+            </button>
           </p>
         )}
         <Step
@@ -461,13 +474,13 @@ export function CheckoutForm({ whatsapp = "" }: { whatsapp?: string }) {
           )}
           <p className="text-xs text-muted-ink">
             {store?.deliveryNote || "We deliver in the UAE only."}
-            {waLink && !abroad && (
+            {!abroad && (
               <>
                 {" "}
                 Outside the UAE?{" "}
-                <a href={waLink} target="_blank" rel="noreferrer" data-track="checkout-abroad-whatsapp" className="font-semibold text-brand-800 hover:underline">
-                  Order on WhatsApp
-                </a>
+                <button type="button" onClick={openDeliverTo} data-track="checkout-change-country" className="font-semibold text-brand-800 hover:underline">
+                  Send an order request
+                </button>
               </>
             )}
           </p>

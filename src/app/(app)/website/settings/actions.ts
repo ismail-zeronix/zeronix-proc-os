@@ -101,6 +101,7 @@ const storeSchema = z.object({
   mailUserId: z.number().int().positive().nullable(),
   notifyEmail: z.union([z.literal(""), z.email("Enter a valid email for new orders")]),
   webOrderOwnerId: z.number().int().positive().nullable(),
+  exportOwnerId: z.number().int().positive().nullable(),
   returnDays: z.number().int().min(0, "Return days cannot be negative").max(365),
   uaeOnlyPayments: z.boolean(),
   abroadWhatsApp: z.boolean(),

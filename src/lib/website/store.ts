@@ -6,11 +6,11 @@ import { CONTRACT_VERSION } from "./contract";
 import { DELIVERY_DEFAULTS, deliveryFee, orderNumber, orderTotals, paymentsFrom, STORE_DEFAULTS, UNPAID_AFTER, type CheckoutInput, type OrderAddress, type OrderLine, type OrderStatus, type SavedAddress, type SiteAddress, type StoreSettings } from "./store-core";
 import { nomodCheckoutBody, returnUrl } from "./nomod-core";
 import { createCheckout, getCheckout, NomodError, nomodConfigured } from "./nomod";
-import { loginCodeEmail, MAIL_STATUSES, orderPlacedEmail, orderStatusEmail, staffOrderEmail, type MailOrder, type MailStatus } from "./store-email-core";
+import { loginCodeEmail, MAIL_STATUSES, orderPlacedEmail, orderStatusEmail, requestReceivedEmail, staffOrderEmail, staffRequestEmail, type MailOrder, type MailRequest, type MailStatus } from "./store-email-core";
 import { canSignIn, sendStoreMail } from "./store-mail";
 import { applyCartOffer, OFFER_LABEL, type CartOffer } from "./carts-core";
 import { markCartOrdered, offerFromToken } from "./carts";
-import { alertOrder, alertUnpaid, closeOrderAlert } from "./checkout-alert";
+import { alertOrder, alertRequest, alertUnpaid, closeOrderAlert } from "./checkout-alert";
 import { startSession } from "./customer-sessions";
 
 export { customerFromToken } from "./customer-sessions";
@@ -125,8 +125,9 @@ export function addressBook(c: { address: { emirate: string; area: string; stree
   return a.emirate ? [{ id: "a1", label: "Address", emirate: a.emirate, area: a.area, street: a.street, isDefault: true }] : [];
 }
 
-export async function updateCustomer(id: number, v: { name: string; phone: string; company: string; trn: string; address?: SiteAddress; addresses?: BookAddress[] }) {
+export async function updateCustomer(id: number, v: { name: string; phone: string; company: string; trn: string; address?: SiteAddress; addresses?: BookAddress[]; country?: string }) {
   const set: Partial<typeof S.siteCustomers.$inferInsert> = { name: v.name, phone: v.phone, company: v.company, trn: v.trn };
+  if (v.country !== undefined) set.country = v.country;
   if (v.addresses) {
     // exactly one default (the first when none is marked), and the old single address follows it
     const book = v.addresses.map((a, i) => ({ ...a, isDefault: v.addresses!.some((x) => x.isDefault) ? a.isDefault : i === 0 }));
@@ -149,6 +150,17 @@ export async function customerOrders(customerId: number, email: string) {
     .from(S.siteOrders)
     .where(or(eq(S.siteOrders.customerId, customerId), and(isNull(S.siteOrders.customerId), sql`lower(${S.siteOrders.email}) = ${email.trim().toLowerCase()}`)))
     .orderBy(desc(S.siteOrders.createdAt))
+    .limit(50);
+}
+
+/** The same customer's international order requests (their id, or their code-verified email for guest requests). */
+export async function customerRequests(customerId: number, email: string) {
+  const Q = S.siteQuoteRequests;
+  return siteDb
+    .select({ reference: Q.reference, status: Q.status, items: Q.items, details: Q.details, createdAt: Q.createdAt })
+    .from(Q)
+    .where(and(eq(Q.kind, "export"), or(eq(Q.customerId, customerId), and(isNull(Q.customerId), sql`lower(${Q.email}) = ${email.trim().toLowerCase()}`))))
+    .orderBy(desc(Q.createdAt))
     .limit(50);
 }
 
@@ -303,9 +315,14 @@ async function orderByNumber(number: string, token: string) {
   return o;
 }
 
-/** A new Hosted Checkout for the order's full total; the latest one is kept on the order. */
+/**
+ * A new Hosted Checkout for the order's full total; the latest one is kept on the order. Checked again here: only an open,
+ * unpaid card order delivered in the UAE can be paid online (never an international one, owner 2026-12-13).
+ */
 async function openCheckout(orderId: number): Promise<{ url: string }> {
   const [o] = await siteDb.select().from(S.siteOrders).where(eq(S.siteOrders.id, orderId));
+  if (!o || o.payment !== "card" || o.paidAt || o.status === "cancelled") throw new StoreProblem("This order cannot be paid online.", 409);
+  if (o.delivery === "export" || (o.address.country && o.address.country !== "AE")) throw new StoreProblem("Online payment is for delivery in the UAE only.", 409);
   const token = payToken(o.number);
   const body = nomodCheckoutBody(
     { number: o.number, name: o.name, email: o.email, phone: o.phone, company: o.company, items: o.items, deliveryFee: o.deliveryFee, total: o.total },
@@ -325,9 +342,17 @@ export type PayState = "paid" | "pending" | "failed" | "closed";
  */
 async function refreshPayment(o: typeof S.siteOrders.$inferSelect): Promise<PayState> {
   if (o.paidAt) return "paid";
-  if (o.status === "cancelled") return "closed";
+  if (o.status === "cancelled" && (!o.paymentRef || o.syncNote)) return "closed";
   if (!o.paymentRef) return "failed";
   const c = await getCheckout(o.paymentRef);
+  // paid through an old link after we cancelled it: never marked paid, the team refunds or reopens it
+  if (o.status === "cancelled") {
+    if (c.status === "paid") {
+      console.error(`[store] ${o.number}: Nomod reports a payment on a cancelled order. Not marked paid.`);
+      await siteDb.update(S.siteOrders).set({ syncNote: `Nomod reports AED ${c.amount} paid on this cancelled order. Check the payment in Nomod and refund or reopen it.`, updatedAt: new Date() }).where(eq(S.siteOrders.id, o.id));
+    }
+    return "closed";
+  }
   if (c.status === "paid") {
     if (Number.isFinite(c.amount) && Math.abs(c.amount - Number(o.total)) > 0.01) {
       console.error(`[store] ${o.number}: Nomod says paid AED ${c.amount}, the order is AED ${o.total}. Not marked paid.`);
@@ -372,6 +397,7 @@ export async function retryPayment(number: string, token: string): Promise<{ sta
   try {
     return { state: "pending", payUrl: (await openCheckout(o.id)).url };
   } catch (e) {
+    if (e instanceof StoreProblem) throw e;
     console.error(`[store] ${o.number}: could not open the online payment:`, (e as Error).message);
     throw new StoreProblem("The payment page could not be opened. Please try again in a moment, or call us.", 502);
   }
@@ -383,7 +409,7 @@ export async function syncOnlinePayments(): Promise<string[]> {
   const open = await siteDb
     .select()
     .from(S.siteOrders)
-    .where(and(eq(S.siteOrders.payment, "card"), isNull(S.siteOrders.paidAt), ne(S.siteOrders.paymentRef, ""), ne(S.siteOrders.status, "cancelled"), gt(S.siteOrders.createdAt, new Date(Date.now() - 3 * 86400_000))))
+    .where(and(eq(S.siteOrders.payment, "card"), isNull(S.siteOrders.paidAt), ne(S.siteOrders.paymentRef, ""), or(ne(S.siteOrders.status, "cancelled"), eq(S.siteOrders.syncNote, "")), gt(S.siteOrders.createdAt, new Date(Date.now() - 3 * 86400_000))))
     .limit(50);
   const paid: string[] = [];
   for (const o of open) {
@@ -412,6 +438,19 @@ async function orderEmails(store: StoreSettings, o: MailOrder) {
   if (!store.mailUserId) return;
   await sendStoreMail(store, { to: o.email, ...orderPlacedEmail(o, store, siteUrl()) });
   if (store.notifyEmail) await sendStoreMail(store, { to: store.notifyEmail, ...staffOrderEmail(o, siteUrl()) });
+}
+
+/**
+ * A new international order request: the customer's acknowledgement, the team's email and the bell alert. Sent after the
+ * request is stored, never throws: a mail problem must not lose the request or make the customer send it twice.
+ */
+export async function orderRequestNotices(r: MailRequest & { id: number }): Promise<void> {
+  const store = await getStore().catch(() => STORE_DEFAULTS);
+  await alertRequest({ id: r.id, reference: r.reference, name: r.name, company: r.company, country: r.details.country, subtotal: r.details.subtotal, items: r.items }, store.exportOwnerId);
+  if (!store.mailUserId) return;
+  const portal = (process.env.PORTAL_URL || "https://zeronixos.online").replace(/\/+$/, "");
+  await sendStoreMail(store, { to: r.email, ...requestReceivedEmail(r, siteUrl()) }).catch((e) => console.error("[store] request email failed:", (e as Error).message));
+  if (store.notifyEmail) await sendStoreMail(store, { to: store.notifyEmail, ...staffRequestEmail(r, siteUrl(), portal) }).catch((e) => console.error("[store] request staff email failed:", (e as Error).message));
 }
 
 /**

@@ -126,7 +126,7 @@ export function OrderDone() {
       : pay === "bank"
         ? ["Transfer the amount with your order number as the reference.", "We confirm once the payment arrives.", "We call you to arrange delivery or collection."]
         : pay === "cod"
-          ? ["We confirm stock and prepare your order.", "We call you to arrange delivery.", "You pay by cash or card when it arrives."]
+          ? ["We confirm stock and prepare your order.", "We call you to arrange delivery.", "You pay in cash when it arrives."]
           : ["We confirm availability, usually within a working day.", "You get a payment link or invoice.", "We deliver or have it ready to collect."];
 
   return (

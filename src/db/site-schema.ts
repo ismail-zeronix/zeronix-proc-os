@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { boolean, date, index, integer, jsonb, numeric, primaryKey, pgTable, real, serial, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
-import type { SiteCheck, SiteFaq, SiteImage, SiteIndustryRole, SitePostProduct, SiteQuoteItem, SiteSeo, SiteSpecTemplate, SiteUaeNotes, SiteUtm } from "@/lib/website/types";
+import type { SiteCheck, SiteFaq, SiteImage, SiteIndustryRole, SitePostProduct, SiteQuoteItem, SiteRequestDetails, SiteSeo, SiteSpecTemplate, SiteUaeNotes, SiteUtm } from "@/lib/website/types";
 
 // ---------- Public website: zeronixtech.com (WEBSITE-PLAN.md) ----------
 // These tables live in the website's OWN database (zeronix-site-db, SITE_DATABASE_URL), not in the ZeronixOS one, so
@@ -278,6 +278,14 @@ export const siteQuoteRequests = pgTable(
     dealId: integer("deal_id"),
     status: text("status", { enum: ["new", "converted", "spam"] }).notNull().default("new"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    /** "quote" = Get B2B pricing; "export" = an international order request from the cart (2026-12-13). */
+    kind: text("kind", { enum: ["quote", "export"] }).notNull().default("quote"),
+    /** ZRX-REQ-000123 for order requests. */
+    reference: text("reference").notNull().default(""),
+    details: jsonb("details").$type<SiteRequestDetails | Record<string, never>>().notNull().default({}),
+    /** The form's own key: the same request sent twice (double click, retry) is saved once. */
+    requestKey: text("request_key").unique(),
+    customerId: integer("customer_id"),
   },
   (t) => [index("site_quote_requests_created_idx").on(t.createdAt)],
 );
@@ -588,6 +596,8 @@ export const siteCustomers = pgTable("site_customers", {
   addresses: jsonb("addresses").$type<{ id: string; label: string; emirate: string; area: string; street: string; isDefault: boolean }[]>().notNull().default([]),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+  /** Where they want deliveries (ISO code, from the Deliver to dialog); "" = not chosen, counted as the UAE. */
+  country: text("country").notNull().default(""),
 });
 
 /**

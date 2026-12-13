@@ -8,7 +8,8 @@ import { LogoMark } from "@/components/brand/logo";
 import { ErrorText } from "@/components/forms/error-text";
 import { PhoneInput } from "@/components/forms/phone-input";
 import { activity } from "@/lib/activity";
-import { splitPhone, type Country } from "@/lib/countries";
+import { countryByCode, splitPhone, type Country } from "@/lib/countries";
+import { openDeliverTo } from "@/components/layout/deliver-to";
 import { focusFirst, fullPhone, hasErrors, invalidProps, rules, validate, type Errors } from "@/lib/validate";
 import { cn } from "@/lib/utils";
 import { aed, Field, input } from "./fields";
@@ -25,8 +26,10 @@ export const EMIRATES = ["Dubai", "Abu Dhabi", "Sharjah", "Ajman", "Umm Al Quwai
 export type Address = { id: string; label: string; emirate: string; area: string; street: string; isDefault: boolean };
 
 interface Account {
-  customer: { email: string; name: string; phone: string; company: string; trn: string; addresses: Address[] };
+  customer: { email: string; name: string; phone: string; company: string; trn: string; addresses: Address[]; country?: string };
   orders: { number: string; status: string; total: string; payment: string; items: { name: string; qty: number }[]; createdAt: string }[];
+  /** International order requests (no payment): "received", or "with-sales" once the export team has it as a deal. */
+  requests?: { reference: string; status: "received" | "with-sales"; country: string; items: { name: string; qty: number }[]; createdAt: string }[];
 }
 
 const STATUS: Record<string, { label: string; tone: string }> = {
@@ -369,7 +372,11 @@ function Addresses({ account, onSaved, whatsapp }: { account: Account; onSaved: 
       <p className="flex gap-2 rounded-xl bg-surface-soft px-3 py-2.5 text-xs text-ink">
         <Globe2 className="mt-0.5 size-4 shrink-0 text-brand-700" />
         <span>
-          These are for delivery in the UAE. <b className="font-semibold">Outside the UAE?</b> We deliver online orders in the UAE only. Send us your order on WhatsApp and we agree stock, price and hand-over with you directly.{" "}
+          These are for delivery in the UAE. <b className="font-semibold">Outside the UAE?</b>{" "}
+          <button type="button" onClick={openDeliverTo} className="font-semibold text-brand-900 hover:underline">
+            Choose your country
+          </button>{" "}
+          and send an order request from your cart: our export team replies with a quotation, no payment online.{" "}
           {wa && (
             <a href={`https://wa.me/${wa}?text=${encodeURIComponent("Hi, I'd like to order from outside the UAE.")}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-brand-900 hover:underline">
               <MessageCircle className="size-3.5" /> WhatsApp us
@@ -415,6 +422,32 @@ function Orders({ account }: { account: Account }) {
           })}
         </ul>
       )}
+    </Card>
+  );
+}
+
+const dateText = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+
+/** International order requests, apart from orders: nothing was paid, the quotation comes by email. */
+function Requests({ account }: { account: Account }) {
+  const list = account.requests ?? [];
+  if (!list.length) return null;
+  return (
+    <Card title="Order requests">
+      <ul className="grid gap-2">
+        {list.map((r) => (
+          <li key={r.reference} className="grid gap-1.5 rounded-xl border border-line/70 p-3 text-sm">
+            <div className="flex flex-wrap items-center gap-2">
+              <Globe2 className="size-4 text-brand-700" />
+              <span className="font-mono font-semibold">{r.reference}</span>
+              <span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", r.status === "with-sales" ? "bg-emerald-50 text-emerald-700" : "bg-surface text-brand-900")}>{r.status === "with-sales" ? "With our sales team" : "Received"}</span>
+              <span className="ml-auto text-xs text-muted-ink">{countryByCode(r.country)?.name ?? r.country}</span>
+            </div>
+            <p className="line-clamp-2 text-xs text-muted-ink">{r.items.map((i) => `${i.qty} × ${i.name}`).join(", ")}</p>
+            <p className="text-xs text-muted-ink">{dateText(r.createdAt)} · no payment taken, your quotation comes by email</p>
+          </li>
+        ))}
+      </ul>
     </Card>
   );
 }
@@ -499,6 +532,7 @@ export function AccountView({ whatsapp = "" }: { whatsapp?: string }) {
       <div className="grid items-start gap-3 sm:gap-4 lg:grid-cols-2">
         <Details account={account} onSaved={load} />
         <Orders account={account} />
+        <Requests account={account} />
         <Addresses account={account} onSaved={load} whatsapp={whatsapp} />
       </div>
       {next?.startsWith("/checkout") && (

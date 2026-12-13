@@ -2,6 +2,7 @@ import { ChevronDown, MapPin, MessageCircle, Phone, Search } from "lucide-react"
 import Link from "next/link";
 import { Logo, LogoMark } from "@/components/brand/logo";
 import { AccountLink, CartLink } from "@/components/store/cart-buttons";
+import { DeliverTo } from "./deliver-to";
 import { getCategory } from "@/lib/api";
 import type { SiteBrand, SiteHome, SiteNavLink, SiteNavResponse } from "@/lib/contract";
 import { GAMES, GAMING_CATEGORIES, gamePath, isGamingNav } from "@/lib/gaming";
@@ -167,6 +168,7 @@ export async function Header({ brand, home, nav }: { brand: SiteBrand; home: Sit
           <MobileNav nav={nav} services={home.services} ctaLabel={brand.ctaLabel} />
           <Logo size="sm" onDark className="ml-0.5" />
           <div className="ml-auto flex items-center">
+            <DeliverTo onDark compact />
             <AccountLink onDark />
             <CartLink onDark />
           </div>
@@ -176,6 +178,7 @@ export async function Header({ brand, home, nav }: { brand: SiteBrand; home: Sit
           <Logo onDark tagline="Business IT · UAE" />
           <SearchBox categories={nav.categories} className="flex-1" />
           <div className="ml-auto flex items-center gap-1">
+            <DeliverTo onDark />
             <AccountLink onDark />
             <CartLink onDark />
           </div>

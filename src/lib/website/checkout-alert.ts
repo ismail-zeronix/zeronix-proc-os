@@ -129,3 +129,32 @@ export async function alertUnpaid(o: { id: number; number: string; name: string;
     console.error("[store] unpaid alert failed:", (e as Error).message);
   }
 }
+
+const REQUEST_LINK = "/website/leads?kind=export";
+
+/**
+ * A new international order request (owner 2026-12-13): one high bell line for the website chat agents and the optional
+ * "Export requests also go to" person (Website › Settings › Store). It closes when the request is converted or spam.
+ */
+export async function alertRequest(r: { id: number; reference: string; name: string; company: string; country: string; subtotal: string; items: { name: string; qty: number }[] }, exportOwnerId: number | null): Promise<void> {
+  try {
+    const input = {
+      rule: "web_request",
+      priority: "high" as const,
+      title: `International order request ${r.reference}: ${r.company || r.name} · ${countryName(r.country)}`,
+      body: [`Estimated ${aedText(r.subtotal)}`, itemsLine(r.items)].join(" · "),
+      record: { type: "site_quote", id: r.id },
+      key: `web-request-${r.id}`,
+    };
+    await tell(input, REQUEST_LINK, "");
+    if (exportOwnerId && !(await agentIds()).includes(exportOwnerId)) await notify({ ...input, kind: "system", userIds: [exportOwnerId], link: REQUEST_LINK });
+  } catch (e) {
+    console.error("[store] request alert failed:", (e as Error).message);
+  }
+}
+
+/** The request was converted to a deal or marked spam: its alert is done. */
+export async function closeRequestAlert(id: number, exportOwnerId: number | null): Promise<void> {
+  const ids = [...new Set([...(await agentIds()), ...(exportOwnerId ? [exportOwnerId] : [])])];
+  await resolveFor(ids, "web_request", { type: "site_quote", id }).catch((e) => console.error("[store] request alert not closed:", (e as Error).message));
+}

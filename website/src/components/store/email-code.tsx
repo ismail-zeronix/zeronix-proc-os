@@ -50,7 +50,8 @@ export function EmailCode({
   onEmail: (v: string) => void;
   /** A code was asked for with these details. */
   onAsked?: () => void;
-  onDone: () => void;
+  /** Signed in; isNew = the account was made just now (a first sign-in is the registration). */
+  onDone: (isNew: boolean) => void;
   /** Shown under the code boxes, and when a code could not be sent, for someone who cannot get in. */
   help?: React.ReactNode;
   /** Shown under the first step's fields. */
@@ -100,7 +101,7 @@ export function EmailCode({
     }
     activity("otp_ok", address);
     activity(res.isNew ? "register" : "login", address);
-    onDone();
+    onDone(res.isNew);
   };
   const problem = msg && (
     <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">

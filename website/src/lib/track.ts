@@ -7,7 +7,7 @@
  * the visitor in.
  */
 
-export type TrackType = "pageview" | "engaged" | "cta_click" | "outbound" | "compare" | "filter" | "quote_submit" | "chat_open" | "chat_lead";
+export type TrackType = "pageview" | "engaged" | "cta_click" | "outbound" | "compare" | "filter" | "quote_submit" | "chat_open" | "chat_lead" | "delivery_country_changed" | "international_checkout_started" | "international_order_request_submitted";
 
 export interface FirstTouch {
   path: string;

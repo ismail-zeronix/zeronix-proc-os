@@ -32,7 +32,7 @@ const FAQ = [
   { q: "Can I change the parts in a gaming PC?", a: "Yes. Every PC is built to order: ask for a different graphics card, more memory or storage, or another case on WhatsApp and we send the new price." },
   { q: "Do you build PCs with a higher spec than the ones listed?", a: "Yes. Tell us your games, screen and budget on WhatsApp and we quote a build for you, up to RTX 5090 workstations." },
   { q: "How long does delivery take?", a: "Most builds are ready in 1 to 3 working days and delivered across the UAE. We call you before delivery." },
-  { q: "How can I pay?", a: "Cash or card on delivery, card online, or bank transfer. Online orders are for delivery in the UAE." },
+  { q: "How can I pay?", a: "Cash on delivery, card online, or bank transfer. Online orders are for delivery in the UAE; from abroad you send an order request and we quote shipping." },
 ];
 
 /**
