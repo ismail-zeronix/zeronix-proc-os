@@ -38,14 +38,7 @@ If you chose to pay on delivery, you can pay the driver in cash or by card. Ever
 
 ## Outside the UAE
 
-Choose **Outside the UAE** at checkout. The price is without the 5% VAT and there is no delivery charge: we deliver to your cargo agent in Dubai, and shipping from there is between you and your agent.
-
-1. We confirm stock and your cargo agent.
-2. We send you photos of your items on WhatsApp.
-3. We deliver to your cargo agent, who inspects the goods.
-4. You pay after the inspection, and the goods are released for shipping.
-
-The goods must leave the UAE within 90 days, and we need a copy of the export papers from your agent. These orders cannot be collected from our office. For larger quantities, see [export to Africa and the Middle East](/export).
+We deliver online orders in the UAE only. From another country, send us your order on WhatsApp or by email: we confirm stock, price and how you receive it (for example handing it to your cargo agent in Dubai) with you directly. Online payment and bank transfer at checkout are for shoppers in the UAE. For larger quantities, see [export to Africa and the Middle East](/export).
 
 ## Collect from our office
 

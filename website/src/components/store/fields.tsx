@@ -1,4 +1,4 @@
-import { Camera, Lock, ReceiptText, ShieldCheck, Truck } from "lucide-react";
+import { Lock, ReceiptText, ShieldCheck, Truck } from "lucide-react";
 import { formatPrice } from "@/lib/price";
 import { cn } from "@/lib/utils";
 
@@ -82,23 +82,16 @@ export function FreeDeliveryBar({ left, threshold, where = "", freeTo = "" }: { 
   );
 }
 
-const TRUST = [
-  { icon: ShieldCheck, text: "Official UAE warranty on every product" },
-  { icon: ReceiptText, text: "VAT tax invoice in your company name" },
-  { icon: Lock, text: "Nothing is charged now: you pay once we confirm your order" },
-];
-
-const TRUST_ABROAD = [
-  { icon: Camera, text: "Photos of your items on WhatsApp before we hand them over" },
-  { icon: ShieldCheck, text: "Your cargo agent inspects the goods first, then you pay" },
-  { icon: ReceiptText, text: "Invoice and packing list for your agent and customs" },
-];
-
-/** The reassurance under the order summary. */
-export function TrustNotes({ abroad = false }: { abroad?: boolean }) {
+/** The reassurance under the order summary; the last line follows the way they pay (card = paid now on Nomod's page). */
+export function TrustNotes({ card = false }: { card?: boolean }) {
+  const notes = [
+    { icon: ShieldCheck, text: "Warranty on every product: the maker's UAE warranty, or ours on Zeronix PCs" },
+    { icon: ReceiptText, text: "VAT tax invoice in your company name" },
+    card ? { icon: Lock, text: "You pay now on Nomod's secure payment page" } : { icon: Lock, text: "Nothing is charged now: you pay once we confirm your order" },
+  ];
   return (
     <ul className="grid gap-2 border-t border-line/70 pt-3">
-      {(abroad ? TRUST_ABROAD : TRUST).map((t) => (
+      {notes.map((t) => (
         <li key={t.text} className="flex items-start gap-2 text-xs text-muted-ink">
           <t.icon className="mt-px size-4 shrink-0 text-brand-700" strokeWidth={1.75} />
           {t.text}

@@ -156,7 +156,8 @@ services:
       BING_SITE_VERIFICATION: ${BING_SITE_VERIFICATION:-}
       INDEXNOW_KEY: ${INDEXNOW_KEY:-}
       COMMERCE_ENABLED: "false"
-    mem_limit: 256m
+    # 256m ran out while pictures were resized (sharp/libvips) and the kernel killed it 3 times, 10-13 Dec 2026
+    mem_limit: 512m
     expose:
       - "3000"
     networks:

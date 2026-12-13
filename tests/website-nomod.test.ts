@@ -58,7 +58,7 @@ describe("Nomod checkout body", () => {
   });
 
   it("accepts card as a way to pay at checkout", () => {
-    const base = { items: [{ slug: "x", qty: 1 }], name: "Aisha", email: "a@example.com", phone: "+971501234567", company: "", trn: "", delivery: "pickup" as const, address: { emirate: "" as const, area: "", street: "" }, notes: "" };
+    const base = { items: [{ slug: "x", qty: 1 }], name: "Aisha", email: "a@example.com", phone: "+971504827316", company: "", trn: "", delivery: "pickup" as const, address: { emirate: "" as const, area: "", street: "" }, notes: "" };
     expect(checkoutSchema.safeParse({ ...base, payment: "card" }).success).toBe(true);
   });
 });

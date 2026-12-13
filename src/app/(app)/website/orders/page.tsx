@@ -4,8 +4,8 @@ import { requireApp } from "@/lib/auth/session";
 import { ago } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { listOrders, orderCounts } from "@/lib/website/store";
-import { ORDER_LABEL, ORDER_STATUSES, paymentLabel, type OrderStatus } from "@/lib/website/store-core";
-import { FileOutput, MessageCircle } from "lucide-react";
+import { ORDER_LABEL, ORDER_STATUSES, paymentLabel, unpaidCard, type OrderStatus } from "@/lib/website/store-core";
+import { FileOutput, MessageCircle, Phone } from "lucide-react";
 import { countryName } from "@/lib/countries";
 import { AppLink } from "@/components/app-link";
 import { OrderActions } from "./order-actions";
@@ -17,6 +17,13 @@ export const metadata = { title: "Orders · Zeronix Website" };
 /** Opens WhatsApp with the message an export order's photos go out with (the photos are attached there by hand). */
 const photosLink = (o: { phone: string; name: string; number: string }) =>
   `https://wa.me/${o.phone.replace(/\D/g, "")}?text=${encodeURIComponent(`Hello ${o.name}, this is Zeronix Tech about your order ${o.number}. Here are the photos of your items before we deliver them to your cargo agent in Dubai.`)}`;
+
+/** WhatsApp to a customer whose card payment did not go through. */
+const payLink = (o: { phone: string; name: string; number: string }) =>
+  `https://wa.me/${o.phone.replace(/\D/g, "")}?text=${encodeURIComponent(`Hello ${o.name}, this is Zeronix Tech about your order ${o.number}. We saw the card payment was not completed. Can we help, or would you like to pay on delivery instead?`)}`;
+
+/** The sync note says the linked Sales order is gone (cancelled or deleted), not just a payment remark. */
+const salesGone = (note: string) => /cancel|no longer exists/i.test(note);
 
 const aed = (v: string) => `AED ${Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -40,7 +47,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/website/o
             </Link>
           ))}
         </nav>
-        <span className="ml-auto text-xs text-muted-foreground">Checkout orders from the site. Prices include 5% VAT, except export orders (VAT 0%).</span>
+        <span className="ml-auto text-xs text-muted-foreground">Checkout orders from the site. Prices include 5% VAT.</span>
       </div>
       {rows.length === 0 && <p className="rounded-lg border bg-card p-8 text-center text-sm text-muted-foreground">No {ORDER_LABEL[status].toLowerCase()} orders.</p>}
       <ul className="grid gap-2">
@@ -92,6 +99,10 @@ export default async function OrdersPage({ searchParams }: PageProps<"/website/o
                     <span className="ml-1.5 rounded bg-emerald-100 px-1.5 py-0.5 font-medium text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200" title={o.paymentRef}>
                       Paid online {ago(o.paidAt)}
                     </span>
+                  ) : unpaidCard(o) ? (
+                    <span className="ml-1.5 rounded bg-red-100 px-1.5 py-0.5 font-medium text-red-900 dark:bg-red-950/50 dark:text-red-200" title={o.paymentRef || "No checkout opened"}>
+                      Payment not completed: call the customer
+                    </span>
                   ) : (
                     <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 font-medium text-amber-900 dark:bg-amber-950/50 dark:text-amber-200" title={o.paymentRef || "No checkout opened"}>
                       Awaiting online payment: do not ship
@@ -117,9 +128,19 @@ export default async function OrdersPage({ searchParams }: PageProps<"/website/o
             </div>
             <div className="grid content-start gap-2 lg:w-60">
               {o.salesOrderId && (
-                <AppLink href={`/sales/orders/${o.salesOrderId}`} className={cn("inline-flex items-center gap-1.5 justify-self-start rounded-md border px-2 py-1 text-xs font-medium hover:bg-muted", o.syncNote && "line-through opacity-70")}>
+                <AppLink href={`/sales/orders/${o.salesOrderId}`} className={cn("inline-flex items-center gap-1.5 justify-self-start rounded-md border px-2 py-1 text-xs font-medium hover:bg-muted", salesGone(o.syncNote) && "line-through opacity-70")}>
                   <FileOutput className="size-3.5 text-muted-foreground" /> {o.salesOrderNumber}
                 </AppLink>
+              )}
+              {unpaidCard(o) && o.phone && (
+                <div className="flex flex-wrap gap-1.5">
+                  <a href={payLink(o)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-md border border-red-300 px-2 py-1 text-xs font-medium text-red-800 hover:bg-red-50 dark:border-red-800 dark:text-red-200 dark:hover:bg-red-950/40">
+                    <MessageCircle className="size-3.5" /> WhatsApp
+                  </a>
+                  <a href={`tel:${o.phone}`} className="inline-flex items-center gap-1.5 rounded-md border border-red-300 px-2 py-1 text-xs font-medium text-red-800 hover:bg-red-50 dark:border-red-800 dark:text-red-200 dark:hover:bg-red-950/40">
+                    <Phone className="size-3.5" /> Call
+                  </a>
+                </div>
               )}
               {o.delivery === "export" && o.phone && (
                 <a href={photosLink(o)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 justify-self-start rounded-md border px-2 py-1 text-xs font-medium hover:bg-muted">
@@ -127,9 +148,9 @@ export default async function OrdersPage({ searchParams }: PageProps<"/website/o
                 </a>
               )}
               {/* no Sales order yet, or the one it had was cancelled (the sync note says so) */}
-              {(!o.salesOrderId || o.syncNote) && o.status !== "cancelled" && <SalesOrderDialog orderId={o.id} number={o.number} />}
+              {(!o.salesOrderId || salesGone(o.syncNote)) && o.status !== "cancelled" && <SalesOrderDialog orderId={o.id} number={o.number} />}
               {o.syncNote && <p className="rounded-md bg-amber-50 px-2 py-1.5 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">{o.syncNote}</p>}
-              <OrderActions id={o.id} status={o.status} note={o.internalNote} />
+              <OrderActions id={o.id} status={o.status} note={o.internalNote} tracking={o.tracking} pickup={o.delivery === "pickup"} />
             </div>
           </li>
         ))}

@@ -14,9 +14,10 @@ import { AddToCart } from "./cart-buttons";
 import { QtyStepper } from "./cart-view";
 import { aed, priceText } from "./fields";
 
-const TRUST = [
+/** The trust row; `own` = a Zeronix-built PC, which carries our warranty rather than the maker's. */
+const trust = (own: boolean) => [
   { icon: Truck, text: "Delivery across the UAE" },
-  { icon: ShieldCheck, text: "Official UAE warranty" },
+  { icon: ShieldCheck, text: own ? "1-year Zeronix warranty" : "Official UAE warranty" },
   { icon: ReceiptText, text: "VAT tax invoice" },
 ];
 
@@ -26,7 +27,7 @@ const TRUST = [
  * app-store pattern; the page hides the tab bar so the two never stack. Desktop (owner 2026-11-29): once the box has
  * scrolled out of view, a slim bar slides in under the pinned category bar (picture, name, price, Add to cart, Buy now).
  */
-export function BuyBox({ item, quoteHref, stock }: { item: Omit<CartItem, "qty">; quoteHref: string; stock?: Stock }) {
+export function BuyBox({ item, quoteHref, stock, own = false }: { item: Omit<CartItem, "qty">; quoteHref: string; stock?: Stock; own?: boolean }) {
   const router = useRouter();
   const store = useStoreInfo();
   const rules = store?.delivery;
@@ -80,7 +81,7 @@ export function BuyBox({ item, quoteHref, stock }: { item: Omit<CartItem, "qty">
           </button>
         </div>
         <ul className="grid grid-cols-3 gap-2 border-t border-line/70 pt-3 sm:pt-4">
-          {TRUST.map((t) => (
+          {trust(own).map((t) => (
             <li key={t.text} className="flex flex-col items-center gap-1.5 text-center text-[0.6875rem] leading-tight text-muted-ink sm:flex-row sm:text-left sm:text-xs">
               <t.icon className="size-4 shrink-0 text-brand-700" strokeWidth={1.75} />
               {t.text}

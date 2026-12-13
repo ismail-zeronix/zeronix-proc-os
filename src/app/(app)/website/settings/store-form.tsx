@@ -87,6 +87,18 @@ export function StoreForm({
           </label>
         ))}
       </div>
+      <div className="grid gap-1.5">
+        <span className="font-medium">Selling area</span>
+        <span className="text-xs text-muted-foreground">Online orders are delivered in the UAE only. Shoppers abroad can still order cash on delivery to a UAE address.</span>
+        <label className="flex items-center gap-2">
+          <Checkbox checked={f.uaeOnlyPayments} disabled={!canEdit} onCheckedChange={(on) => patch({ uaeOnlyPayments: on === true })} />
+          Online payment and bank transfer only for shoppers in the UAE (no payments from abroad)
+        </label>
+        <label className="flex items-center gap-2">
+          <Checkbox checked={f.abroadWhatsApp} disabled={!canEdit} onCheckedChange={(on) => patch({ abroadWhatsApp: on === true })} />
+          Show &quot;Outside the UAE? Order on WhatsApp&quot; in the cart and checkout
+        </label>
+      </div>
       {f.payments.includes("bank") && (
         <div className="grid gap-1.5">
           <Label htmlFor="bank">Bank details (shown after ordering and in the order email)</Label>

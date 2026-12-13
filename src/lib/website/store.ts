@@ -1,17 +1,16 @@
 import "server-only";
 import { createHash, createHmac, randomInt, timingSafeEqual } from "node:crypto";
-import { and, desc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, lt, ne, sql } from "drizzle-orm";
 import { siteDb, siteSchema } from "@/db/site";
-import { isCountryCode } from "@/lib/countries";
 import { CONTRACT_VERSION } from "./contract";
-import { DELIVERY_DEFAULTS, deliveryFee, exportLines, orderNumber, orderTotals, orderVatRate, STORE_DEFAULTS, type CheckoutInput, type OrderAddress, type OrderLine, type OrderStatus, type SavedAddress, type SiteAddress, type StoreSettings } from "./store-core";
+import { DELIVERY_DEFAULTS, deliveryFee, orderNumber, orderTotals, paymentsFrom, STORE_DEFAULTS, UNPAID_AFTER, type CheckoutInput, type OrderAddress, type OrderLine, type OrderStatus, type SavedAddress, type SiteAddress, type StoreSettings } from "./store-core";
 import { nomodCheckoutBody, returnUrl } from "./nomod-core";
 import { createCheckout, getCheckout, NomodError, nomodConfigured } from "./nomod";
 import { loginCodeEmail, MAIL_STATUSES, orderPlacedEmail, orderStatusEmail, staffOrderEmail, type MailOrder, type MailStatus } from "./store-email-core";
 import { canSignIn, sendStoreMail } from "./store-mail";
 import { applyCartOffer, OFFER_LABEL, type CartOffer } from "./carts-core";
 import { markCartOrdered, offerFromToken } from "./carts";
-import { alertOrder, closeOrderAlert } from "./checkout-alert";
+import { alertOrder, alertUnpaid, closeOrderAlert } from "./checkout-alert";
 import { startSession } from "./customer-sessions";
 
 export { customerFromToken } from "./customer-sessions";
@@ -44,7 +43,16 @@ export async function publicStore() {
   const s = await getStore();
   // online payment is only offered while Nomod is connected (NOMOD_API_KEY)
   const payments = s.payments.filter((p) => p !== "card" || nomodConfigured());
-  return { contract: CONTRACT_VERSION, payments: payments.length ? payments : ["request" as const], bankDetails: s.bankDetails, deliveryNote: s.deliveryNote, delivery: s.delivery, signIn: await canSignIn(s) };
+  return {
+    contract: CONTRACT_VERSION,
+    payments: payments.length ? payments : ["request" as const],
+    bankDetails: s.bankDetails,
+    deliveryNote: s.deliveryNote,
+    delivery: s.delivery,
+    signIn: await canSignIn(s),
+    uaeOnlyPayments: s.uaeOnlyPayments,
+    abroadWhatsApp: s.abroadWhatsApp,
+  };
 }
 
 // ---------- sign-in codes ----------
@@ -173,41 +181,36 @@ export async function priceCart(items: { slug: string; qty: number }[]): Promise
  * Places an order (prices from the database), then emails the customer and the store and alerts the sales team. Emails
  * failing never lose an order. Signing in is optional again (owner 2026-12-10: the emailed code cost orders): a guest
  * gives name, mobile and email; a signed-in buyer's order carries their own verified email.
- * Export (a buyer outside the UAE): no VAT, no delivery charge, handed to their cargo agent in Dubai and paid there.
+ * Online orders are for the UAE only (owner 2026-12-13): a UAE mobile and delivery or collection in the UAE (the
+ * checkout schema), and no card or bank transfer from an IP address outside the UAE (`ipCountry`, "" = not known).
  */
 export async function placeOrder(
   form: CheckoutInput,
   customerId: number | null,
   site: string,
+  ipCountry = "",
 ): Promise<{ number: string; total: string; payment: CheckoutInput["payment"]; token?: string; payUrl?: string; payError?: string }> {
   const store = await getStore();
   const customer = customerId ? await getCustomer(customerId) : null;
-  const abroad = form.delivery === "export";
-  if (abroad && !isCountryCode(form.address.country)) throw new StoreProblem("Please choose your country.");
-  const input: CheckoutInput = { ...form, email: customer?.email ?? form.email, ...(abroad ? { payment: "cod" as const } : {}) };
-  if (abroad) return saveOrder(store, input, customerId, site);
-  if (!store.payments.includes(input.payment) || (input.payment === "card" && !nomodConfigured())) throw new StoreProblem("That way of paying is not offered. Please pick another.");
+  const input: CheckoutInput = { ...form, email: customer?.email ?? form.email };
+  const offered = paymentsFrom(store.payments, ipCountry, store.uaeOnlyPayments);
+  if (!offered.includes(input.payment)) {
+    if (store.payments.includes(input.payment)) throw new StoreProblem("Online payment and bank transfer are for shoppers in the UAE. Please choose cash on delivery, or order on WhatsApp.");
+    throw new StoreProblem("That way of paying is not offered. Please pick another.");
+  }
+  if (input.payment === "card" && !nomodConfigured()) throw new StoreProblem("That way of paying is not offered. Please pick another.");
   return saveOrder(store, input, customerId, site);
 }
 
 async function saveOrder(store: StoreSettings, input: CheckoutInput, customerId: number | null, site: string): ReturnType<typeof placeOrder> {
-  const abroad = input.delivery === "export";
   const priced = await priceCart(input.items);
   if (priced.problems.length) throw new StoreProblem(`Please update your cart: ${priced.problems.join("; ")}.`, 409);
   // an offer from a cart reminder (Website › Abandoned carts), read from the cart row, never from the browser
-  const given: { cartId: number; offer: CartOffer } | null = input.offer ? await offerFromToken(input.offer) : null;
-  // free delivery means nothing on an export order, so it is not used up there
-  const offer = abroad && given?.offer === "free-delivery" ? null : given;
+  const offer: { cartId: number; offer: CartOffer } | null = input.offer ? await offerFromToken(input.offer) : null;
   // the delivery charge is worked out here from the store settings, never taken from the browser
-  const { lines: withOffer, fee } = applyCartOffer(priced.lines, deliveryFee(store.delivery, orderTotals(priced.lines).total, input.delivery, input.address.emirate), offer?.offer ?? "");
-  const lines = abroad ? exportLines(withOffer) : withOffer;
-  const totals = orderTotals([...lines, { qty: 1, unitPrice: fee }], orderVatRate(input.delivery));
-  const none = { emirate: "", area: "", street: "" };
-  const address: OrderAddress = abroad
-    ? { ...none, area: input.address.area, country: input.address.country, agent: input.address.agent }
-    : input.delivery === "delivery"
-      ? { emirate: input.address.emirate, area: input.address.area, street: input.address.street }
-      : none;
+  const { lines, fee } = applyCartOffer(priced.lines, deliveryFee(store.delivery, orderTotals(priced.lines).total, input.delivery, input.address.emirate), offer?.offer ?? "");
+  const totals = orderTotals([...lines, { qty: 1, unitPrice: fee }]);
+  const address: OrderAddress = input.delivery === "delivery" ? { emirate: input.address.emirate, area: input.address.area, street: input.address.street } : { emirate: "", area: "", street: "" };
   const order = await siteDb.transaction(async (tx) => {
     const [row] = await tx
       .insert(S.siteOrders)
@@ -342,6 +345,7 @@ async function markPaid(id: number) {
     .where(and(eq(S.siteOrders.id, id), isNull(S.siteOrders.paidAt)))
     .returning();
   if (!o) return;
+  void closeOrderAlert(id, ["web_payment"]);
   const store = await getStore();
   void orderEmails(store, mailOrder(o)).catch((e) => console.error("[store] order emails failed:", (e as Error).message));
 }
@@ -385,6 +389,13 @@ export async function syncOnlinePayments(): Promise<string[]> {
     });
     if (state === "paid") paid.push(o.number);
   }
+  // still unpaid an hour on (also card orders whose payment page never opened): one bell line to call the customer
+  const stale = await siteDb
+    .select()
+    .from(S.siteOrders)
+    .where(and(eq(S.siteOrders.payment, "card"), isNull(S.siteOrders.paidAt), ne(S.siteOrders.status, "cancelled"), lt(S.siteOrders.createdAt, new Date(Date.now() - UNPAID_AFTER)), gt(S.siteOrders.createdAt, new Date(Date.now() - 3 * 86400_000))))
+    .limit(50);
+  for (const o of stale) if (!paid.includes(o.number)) await alertUnpaid(o);
   return paid;
 }
 
@@ -433,11 +444,12 @@ export const listOrders = (status: OrderStatus, page = 1, pageSize = 50) =>
     .limit(pageSize)
     .offset((page - 1) * pageSize);
 
-export async function setOrderStatus(id: number, status: OrderStatus, internalNote?: string) {
+export async function setOrderStatus(id: number, status: OrderStatus, internalNote?: string, tracking?: { courier: string; number: string }) {
   const [before] = await siteDb.select({ status: S.siteOrders.status }).from(S.siteOrders).where(eq(S.siteOrders.id, id));
   await siteDb
     .update(S.siteOrders)
-    .set({ status, ...(internalNote === undefined ? {} : { internalNote }), updatedAt: new Date() })
+    // the tracking is saved before the "on its way" email, which shows it
+    .set({ status, ...(internalNote === undefined ? {} : { internalNote }), ...(tracking ? { tracking } : {}), updatedAt: new Date() })
     .where(eq(S.siteOrders.id, id));
   // the customer hears about a real change only (saving a note on the same status sends nothing)
   if (before && before.status !== status) {

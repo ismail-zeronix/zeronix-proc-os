@@ -19,6 +19,21 @@ export interface StoreInfo {
   deliveryNote: string;
   delivery?: DeliveryRules;
   signIn: boolean;
+  /** Card and bank transfer only for shoppers in the UAE (older portals leave it out: then every way to pay shows). */
+  uaeOnlyPayments?: boolean;
+  /** Show "Outside the UAE? Order on WhatsApp" in the cart and checkout. */
+  abroadWhatsApp?: boolean;
+}
+
+const PAY_ORDER: Payment[] = ["card", "cod", "bank", "request"];
+
+/** The ways to pay for a shopper in `country` ("" = not known, counted as the UAE). The portal checks the same. */
+export function paymentsFor(info: StoreInfo | null, country: string): Payment[] {
+  const all = info?.payments ?? ["request"];
+  const abroad = !!country && country !== "AE";
+  const left = info?.uaeOnlyPayments && abroad ? all.filter((p) => p !== "card" && p !== "bank") : all;
+  // shown card first, then cash on delivery, bank transfer, and the order request last
+  return left.length ? [...left].sort((a, b) => PAY_ORDER.indexOf(a) - PAY_ORDER.indexOf(b)) : ["request"];
 }
 
 let pending: Promise<StoreInfo | null> | null = null;

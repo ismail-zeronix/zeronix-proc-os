@@ -14,7 +14,7 @@ import { convertQuoteToOrder } from "@/app/(app)/sales/order-actions";
 import { saveQuote } from "@/app/(app)/sales/quote-actions";
 import { softPartyPhone } from "@/lib/party-phone";
 import { closeOrderAlert } from "./checkout-alert";
-import { getStore } from "./store";
+import { getStore, sendStatusEmail } from "./store";
 import { orderVatRate, salesLinesForWebOrder } from "./store-core";
 
 /**
@@ -174,6 +174,8 @@ export async function createSalesOrderFromWeb(orderId: number, input: WebToSales
     .update(O)
     .set({ salesOrderId: order.id, salesOrderNumber: order.number, syncNote: "", status: o.status === "new" ? "confirmed" : o.status, updatedAt: new Date() })
     .where(eq(O.id, orderId));
+  // a new order just became confirmed: the customer hears it, as when the status is changed by hand
+  if (o.status === "new") void sendStatusEmail(orderId, "confirmed");
   await closeOrderAlert(orderId);
   return order;
 }
