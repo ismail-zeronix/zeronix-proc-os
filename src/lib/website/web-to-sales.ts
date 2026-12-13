@@ -83,7 +83,7 @@ export async function salesOrderDraft(orderId: number) {
       address: abroad ? [o.address.area, countryName(o.address.country ?? "")].join(", ") : o.delivery === "delivery" ? [o.address.street, o.address.area, o.address.emirate].filter(Boolean).join(", ") : "",
       phone: o.phone,
     },
-    // cash, card on delivery or a transfer before delivery: due at once; a company on credit gets its terms in the dialog
+    // cash on delivery or a transfer before delivery: due at once; a company on credit gets its terms in the dialog
     termsDays: 0,
     preview,
   };
@@ -168,7 +168,7 @@ export async function createSalesOrderFromWeb(orderId: number, input: WebToSales
         ? `${ref}, export to ${countryName(o.address.country ?? "")}, VAT 0%. Photos on WhatsApp, then delivery to the cargo agent in Dubai, and payment after the agent has inspected the goods.\nThe goods leave the UAE within 90 days; the cargo agent sends Zeronix a copy of the export papers (customs and shipping documents).`
         : o.payment === "card"
         ? `${ref}, ${o.paidAt ? `paid online by Nomod (checkout ${o.paymentRef}). Record the payment against the invoice` : "online payment by Nomod NOT received yet"}.`
-        : `${ref}, paid by ${o.payment === "cod" ? "cash or card on delivery" : o.payment === "bank" ? "bank transfer" : "order request (payment link or invoice)"}.`, o.notes && `Customer note: ${o.notes}`, diff ? `Rounding: the Sales total is AED ${(-diff).toFixed(2)} off the web total.` : ""].filter(Boolean).join("\n"),
+        : `${ref}, paid by ${o.payment === "cod" ? "cash on delivery" : o.payment === "bank" ? "bank transfer" : "order request (payment link or invoice)"}.`, o.notes && `Customer note: ${o.notes}`, diff ? `Rounding: the Sales total is AED ${(-diff).toFixed(2)} off the web total.` : ""].filter(Boolean).join("\n"),
   });
   await siteDb
     .update(O)

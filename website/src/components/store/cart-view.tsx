@@ -7,7 +7,9 @@ import { Action } from "@/components/brand/action";
 import { cart, cartTotal, useCart } from "@/lib/cart";
 import { deliveryFee, deliveryZones, freeDeliveryProgress, type DeliveryRules } from "@/lib/delivery";
 import { useStoreInfo } from "@/lib/store-info";
-import { aed, FreeDeliveryBar, priceText, Totals, TrustNotes } from "./fields";
+import { useDeliveryCountry } from "@/lib/delivery-country";
+import { openDeliverTo } from "@/components/layout/deliver-to";
+import { aed, FreeDeliveryBar, priceText, RequestTotals, Totals, TrustNotes } from "./fields";
 
 /** Quantity stepper used by the cart and the product buy box. */
 export function QtyStepper({ value, onChange, label }: { value: number; onChange: (n: number) => void; label: string }) {
@@ -41,6 +43,8 @@ function cartDelivery(rules: DeliveryRules | undefined, goods: number): number |
 export function CartView({ whatsapp = "" }: { whatsapp?: string }) {
   const items = useCart();
   const store = useStoreInfo();
+  const country = useDeliveryCountry();
+  const intl = country.code !== "AE";
   if (!items.length) {
     return (
       <div className="grid justify-items-center gap-3 rounded-card border border-line/70 bg-panel px-5 py-12 text-center">
@@ -88,14 +92,34 @@ export function CartView({ whatsapp = "" }: { whatsapp?: string }) {
         <h2 className="flex items-baseline justify-between text-base font-semibold text-ink">
           Order summary <span className="text-xs font-normal text-muted-ink">{count === 1 ? "1 item" : `${count} items`}</span>
         </h2>
-        {progress && <FreeDeliveryBar {...progress} />}
-        <Totals goods={total} delivery={cartDelivery(rules, total)} note="Final prices are confirmed at checkout." />
-        <div className="grid gap-1.5">
-          <Action href="/checkout" className="justify-center">
-            Checkout
-          </Action>
-          <p className="text-center text-xs text-muted-ink">No account needed · takes a minute</p>
-        </div>
+        <p className="-mt-2 text-xs text-muted-ink">
+          Delivering to{" "}
+          <button type="button" onClick={openDeliverTo} className="font-semibold text-brand-800 underline-offset-2 hover:underline">
+            {country.name}
+          </button>
+        </p>
+        {intl ? (
+          <>
+            <RequestTotals goods={total} />
+            <div className="grid gap-1.5">
+              <Action href="/checkout" className="justify-center">
+                Submit order request
+              </Action>
+              <p className="text-center text-xs text-muted-ink">No payment required. Our sales team will contact you with a confirmed quotation, including shipping options.</p>
+            </div>
+          </>
+        ) : (
+          <>
+            {progress && <FreeDeliveryBar {...progress} />}
+            <Totals goods={total} delivery={cartDelivery(rules, total)} note="Final prices are confirmed at checkout." />
+            <div className="grid gap-1.5">
+              <Action href="/checkout" className="justify-center">
+                Checkout
+              </Action>
+              <p className="text-center text-xs text-muted-ink">No account needed · takes a minute</p>
+            </div>
+          </>
+        )}
         {wa && (
           <a
             href={`https://wa.me/${wa}?text=${encodeURIComponent(`Hi Zeronix, I would like to order:\n${items.map((i) => `${i.qty} x ${i.name}`).join("\n")}\nTotal ${aed(total)}`)}`}

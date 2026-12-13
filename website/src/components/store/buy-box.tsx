@@ -1,12 +1,14 @@
 "use client";
 
-import { MessageCircle, ReceiptText, ShieldCheck, ShoppingCart, Truck } from "lucide-react";
+import { Globe2, MessageCircle, ReceiptText, ShieldCheck, ShoppingCart, Truck } from "lucide-react";
 import { SafeImage as Image } from "@/components/brand/safe-image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { cart, type CartItem } from "@/lib/cart";
+import { useDeliveryCountry } from "@/lib/delivery-country";
+import { openDeliverTo } from "@/components/layout/deliver-to";
 import { deliveryZones, emirateList, type DeliveryRules } from "@/lib/delivery";
 import { useStoreInfo } from "@/lib/store-info";
 import { StockLabel, type Stock } from "./stock";
@@ -15,8 +17,8 @@ import { QtyStepper } from "./cart-view";
 import { aed, priceText } from "./fields";
 
 /** The trust row; `own` = a Zeronix-built PC, which carries our warranty rather than the maker's. */
-const trust = (own: boolean) => [
-  { icon: Truck, text: "Delivery across the UAE" },
+const trust = (own: boolean, intl: boolean) => [
+  intl ? { icon: Globe2, text: "International shipping" } : { icon: Truck, text: "Delivery across the UAE" },
   { icon: ShieldCheck, text: own ? "1-year Zeronix warranty" : "Official UAE warranty" },
   { icon: ReceiptText, text: "VAT tax invoice" },
 ];
@@ -26,12 +28,14 @@ const trust = (own: boolean) => [
  * way out. On phones the buttons live in a bar fixed to the bottom of the screen (price, Add to cart, Buy now), the
  * app-store pattern; the page hides the tab bar so the two never stack. Desktop (owner 2026-11-29): once the box has
  * scrolled out of view, a slim bar slides in under the pinned category bar (picture, name, price, Add to cart, Buy now).
+ * Delivering outside the UAE (the header's "Deliver to", owner 2026-12-13): the price is indicative, Buy now becomes
+ * Request order (the checkout then sends an order request, no payment), and UAE delivery charges and ways to pay are hidden.
  */
 /** How the shop takes payment, as plain labels (no card logos we have no right to show): from Website › Settings › Store. */
 function payLabels(payments: string[]): string[] {
   const out: string[] = [];
   if (payments.includes("card")) out.push("Visa", "Mastercard", "Apple Pay", "Google Pay");
-  if (payments.includes("cod")) out.push("Cash or card on delivery");
+  if (payments.includes("cod")) out.push("Cash on delivery");
   if (payments.includes("bank")) out.push("Bank transfer");
   return out;
 }
@@ -39,7 +43,11 @@ function payLabels(payments: string[]): string[] {
 export function BuyBox({ item, quoteHref, stock, own = false, whatsapp = "" }: { item: Omit<CartItem, "qty">; quoteHref: string; stock?: Stock; own?: boolean; whatsapp?: string }) {
   const router = useRouter();
   const store = useStoreInfo();
-  const rules = store?.delivery;
+  const country = useDeliveryCountry();
+  const intl = country.code !== "AE";
+  const rules = intl ? undefined : store?.delivery;
+  const buyLabel = intl ? "Request order" : "Buy now";
+  const vatShort = intl ? "Indicative price" : "Incl. VAT";
   const [qty, setQty] = useState(1);
   const price = Number(item.price);
   const box = useRef<HTMLDivElement>(null);
@@ -76,9 +84,19 @@ export function BuyBox({ item, quoteHref, stock, own = false, whatsapp = "" }: {
             <p className="font-heading text-xl font-semibold tracking-tight text-ink tabular-nums sm:text-3xl">{priceText(item.price)}</p>
             {stock && <StockLabel value={stock} className="rounded-full bg-surface-soft px-2.5 py-1 text-xs" />}
           </div>
-          <p className="text-xs text-muted-ink">
-            Incl. 5% VAT ({aed(price - price / 1.05)}) · tax invoice with every order
-          </p>
+          {intl ? (
+            <p className="text-xs text-muted-ink">
+              Indicative price. International shipping charges will be confirmed by our export team. Delivering to{" "}
+              <button type="button" onClick={openDeliverTo} className="font-semibold text-brand-700 underline-offset-2 hover:underline">
+                {country.name}
+              </button>
+              .
+            </p>
+          ) : (
+            <p className="text-xs text-muted-ink">
+              Incl. 5% VAT ({aed(price - price / 1.05)}) · tax invoice with every order
+            </p>
+          )}
         </div>
         {/* phones: quantity only (the buttons are in the bottom bar); from sm: quantity and both buttons */}
         <div className="flex items-center gap-3 sm:grid sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)] sm:gap-2">
@@ -86,20 +104,21 @@ export function BuyBox({ item, quoteHref, stock, own = false, whatsapp = "" }: {
           <QtyStepper value={qty} onChange={(n) => setQty(Math.max(1, Math.min(100, n)))} label={item.name} />
           <AddToCart item={item} qty={qty} label className="hidden h-11 whitespace-nowrap sm:inline-flex" />
           <button type="button" onClick={buyNow} className="hidden h-11 items-center justify-center rounded-lg bg-brand-900 px-5 text-sm font-semibold whitespace-nowrap text-on-brand transition-colors hover:bg-brand-800 sm:inline-flex" data-track="buy-now">
-            Buy now
+            {buyLabel}
           </button>
         </div>
         <ul className="grid grid-cols-3 gap-2 border-t border-line/70 pt-3 sm:pt-4">
-          {trust(own).map((t) => (
+          {trust(own, intl).map((t) => (
             <li key={t.text} className="flex flex-col items-center gap-1.5 text-center text-[0.6875rem] leading-tight text-muted-ink sm:flex-row sm:text-left sm:text-xs">
               <t.icon className="size-4 shrink-0 text-brand-700" strokeWidth={1.75} />
               {t.text}
             </li>
           ))}
         </ul>
-        {store?.deliveryNote && <p className="-mt-1 text-xs text-ink">{store.deliveryNote}</p>}
+        {store?.deliveryNote && !intl && <p className="-mt-1 text-xs text-ink">{store.deliveryNote}</p>}
         {rules && <DeliveryNote rules={rules} goods={price * qty} />}
-        {store && payLabels(store.payments).length > 0 && (
+        {intl && <p className="-mt-1 text-xs text-ink">No payment now: send an order request and our export team replies with a quotation, including shipping options.</p>}
+        {store && !intl && payLabels(store.payments).length > 0 && (
           <ul aria-label="Ways to pay" className="flex flex-wrap gap-1.5">
             {payLabels(store.payments).map((l) => (
               <li key={l} className="rounded border border-line/80 bg-surface-soft px-1.5 py-0.5 text-[0.6875rem] font-semibold text-ink/80">
@@ -136,11 +155,11 @@ export function BuyBox({ item, quoteHref, stock, own = false, whatsapp = "" }: {
           <p className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{item.name}</p>
           <p className="shrink-0 text-right leading-tight">
             <span className="block text-lg font-bold text-ink tabular-nums">{priceText(item.price)}</span>
-            <span className="block text-[0.6875rem] text-muted-ink">{qty > 1 ? `${qty} × incl. VAT` : "Incl. VAT"}</span>
+            <span className="block text-[0.6875rem] text-muted-ink">{qty > 1 ? `${qty} × ${vatShort.toLowerCase()}` : vatShort}</span>
           </p>
           <AddToCart item={item} qty={qty} label className="h-10 whitespace-nowrap" />
           <button type="button" onClick={buyNow} className="inline-flex h-10 items-center justify-center rounded-lg bg-brand-900 px-5 text-sm font-semibold whitespace-nowrap text-on-brand transition-colors hover:bg-brand-800" data-track="buy-now-sticky">
-            Buy now
+            {buyLabel}
           </button>
         </div>
       </div>
@@ -150,11 +169,11 @@ export function BuyBox({ item, quoteHref, stock, own = false, whatsapp = "" }: {
         <div className="flex items-center gap-2">
           <p className="min-w-0 flex-1 leading-tight">
             <span className="block text-base font-bold text-ink tabular-nums">{priceText(item.price)}</span>
-            <span className="block text-[0.6875rem] text-muted-ink">{qty > 1 ? `${qty} × incl. VAT` : "Incl. VAT"}</span>
+            <span className="block text-[0.6875rem] text-muted-ink">{qty > 1 ? `${qty} × ${vatShort.toLowerCase()}` : vatShort}</span>
           </p>
           <AddToCart item={item} qty={qty} className="size-11 border border-brand-900 bg-panel text-brand-900 hover:bg-surface" />
           <button type="button" onClick={buyNow} className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-brand-900 px-6 text-sm font-semibold whitespace-nowrap text-on-brand transition-colors hover:bg-brand-800" data-track="buy-now-bar">
-            <ShoppingCart className="size-4" /> Buy now
+            <ShoppingCart className="size-4" /> {buyLabel}
           </button>
         </div>
       </div>

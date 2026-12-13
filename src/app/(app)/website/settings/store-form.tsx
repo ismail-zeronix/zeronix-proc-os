@@ -89,10 +89,10 @@ export function StoreForm({
       </div>
       <div className="grid gap-1.5">
         <span className="font-medium">Selling area</span>
-        <span className="text-xs text-muted-foreground">Online orders are delivered in the UAE only. Shoppers abroad can still order cash on delivery to a UAE address.</span>
+        <span className="text-xs text-muted-foreground">Online orders are delivered to UAE addresses, from anywhere. Shoppers who choose another country send an order request (no payment) that lands in Website › Leads.</span>
         <label className="flex items-center gap-2">
           <Checkbox checked={f.uaeOnlyPayments} disabled={!canEdit} onCheckedChange={(on) => patch({ uaeOnlyPayments: on === true })} />
-          Online payment and bank transfer only for shoppers in the UAE (no payments from abroad)
+          Also require a UAE internet connection for card and bank transfer (stricter)
         </label>
         <label className="flex items-center gap-2">
           <Checkbox checked={f.abroadWhatsApp} disabled={!canEdit} onCheckedChange={(on) => patch({ abroadWhatsApp: on === true })} />
@@ -198,6 +198,18 @@ export function StoreForm({
             ))}
           </NativeSelect>
           <span className="text-xs text-muted-foreground">Suggested when a web order becomes a Sales order (Website › Orders › Create sales order).</span>
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="export-owner">Export requests also go to</Label>
+          <NativeSelect id="export-owner" value={f.exportOwnerId ?? ""} disabled={!canEdit} onChange={(e) => patch({ exportOwnerId: e.target.value ? Number(e.target.value) : null })}>
+            <NativeSelectOption value="">Only the website chat team</NativeSelectOption>
+            {owners.map((u) => (
+              <NativeSelectOption key={u.id} value={u.id}>
+                {u.name}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+          <span className="text-xs text-muted-foreground">Gets the bell alert for each international order request, as well as the website chat team.</span>
         </div>
       </div>
       {canEdit && (

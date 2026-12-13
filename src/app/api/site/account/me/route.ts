@@ -1,6 +1,6 @@
 import { checkSession } from "@/lib/website/customer-sessions";
 import { guardSite, siteJson } from "@/lib/website/site-key";
-import { addressBook, customerFromToken, customerOrders, getCustomer, updateCustomer } from "@/lib/website/store";
+import { addressBook, customerFromToken, customerOrders, customerRequests, getCustomer, updateCustomer } from "@/lib/website/store";
 import { profileSchema } from "@/lib/website/store-core";
 
 async function who(req: Request) {
@@ -14,10 +14,12 @@ export async function GET(req: Request) {
   const s = await checkSession(req.headers.get("x-customer-token"));
   const c = s.open ? await getCustomer(s.customerId) : null;
   if (!c) return siteJson({ error: "Not signed in", ended: !s.open && s.ended }, 401);
-  const orders = await customerOrders(c.id, c.email);
+  const [orders, requests] = await Promise.all([customerOrders(c.id, c.email), customerRequests(c.id, c.email)]);
   return siteJson({
-    customer: { email: c.email, name: c.name, phone: c.phone, company: c.company, trn: c.trn, address: c.address, addresses: addressBook(c) },
+    customer: { email: c.email, name: c.name, phone: c.phone, company: c.company, trn: c.trn, address: c.address, addresses: addressBook(c), country: c.country },
     orders: orders.map((o) => ({ number: o.number, status: o.status, total: o.total, payment: o.payment, items: o.items.map((i) => ({ name: i.name, qty: i.qty })), createdAt: o.createdAt.toISOString() })),
+    // international order requests: what they asked for and where it stands (sales send the quote by email)
+    requests: requests.map((r) => ({ reference: r.reference, status: r.status === "converted" ? "with-sales" : "received", country: "country" in r.details ? r.details.country : "", items: r.items.map((i) => ({ name: i.name, qty: i.qty })), createdAt: r.createdAt.toISOString() })),
   });
 }
 

@@ -100,3 +100,31 @@ export function TrustNotes({ card = false }: { card?: boolean }) {
     </ul>
   );
 }
+
+/**
+ * The summary of an international order request (owner 2026-12-13): the website prices as an estimate, never a delivery
+ * charge, "free" or a total to pay. Shipping, taxes and duties come in the export team's quotation.
+ */
+export function RequestTotals({ goods }: { goods: number }) {
+  return (
+    <dl className="grid gap-1.5 text-sm">
+      <div className="flex justify-between text-ink">
+        <dt>Items subtotal</dt>
+        <dd className="tabular-nums">{aed(goods)}</dd>
+      </div>
+      <div className="flex justify-between gap-3 text-ink">
+        <dt>Export shipping</dt>
+        <dd className="text-right text-muted-ink">To be confirmed</dd>
+      </div>
+      <div className="flex justify-between gap-3 text-ink">
+        <dt>Taxes and duties</dt>
+        <dd className="max-w-[11rem] text-right text-xs text-muted-ink">Depend on the destination and export terms</dd>
+      </div>
+      <div className="flex justify-between border-t border-line/70 pt-2 text-base font-bold text-ink">
+        <dt>Estimated product subtotal</dt>
+        <dd className="whitespace-nowrap tabular-nums">{aed(goods)}</dd>
+      </div>
+      <p className="text-xs text-muted-ink">Website prices incl. UAE VAT, shown as an estimate. Your quotation confirms the export price.</p>
+    </dl>
+  );
+}

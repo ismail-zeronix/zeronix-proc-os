@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { cartTotal, useCart, type CartItem } from "@/lib/cart";
+import { useCheckoutMode } from "@/lib/delivery-country";
 import { aed } from "./fields";
 
 /** Fired by the Add to cart buttons (cart-buttons.tsx); Buy now goes straight to the checkout instead. */
@@ -19,6 +20,7 @@ export const announceAdded = (item: Omit<CartItem, "qty">, qty: number) => windo
  */
 export function AddedToCart() {
   const items = useCart();
+  const request = useCheckoutMode() === "request";
   const pathname = usePathname();
   const [shown, setShown] = useState<{ item: Omit<CartItem, "qty">; qty: number; at: number } | null>(null);
 
@@ -59,7 +61,7 @@ export function AddedToCart() {
             {shown.item.name}
           </p>
           <p className="mt-0.5 text-xs text-muted-ink tabular-nums">
-            {count === 1 ? "1 item" : `${count} items`} · {aed(cartTotal(items))} incl. VAT
+            {count === 1 ? "1 item" : `${count} items`} · {aed(cartTotal(items))} {request ? "estimated" : "incl. VAT"}
           </p>
         </div>
         <button type="button" onClick={() => setShown(null)} aria-label="Close" className="-mt-1 -mr-1 grid size-8 shrink-0 place-items-center rounded-full text-muted-ink hover:bg-surface hover:text-ink">
@@ -71,7 +73,7 @@ export function AddedToCart() {
           View cart
         </Link>
         <Link href="/checkout" onClick={() => setShown(null)} data-track="added-checkout" className="inline-flex h-11 items-center justify-center rounded-lg bg-brand-900 text-sm font-semibold text-on-brand hover:bg-brand-800">
-          Checkout
+          {request ? "Request order" : "Checkout"}
         </Link>
       </div>
     </div>

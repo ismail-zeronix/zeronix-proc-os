@@ -63,6 +63,25 @@ export interface SiteQuoteItem {
   productId?: number;
   name: string;
   qty: number;
+  /** International order requests: the part number and the website price (incl. VAT) when it was sent. */
+  mpn?: string;
+  unitPrice?: string | null;
+}
+
+/** The delivery side of an international order request (owner 2026-12-13): no payment, sales confirm everything. */
+export type ExportShipping = "zeronix" | "agent" | "collect" | "discuss";
+export interface SiteRequestDetails {
+  country: string;
+  city: string;
+  address: string;
+  postalCode: string;
+  customerType: "individual" | "business";
+  whatsapp: string;
+  taxNumber: string;
+  shipping: ExportShipping;
+  agent: { company: string; contact: string; phone: string; address: string };
+  /** Sum of the website prices, incl. VAT, before shipping: an estimate, not an amount due. */
+  subtotal: string;
 }
 
 export interface SiteUtm {

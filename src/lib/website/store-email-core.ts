@@ -1,5 +1,6 @@
 import { countryName } from "@/lib/countries";
-import { EXPORT_PAYMENT_LABEL } from "./store-core";
+import { EXPORT_PAYMENT_LABEL, EXPORT_SHIPPING_LABEL } from "./store-core";
+import type { SiteRequestDetails } from "./types";
 
 /**
  * Shop emails in the zeronixtech.com look (pure, no server code, tested in tests/website-store-email.test.ts).
@@ -151,7 +152,7 @@ export interface MailOrder {
 
 const PAYMENT: Record<MailOrder["payment"], string> = {
   request: "Order request (we confirm, then send a payment link or invoice)",
-  cod: "Cash or card on delivery",
+  cod: "Cash on delivery",
   bank: "Bank transfer",
   card: "Paid online by card",
 };
@@ -222,7 +223,7 @@ export function orderPlacedEmail(o: MailOrder, store: { bankDetails: string; del
       : undefined;
   const payLine = abroad
     ? "We confirm stock, send you photos of your items on WhatsApp, and deliver them to your cargo agent in Dubai. You pay once they have inspected the goods. Freight from Dubai is between you and your agent."
-    : paid ? "We have received your payment. Thank you." : o.payment === "cod" ? "You pay on delivery, by cash or card." : o.payment === "request" ? "We will confirm your order and send you a payment link or invoice." : "";
+    : paid ? "We have received your payment. Thank you." : o.payment === "cod" ? "You pay in cash on delivery." : o.payment === "request" ? "We will confirm your order and send you a payment link or invoice." : "";
   return {
     subject: paid ? `Payment received: Zeronix Tech order ${o.number}` : `Your Zeronix Tech order ${o.number}`,
     ...renderStoreEmail(
@@ -329,6 +330,88 @@ export function orderStatusEmail(o: MailOrder, status: MailStatus, store: { bank
         note: o.delivery === "export" && status === "delivered" ? EXPORT_PAPERS : owesBank ? { title: `Please pay by bank transfer, with ${o.number} as the reference`, body: store.bankDetails } : undefined,
         button: review ? { label: "Review us on Google", href: review } : status === "shipped" && t.url ? { label: "Track your delivery", href: t.url } : { label: "View your orders", href: `${siteUrl.replace(/\/+$/, "")}/account` },
         closing: "Questions about your order? Reply to this email.",
+      },
+      siteUrl,
+    ),
+  };
+}
+
+// ---------- international order requests (owner 2026-12-13) ----------
+
+/** What the request emails need: the site_quote_requests row of kind "export". */
+export interface MailRequest {
+  reference: string;
+  name: string;
+  company: string;
+  email: string;
+  phone: string;
+  notes: string;
+  items: { name: string; qty: number; mpn?: string; unitPrice?: string | null }[];
+  details: SiteRequestDetails;
+}
+
+const requestItems = (r: MailRequest): EmailItem[] =>
+  r.items.map((i) => ({ name: i.name, detail: `${i.qty} × ${i.unitPrice ? aedText(i.unitPrice) : "price on request"}${i.mpn ? ` · ${i.mpn}` : ""}`, amount: i.unitPrice ? aedText(Number(i.unitPrice) * i.qty) : "On request" }));
+
+const requestTotals = (r: MailRequest) => [
+  { label: "Export shipping", value: "To be confirmed" },
+  { label: "Estimated product subtotal", value: aedText(r.details.subtotal), strong: true },
+];
+
+function requestFacts(r: MailRequest): { label: string; value: string }[] {
+  const d = r.details;
+  const a = d.agent;
+  return [
+    { label: "Reference", value: r.reference },
+    { label: "Destination", value: [d.address, d.city, d.postalCode, countryName(d.country)].filter(Boolean).join(", ") },
+    { label: "Shipping", value: EXPORT_SHIPPING_LABEL[d.shipping] },
+    ...(d.shipping === "agent" && (a.company || a.contact || a.phone || a.address) ? [{ label: "Cargo agent in Dubai", value: [a.company, a.contact, a.phone, a.address].filter(Boolean).join("\n") }] : []),
+  ];
+}
+
+/** The customer's acknowledgement: nothing to pay, the export team sends a confirmed quotation. */
+export function requestReceivedEmail(r: MailRequest, siteUrl: string) {
+  return {
+    subject: `Your Zeronix International Order Request – ${r.reference}`,
+    ...renderStoreEmail(
+      {
+        preheader: `We have your order request ${r.reference}. No payment has been collected.`,
+        title: "We have your order request",
+        paragraphs: [
+          `Hello ${r.name},`,
+          `Thank you for your international order request ${r.reference}. No payment has been collected. Our export sales team will check stock and send you a confirmed quotation with the product prices, shipping options and terms for ${countryName(r.details.country)}.`,
+          "Prices below are the website prices, shown as an estimate. Shipping, taxes and duties depend on the destination and are confirmed in your quotation.",
+        ],
+        items: requestItems(r),
+        totals: requestTotals(r),
+        facts: requestFacts(r),
+        closing: "Reply to this email if anything needs changing, or if you have questions.",
+      },
+      siteUrl,
+    ),
+  };
+}
+
+/** The notice to the team (Website › Settings › Store › notify email). */
+export function staffRequestEmail(r: MailRequest, siteUrl: string, portalUrl: string) {
+  const d = r.details;
+  return {
+    subject: `New International Order Request – ${countryName(d.country)} – ${r.reference}`,
+    ...renderStoreEmail(
+      {
+        preheader: `${r.name}${r.company ? `, ${r.company}` : ""} · ${countryName(d.country)} · ${aedText(d.subtotal)}`,
+        title: `International order request ${r.reference}`,
+        paragraphs: [`${r.name}${r.company ? `, ${r.company}` : ""} sent an order request from the website. No payment was taken. Send them a quotation from the CRM.`],
+        items: requestItems(r),
+        totals: requestTotals(r),
+        facts: [
+          { label: "Customer", value: [r.name, r.company, d.customerType === "business" ? "Business" : "Individual", d.taxNumber && `Tax number: ${d.taxNumber}`].filter(Boolean).join("\n") },
+          { label: "Contact", value: [r.email, r.phone, d.whatsapp && `WhatsApp: ${d.whatsapp}`].filter(Boolean).join("\n") },
+          ...requestFacts(r),
+          ...(r.notes ? [{ label: "Notes", value: r.notes }] : []),
+        ],
+        ...(portalUrl ? { button: { label: "Open Website › Leads", href: `${portalUrl.replace(/\/+$/, "")}/website/leads?kind=export` } } : {}),
+        closing: "Convert it to a deal in Website › Leads to quote it.",
       },
       siteUrl,
     ),
