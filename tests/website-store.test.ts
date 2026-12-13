@@ -2,13 +2,13 @@ import { describe, expect, it } from "vitest";
 import { totals } from "@/lib/quotation";
 import { applyCartOffer } from "@/lib/website/carts-core";
 import { exportUnit } from "../website/src/lib/price";
-import { checkoutSchema, deliveryFee, deliveryZones, exportLines, highestDeliveryFee, sessionOpen, markedUp, orderNumber, orderTotals, profileSchema, salesLinesForWebOrder } from "@/lib/website/store-core";
+import { checkoutSchema, deliveryFee, paymentsFrom, uaeMobileOk, unpaidCard, UNPAID_AFTER, deliveryZones, exportLines, highestDeliveryFee, sessionOpen, markedUp, orderNumber, orderTotals, profileSchema, salesLinesForWebOrder } from "@/lib/website/store-core";
 
 const checkout = {
   items: [{ slug: "lenovo-thinkpad-e14", qty: 2 }],
   name: "Aisha Khan",
   email: "aisha@example.com",
-  phone: "+971 50 123 4567",
+  phone: "+971 50 482 7316",
   company: "",
   trn: "",
   delivery: "delivery" as const,
@@ -55,7 +55,7 @@ describe("store", () => {
   });
 });
 
-describe("orders from outside the UAE", () => {
+describe("outside the UAE", () => {
   const abroad = { ...checkout, phone: "+254 712345678", delivery: "export" as const, payment: "cod" as const, address: { emirate: "" as const, area: "Nairobi", street: "", country: "KE", agent: { name: "", phone: "", address: "" } } };
   const lines = [{ qty: 2, unitPrice: "4489.00" }, { qty: 3, unitPrice: "99.99" }];
 
@@ -69,11 +69,22 @@ describe("orders from outside the UAE", () => {
       for (const pct of ["", "5", "10"] as const) expect(exportUnit(price, Number(pct)).toFixed(2)).toBe(exportLines(applyCartOffer([{ unitPrice: price, qty: 1 }], "0", pct).lines)[0].unitPrice);
     }
   });
-  it("needs a country we can sell to, and a city", () => {
-    const at = (a: object) => checkoutSchema.safeParse({ ...abroad, address: { ...abroad.address, ...a } });
-    expect(at({}).success).toBe(true);
-    for (const country of ["AE", "IR", "SY", undefined]) expect(at({ country }).success).toBe(false);
-    expect(at({ area: "" }).error?.issues[0].message).toBe("Please enter your city");
+  // online orders are UAE only (owner 2026-12-13): buyers abroad order on WhatsApp
+  it("takes no export order and no foreign mobile at the checkout", () => {
+    expect(checkoutSchema.safeParse(abroad).success).toBe(false);
+    expect(checkoutSchema.safeParse({ ...checkout, phone: "+254 712345678" }).error?.issues[0].message).toMatch(/UAE mobile/);
+  });
+  it("takes a real UAE mobile only", () => {
+    for (const ok of ["+971 50 482 7316", "0554827316", "971564827316", "00971 58 482 7316"]) expect(uaeMobileOk(ok)).toBe(true);
+    for (const bad of ["0501234567", "+971 50 000 0000", "+971 51 482 7316", "+971 4 123 4567", "+254 712345678", "05048273", "abc"]) expect(uaeMobileOk(bad)).toBe(false);
+  });
+  it("offers card and bank transfer only to shoppers in the UAE", () => {
+    const all = ["card", "request", "cod", "bank"] as const;
+    expect(paymentsFrom([...all], "AE", true)).toEqual([...all]);
+    expect(paymentsFrom([...all], "", true)).toEqual([...all]);
+    expect(paymentsFrom([...all], "KE", true)).toEqual(["request", "cod"]);
+    expect(paymentsFrom([...all], "KE", false)).toEqual([...all]);
+    expect(paymentsFrom(["card", "bank"], "KE", true)).toEqual(["request"]);
   });
 });
 
@@ -176,5 +187,19 @@ describe("web order into Sales lines", () => {
     const r = salesLinesForWebOrder(items, "0", web.total, totalOf);
     expect(Math.abs(r.diff)).toBeLessThanOrEqual(0.05);
     expect(r.total + r.diff).toBeCloseTo(Number(web.total), 2);
+  });
+});
+
+describe("card payment not completed (2026-12-13)", () => {
+  const now = Date.now();
+  const o = { payment: "card", paidAt: null, status: "new", createdAt: new Date(now - UNPAID_AFTER - 1000) };
+  it("flags an unpaid card order after an hour", () => {
+    expect(unpaidCard(o, now)).toBe(true);
+    expect(unpaidCard({ ...o, createdAt: new Date(now - 10 * 60_000) }, now)).toBe(false);
+  });
+  it("leaves paid, cancelled and cash orders alone", () => {
+    expect(unpaidCard({ ...o, paidAt: new Date() }, now)).toBe(false);
+    expect(unpaidCard({ ...o, status: "cancelled" }, now)).toBe(false);
+    expect(unpaidCard({ ...o, payment: "cod" }, now)).toBe(false);
   });
 });

@@ -97,6 +97,35 @@ export async function alertOrder(o: { id: number; number: string; name: string; 
 }
 
 /** Someone has picked the order up (its status moved on). */
-export async function closeOrderAlert(orderId: number): Promise<void> {
-  await resolveFor(await agentIds(), "web_order", { type: "site_order", id: orderId }).catch((e) => console.error("[store] order alert not closed:", (e as Error).message));
+export async function closeOrderAlert(orderId: number, rules = ["web_order", "web_payment"]): Promise<void> {
+  const ids = await agentIds();
+  for (const rule of rules)
+    await resolveFor(ids, rule, { type: "site_order", id: orderId }).catch((e) => console.error("[store] order alert not closed:", (e as Error).message));
+}
+
+/**
+ * A card order not paid an hour after it was placed (owner 2026-12-13): one bell line to call the customer. Sent once per
+ * order, even after someone closes it, so the 5-minute payment check never repeats it.
+ */
+export async function alertUnpaid(o: { id: number; number: string; name: string; phone: string; total: string }): Promise<void> {
+  try {
+    const key = `web-pay-${o.id}`;
+    const n = schema.notifications;
+    const [sent] = await db.select({ id: n.id }).from(n).where(eq(n.dedupeKey, key)).limit(1);
+    if (sent) return;
+    await tell(
+      {
+        rule: "web_payment",
+        priority: "high",
+        title: `Payment not completed: ${o.number} · ${o.name} · ${aedText(o.total)}`,
+        body: `Card payment not finished after an hour. Call the customer: ${o.phone}`,
+        record: { type: "site_order", id: o.id },
+        key,
+      },
+      "/website/orders",
+      "",
+    );
+  } catch (e) {
+    console.error("[store] unpaid alert failed:", (e as Error).message);
+  }
 }

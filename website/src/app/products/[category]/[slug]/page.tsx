@@ -157,7 +157,7 @@ export default async function ProductPage({ params }: PageProps<"/products/[cate
               </ul>
             )}
             {sold && p.price ? (
-              <BuyBox item={{ slug: p.slug, name: p.name, href: `/products/${p.categorySlug}/${p.slug}`, image: p.images[0]?.src ?? null, price: p.price }} quoteHref={quote} stock={p.availability} />
+              <BuyBox item={{ slug: p.slug, name: p.name, href: `/products/${p.categorySlug}/${p.slug}`, image: p.images[0]?.src ?? null, price: p.price }} quoteHref={quote} stock={p.availability} own={/zeronix/i.test(p.brand ?? "")} />
             ) : (
             <div className="mark-corner rounded-card bg-band p-4 text-white sm:p-6">
               <p className="text-xs text-white/60 sm:text-sm">Price</p>

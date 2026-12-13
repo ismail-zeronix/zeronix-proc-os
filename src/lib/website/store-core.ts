@@ -53,6 +53,10 @@ export interface StoreSettings {
   webOrderOwnerId: number | null;
   /** Days a customer has to return an item (as on the Delivery and warranty page); 0 = not stated, so no return policy is published. */
   returnDays: number;
+  /** Selling area (owner 2026-12-13): card and bank transfer only for shoppers whose IP is in the UAE. */
+  uaeOnlyPayments: boolean;
+  /** Selling area: show "Outside the UAE? Order on WhatsApp" in the cart and checkout. */
+  abroadWhatsApp: boolean;
 }
 
 /**
@@ -83,6 +87,8 @@ export const STORE_DEFAULTS: StoreSettings = {
   delivery: DELIVERY_DEFAULTS,
   webOrderOwnerId: null,
   returnDays: 0,
+  uaeOnlyPayments: true,
+  abroadWhatsApp: true,
 };
 
 const isSet = (v: number | undefined): v is number => typeof v === "number" && v >= 0;
@@ -231,9 +237,6 @@ export const savedAddressSchema = z.object({
 });
 export type SavedAddress = z.infer<typeof savedAddressSchema>;
 
-/** Countries an export order cannot go to: home, and the two we do not sell to (website lib/export-markets.ts). */
-const NO_EXPORT = ["AE", "IR", "SY"];
-
 /** The checkout's address: a UAE one, or for an export order the country, the city (`area`) and the cargo agent in Dubai. */
 export const orderAddressSchema = addressSchema.extend({
   country: z.string().regex(/^[A-Z]{2}$/, "Please choose your country").optional(),
@@ -261,6 +264,37 @@ export function phoneOk(v: string): boolean {
   return !digits.startsWith("971") || /^971(5\d{8}|[234679]\d{7})$/.test(digits);
 }
 
+/**
+ * A UAE mobile for the checkout (owner 2026-12-13: online orders are for the UAE only): +971 5X with a real mobile
+ * prefix, and not a made-up 0501234567 or 0500000000 (the site's validate.ts rules.uaeMobile says the same first).
+ */
+export function uaeMobileOk(v: string): boolean {
+  const t = v.trim();
+  if (!/^[+\d][\d\s().-]*$/.test(t)) return false;
+  let digits = t.replace(/^00/, "+").replace(/\D/g, "");
+  // typed without a "+": 0501234567, or the code without the plus (971501234567)
+  if (!t.startsWith("+") && !t.startsWith("00") && !(digits.startsWith("971") && digits.length === 12)) digits = `971${digits.replace(/^0+/, "")}`;
+  const m = /^9715([024568])(\d{7})$/.exec(digits);
+  return !!m && !/^(\d)\1+$/.test(m[2]) && !["1234567", "7654321"].includes(m[2]);
+}
+
+/**
+ * Card and bank transfer only for shoppers in the UAE (owner 2026-12-13, money-laundering rules): `country` is where
+ * the IP address says they are ("" = not known, which counts as the UAE). Cash on delivery is paid in the UAE.
+ */
+export const ONLY_IN_UAE: PaymentMethod[] = ["card", "bank"];
+export function paymentsFrom(payments: PaymentMethod[], country: string, uaeOnly: boolean): PaymentMethod[] {
+  if (!uaeOnly || !country || country === "AE") return payments;
+  const left = payments.filter((p) => !ONLY_IN_UAE.includes(p));
+  // nothing left to pay with from abroad: they can still send an order request (no payment)
+  return left.length ? left : ["request"];
+}
+
+/** A card order still not paid this long after it was placed: staff call the customer (owner 2026-12-13). */
+export const UNPAID_AFTER = 60 * 60_000;
+export const unpaidCard = (o: { payment: string; paidAt: Date | null; status: string; createdAt: Date }, now = Date.now()) =>
+  o.payment === "card" && !o.paidAt && o.status !== "cancelled" && now - o.createdAt.getTime() > UNPAID_AFTER;
+
 /** A UAE TRN: 15 digits starting 100 (spaces allowed). */
 export const trnOk = (v: string) => !v || /^100\d{12}$/.test(v.replace(/[\s-]/g, ""));
 
@@ -272,10 +306,11 @@ export const checkoutSchema = z
     items: z.array(z.object({ slug: text(120).min(1), qty: z.number().int().min(1).max(100) })).min(1, "Your cart is empty").max(30),
     name: text(120).min(2, "Please enter your name").refine(nameOk, "Please enter your full name"),
     email: z.email("Please enter a valid email address").max(200),
-    phone: text(40).refine(phoneOk, "Please enter a phone number we can call"),
+    phone: text(40).refine(uaeMobileOk, "Please enter a UAE mobile number. Outside the UAE? Please order on WhatsApp."),
     company: text(160),
     trn: text(20).refine(trnOk, "A UAE TRN has 15 digits and starts with 100"),
-    delivery: z.enum(["delivery", "pickup", "export"]),
+    // online orders are delivered in the UAE only (owner 2026-12-13); older export orders stay as they were saved
+    delivery: z.enum(["delivery", "pickup"], "We deliver online orders in the UAE only. Outside the UAE? Please order on WhatsApp."),
     address: orderAddressSchema,
     payment: z.enum(PAYMENT_METHODS),
     notes: text(1000),
@@ -285,8 +320,6 @@ export const checkoutSchema = z
     cartKey: z.string().regex(/^[a-z0-9-]{8,40}$/i).optional(),
     offer: z.string().max(80).optional(),
   })
-  .refine((v) => v.delivery !== "export" || (v.address.country && !NO_EXPORT.includes(v.address.country)), { message: "We cannot take an online order for that country. Please contact us.", path: ["address"] })
-  .refine((v) => v.delivery !== "export" || v.address.area.length >= 2, { message: "Please enter your city", path: ["address"] })
   .refine((v) => v.delivery !== "delivery" || (v.address.emirate && `${v.address.area} ${v.address.street}`.trim().length >= 3), { message: "Please fill in the delivery address", path: ["address"] });
 export type CheckoutInput = z.infer<typeof checkoutSchema>;
 

@@ -369,7 +369,7 @@ function Addresses({ account, onSaved, whatsapp }: { account: Account; onSaved: 
       <p className="flex gap-2 rounded-xl bg-surface-soft px-3 py-2.5 text-xs text-ink">
         <Globe2 className="mt-0.5 size-4 shrink-0 text-brand-700" />
         <span>
-          These are for delivery in the UAE. <b className="font-semibold">Outside the UAE?</b> Choose &quot;Outside the UAE&quot; at checkout: no VAT, we deliver to your cargo agent in Dubai, and you pay after they inspect the goods.{" "}
+          These are for delivery in the UAE. <b className="font-semibold">Outside the UAE?</b> We deliver online orders in the UAE only. Send us your order on WhatsApp and we agree stock, price and hand-over with you directly.{" "}
           {wa && (
             <a href={`https://wa.me/${wa}?text=${encodeURIComponent("Hi, I'd like to order from outside the UAE.")}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-brand-900 hover:underline">
               <MessageCircle className="size-3.5" /> WhatsApp us

@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, Check, Home, Plus } from "lucide-react";
+import { Building2, Check, Home, MessageCircle, Plus } from "lucide-react";
 import { SafeImage as Image } from "@/components/brand/safe-image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -9,11 +9,10 @@ import { ErrorText } from "@/components/forms/error-text";
 import { PhoneInput } from "@/components/forms/phone-input";
 import { activity, cartAsked, cartContact, cartId, cartNoReminders, cartStage, newCartId, offerDiscount, setOffer, useOffer } from "@/lib/activity";
 import { cart, cartTotal, useCart } from "@/lib/cart";
-import { COUNTRIES, splitPhone, UAE, type Country } from "@/lib/countries";
+import { splitPhone, UAE, type Country } from "@/lib/countries";
 import { deliveryFee, freeDeliveryProgress } from "@/lib/delivery";
 import { locateCountry } from "@/lib/locate";
-import { exportUnit } from "@/lib/price";
-import { useStoreInfo, type Payment } from "@/lib/store-info";
+import { paymentsFor, useStoreInfo, type Payment } from "@/lib/store-info";
 import { cn } from "@/lib/utils";
 import { focusFirst, fullPhone, hasErrors, invalidProps, rules, validate, type Errors, type Rule } from "@/lib/validate";
 import { CartView } from "./cart-view";
@@ -49,9 +48,8 @@ const PAY_LABEL: Record<Payment, { title: string; text: string }> = {
   cod: { title: "Cash or card on delivery", text: "Pay the driver when your order arrives." },
   bank: { title: "Bank transfer", text: "Bank details are shown after you order." },
 };
-type Delivery = "delivery" | "pickup" | "export";
-const DELIVERY_LABEL: Record<Delivery, string> = { delivery: "Deliver in the UAE", pickup: "Collect from our office", export: "Outside the UAE" };
-const ABROAD = COUNTRIES.filter((c) => c.code !== UAE.code);
+type Delivery = "delivery" | "pickup";
+const DELIVERY_LABEL: Record<Delivery, string> = { delivery: "Deliver in the UAE", pickup: "Collect from our office" };
 /** The order form: the button in the summary beside it submits it. */
 const FORM = "checkout";
 type Form = {
@@ -60,17 +58,10 @@ type Form = {
   phone: string;
   company: string;
   trn: string;
-  /** "" = not chosen yet: worked out from where they are. */
-  delivery: Delivery | "";
+  delivery: Delivery;
   emirate: string;
   area: string;
   street: string;
-  /** Outside the UAE: the country ("" = where they are), the city, and the cargo agent in Dubai if they have one. */
-  country: string;
-  city: string;
-  agentName: string;
-  agentPhone: string;
-  agentAddress: string;
   payment: Payment;
   notes: string;
   website: string;
@@ -78,14 +69,14 @@ type Form = {
 
 /**
  * One-page checkout, kept short (owner 2026-12-10: the emailed code before ordering cost orders). No account needed:
- * name, mobile and email, then delivery (emirate and one address line, a saved address in one tap, collection, or
- * outside the UAE) and how to pay. Company/TRN and notes stay behind a link until wanted. Signing in is optional
- * ("Sign in" opens the emailed-code step in place, email-code.tsx) and fills in saved details. The email and mobile go
- * to the cart the moment they are valid, so sales can call a shopper who stops (Website › Abandoned carts).
- * Outside the UAE: no VAT, no delivery charge, handed to the buyer's cargo agent in Dubai, paid after they inspect it.
- * The country, the phone code and that choice start from where the shopper is (lib/locate.ts). Every field is checked
- * with the site's rules (lib/validate.ts) and says what is wrong right under it. On phones a bar at the bottom keeps
- * the total and "Place order" in reach. Placing the order shows the "placing your order" screen for a moment.
+ * name, UAE mobile and email, then delivery (emirate and one address line, a saved address in one tap, or collection)
+ * and how to pay. Company/TRN and notes stay behind a link until wanted. Signing in is optional ("Sign in" opens the
+ * emailed-code step in place, email-code.tsx) and fills in saved details. The email and mobile go to the cart the
+ * moment they are valid, so sales can call a shopper who stops (Website › Abandoned carts).
+ * Online orders are for the UAE only (owner 2026-12-13): a shopper abroad (lib/locate.ts) sees "Order on WhatsApp",
+ * and card and bank transfer are not offered to them (the portal checks their IP again). Every field is checked with
+ * the site's rules (lib/validate.ts) and says what is wrong right under it. On phones a bar at the bottom keeps the
+ * total and "Place order" in reach. Placing the order shows the "placing your order" screen for a moment.
  */
 export function CheckoutForm({ whatsapp = "" }: { whatsapp?: string }) {
   const router = useRouter();
@@ -95,8 +86,7 @@ export function CheckoutForm({ whatsapp = "" }: { whatsapp?: string }) {
   /** The signed-in email, null = not signed in, undefined = still asking. */
   const [signedIn, setSignedIn] = useState<string | null | undefined>(undefined);
   const [located, setLocated] = useState<Country | null>(null);
-  const [code, setCode] = useState<Country | null>(null);
-  const [f, setF] = useState<Form>({ name: "", email: "", phone: "", company: "", trn: "", delivery: "", emirate: "Dubai", area: "", street: "", country: "", city: "", agentName: "", agentPhone: "", agentAddress: "", payment: "request", notes: "", website: "" });
+  const [f, setF] = useState<Form>({ name: "", email: "", phone: "", company: "", trn: "", delivery: "delivery", emirate: "Dubai", area: "", street: "", payment: "cod", notes: "", website: "" });
   const [noReminders, setNoReminders] = useState(false);
   const [errors, setErrors] = useState<Errors<keyof Form>>({});
   const [error, setError] = useState("");
@@ -114,12 +104,10 @@ export function CheckoutForm({ whatsapp = "" }: { whatsapp?: string }) {
     typed.current = f;
   }, [f]);
 
-  const phoneCountry = code ?? located ?? UAE;
-  const phone = fullPhone(phoneCountry, f.phone);
-  // a UAE number means a UAE buyer, whatever their connection says (a VPN)
-  const delivery: Delivery = f.delivery || (book.length || !located || located.code === UAE.code || phone.startsWith("+971") ? "delivery" : "export");
-  const abroad = delivery === "export";
-  const country = f.country || (located && located.code !== UAE.code ? located.code : "");
+  const phone = fullPhone(UAE, f.phone);
+  const delivery = f.delivery;
+  /** Where the shopper seems to be is outside the UAE (lib/locate.ts): they get "Order on WhatsApp", and no card or transfer. */
+  const abroad = !!located && located.code !== UAE.code;
   const canSignIn = !signedIn && store?.signIn !== false;
   const gated = canSignIn && signingIn;
   const usingSaved = book.length > 0 && picked !== "new";
@@ -127,17 +115,9 @@ export function CheckoutForm({ whatsapp = "" }: { whatsapp?: string }) {
   const fieldRules = (): Partial<Record<keyof Form, Rule>> => ({
     name: rules.name,
     ...(signedIn ? {} : { email: rules.email }),
-    phone: rules.phone(phoneCountry),
+    phone: rules.uaeMobile,
     company: rules.text("the company name", 0, 160),
-    ...(abroad
-      ? {
-          country: rules.oneOf(ABROAD.map((c) => c.code), "Please choose your country"),
-          city: rules.text("your city", 2, 120),
-          agentName: rules.text("the agent's name", 0, 120),
-          agentPhone: rules.phone(UAE, true),
-          agentAddress: rules.text("the agent's address", 0, 300),
-        }
-      : { trn: rules.trn }),
+    trn: rules.trn,
     ...(delivery === "delivery" && !usingSaved ? { street: rules.text("the address (area and building)", 3, 200) } : {}),
     notes: rules.text("the notes", 0, 1000),
   });
@@ -167,7 +147,7 @@ export function CheckoutForm({ whatsapp = "" }: { whatsapp?: string }) {
   };
   // sales see an email or a mobile a moment after it is right, without waiting for a button
   const goodEmail = rules.email(f.email) ? "" : f.email.trim();
-  const goodPhone = rules.phone(phoneCountry)(f.phone) ? "" : phone;
+  const goodPhone = rules.uaeMobile(f.phone) ? "" : phone;
   useEffect(() => {
     if (goodEmail || goodPhone) cartContact({ ...(goodEmail ? { email: goodEmail } : {}), ...(goodPhone ? { phone: goodPhone } : {}) });
   }, [goodEmail, goodPhone]);
@@ -197,11 +177,12 @@ export function CheckoutForm({ whatsapp = "" }: { whatsapp?: string }) {
         // what was typed before signing in (or before the sign-in ended) wins over what is saved
         const now = typed.current;
         if (d && !now.area && !now.street) setPicked(d.id);
-        if (had && !now.phone) setCode(had.country);
+        // only a UAE mobile fills in (the checkout takes UAE mobiles only)
+        const mobile = had?.country.code === UAE.code ? had.national : "";
         setF((x) => {
           // a saved address keeps its two parts; otherwise one address line
           const address = x.area || x.street ? {} : d ? { emirate: d.emirate, area: d.area, street: d.street } : { emirate: c.address?.emirate || x.emirate, area: "", street: [c.address?.street, c.address?.area].filter(Boolean).join(", ") };
-          return { ...x, ...address, name: x.name || c.name, email: c.email, phone: x.phone || (had?.national ?? ""), company: x.company || c.company, trn: x.trn || c.trn };
+          return { ...x, ...address, name: x.name || c.name, email: c.email, phone: x.phone || mobile, company: x.company || c.company, trn: x.trn || c.trn };
         });
       })
       .catch(() => setSignedIn(null));
@@ -222,23 +203,22 @@ export function CheckoutForm({ whatsapp = "" }: { whatsapp?: string }) {
     patch(a ? { emirate: a.emirate, area: a.area, street: a.street } : { area: "", street: "" });
   };
   if (!items.length && !sending) return <CartView />;
-  const pct = Number(offer?.code) || 0;
-  const unit = (price: string) => (abroad ? exportUnit(price) : Number(price));
-  const total = abroad ? items.reduce((s, i) => s + Math.round(exportUnit(i.price) * 100) * i.qty, 0) / 100 : cartTotal(items);
-  // the ways to pay the store offers; one no longer offered falls back
-  const payments = store?.payments ?? ["request"];
-  const payment: Payment = payments.includes(f.payment) ? f.payment : (payments[0] ?? "request");
+  const total = cartTotal(items);
+  // the ways to pay the store offers here (no card or transfer from abroad); one not offered falls back
+  const payments = paymentsFor(store, located?.code ?? "");
+  const payment: Payment = payments.includes(f.payment) ? f.payment : payments.includes("cod") ? "cod" : (payments[0] ?? "request");
+  const noPayAbroad = abroad && !!store?.uaeOnlyPayments && (store?.payments ?? []).some((p) => p === "card" || p === "bank");
   const rules_ = store?.delivery;
   // what delivery in the UAE costs, also shown on its button while another choice is picked
   const uaeFee = offer?.code === "free-delivery" ? 0 : deliveryFee(rules_, cartTotal(items), "delivery", f.emirate);
   const fee = delivery === "delivery" ? uaeFee : 0;
-  const discount = abroad ? Math.round((total - items.reduce((s, i) => s + exportUnit(i.price, pct) * i.qty, 0)) * 100) / 100 : offerDiscount(items, offer);
+  const discount = offerDiscount(items, offer);
   const progress = delivery === "delivery" && offer?.code !== "free-delivery" ? freeDeliveryProgress(rules_, total, f.emirate) : null;
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
-    const found = validate({ ...f, country } as unknown as Record<keyof Form, string>, fieldRules());
+    const found = validate(f as unknown as Record<keyof Form, string>, fieldRules());
     setErrors(found);
     if (hasErrors(found)) {
       // a saved address that fails the rules opens its fields, so the shopper can see and fix it
@@ -258,14 +238,10 @@ export function CheckoutForm({ whatsapp = "" }: { whatsapp?: string }) {
         email: f.email.trim(),
         phone,
         company: f.company.trim(),
-        trn: abroad ? "" : f.trn.replace(/[\s-]/g, ""),
+        trn: f.trn.replace(/[\s-]/g, ""),
         delivery,
-        address: abroad
-          ? { emirate: "", area: f.city.trim(), street: "", country, agent: { name: f.agentName.trim(), phone: fullPhone(UAE, f.agentPhone), address: f.agentAddress.trim() } }
-          : delivery === "delivery"
-            ? { emirate: f.emirate, area: f.area.trim(), street: f.street.trim() }
-            : { emirate: "", area: "", street: "" },
-        payment: abroad ? "cod" : payment,
+        address: delivery === "delivery" ? { emirate: f.emirate, area: f.area.trim(), street: f.street.trim() } : { emirate: "", area: "", street: "" },
+        payment,
         notes: f.notes.trim(),
         website: f.website,
         cartKey: cartId(),
@@ -287,7 +263,7 @@ export function CheckoutForm({ whatsapp = "" }: { whatsapp?: string }) {
       if (offer && res?.status === 409 && /offer/i.test(data?.error ?? "")) setOffer(null);
       return setError(res ? (data?.error ?? "We could not place the order. Please try again or call us.") : "We could not reach the shop. Check your connection and try again.");
     }
-    activity("order", `${data.number} · AED ${data.total} · ${abroad ? "Export, paid after inspection" : PAY_LABEL[payment].title}${offer ? ` · ${offer.label}` : ""}`);
+    activity("order", `${data.number} · AED ${data.total} · ${PAY_LABEL[payment].title}${offer ? ` · ${offer.label}` : ""}`);
     // the "placing your order" screen stays up for a moment, even when the shop answers at once
     await new Promise((done) => setTimeout(done, Math.max(0, PLACING_MIN_MS - (Date.now() - started))));
     cart.clear();
@@ -299,16 +275,17 @@ export function CheckoutForm({ whatsapp = "" }: { whatsapp?: string }) {
       window.location.assign(data.payUrl);
       return;
     }
-    const q = new URLSearchParams({ n: data.number, pay: data.payment, total: data.total, ...(abroad ? { d: "export" } : {}), ...(data.token ? { t: data.token } : {}) });
+    const q = new URLSearchParams({ n: data.number, pay: data.payment, total: data.total, ...(data.token ? { t: data.token } : {}) });
     router.push(`/checkout/done?${q}`);
   };
 
   const wa = whatsapp.replace(/\D/g, "");
-  const waOrder = `Hi Zeronix, I would like to order:\n${items.map((i) => `${i.qty} x ${i.name}`).join("\n")}\nTotal ${aed(total - discount + fee)}${abroad ? " without VAT (export)" : ""}${goodEmail ? `\nMy email: ${goodEmail}` : ""}`;
+  const waOrder = `Hi Zeronix, I would like to order:\n${items.map((i) => `${i.qty} x ${i.name}`).join("\n")}\nTotal ${aed(total - discount + fee)}${abroad && located ? `\nI am in ${located.name}` : ""}${goodEmail ? `\nMy email: ${goodEmail}` : ""}`;
+  const waLink = wa && store?.abroadWhatsApp !== false ? `https://wa.me/${wa}?text=${encodeURIComponent(waOrder)}` : "";
 
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
-      {sending && <PlacingOrder card={!abroad && payment === "card"} />}
+      {sending && <PlacingOrder card={payment === "card"} />}
       {signedIn === undefined || !located ? (
         <div role="status" aria-label="Loading" className="h-80 animate-pulse rounded-2xl border border-line/70 bg-surface-soft" />
       ) : gated ? (
@@ -333,6 +310,18 @@ export function CheckoutForm({ whatsapp = "" }: { whatsapp?: string }) {
         </section>
       ) : (
       <form id={FORM} ref={formRef} onSubmit={submit} noValidate className="grid gap-4">
+        {abroad && (
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-line/70 bg-surface-soft px-4 py-3 text-sm text-ink">
+            <span className="min-w-0 flex-1">
+              <b className="font-semibold">Outside the UAE?</b> We deliver online orders in the UAE only. You can order here for delivery to a UAE address, paid on delivery.
+            </span>
+            {waLink && (
+              <a href={waLink} target="_blank" rel="noreferrer" data-track="checkout-abroad-whatsapp" className="inline-flex items-center gap-1.5 font-semibold text-brand-800 hover:text-brand-950">
+                <MessageCircle className="size-4" /> Order on WhatsApp
+              </a>
+            )}
+          </p>
+        )}
         <Step
           n={1}
           title="Your details"
@@ -357,11 +346,11 @@ export function CheckoutForm({ whatsapp = "" }: { whatsapp?: string }) {
               <ErrorText name="name" error={errors.name} />
             </Field>
             <div className="grid content-start gap-1.5 text-sm">
-              <span className="font-semibold text-ink">{abroad ? "Mobile (WhatsApp)" : "Mobile"}</span>
+              <span className="font-semibold text-ink">UAE mobile</span>
               <PhoneInput
                 name="phone"
-                country={phoneCountry}
-                onCountry={(c) => (setCode(c), setErrors((x) => ({ ...x, phone: undefined })))}
+                country={UAE}
+                placeholder="50 123 4567"
                 value={f.phone}
                 onChange={(v) => patch({ phone: v })}
                 onBlur={() => (blur("phone")(), keepContact())}
@@ -380,16 +369,14 @@ export function CheckoutForm({ whatsapp = "" }: { whatsapp?: string }) {
                   <input name="company" autoComplete="organization" maxLength={160} className={input} value={f.company} onChange={(e) => patch({ company: e.target.value })} onBlur={blur("company")} {...invalidProps("company", errors.company)} />
                   <ErrorText name="company" error={errors.company} />
                 </Field>
-                {!abroad && (
-                  <Field label="TRN (optional)" hint={errors.trn ? undefined : "For a tax invoice in your company's name"}>
-                    <input name="trn" inputMode="numeric" maxLength={20} placeholder="100…" className={input} value={f.trn} onChange={(e) => patch({ trn: e.target.value })} onBlur={blur("trn")} {...invalidProps("trn", errors.trn)} />
-                    <ErrorText name="trn" error={errors.trn} />
-                  </Field>
-                )}
+                <Field label="TRN (optional)" hint={errors.trn ? undefined : "For a tax invoice in your company's name"}>
+                  <input name="trn" inputMode="numeric" maxLength={20} placeholder="100…" className={input} value={f.trn} onChange={(e) => patch({ trn: e.target.value })} onBlur={blur("trn")} {...invalidProps("trn", errors.trn)} />
+                  <ErrorText name="trn" error={errors.trn} />
+                </Field>
               </>
             ) : (
               <button type="button" onClick={() => setShowBiz(true)} className="inline-flex items-center gap-1 justify-self-start text-sm font-semibold text-brand-800 hover:text-brand-950 sm:col-span-2">
-                <Plus className="size-4" /> {abroad ? "Add a company name" : "Add company name and TRN (for a tax invoice)"}
+                <Plus className="size-4" /> Add company name and TRN (for a tax invoice)
               </button>
             )}
             {!signedIn && (
@@ -415,8 +402,8 @@ export function CheckoutForm({ whatsapp = "" }: { whatsapp?: string }) {
         </Step>
 
         <Step n={2} title="Delivery">
-          <div className="grid gap-2 sm:grid-cols-3">
-            {(["delivery", "pickup", "export"] as const).map((d) => (
+          <div className="grid gap-2 sm:grid-cols-2">
+            {(["delivery", "pickup"] as const).map((d) => (
               <button
                 key={d}
                 type="button"
@@ -425,7 +412,7 @@ export function CheckoutForm({ whatsapp = "" }: { whatsapp?: string }) {
                 className={cn("rounded-xl border px-3 py-2.5 text-left text-sm", delivery === d ? "border-brand-900 bg-surface-soft font-semibold text-ink" : "border-line text-muted-ink hover:border-brand-700")}
               >
                 <span className="block">{DELIVERY_LABEL[d]}</span>
-                <span className="text-xs font-normal text-muted-ink">{d === "export" ? "No VAT, no delivery charge" : d === "delivery" && rules_ && uaeFee ? aed(uaeFee) : "Free"}</span>
+                <span className="text-xs font-normal text-muted-ink">{d === "delivery" && rules_ && uaeFee ? aed(uaeFee) : "Free"}</span>
               </button>
             ))}
           </div>
@@ -455,59 +442,7 @@ export function CheckoutForm({ whatsapp = "" }: { whatsapp?: string }) {
               </button>
             </div>
           )}
-          {abroad ? (
-            <>
-              <p className="text-sm text-muted-ink">
-                We deliver to your cargo agent in Dubai, and they ship to you. Shipping from Dubai is between you and your agent.
-                {wa && (
-                  <>
-                    {" "}
-                    Country not listed?{" "}
-                    <a href={`https://wa.me/${wa}?text=${encodeURIComponent(waOrder)}`} target="_blank" rel="noreferrer" className="font-semibold text-brand-800 hover:underline">
-                      Order on WhatsApp
-                    </a>
-                    .
-                  </>
-                )}
-              </p>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Country">
-                  <select name="country" className={input} value={country} onChange={(e) => patch({ country: e.target.value })} {...invalidProps("country", errors.country)}>
-                    <option value="">Choose your country</option>
-                    {ABROAD.map((c) => (
-                      <option key={c.code} value={c.code}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                  <ErrorText name="country" error={errors.country} />
-                </Field>
-                <Field label="City">
-                  <input name="city" maxLength={120} autoComplete="address-level2" className={input} value={f.city} onChange={(e) => patch({ city: e.target.value })} onBlur={blur("city")} {...invalidProps("city", errors.city)} />
-                  <ErrorText name="city" error={errors.city} />
-                </Field>
-              </div>
-              <p className="text-sm">
-                <b className="font-semibold text-ink">Your cargo agent in Dubai (optional)</b>
-                <span className="block text-xs text-muted-ink">You can also send us these on WhatsApp later.</span>
-              </p>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Agent name">
-                  <input name="agentName" maxLength={120} className={input} value={f.agentName} onChange={(e) => patch({ agentName: e.target.value })} onBlur={blur("agentName")} {...invalidProps("agentName", errors.agentName)} />
-                  <ErrorText name="agentName" error={errors.agentName} />
-                </Field>
-                <div className="grid content-start gap-1.5 text-sm">
-                  <span className="font-semibold text-ink">Agent phone</span>
-                  <PhoneInput name="agentPhone" country={UAE} value={f.agentPhone} onChange={(v) => patch({ agentPhone: v })} onBlur={blur("agentPhone")} error={errors.agentPhone} inputClass={input} />
-                  <ErrorText name="agentPhone" error={errors.agentPhone} />
-                </div>
-                <Field label="Agent address in Dubai" className="sm:col-span-2">
-                  <input name="agentAddress" maxLength={300} placeholder="Warehouse, street, Deira" className={input} value={f.agentAddress} onChange={(e) => patch({ agentAddress: e.target.value })} onBlur={blur("agentAddress")} {...invalidProps("agentAddress", errors.agentAddress)} />
-                  <ErrorText name="agentAddress" error={errors.agentAddress} />
-                </Field>
-              </div>
-            </>
-          ) : delivery === "delivery" ? (
+          {delivery === "delivery" ? (
             <div className={cn("grid gap-3 sm:grid-cols-[12rem_minmax(0,1fr)]", usingSaved && "hidden")}>
               <Field label="Emirate">
                 <select name="emirate" className={input} value={f.emirate} onChange={(e) => patch({ emirate: e.target.value })}>
@@ -524,17 +459,23 @@ export function CheckoutForm({ whatsapp = "" }: { whatsapp?: string }) {
           ) : (
             <p className="text-sm text-muted-ink">We will call you when your order is ready to collect.</p>
           )}
-          {!abroad && store?.deliveryNote && <p className="text-xs text-muted-ink">{store.deliveryNote}</p>}
+          <p className="text-xs text-muted-ink">
+            {store?.deliveryNote || "We deliver in the UAE only."}
+            {waLink && !abroad && (
+              <>
+                {" "}
+                Outside the UAE?{" "}
+                <a href={waLink} target="_blank" rel="noreferrer" data-track="checkout-abroad-whatsapp" className="font-semibold text-brand-800 hover:underline">
+                  Order on WhatsApp
+                </a>
+              </>
+            )}
+          </p>
         </Step>
 
         <Step n={3} title="Payment">
-          {abroad && (
-            <div className="rounded-xl border border-brand-900 bg-surface-soft px-3 py-2.5 text-sm">
-              <b className="block font-semibold text-ink">Pay after inspection at your cargo agent</b>
-              <span className="text-xs text-muted-ink">We send you photos of your items on WhatsApp and deliver to your agent. They inspect the goods, then you pay.</span>
-            </div>
-          )}
-          <div className={cn("grid gap-2", abroad && "hidden")} role="radiogroup" aria-label="How you pay">
+          {noPayAbroad && <p className="text-xs text-muted-ink">Paying online or by bank transfer is only possible from the UAE. The person who receives the order pays on delivery.</p>}
+          <div className="grid gap-2" role="radiogroup" aria-label="How you pay">
             {payments.map((p) => (
               <label key={p} className={cn("flex cursor-pointer gap-3 rounded-xl border px-3 py-2.5 text-sm", payment === p ? "border-brand-900 bg-surface-soft" : "border-line hover:border-brand-700")}>
                 <input type="radio" name="payment" className="mt-1 accent-brand-900" checked={payment === p} onChange={() => patch({ payment: p })} />
@@ -547,7 +488,7 @@ export function CheckoutForm({ whatsapp = "" }: { whatsapp?: string }) {
           </div>
           {showNotes || f.notes || errors.notes ? (
             <Field label="Notes (optional)">
-              <textarea name="notes" rows={2} maxLength={1000} autoFocus={showNotes && !f.notes} className={`${input} h-auto py-2.5`} value={f.notes} onChange={(e) => patch({ notes: e.target.value })} onBlur={blur("notes")} placeholder={abroad ? "Plug type, a PO number…" : "Delivery times, a PO number…"} {...invalidProps("notes", errors.notes)} />
+              <textarea name="notes" rows={2} maxLength={1000} autoFocus={showNotes && !f.notes} className={`${input} h-auto py-2.5`} value={f.notes} onChange={(e) => patch({ notes: e.target.value })} onBlur={blur("notes")} placeholder="Delivery times, a PO number…" {...invalidProps("notes", errors.notes)} />
               <ErrorText name="notes" error={errors.notes} />
             </Field>
           ) : (
@@ -569,7 +510,7 @@ export function CheckoutForm({ whatsapp = "" }: { whatsapp?: string }) {
               <span className="line-clamp-2 leading-snug">
                 <span className="font-semibold tabular-nums">{i.qty} ×</span> {i.name}
               </span>
-              <span className="tabular-nums">{priceText((unit(i.price) * i.qty).toFixed(2))}</span>
+              <span className="tabular-nums">{priceText((Number(i.price) * i.qty).toFixed(2))}</span>
             </li>
           ))}
         </ul>
@@ -585,7 +526,7 @@ export function CheckoutForm({ whatsapp = "" }: { whatsapp?: string }) {
           </p>
         )}
         {progress && <FreeDeliveryBar {...progress} />}
-        <Totals abroad={abroad} goods={total} discount={discount ? { label: offer?.label ?? "Offer", amount: discount } : undefined} delivery={delivery === "pickup" ? "pickup" : abroad ? 0 : rules_ || offer?.code === "free-delivery" ? fee : undefined} />
+        <Totals goods={total} discount={discount ? { label: offer?.label ?? "Offer", amount: discount } : undefined} delivery={delivery === "pickup" ? "pickup" : rules_ || offer?.code === "free-delivery" ? fee : undefined} />
         {!gated && error && (error !== CHECK_FIELDS || hasErrors(errors)) && (
           <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">
             {error}
@@ -597,7 +538,7 @@ export function CheckoutForm({ whatsapp = "" }: { whatsapp?: string }) {
           </button>
         ) : (
         <button type="submit" form={FORM} disabled={sending} className="inline-flex h-12 items-center justify-center rounded-lg bg-brand-900 px-6 text-[0.9375rem] font-semibold text-on-brand transition-colors hover:bg-brand-800 disabled:opacity-60">
-          {!abroad && payment === "card" ? (sending ? "Opening secure payment…" : "Pay now") : sending ? "Placing your order…" : "Place order"}
+          {payment === "card" ? (sending ? "Opening secure payment…" : "Pay now") : sending ? "Placing your order…" : "Place order"}
         </button>
         )}
         <p className="text-center text-xs text-muted-ink">
@@ -622,7 +563,7 @@ export function CheckoutForm({ whatsapp = "" }: { whatsapp?: string }) {
         <Link href="/cart" className="text-center text-xs font-semibold text-brand-800 hover:text-brand-950">
           Edit cart
         </Link>
-        <TrustNotes abroad={abroad} />
+        <TrustNotes card={payment === "card"} />
       </aside>
 
       {/* phones and tablets: the total and the button always in reach (the tab bar is hidden on the checkout) */}
@@ -631,10 +572,10 @@ export function CheckoutForm({ whatsapp = "" }: { whatsapp?: string }) {
           <div className="mx-auto flex max-w-xl items-center gap-3">
             <p className="min-w-0 flex-1 leading-tight">
               <span className="block text-base font-bold text-ink tabular-nums">{aed(total - discount + fee)}</span>
-              <span className="block text-[0.6875rem] text-muted-ink">{abroad ? "Export, VAT 0%" : delivery === "delivery" && fee ? "Incl. VAT and delivery" : "Incl. VAT"}</span>
+              <span className="block text-[0.6875rem] text-muted-ink">{delivery === "delivery" && fee ? "Incl. VAT and delivery" : "Incl. VAT"}</span>
             </p>
             <button type="submit" form={FORM} disabled={sending} className="inline-flex h-11 items-center justify-center rounded-lg bg-brand-900 px-6 text-sm font-semibold whitespace-nowrap text-on-brand transition-colors hover:bg-brand-800 disabled:opacity-60">
-              {!abroad && payment === "card" ? "Pay now" : sending ? "Placing…" : "Place order"}
+              {payment === "card" ? "Pay now" : sending ? "Placing…" : "Place order"}
             </button>
           </div>
         </div>

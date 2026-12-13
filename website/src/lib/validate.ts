@@ -113,6 +113,22 @@ export const rules = {
       return phoneProblem(country, v);
     },
 
+  /**
+   * A UAE mobile for the checkout (owner 2026-12-13: the shop sells online in the UAE only): 05X XXX XXXX with a real
+   * mobile prefix, not a made-up 0501234567 or 0500000000. The portal checks the same (store-core uaeMobileOk).
+   */
+  uaeMobile: ((v) => {
+    if (!clean(v)) return "Please enter your mobile number";
+    const bad = phoneProblem(UAE, v);
+    const full = fullPhone(UAE, v).replace(/\D/g, "");
+    if (!full.startsWith(UAE.dial)) return "Please enter a UAE mobile number. Outside the UAE? Order on WhatsApp";
+    if (bad) return bad;
+    const local = full.slice(UAE.dial.length);
+    if (!/^5[024568]\d{7}$/.test(local)) return "Please enter a UAE mobile number, like 50 123 4567";
+    if (/^(\d)\1+$/.test(local.slice(2)) || ["1234567", "7654321"].includes(local.slice(2))) return "Please enter a real number we can call";
+    return undefined;
+  }) as Rule,
+
   /** A UAE Tax Registration Number: 15 digits (spaces allowed). Optional. */
   trn: ((v) => {
     const d = clean(v).replace(/[\s-]/g, "");

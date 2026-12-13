@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { phoneOk, trnOk } from "@/lib/website/store-core";
+import { phoneOk, trnOk, uaeMobileOk } from "@/lib/website/store-core";
 import { readRecoveryToken, recoveryToken } from "@/lib/website/carts-token";
 import { COUNTRIES, splitPhone, UAE } from "../website/src/lib/countries";
 import { fullPhone, rules, validate } from "../website/src/lib/validate";
@@ -79,5 +79,14 @@ describe("the stop link", () => {
     expect(readRecoveryToken(stop, secret, Date.now(), "stop")?.cartId).toBe(7);
     expect(readRecoveryToken(stop, secret)).toBeNull();
     expect(readRecoveryToken(recover, secret, Date.now(), "stop")).toBeNull();
+  });
+});
+
+describe("checkout mobile (UAE only, 2026-12-13)", () => {
+  it("says the same as the portal", () => {
+    for (const v of ["050 482 7316", "+971 55 482 7316", "0501234567", "+971 50 000 0000", "+971 51 482 7316", "04 123 4567", "+254 712345678", ""]) {
+      expect(rules.uaeMobile(v) === undefined).toBe(v !== "" && uaeMobileOk(fullPhone(UAE, v)));
+    }
+    expect(rules.uaeMobile("+254 712345678")).toMatch(/Outside the UAE/);
   });
 });

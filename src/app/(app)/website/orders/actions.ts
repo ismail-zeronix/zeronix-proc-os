@@ -19,11 +19,13 @@ async function shown<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Moves a web order along (confirmed, paid, shipped...) and keeps the team note on it. */
-export async function updateOrderAction(id: number, status: (typeof ORDER_STATUSES)[number], internalNote: string): Promise<Result<null>> {
+const trackingSchema = z.object({ courier: z.string().trim().max(80), number: z.string().trim().max(80) }).optional();
+
+/** Moves a web order along (confirmed, paid, shipped...) and keeps the team note and the courier tracking on it. */
+export async function updateOrderAction(id: number, status: (typeof ORDER_STATUSES)[number], internalNote: string, tracking?: { courier: string; number: string }): Promise<Result<null>> {
   return attempt(async () => {
     await assertApp("website");
-    await setOrderStatus(z.number().int().positive().parse(id), z.enum(ORDER_STATUSES).parse(status), z.string().trim().max(2000).parse(internalNote));
+    await setOrderStatus(z.number().int().positive().parse(id), z.enum(ORDER_STATUSES).parse(status), z.string().trim().max(2000).parse(internalNote), trackingSchema.parse(tracking));
     revalidatePath("/website", "layout");
     return null;
   });
