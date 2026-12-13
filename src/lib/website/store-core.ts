@@ -44,6 +44,8 @@ export interface StoreSettings {
   payments: PaymentMethod[];
   bankDetails: string;
   deliveryNote: string;
+  /** The Google review link (owner 2026-12-13): a "Review us on Google" button in the delivered email; "" = no button. */
+  reviewUrl: string;
   /** ZeronixOS users.id whose connected Mail mailbox sends store emails (sign-in codes, order confirmations). */
   mailUserId: number | null;
   /** Where new-order notices go. */
@@ -82,6 +84,7 @@ export const STORE_DEFAULTS: StoreSettings = {
   payments: ["request", "cod", "bank"],
   bankDetails: "",
   deliveryNote: "Delivery across the UAE in 2–4 working days.",
+  reviewUrl: "",
   mailUserId: null,
   notifyEmail: "",
   delivery: DELIVERY_DEFAULTS,

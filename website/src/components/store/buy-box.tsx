@@ -1,6 +1,6 @@
 "use client";
 
-import { ReceiptText, ShieldCheck, ShoppingCart, Truck } from "lucide-react";
+import { MessageCircle, ReceiptText, ShieldCheck, ShoppingCart, Truck } from "lucide-react";
 import { SafeImage as Image } from "@/components/brand/safe-image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -27,7 +27,16 @@ const trust = (own: boolean) => [
  * app-store pattern; the page hides the tab bar so the two never stack. Desktop (owner 2026-11-29): once the box has
  * scrolled out of view, a slim bar slides in under the pinned category bar (picture, name, price, Add to cart, Buy now).
  */
-export function BuyBox({ item, quoteHref, stock, own = false }: { item: Omit<CartItem, "qty">; quoteHref: string; stock?: Stock; own?: boolean }) {
+/** How the shop takes payment, as plain labels (no card logos we have no right to show): from Website › Settings › Store. */
+function payLabels(payments: string[]): string[] {
+  const out: string[] = [];
+  if (payments.includes("card")) out.push("Visa", "Mastercard", "Apple Pay", "Google Pay");
+  if (payments.includes("cod")) out.push("Cash or card on delivery");
+  if (payments.includes("bank")) out.push("Bank transfer");
+  return out;
+}
+
+export function BuyBox({ item, quoteHref, stock, own = false, whatsapp = "" }: { item: Omit<CartItem, "qty">; quoteHref: string; stock?: Stock; own?: boolean; whatsapp?: string }) {
   const router = useRouter();
   const store = useStoreInfo();
   const rules = store?.delivery;
@@ -88,7 +97,22 @@ export function BuyBox({ item, quoteHref, stock, own = false }: { item: Omit<Car
             </li>
           ))}
         </ul>
+        {store?.deliveryNote && <p className="-mt-1 text-xs text-ink">{store.deliveryNote}</p>}
         {rules && <DeliveryNote rules={rules} goods={price * qty} />}
+        {store && payLabels(store.payments).length > 0 && (
+          <ul aria-label="Ways to pay" className="flex flex-wrap gap-1.5">
+            {payLabels(store.payments).map((l) => (
+              <li key={l} className="rounded border border-line/80 bg-surface-soft px-1.5 py-0.5 text-[0.6875rem] font-semibold text-ink/80">
+                {l}
+              </li>
+            ))}
+          </ul>
+        )}
+        {whatsapp && !own && (
+          <a href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(`Hi, I have a question about the ${item.name}.`)}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-700 hover:text-brand-950" data-track="buybox-whatsapp">
+            <MessageCircle className="size-3.5" /> Questions? Ask us on WhatsApp
+          </a>
+        )}
         <Link href={quoteHref} className="text-xs font-semibold text-brand-700 hover:text-brand-950">
           Buying 10 or more for your company? Get a B2B quote →
         </Link>

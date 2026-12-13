@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowLeftRight, Check, ExternalLink, Keyboard, Minus, ShieldCheck, Truck } from "lucide-react";
+import { ArrowDown, ArrowLeftRight, Check, ExternalLink, Keyboard, MessageCircle, Minus, ShieldCheck, Truck } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
@@ -11,9 +11,7 @@ import { ProductRail } from "@/components/home/product-rail";
 import { SpecTable } from "@/components/catalog/spec-table";
 import { AddToQuote } from "@/components/quote/quote-buttons";
 import { ChatNowButton } from "@/components/quote/chat-now";
-import { BuildPerformance } from "@/components/gaming/build-performance";
 import { getProduct, getSettings } from "@/lib/api";
-import { buildBySlug } from "@/lib/gaming";
 import { SITE_URL } from "@/lib/defaults";
 import { canonicalPair } from "@/lib/seo";
 import { formatPrice } from "@/lib/price";
@@ -77,9 +75,10 @@ export default async function ProductPage({ params }: PageProps<"/products/[cate
   const quote = quoteLink({ product: p.slug });
   const url = `${SITE_URL}/products/${p.categorySlug}/${p.slug}`;
   const sold = p.priceMode === "public" && Boolean(p.price);
-  const tier = buildBySlug(p.slug);
-  // the business "who it suits" copy does not fit a gaming build; its performance panel says it better
-  const about = p.summaryHtml || tier ? [] : aboutModel(p);
+  // a Zeronix-built PC (gaming builds): our own warranty, no business "who it suits" copy, a WhatsApp way to a higher spec
+  const own = /zeronix/i.test(p.brand ?? "");
+  const wa = brand.whatsapp.replace(/\D/g, "");
+  const about = p.summaryHtml || own ? [] : aboutModel(p);
   const faq = productFaq(p);
   const highlights = highlightsOf(p);
   const store = p.store;
@@ -157,7 +156,7 @@ export default async function ProductPage({ params }: PageProps<"/products/[cate
               </ul>
             )}
             {sold && p.price ? (
-              <BuyBox item={{ slug: p.slug, name: p.name, href: `/products/${p.categorySlug}/${p.slug}`, image: p.images[0]?.src ?? null, price: p.price }} quoteHref={quote} stock={p.availability} own={/zeronix/i.test(p.brand ?? "")} />
+              <BuyBox item={{ slug: p.slug, name: p.name, href: `/products/${p.categorySlug}/${p.slug}`, image: p.images[0]?.src ?? null, price: p.price }} quoteHref={quote} stock={p.availability} own={own} whatsapp={wa} />
             ) : (
             <div className="mark-corner rounded-card bg-band p-4 text-white sm:p-6">
               <p className="text-xs text-white/60 sm:text-sm">Price</p>
@@ -182,6 +181,23 @@ export default async function ProductPage({ params }: PageProps<"/products/[cate
                 </Action>
               </div>
             </div>
+            )}
+            {own && wa && (
+              <a
+                href={`https://wa.me/${wa}?text=${encodeURIComponent(`Hi, I'm interested in the ${p.name} but need a higher spec. My games, screen and budget: `)}`}
+                target="_blank"
+                rel="noreferrer"
+                className="group flex items-center gap-3 rounded-card border border-line/70 bg-panel px-4 py-3 text-sm transition-colors hover:border-brand-700/40"
+                data-track="gaming-higher-spec"
+              >
+                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-surface text-brand-800">
+                  <MessageCircle className="size-4" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block font-semibold text-ink">Need a higher spec?</span>
+                  <span className="block text-xs text-muted-ink">WhatsApp us your games and budget; we reply with a build and price.</span>
+                </span>
+              </a>
             )}
             {sold && p.related[0] && (
               <Link href={canonicalPair([p.slug, p.related[0].slug])} className="group flex items-center gap-3 rounded-card border border-line/70 bg-panel px-4 py-3 text-sm transition-colors hover:border-brand-700/40">
@@ -208,9 +224,6 @@ export default async function ProductPage({ params }: PageProps<"/products/[cate
           </div>
         </div>
       </section>
-
-      {/* Zeronix Custom PCs: estimated FPS per game and the part bars (lib/gaming.ts) */}
-      {tier && <BuildPerformance tier={tier} />}
 
       {p.bestFor.length > 0 && (
         <section className="container-site pb-6 sm:pb-12">
@@ -333,8 +346,8 @@ export default async function ProductPage({ params }: PageProps<"/products/[cate
         </section>
       )}
 
-      {tier ? (
-        <CtaStrip title={`Want the ${tier.name} with different parts?`} text="Every Zeronix PC is built to order. Tell us the graphics card, memory or case you want and we send the new price." quoteHref={quote} label={brand.ctaLabel} />
+      {own ? (
+        <CtaStrip title="Want it with different parts?" text="Every Zeronix PC is built to order. Tell us the graphics card, memory or case you want and we send the new price." quoteHref={quote} label={brand.ctaLabel} />
       ) : (
         <CtaStrip title={`Need the ${p.name} for your team?`} text="Tell us how many and where. We reply with B2B pricing and delivery time, usually within a working day." quoteHref={quote} label={brand.ctaLabel} />
       )}

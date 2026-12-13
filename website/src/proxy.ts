@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { acceptsMarkdown, linkHeader, markdownRoute } from "@/lib/agent";
+import { OLD_BUILD_SLUGS } from "@/lib/gaming";
 import { checkPage } from "@/lib/known-pages";
 
 /** Where a missing page is sent (inside, the address bar keeps the asked-for address): no page has this slug. */
@@ -38,6 +39,8 @@ export async function proxy(req: NextRequest) {
   // or section a real 308 (lib/known-pages.ts: a streamed page can no longer change its "200 OK" once it finds out)
   if (req.method === "GET" || req.method === "HEAD") {
     const page = await checkPage(pathname);
+    // the made-up gaming builds, once unpublished, move to the gaming page instead of a 404
+    if (page === "missing" && pathname.startsWith("/products/") && OLD_BUILD_SLUGS.has(pathname.split("/")[3] ?? "")) return NextResponse.redirect(new URL("/gaming", host.split(":")[0] === live.hostname ? live : req.url), 308);
     if (page === "missing") return NextResponse.rewrite(new URL(NOT_FOUND_PATH, req.url), { status: 404 });
     // on the live host the address is built on SITE_URL (https), as the request inside Docker arrives over plain http
     if (page) return NextResponse.redirect(new URL(page.to + req.nextUrl.search, host.split(":")[0] === live.hostname ? live : req.url), 308);

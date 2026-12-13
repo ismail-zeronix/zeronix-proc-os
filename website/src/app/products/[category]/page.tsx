@@ -8,6 +8,7 @@ import { GRID_COLS, GRID_COLS_FILTERED } from "@/components/brand/skeleton";
 import { FilterSheet } from "@/components/catalog/filter-sheet";
 import { Pagination } from "@/components/catalog/pagination";
 import { getCategory, getSettings } from "@/lib/api";
+import { withSubcategories } from "@/lib/gaming-pcs";
 import { SITE_URL } from "@/lib/defaults";
 import { listProducts, sortOf, SORTS, type SortId } from "@/lib/catalog-list";
 import { imageFor } from "@/lib/images";
@@ -41,7 +42,7 @@ export async function generateMetadata({ params, searchParams }: PageProps<"/pro
   const filtered = Boolean(one(sp.brand) || one(sp.industry) || one(sp.sort));
   // a category with nothing in it yet ("Models are being added") stays out of search until it has products; the
   // meeting-room parent shows its kinds' products instead of its own (SEO, 2026-12-06)
-  const empty = !c.products.length && c.slug !== VC_PARENT;
+  const empty = !c.products.length && !c.subcategories?.length && c.slug !== VC_PARENT;
   const title = c.seo.title || CATEGORY_SEO[c.slug]?.title || categoryTitle(c.name, c.brands.slice(0, 3).map((b) => b.name));
   const description =
     c.seo.description ||
@@ -112,8 +113,10 @@ function SortLinks({ active, base, other }: { active: SortId; base: string; othe
 }
 
 export default async function CategoryPage({ params, searchParams }: PageProps<"/products/[category]">) {
-  const [c, { brand }] = await Promise.all([getCategory((await params).category), getSettings()]);
-  if (!c) notFound();
+  const [found, { brand }] = await Promise.all([getCategory((await params).category), getSettings()]);
+  if (!found) notFound();
+  // a parent such as Gaming PCs keeps its products in sub-categories (1080p, 1440p…): list theirs too
+  const c = found.slug !== VC_PARENT && found.subcategories?.length ? { ...found, products: await withSubcategories(found) } : found;
   const seo = CATEGORY_SEO[c.slug];
   // the meeting-room parent holds no products itself: show a few from its six kinds instead
   const fromKinds =

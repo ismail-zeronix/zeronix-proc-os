@@ -139,7 +139,8 @@ export interface SiteSearchResponse {
 export interface SiteNavResponse {
   contract: number;
   industries: SiteNavLink[];
-  categories: SiteNavLink[];
+  /** `parent`: the parent category slug of a sub-category (Gaming PCs › 1440p), absent for a top-level one. */
+  categories: (SiteNavLink & { parent?: string })[];
   brands: SiteNavLink[];
 }
 
@@ -268,6 +269,8 @@ export interface SiteCategoryPage extends SiteNavLink {
   seo: { title?: string; description?: string };
   /** Published guides that pick products from this category. */
   guides?: SitePostLink[];
+  /** Published sub-categories with products: how many, and the lowest online price ("from AED x"), null when none is priced. */
+  subcategories?: { slug: string; name: string; count: number; from: string | null }[];
 }
 
 export interface SiteCategoriesResponse {

@@ -263,7 +263,25 @@ export async function publicCategory(slug: string): Promise<SiteCategoryPage | n
     faq: c.faq,
     seo: { title: c.seo.title, description: c.seo.description },
     guides: await guidesPicking(rows.map((r) => r.id)),
+    subcategories: await subcategoriesOf(c.id),
   };
+}
+
+/** A parent's published sub-categories that have products (Gaming PCs › 1440p…), cheapest first. */
+async function subcategoriesOf(parentId: number) {
+  const rows = await siteDb
+    .select({
+      slug: C.slug,
+      name: C.name,
+      count: sql<number>`count(${P.id})::int`,
+      from: sql<string | null>`min(case when ${P.priceMode} = 'public' then ${P.listPrice} end)::text`,
+    })
+    .from(C)
+    .innerJoin(P, and(eq(P.categoryId, C.id), eq(P.status, "published")))
+    .where(and(eq(C.parentId, parentId), eq(C.status, "published")))
+    .groupBy(C.id, C.slug, C.name, C.sort)
+    .orderBy(sql`min(case when ${P.priceMode} = 'public' then ${P.listPrice} end) asc nulls last`, asc(C.sort), asc(C.name));
+  return rows;
 }
 
 export async function publicProduct(slug: string): Promise<SiteProductPage | null> {

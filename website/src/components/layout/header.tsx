@@ -4,7 +4,8 @@ import { Logo, LogoMark } from "@/components/brand/logo";
 import { AccountLink, CartLink } from "@/components/store/cart-buttons";
 import { getCategory } from "@/lib/api";
 import type { SiteBrand, SiteHome, SiteNavLink, SiteNavResponse } from "@/lib/contract";
-import { BUILDS, GAMES, GAMING_CATEGORIES, gamePath, isGamingCategory } from "@/lib/gaming";
+import { GAMES, GAMING_CATEGORIES, gamePath, isGamingNav } from "@/lib/gaming";
+import { loadGamingPcs } from "@/lib/gaming-pcs";
 import { formatPrice } from "@/lib/price";
 import { MobileNav } from "./mobile-nav";
 import { CategoryNav, type MenuEntry } from "./category-nav";
@@ -91,11 +92,11 @@ function SearchBox({ categories, className }: { categories?: SiteNavLink[]; clas
 /** The category bar's data: one entry per product category (brands as sub-items, a few products), IT services and industries. */
 async function menuEntries(nav: SiteNavResponse, home: SiteHome, ctaLabel: string): Promise<MenuEntry[]> {
   // gaming categories live under the one highlighted Gaming entry, not beside the business ones
-  const business = nav.categories.filter((c) => !isGamingCategory(c.slug));
-  const gamingLive = nav.categories.filter((c) => isGamingCategory(c.slug));
+  const business = nav.categories.filter((c) => !isGamingNav(c));
+  const gamingLive = nav.categories.filter(isGamingNav);
   const [pages, builds] = await Promise.all([
     Promise.all(business.map((c) => getCategory(c.slug).catch(() => null))),
-    gamingLive.some((c) => c.slug === "gaming-pcs") ? getCategory("gaming-pcs").catch(() => null) : null,
+    gamingLive.some((c) => c.slug === "gaming-pcs") ? loadGamingPcs() : null,
   ]);
   const gaming: MenuEntry[] = gamingLive.length
     ? [
@@ -105,21 +106,20 @@ async function menuEntries(nav: SiteNavResponse, home: SiteHome, ctaLabel: strin
           href: "/gaming",
           icon: "",
           highlight: true,
-          summary: "Zeronix Custom PCs, GTA VI ready builds, gaming laptops, monitors and gear.",
+          summary: "Gaming PCs built and tested in Dubai, gaming laptops, monitors and gear.",
           linksTitle: "Shop gaming",
           links: [
-            { href: "/gaming", label: "Gaming home", hint: "Builds, games and FPS" },
+            { href: "/gaming", label: "Gaming PCs", hint: "Every build, cheapest first" },
             { href: "/gaming/gta-6-pc", label: "GTA VI Ready PCs", hint: "Predicted requirements" },
             ...GAMING_CATEGORIES.filter((g) => gamingLive.some((c) => c.slug === g.slug)).map((g) => ({ href: `/products/${g.slug}`, label: g.name, icon: gamingLive.find((c) => c.slug === g.slug)?.icon || undefined })),
             ...GAMES.filter((g) => !g.predicted)
               .slice(0, 4)
-              .map((g) => ({ href: gamePath(g), label: `${g.title.split(":")[0]} PC`, hint: "Requirements and FPS" })),
+              .map((g) => ({ href: gamePath(g), label: `${g.title.split(":")[0]} PC`, hint: "PC requirements" })),
           ],
           products: (builds?.products ?? [])
-            .filter((p) => BUILDS.some((b) => b.slug === p.slug))
             .slice(0, 3)
             .map((p) => ({ href: `/products/${p.categorySlug}/${p.slug}`, name: p.name.split(" – ")[0], price: formatPrice(p.price, p.currency), image: p.image?.src ?? null })),
-          promo: { title: "GTA VI is coming to PC", text: "See the predicted requirements and the build we would pick today.", href: "/gaming/gta-6-pc", cta: "GTA VI Ready PCs" },
+          promo: { title: "Need a higher spec?", text: "Tell us your games and budget and we build it for you.", href: "/gaming", cta: "See gaming PCs" },
         },
       ]
     : [];

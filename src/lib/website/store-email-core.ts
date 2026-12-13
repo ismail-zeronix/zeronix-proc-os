@@ -274,7 +274,7 @@ export type MailStatus = "confirmed" | "paid" | "shipped" | "delivered" | "cance
 export const MAIL_STATUSES: readonly string[] = ["confirmed", "paid", "shipped", "delivered", "cancelled"];
 
 /** The customer's update when the team (or the Sales sync) moves the order on. */
-export function orderStatusEmail(o: MailOrder, status: MailStatus, store: { bankDetails: string }, siteUrl: string) {
+export function orderStatusEmail(o: MailOrder, status: MailStatus, store: { bankDetails: string; reviewUrl?: string }, siteUrl: string) {
   const pickup = o.delivery === "pickup";
   const t = o.tracking ?? {};
   const copy: Record<MailStatus, { subject: string; title: string; text: string }> = {
@@ -310,6 +310,8 @@ export function orderStatusEmail(o: MailOrder, status: MailStatus, store: { bank
     };
   }
   const c = copy[status];
+  // delivered: ask for a real Google review once the owner has set the link (Website › Settings › Store)
+  const review = status === "delivered" && store.reviewUrl ? store.reviewUrl : "";
   const owesBank = status === "confirmed" && o.payment === "bank" && store.bankDetails;
   const tracking =
     status === "shipped" && !pickup && (t.courier || t.number)
@@ -321,11 +323,11 @@ export function orderStatusEmail(o: MailOrder, status: MailStatus, store: { bank
       {
         preheader: c.text,
         title: c.title,
-        paragraphs: [`Hello ${o.name},`, c.text],
+        paragraphs: [`Hello ${o.name},`, c.text, ...(review ? ["Happy with your order? A short Google review helps other buyers in the UAE find us."] : [])],
         ...(status === "cancelled" ? {} : orderLines(o)),
         facts: [{ label: "Order", value: o.number }, ...tracking, ...(status === "shipped" || status === "confirmed" ? whereFacts(o) : [])],
         note: o.delivery === "export" && status === "delivered" ? EXPORT_PAPERS : owesBank ? { title: `Please pay by bank transfer, with ${o.number} as the reference`, body: store.bankDetails } : undefined,
-        button: status === "shipped" && t.url ? { label: "Track your delivery", href: t.url } : { label: "View your orders", href: `${siteUrl.replace(/\/+$/, "")}/account` },
+        button: review ? { label: "Review us on Google", href: review } : status === "shipped" && t.url ? { label: "Track your delivery", href: t.url } : { label: "View your orders", href: `${siteUrl.replace(/\/+$/, "")}/account` },
         closing: "Questions about your order? Reply to this email.",
       },
       siteUrl,

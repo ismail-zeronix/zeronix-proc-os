@@ -1,3 +1,4 @@
+import { CompanyFacts } from "@/components/brand/company-facts";
 import { CtaStrip, Faq, quoteLink } from "@/components/catalog/page-parts";
 import { Benefits, Hero, heroPicks } from "@/components/home/hero";
 import { KeywordLinks } from "@/components/home/keyword-links";
@@ -135,6 +136,8 @@ export default async function HomePage() {
       {shelf(4)}
       <LatestGuides posts={guides.posts} />
       <LatestPosts posts={blog.posts} />
+      {/* trust, owner 2026-12-13: the authorised-reseller block and the registration facts from the About page */}
+      <CompanyFacts />
       <WhyUs brand={brand} home={home} brandCount={nav.brands.length} />
       <Faq items={homeFaq(brand.name)} />
       <CtaStrip title={home.ctaBand.title} text={home.ctaBand.text} quoteHref={quoteLink({})} label={brand.ctaLabel} />

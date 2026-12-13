@@ -1,5 +1,5 @@
 import "server-only";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { siteDb, siteSchema } from "@/db/site";
 import { CONTRACT_VERSION, SITE_ICONS, type SiteIcon, type SiteNavResponse, type SiteSettingsResponse } from "./contract";
 import { getBrand, getHome } from "./settings";
@@ -21,7 +21,14 @@ export async function publicNav(): Promise<SiteNavResponse> {
       .where(eq(siteSchema.siteIndustries.status, "published"))
       .orderBy(asc(siteSchema.siteIndustries.sort), asc(siteSchema.siteIndustries.name)),
     siteDb
-      .select({ slug: siteSchema.siteCategories.slug, name: siteSchema.siteCategories.name, icon: siteSchema.siteCategories.icon, summary: siteSchema.siteCategories.description })
+      .select({
+        slug: siteSchema.siteCategories.slug,
+        name: siteSchema.siteCategories.name,
+        icon: siteSchema.siteCategories.icon,
+        summary: siteSchema.siteCategories.description,
+        // the outer row is named in full (drizzle would print a bare "parent_id" inside the subquery)
+        parent: sql<string | null>`(select pc.slug from site_categories pc where pc.id = "site_categories"."parent_id")`,
+      })
       .from(siteSchema.siteCategories)
       .where(eq(siteSchema.siteCategories.status, "published"))
       .orderBy(asc(siteSchema.siteCategories.sort), asc(siteSchema.siteCategories.name)),
@@ -34,7 +41,7 @@ export async function publicNav(): Promise<SiteNavResponse> {
   return {
     contract: CONTRACT_VERSION,
     industries: industries.map((x) => ({ ...x, icon: icon(x.icon) })),
-    categories: categories.map((x) => ({ ...x, icon: icon(x.icon) })),
+    categories: categories.map(({ parent, ...x }) => ({ ...x, icon: icon(x.icon), ...(parent ? { parent } : {}) })),
     brands: brands.map((b) => ({ ...b, icon: "" as const, summary: "" })),
   };
 }

@@ -109,6 +109,10 @@ export function StoreForm({
         <Label htmlFor="delivery">Delivery note</Label>
         <Input id="delivery" value={f.deliveryNote} disabled={!canEdit} onChange={(e) => patch({ deliveryNote: e.target.value })} />
       </div>
+      <div className="grid gap-1.5">
+        <Label htmlFor="review">Google review link (a &quot;Review us on Google&quot; button in the delivered email)</Label>
+        <Input id="review" type="url" value={f.reviewUrl} disabled={!canEdit} onChange={(e) => patch({ reviewUrl: e.target.value.trim() })} placeholder="https://g.page/r/…/review" />
+      </div>
       <div className="grid gap-1.5 sm:max-w-xs">
         <Label htmlFor="returns">Return window (days)</Label>
         <Input id="returns" type="number" min={0} max={365} step={1} value={f.returnDays} disabled={!canEdit} onChange={(e) => patch({ returnDays: Math.max(0, Math.floor(Number(e.target.value) || 0)) })} />

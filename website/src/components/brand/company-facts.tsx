@@ -3,7 +3,7 @@ import Link from "next/link";
 import { AUTHORISED_BRANDS, LEGAL_NAME, MAIN_SITE, TRADE_LICENCE, VAT_TRN } from "@/lib/company";
 
 /**
- * About page, under the written body: the brands we are authorised for (logos, partner ids when filled in) and the
+ * About page under the written body, and the home page (2026-12-13): the brands we are authorised for (logos, partner ids when filled in) and the
  * company's registration facts. Coded, not in the post body, so the numbers come from lib/company.ts and stay in step
  * with the footer, Contact and the Organization schema (Google Merchant Center misrepresentation review, 2026-12-05).
  */
