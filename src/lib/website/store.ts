@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash, createHmac, randomInt, timingSafeEqual } from "node:crypto";
-import { and, desc, eq, gt, inArray, isNull, lt, ne, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { siteDb, siteSchema } from "@/db/site";
 import { CONTRACT_VERSION } from "./contract";
 import { DELIVERY_DEFAULTS, deliveryFee, orderNumber, orderTotals, paymentsFrom, STORE_DEFAULTS, UNPAID_AFTER, type CheckoutInput, type OrderAddress, type OrderLine, type OrderStatus, type SavedAddress, type SiteAddress, type StoreSettings } from "./store-core";
@@ -139,11 +139,15 @@ export async function updateCustomer(id: number, v: { name: string; phone: strin
   await siteDb.update(S.siteCustomers).set(set).where(eq(S.siteCustomers.id, id));
 }
 
-export async function customerOrders(customerId: number) {
+/**
+ * A signed-in customer's orders, and (owner 2026-12-13) the orders they placed as a guest with the same email. Signing in
+ * is by a code sent to that email, so the address is proven.
+ */
+export async function customerOrders(customerId: number, email: string) {
   return siteDb
     .select({ number: S.siteOrders.number, status: S.siteOrders.status, total: S.siteOrders.total, items: S.siteOrders.items, payment: S.siteOrders.payment, createdAt: S.siteOrders.createdAt })
     .from(S.siteOrders)
-    .where(eq(S.siteOrders.customerId, customerId))
+    .where(or(eq(S.siteOrders.customerId, customerId), and(isNull(S.siteOrders.customerId), sql`lower(${S.siteOrders.email}) = ${email.trim().toLowerCase()}`)))
     .orderBy(desc(S.siteOrders.createdAt))
     .limit(50);
 }

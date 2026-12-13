@@ -88,4 +88,13 @@ describe("store emails", () => {
     expect(cancelled.text).not.toContain("Total:");
     expect(orderStatusEmail(order, "paid", store, SITE).subject).toBe("Payment received for order WEB-00042");
   });
+
+  it("asks for a Google review on delivery only when the link is set (2026-12-13)", () => {
+    const review = "https://g.page/r/example/review";
+    const delivered = orderStatusEmail(order, "delivered", { ...store, reviewUrl: review }, SITE);
+    expect(delivered.html).toContain(review);
+    expect(delivered.text).toContain("Review us on Google");
+    expect(orderStatusEmail(order, "delivered", store, SITE).text).not.toContain("Review us on Google");
+    expect(orderStatusEmail(order, "shipped", { ...store, reviewUrl: review }, SITE).html).not.toContain(review);
+  });
 });

@@ -8,7 +8,7 @@ import { Action } from "@/components/brand/action";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import type { SiteIconLink, SiteNavLink, SiteNavResponse } from "@/lib/contract";
-import { isGamingCategory } from "@/lib/gaming";
+import { isGamingNav } from "@/lib/gaming";
 import { POLICY_LINKS } from "@/lib/company";
 import { SiteIconView } from "@/lib/icons";
 
@@ -45,7 +45,7 @@ export function MobileNav({ nav, services, ctaLabel }: { nav: SiteNavResponse; s
           <SheetTitle>Menu</SheetTitle>
         </SheetHeader>
         <nav className="grid gap-1 px-4 pb-6">
-          {nav.categories.some((c) => isGamingCategory(c.slug)) && (
+          {nav.categories.some(isGamingNav) && (
             <Link href="/gaming" onClick={close} className="mb-1 flex items-center gap-3 rounded-xl bg-[#12043f] px-3.5 py-3 text-[#c8ff00]">
               <Gamepad2 className="size-5 shrink-0" />
               <span className="grid flex-1 leading-tight">
@@ -57,7 +57,7 @@ export function MobileNav({ nav, services, ctaLabel }: { nav: SiteNavResponse; s
           )}
           <Accordion>
             {group("industries", "Industries", nav.industries, "/industries")}
-            {group("products", "Products", nav.categories.filter((c) => !isGamingCategory(c.slug)), "/products")}
+            {group("products", "Products", nav.categories.filter((c) => !isGamingNav(c)), "/products")}
             {services.length > 0 && (
               <AccordionItem value="services">
                 <AccordionTrigger className="text-base">Services</AccordionTrigger>

@@ -14,7 +14,7 @@ export async function GET(req: Request) {
   const s = await checkSession(req.headers.get("x-customer-token"));
   const c = s.open ? await getCustomer(s.customerId) : null;
   if (!c) return siteJson({ error: "Not signed in", ended: !s.open && s.ended }, 401);
-  const orders = await customerOrders(c.id);
+  const orders = await customerOrders(c.id, c.email);
   return siteJson({
     customer: { email: c.email, name: c.name, phone: c.phone, company: c.company, trn: c.trn, address: c.address, addresses: addressBook(c) },
     orders: orders.map((o) => ({ number: o.number, status: o.status, total: o.total, payment: o.payment, items: o.items.map((i) => ({ name: i.name, qty: i.qty })), createdAt: o.createdAt.toISOString() })),

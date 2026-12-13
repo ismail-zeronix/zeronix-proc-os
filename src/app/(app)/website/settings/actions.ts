@@ -97,6 +97,7 @@ const storeSchema = z.object({
   payments: z.array(z.enum(PAYMENT_METHODS)).min(1, "Leave at least one way to pay"),
   bankDetails: text(1000),
   deliveryNote: text(300),
+  reviewUrl: z.union([z.literal(""), z.url({ protocol: /^https$/, error: "The review link must be a full https:// address" })]),
   mailUserId: z.number().int().positive().nullable(),
   notifyEmail: z.union([z.literal(""), z.email("Enter a valid email for new orders")]),
   webOrderOwnerId: z.number().int().positive().nullable(),
