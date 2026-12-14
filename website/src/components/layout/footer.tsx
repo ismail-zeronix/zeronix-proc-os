@@ -7,6 +7,7 @@ import type { SiteBrand, SiteIconLink, SiteNavResponse } from "@/lib/contract";
 import { Logo } from "@/components/brand/logo";
 import { profileLinks, readableHours } from "@/lib/seo";
 import { SocialLinks } from "./social-links";
+import { PaymentBadges } from "@/components/store/payment-badges";
 
 const SISTER_BRANDS = [
   { name: "EazyTime", href: "https://eazytime.app/", kind: "time and attendance software" },
@@ -175,6 +176,12 @@ export function Footer({ brand, nav, services }: { brand: SiteBrand; nav: SiteNa
             </span>
           ))}
         </p>
+
+        {/* ways to pay (owner 2026-12-15): card marks + Nomod line when online payment is on, then COD / bank */}
+        <div className="flex flex-col gap-2 border-t border-line py-5 sm:flex-row sm:items-center sm:gap-4">
+          <p className="text-xs font-semibold text-ink">Ways to pay</p>
+          <PaymentBadges className="sm:flex sm:flex-wrap sm:items-center sm:gap-x-4" />
+        </div>
 
         {/* sister brands of Zeronix Technology LLC: followed links (backlinks), also shown with a brief on /about */}
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-line py-5 text-xs text-muted-ink">
