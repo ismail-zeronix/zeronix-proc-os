@@ -68,6 +68,27 @@ Paste supplier WhatsApp price lists, let a **local AI model** turn them into str
 - **Search anywhere**: press `Ctrl K` (or `/`) to jump to a product or page.
 - Also: price list history with filters and the original text, and an admin page for users, AI model and the "old offer" age.
 
+## Claude connector: Website tools
+
+The MCP connector (`/api/mcp`, code in `src/lib/mcp/`) has tools that let an AI agent look after the zeronixtech.com catalogue (`src/lib/mcp/website-tools.ts`, service layer `src/lib/website/agent-catalog.ts`). Every tool needs the **Website** app; a person without it gets `NO_ACCESS`. Write tools also need a connection made with **Write**, and run the portal's own check (app + punch-in for sales staff).
+
+| Tool | Kind | What it does |
+|---|---|---|
+| `website_catalogue_summary` | read | Totals by status, category, brand, price shown / on request, SEO filled, locked, on sale, last change |
+| `website_products` | read | Search and list products (filters, cursor paging), prices AED incl. VAT |
+| `website_product_get` | read | One product in full: specs, images, SEO, canonical, the JSON-LD it outputs, warranty, variants |
+| `website_price_history` | read | Every price-field change from the audit log (portal edits too), with `auditLogId` for rollback |
+| `website_categories` | read | Category tree with counts and SEO fields |
+| `website_update_price` | write | Compare-and-set price change (`expected_current_price_aed`) |
+| `website_set_price_lock` | write | Lock / unlock a price against automatic repricing |
+| `website_update_seo` | write | SEO title, meta, H1, description, features, specs, FAQs, alt texts, tags, related products (`expected_updated_at`) |
+| `website_create_draft_product` | write | A new product, always a draft (duplicate check, brand-site pictures only) |
+| `website_rollback_price` | write | Restore the price from before one audited change |
+
+Error codes (the text starts with the code; `structuredContent.error.code` too): `NO_ACCESS`, `NOT_FOUND`, `INVALID_INPUT`, `INVALID_PRICE`, `PRICE_LOCKED`, `PROMO_ACTIVE`, `CONFLICT`, `CHANGE_TOO_LARGE` (over 10%, or a first price, without `allow_large_change`), `DUPLICATE`, `IMAGE_SOURCE_NOT_ALLOWED`.
+
+No tool returns procurement data (supplier, cost, margin, the procurement product link), deletes, publishes, changes a web address or canonical, sets a sale price, or touches orders, quotes, invoices, payments or shipping. Every write is one audit_log row per field (who, which connection and tool, old, new, reason, sources) and refreshes the site, so the page, its JSON-LD and the Google / ChatGPT feeds change together. Sale prices and price locks are set in Website › Products; tests: `tests/website-agent-core.test.ts`, `tests/mcp-website.test.ts`.
+
 ## Stack
 
 Next.js 16 (App Router), React 19, shadcn/ui (Base UI) + Tailwind CSS 4, Zustand, TanStack Query + Table 9, PostgreSQL 16 + `pg_trgm`, Drizzle ORM, Ollama, Docker Compose.

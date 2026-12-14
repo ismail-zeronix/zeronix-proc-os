@@ -1,5 +1,5 @@
-import { categorySetting, feedColor, feedDescription, GOOGLE_CATEGORIES, type MerchantRow, type MerchantSettings } from "./merchant-core";
-import { highestDeliveryFee, type DeliveryRules } from "./store-core";
+import { categorySetting, feedColor, feedDescription, GOOGLE_CATEGORIES, validGtin, type MerchantRow, type MerchantSettings } from "./merchant-core";
+import { effectivePrice, highestDeliveryFee, type DeliveryRules } from "./store-core";
 
 /**
  * ChatGPT product feed (OpenAI commerce file upload, "Product feed schema", Stable; read 2026-12-09 at
@@ -152,19 +152,12 @@ export const openaiItemId = (productId: number) => `ZX-${productId}`;
 
 // ---------- identifiers ----------
 
-/** GTIN-8/12/13/14 with a valid check digit; the value as given (leading zeros kept), or null. */
-export function validGtin(raw: string): string | null {
-  const v = raw.trim();
-  if (!/^(\d{8}|\d{12}|\d{13}|\d{14})$/.test(v)) return null;
-  const digits = [...v].map(Number);
-  const check = digits.pop()!;
-  const sum = digits.reverse().reduce((t, d, i) => t + d * (i % 2 === 0 ? 3 : 1), 0);
-  return (10 - (sum % 10)) % 10 === check ? v : null;
-}
+/** GTIN check: lives in merchant-core.ts (both feeds use it); exported here as before. */
+export { validGtin };
 
 const GTIN_KEYS = ["gtin", "ean", "upc", "barcode"];
 
-/** A barcode typed into the product's specifications (there is no GTIN column); "" when there is none. */
+/** A barcode typed into the product's specifications (older products; the gtin column comes first); "" when there is none. */
 export function specGtin(specs: Record<string, string>): string {
   for (const k of GTIN_KEYS) if (specs[k]?.trim()) return specs[k].trim();
   return "";
@@ -408,7 +401,8 @@ export function buildOpenAIFeed(rows: OpenAIRow[], s: OpenAIFeedSettings, mercha
     }
 
     const availability: OpenAIAvailability = r.availability === "in_stock" ? (stale ? "unknown" : "in_stock") : "backorder";
-    const rawGtin = specGtin(r.specs);
+    const rawGtin = r.gtin?.trim() || specGtin(r.specs);
+    const paid = Number(effectivePrice(r, now).price ?? price);
     const gtin = rawGtin ? validGtin(rawGtin) : null;
     const weight = specWeight(r.specs);
     const mpn = r.mpn.trim();
@@ -425,7 +419,8 @@ export function buildOpenAIFeed(rows: OpenAIRow[], s: OpenAIFeedSettings, mercha
       seller_name: s.sellerName.trim(),
       seller_url: site,
       image_url: `${site}/media/${r.images[0].fileId}`,
-      price: money(price, s.currency),
+      // what a buyer pays today: a running sale (store-core.ts effectivePrice) replaces the list price
+      price: money(paid, s.currency),
       availability,
       target_countries: [...s.targetCountries],
       store_country: s.storeCountry,
@@ -449,7 +444,7 @@ export function buildOpenAIFeed(rows: OpenAIRow[], s: OpenAIFeedSettings, mercha
       rec.item_weight_unit = weight.unit;
     }
     // only what the store settings state: no delivery rules means the charge is unknown, not free
-    if (ctx.delivery) rec.shipping_price = money(highestDeliveryFee(ctx.delivery, price), s.currency);
+    if (ctx.delivery) rec.shipping_price = money(highestDeliveryFee(ctx.delivery, paid), s.currency);
     if (ctx.returnDays > 0) {
       rec.accepts_returns = true;
       rec.return_deadline_in_days = ctx.returnDays;

@@ -136,6 +136,24 @@ export const siteProducts = pgTable(
     vatIncluded: boolean("vat_included").notNull().default(true),
     /** Stock label on the site, set by hand: "in_stock", "ships_soon" (2–5 days) or "on_order". */
     availability: text("availability", { enum: ["in_stock", "ships_soon", "on_order"] }).notNull().default("in_stock"),
+    /**
+     * A sale set by hand in Website › Products (AED with VAT, below list_price), until sale_ends_at (null = until removed).
+     * While it runs the site, JSON-LD, feeds and checkout use it (store-core.ts effectivePrice); list_price is struck through.
+     */
+    salePrice: numeric("sale_price", { precision: 12, scale: 2 }),
+    saleEndsAt: timestamp("sale_ends_at", { withTimezone: true }),
+    /** Protects the price from automatic repricing (Import listing, the Claude connector); a person can still edit it. */
+    priceLocked: boolean("price_locked").notNull().default(false),
+    priceLockedReason: text("price_locked_reason").notNull().default(""),
+    priceLockedAt: timestamp("price_locked_at", { withTimezone: true }),
+    /** ZeronixOS users.id. */
+    priceLockedBy: integer("price_locked_by"),
+    /** EAN / UPC barcode, for JSON-LD and the shopping feeds; "" when unknown. */
+    gtin: text("gtin").notNull().default(""),
+    /** Internal labels for finding and grouping products; not shown on the site. */
+    tags: text("tags").array().notNull().default(sql`'{}'::text[]`),
+    /** Products picked by hand for "Related products", shown first (published ones only). */
+    relatedIds: integer("related_ids").array().notNull().default(sql`'{}'::integer[]`),
     status: text("status", { enum: siteStatus }).notNull().default("draft"),
     /** ZeronixOS users.id. */
     createdBy: integer("created_by"),

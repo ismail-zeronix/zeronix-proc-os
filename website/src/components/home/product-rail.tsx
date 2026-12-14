@@ -97,7 +97,7 @@ export function ProductRail({ products, label }: { products: SiteProductSummary[
       >
         {products.map((p) => (
           <li key={p.slug} className="snap-start">
-            <ProductCard href={`/products/${p.categorySlug}/${p.slug}`} brand={p.brand || p.category} name={p.name} specs={p.keySpecs} photo={p.image?.src} price={formatPrice(p.price, p.currency)} buy={p.price} mpn={p.mpn} stock={p.availability} />
+            <ProductCard href={`/products/${p.categorySlug}/${p.slug}`} brand={p.brand || p.category} name={p.name} specs={p.keySpecs} photo={p.image?.src} price={formatPrice(p.price, p.currency)} was={formatPrice(p.compareAtPrice, p.currency)} buy={p.price} mpn={p.mpn} stock={p.availability} />
           </li>
         ))}
       </ul>

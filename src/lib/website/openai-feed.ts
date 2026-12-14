@@ -148,7 +148,7 @@ export async function checkOpenAIFeed(userId: number | null): Promise<OpenAIFeed
       included: records.length,
       excluded: errored.size,
       withErrors: new Set(issues.filter((i) => i.severity === "error" && !CHOICES.has(i.code)).map((i) => i.productId)).size,
-      missingIdentifiers: rows.filter((r) => !r.mpn.trim() && !validGtin(specGtin(r.specs))).length,
+      missingIdentifiers: rows.filter((r) => !r.mpn.trim() && !validGtin(r.gtin?.trim() || specGtin(r.specs))).length,
       missingPrices: rows.filter((r) => r.priceMode !== "public" || !(Number(r.listPrice ?? 0) > 0)).length,
       missingImages: rows.filter((r) => !r.images[0]?.fileId).length + issues.filter((i) => i.code === "PICTURE_MISSING").length,
       unknownAvailability: records.filter((r) => r.availability === "unknown").length,

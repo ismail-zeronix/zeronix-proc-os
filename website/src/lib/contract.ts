@@ -170,7 +170,12 @@ export interface SiteProductSummary {
   keySpecs: string[];
   highlights: string[];
   priceMode: "hidden" | "on_request" | "public";
+  /** What a buyer pays now, incl. 5% VAT: the sale price while a sale runs (store-core.ts effectivePrice). */
   price: string | null;
+  /** The list price, struck through, while a sale runs; null/missing otherwise. */
+  compareAtPrice?: string | null;
+  /** ISO time the running sale ends, when it has an end. */
+  saleEndsAt?: string | null;
   currency: string;
   /** Manufacturer part number (UAE one), "" when unknown. */
   mpn: string;
@@ -199,6 +204,10 @@ export interface SiteProductPage extends SiteProductSummary {
   bestFor: { industrySlug: string; industry: string; role: string; label: string }[];
   related: SiteProductSummary[];
   seo: { title?: string; description?: string };
+  /** The page heading when it differs from the name (Website › Products › SEO); missing = the name. */
+  h1?: string;
+  /** EAN / UPC for the Product JSON-LD; missing or "" when unknown. */
+  gtin?: string;
   /** The brand's own note on UAE warranty (Website › Brands), when the product has none of its own. */
   brandWarrantyNote?: string;
   /** Published guides that pick this product. */
@@ -474,11 +483,17 @@ export interface SiteMerchantItem {
   availability: "in_stock" | "backorder";
   /** ISO 8601 ("2026-12-09T00:00+0400"), backorder only. */
   availabilityDate: string;
-  /** "8689.00", incl. 5% VAT. */
+  /** "8689.00", incl. 5% VAT: the regular (list) price. */
   price: string;
+  /** The running sale, incl. VAT, or "" (g:sale_price). Optional: older portals do not send it. */
+  salePrice?: string;
+  /** "2026-12-15T00:00+0400/2026-12-31T23:59+0400" when the sale has an end, else "". */
+  salePriceEffectiveDate?: string;
   currency: string;
   brand: string;
   mpn: string;
+  /** EAN / UPC, or "". */
+  gtin?: string;
   /** False when the product has no brand + part number to identify it. */
   identifierExists: boolean;
   productType: string;

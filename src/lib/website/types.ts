@@ -9,6 +9,8 @@ export interface SiteFaq {
 export interface SiteSeo {
   title?: string;
   description?: string;
+  /** Products: the page heading, when it should differ from the product name. */
+  h1?: string;
   /** Extra JSON-LD merged into the page's own. */
   schema?: Record<string, unknown>;
   noindex?: boolean;

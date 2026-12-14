@@ -25,10 +25,14 @@ function itemXml(p: SiteMerchantItem, url: string): string {
     tag("availability", p.availability),
     tag("availability_date", p.availabilityDate),
     tag("price", `${p.price} ${p.currency}`),
+    // a running sale set in the portal; the date range ends it in Google when it ends on the site
+    p.salePrice ? tag("sale_price", `${p.salePrice} ${p.currency}`) : "",
+    tag("sale_price_effective_date", p.salePrice ? (p.salePriceEffectiveDate ?? "") : ""),
     tag("condition", "new"),
     tag("brand", p.brand),
+    tag("gtin", p.gtin ?? ""),
     tag("mpn", p.mpn),
-    // no GTINs in our data: brand + part number identify the item; without them say so
+    // brand + part number (or a GTIN) identify the item; without them say so
     p.identifierExists ? "" : tag("identifier_exists", "no"),
     tag("product_type", p.productType),
     tag("google_product_category", p.googleProductCategory),

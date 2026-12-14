@@ -14,6 +14,21 @@ export class UserError extends Error {
   }
 }
 
+/**
+ * A refusal with a machine-readable code (CONFLICT, PRICE_LOCKED...) and details, for callers that act on the reason: the
+ * Claude connector returns both to the agent (lib/mcp/rpc.ts). The message is still written for a person.
+ */
+export class CodedError extends UserError {
+  code: string;
+  details?: Record<string, unknown>;
+  constructor(code: string, message: string, details?: Record<string, unknown>) {
+    super(message);
+    this.name = "CodedError";
+    this.code = code;
+    this.details = details;
+  }
+}
+
 const GENERIC = "Something went wrong. Please try again, or tell whoever looks after the system.";
 
 /** What to show when an action failed. A digest of digits is the framework's own fingerprint of an unexpected error. */

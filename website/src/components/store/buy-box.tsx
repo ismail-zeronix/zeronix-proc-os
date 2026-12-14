@@ -40,7 +40,25 @@ function payLabels(payments: string[]): string[] {
   return out;
 }
 
-export function BuyBox({ item, quoteHref, stock, own = false, whatsapp = "" }: { item: Omit<CartItem, "qty">; quoteHref: string; stock?: Stock; own?: boolean; whatsapp?: string }) {
+export function BuyBox({
+  item,
+  quoteHref,
+  stock,
+  own = false,
+  whatsapp = "",
+  was = null,
+  saleEnds = null,
+}: {
+  item: Omit<CartItem, "qty">;
+  quoteHref: string;
+  stock?: Stock;
+  own?: boolean;
+  whatsapp?: string;
+  /** The list price ("4699.00") while a sale runs; item.price is then the sale price. */
+  was?: string | null;
+  /** ISO time the sale ends, when it has an end. */
+  saleEnds?: string | null;
+}) {
   const router = useRouter();
   const store = useStoreInfo();
   const country = useDeliveryCountry();
@@ -81,9 +99,18 @@ export function BuyBox({ item, quoteHref, stock, own = false, whatsapp = "" }: {
       <div ref={box} className="grid gap-3 rounded-card border border-line/70 bg-panel p-3.5 sm:gap-4 sm:p-5">
         <div>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="font-heading text-xl font-semibold tracking-tight text-ink tabular-nums sm:text-3xl">{priceText(item.price)}</p>
+            <p className="font-heading text-xl font-semibold tracking-tight text-ink tabular-nums sm:text-3xl">
+              {priceText(item.price)}
+              {was && Number(was) > price && <s className="ml-2 align-middle text-sm font-medium text-muted-ink sm:text-base">{priceText(was)}</s>}
+            </p>
             {stock && <StockLabel value={stock} className="rounded-full bg-surface-soft px-2.5 py-1 text-xs" />}
           </div>
+          {was && Number(was) > price && (
+            <p className="text-xs font-semibold text-ink">
+              Save {aed(Number(was) - price)}
+              {saleEnds && <> · offer ends {new Date(saleEnds).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Dubai" })}</>}
+            </p>
+          )}
           {intl ? (
             <p className="text-xs text-muted-ink">
               Indicative price. International shipping charges will be confirmed by our export team. Delivering to{" "}

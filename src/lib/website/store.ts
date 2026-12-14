@@ -3,7 +3,7 @@ import { createHash, createHmac, randomInt, timingSafeEqual } from "node:crypto"
 import { and, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { siteDb, siteSchema } from "@/db/site";
 import { CONTRACT_VERSION } from "./contract";
-import { DELIVERY_DEFAULTS, deliveryFee, orderNumber, orderTotals, paymentsFrom, STORE_DEFAULTS, UNPAID_AFTER, type CheckoutInput, type OrderAddress, type OrderLine, type OrderStatus, type SavedAddress, type SiteAddress, type StoreSettings } from "./store-core";
+import { DELIVERY_DEFAULTS, deliveryFee, effectivePrice, orderNumber, orderTotals, paymentsFrom, STORE_DEFAULTS, UNPAID_AFTER, type CheckoutInput, type OrderAddress, type OrderLine, type OrderStatus, type SavedAddress, type SiteAddress, type StoreSettings } from "./store-core";
 import { nomodCheckoutBody, returnUrl } from "./nomod-core";
 import { createCheckout, getCheckout, NomodError, nomodConfigured } from "./nomod";
 import { loginCodeEmail, MAIL_STATUSES, orderPlacedEmail, orderStatusEmail, requestReceivedEmail, staffOrderEmail, staffRequestEmail, type MailOrder, type MailRequest, type MailStatus } from "./store-email-core";
@@ -174,7 +174,7 @@ export async function priceCart(items: { slug: string; qty: number }[]): Promise
   const slugs = [...new Set(items.map((i) => i.slug))];
   const rows = slugs.length
     ? await siteDb
-        .select({ id: S.siteProducts.id, slug: S.siteProducts.slug, name: S.siteProducts.name, mpn: S.siteProducts.mpn, status: S.siteProducts.status, priceMode: S.siteProducts.priceMode, listPrice: S.siteProducts.listPrice })
+        .select({ id: S.siteProducts.id, slug: S.siteProducts.slug, name: S.siteProducts.name, mpn: S.siteProducts.mpn, status: S.siteProducts.status, priceMode: S.siteProducts.priceMode, listPrice: S.siteProducts.listPrice, salePrice: S.siteProducts.salePrice, saleEndsAt: S.siteProducts.saleEndsAt })
         .from(S.siteProducts)
         .where(inArray(S.siteProducts.slug, slugs))
     : [];
@@ -187,7 +187,8 @@ export async function priceCart(items: { slug: string; qty: number }[]): Promise
     else {
       const same = lines.find((l) => l.productId === p.id);
       if (same) same.qty = Math.min(100, same.qty + item.qty);
-      else lines.push({ productId: p.id, slug: p.slug, name: p.name, mpn: p.mpn, qty: item.qty, unitPrice: p.listPrice });
+      // a running sale is what the page shows, so it is what the buyer pays
+      else lines.push({ productId: p.id, slug: p.slug, name: p.name, mpn: p.mpn, qty: item.qty, unitPrice: effectivePrice(p).price ?? p.listPrice });
     }
   }
   return { lines, problems };
