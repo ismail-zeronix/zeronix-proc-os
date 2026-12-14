@@ -39,9 +39,12 @@ const blank: ProductInput = {
   links: [],
 };
 
+/** What the form edits: the product plus the related products as part numbers (the action turns them into ids). */
+type FormValue = ProductInput & { relatedMpns?: string[] };
+
 interface Props {
   id?: number;
-  initial?: Partial<ProductInput>;
+  initial?: Partial<FormValue>;
   checkedAt: string | null;
   categories: { id: number; name: string; specTemplate: SiteSpecTemplate }[];
   brands: { id: number; name: string }[];
@@ -49,7 +52,7 @@ interface Props {
 }
 
 export function ProductForm({ id, initial, checkedAt, categories, brands, industries }: Props) {
-  const [f, patch] = useLocal<ProductInput>({ ...blank, ...initial, uaeNotes: initial?.uaeNotes ?? {}, seo: initial?.seo ?? {} });
+  const [f, patch] = useLocal<FormValue>({ ...blank, ...initial, uaeNotes: initial?.uaeNotes ?? {}, seo: initial?.seo ?? {} });
   const [pending, save] = useSave("/website/products", id);
   const template = categories.find((c) => c.id === f.categoryId)?.specTemplate;
   const templateKeys = new Set(template?.groups.flatMap((g) => g.fields.map((x) => x.key)) ?? []);
@@ -61,7 +64,12 @@ export function ProductForm({ id, initial, checkedAt, categories, brands, indust
       className="grid gap-3 xl:grid-cols-[1fr_22rem]"
       onSubmit={(e) => {
         e.preventDefault();
-        save(() => saveProductAction({ ...f, highlights: f.highlights.filter(Boolean), pros: f.pros.filter(Boolean), cons: f.cons.filter(Boolean) }, id));
+        save(() =>
+          saveProductAction(
+            { ...f, highlights: f.highlights.filter(Boolean), pros: f.pros.filter(Boolean), cons: f.cons.filter(Boolean), tags: f.tags?.map((t) => t.trim()).filter(Boolean), relatedMpns: f.relatedMpns?.map((t) => t.trim()).filter(Boolean) },
+            id,
+          ),
+        );
       }}
     >
       <div className="grid content-start gap-3">
@@ -196,6 +204,23 @@ export function ProductForm({ id, initial, checkedAt, categories, brands, indust
               <Input id="price" inputMode="decimal" value={f.listPrice ?? ""} disabled={f.priceMode !== "public"} onChange={(e) => patch({ listPrice: e.target.value })} />
             </Field>
           </div>
+          <div className="grid grid-cols-2 gap-2">
+            <Field id="sale-price" label="Sale price, AED with VAT" hint="Empty = no sale">
+              <Input id="sale-price" inputMode="decimal" value={f.salePrice ?? ""} disabled={f.priceMode !== "public"} onChange={(e) => patch({ salePrice: e.target.value })} />
+            </Field>
+            <Field id="sale-ends" label="Sale's last day" hint="Empty = until removed">
+              <Input id="sale-ends" type="date" value={f.saleEndsOn ?? ""} disabled={!f.salePrice} onChange={(e) => patch({ saleEndsOn: e.target.value })} />
+            </Field>
+          </div>
+          <label className="flex items-center gap-2 text-sm">
+            <Checkbox checked={f.priceLocked ?? false} onCheckedChange={(on) => patch({ priceLocked: on === true })} />
+            Lock the price (no automatic repricing)
+          </label>
+          {f.priceLocked && (
+            <Field id="lock-reason" label="Why it is locked">
+              <Input id="lock-reason" value={f.priceLockedReason ?? ""} placeholder="Agreed price for a tender" onChange={(e) => patch({ priceLockedReason: e.target.value })} />
+            </Field>
+          )}
           <Field id="availability" label="Stock label on the site">
             <NativeSelect id="availability" value={f.availability ?? "in_stock"} onChange={(e) => patch({ availability: e.target.value as Availability })}>
               {AVAILABILITY.map((a) => (
@@ -232,6 +257,20 @@ export function ProductForm({ id, initial, checkedAt, categories, brands, indust
           </Field>
           <Field id="seo-desc" label="Description">
             <Textarea id="seo-desc" rows={3} value={f.seo.description ?? ""} onChange={(e) => patch({ seo: { ...f.seo, description: e.target.value } })} />
+          </Field>
+          <Field id="seo-h1" label="Page heading" hint="Empty = the product name">
+            <Input id="seo-h1" value={f.seo.h1 ?? ""} onChange={(e) => patch({ seo: { ...f.seo, h1: e.target.value } })} />
+          </Field>
+        </Panel>
+        <Panel title="Barcode, tags and related">
+          <Field id="gtin" label="GTIN (EAN/UPC barcode)" hint="Goes into the page's structured data and the shopping feeds">
+            <Input id="gtin" inputMode="numeric" value={f.gtin ?? ""} onChange={(e) => patch({ gtin: e.target.value })} />
+          </Field>
+          <Field id="tags" label="Tags" hint="One per line; for finding products, not shown on the site">
+            <LinesInput id="tags" value={f.tags ?? []} onChange={(tags) => patch({ tags })} rows={2} />
+          </Field>
+          <Field id="related" label="Related products" hint="Part numbers, one per line; shown first under Related products">
+            <LinesInput id="related" value={f.relatedMpns ?? []} onChange={(relatedMpns) => patch({ relatedMpns })} rows={2} />
           </Field>
         </Panel>
       </div>

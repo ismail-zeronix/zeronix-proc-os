@@ -29,10 +29,12 @@ async function clientIp(): Promise<string> {
 
 /**
  * Writes one row of the audit trail. Call it inside the transaction that makes the change, so the trail and the change
- * are saved (or rolled back) together.
+ * are saved (or rolled back) together. Returns the new row's id.
  */
-export async function audit(tx: Tx | typeof db, e: AuditEntry): Promise<void> {
-  await tx.insert(schema.auditLog).values({
+export async function audit(tx: Tx | typeof db, e: AuditEntry): Promise<number> {
+  const [row] = await tx
+    .insert(schema.auditLog)
+    .values({
     organizationId: e.orgId ?? DEFAULT_ORG_ID,
     userId: e.userId,
     action: e.action,
@@ -42,5 +44,7 @@ export async function audit(tx: Tx | typeof db, e: AuditEntry): Promise<void> {
     before: e.before ?? null,
     after: e.after ?? null,
     ip: await clientIp(),
-  });
+    })
+    .returning({ id: schema.auditLog.id });
+  return row.id;
 }

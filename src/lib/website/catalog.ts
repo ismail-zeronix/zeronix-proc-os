@@ -3,6 +3,7 @@ import { lookup } from "node:dns/promises";
 import { and, asc, desc, eq, ilike, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { siteDb, siteSchema } from "@/db/site";
 import { db, schema } from "@/db";
+import { recordCatalogChanges } from "./catalog-audit";
 import { siteFiles } from "./media";
 import type { ListingItem } from "./listing-import";
 import { getStore } from "./store";
@@ -269,6 +270,17 @@ export interface ProductInput {
   listPrice?: string | null;
   /** Stock label on the site. Optional, so an upload leaves it as it is. */
   availability?: Availability;
+  /** A sale (AED with VAT, below the list price); null ends it. Optional like the price. */
+  salePrice?: string | null;
+  /** The sale's last day, YYYY-MM-DD in Dubai (it ends at 23:59); null = until removed. */
+  saleEndsOn?: string | null;
+  /** Keeps automatic repricing (Import listing, the Claude connector) off this price. */
+  priceLocked?: boolean;
+  priceLockedReason?: string;
+  gtin?: string;
+  tags?: string[];
+  /** "Related products" picked by hand, in order. */
+  relatedIds?: number[];
 }
 
 /** What the Products list is showing: a search, a status and a category (0 = products without one). */
@@ -389,9 +401,15 @@ export async function getProduct(id: number) {
 }
 
 export async function saveProduct(input: ProductInput, userId: number, id?: number): Promise<number> {
-  const { links, specsChecked, ...rest } = input;
+  const { links, specsChecked, saleEndsOn, ...rest } = input;
+  const P = siteSchema.siteProducts;
   const values = {
     ...rest,
+    ...(saleEndsOn !== undefined ? { saleEndsAt: saleEndsOn ? new Date(`${saleEndsOn}T23:59:59+04:00`) : null } : {}),
+    // when and by whom a lock was set; kept while it stays locked, cleared on unlock
+    ...(input.priceLocked !== undefined
+      ? { priceLockedAt: input.priceLocked ? sql`coalesce(${P.priceLockedAt}, now())` : null, priceLockedBy: input.priceLocked ? sql`coalesce(${P.priceLockedBy}, ${userId})` : null }
+      : {}),
     slug: slugify(input.slug || input.name),
     summaryHtml: renderMarkdown(input.summary),
     specs: Object.fromEntries(Object.entries(input.specs).filter(([, v]) => v.trim())),
@@ -409,6 +427,47 @@ export async function saveProduct(input: ProductInput, userId: number, id?: numb
     if (rows.length) await tx.insert(siteSchema.siteProductLinks).values(rows);
     return productId!;
   });
+}
+
+/** Published products whose sale ended in (from, to]: the worker refreshes the site when there are any. */
+export async function salesEndedBetween(from: Date, to: Date): Promise<number> {
+  const P = siteSchema.siteProducts;
+  const [{ n }] = await siteDb
+    .select({ n: sql<number>`count(*)::int` })
+    .from(P)
+    .where(and(eq(P.status, "published"), isNotNull(P.salePrice), sql`${P.saleEndsAt} > ${from.toISOString()}::timestamptz and ${P.saleEndsAt} <= ${to.toISOString()}::timestamptz`));
+  return n;
+}
+
+/** The price fields of a product, to see what an editor save changed (catalog-audit.ts). */
+export async function priceFields(id: number) {
+  const P = siteSchema.siteProducts;
+  const [r] = await siteDb.select({ listPrice: P.listPrice, salePrice: P.salePrice, saleEndsAt: P.saleEndsAt, priceLocked: P.priceLocked }).from(P).where(eq(P.id, id));
+  return r ? { list_price: r.listPrice, sale_price: r.salePrice, sale_ends_at: r.saleEndsAt?.toISOString() ?? null, price_locked: r.priceLocked } : null;
+}
+
+/** Product ids for part numbers, in the order given; unknown part numbers come back in `missing`. */
+export async function productIdsByMpn(mpns: string[]): Promise<{ ids: number[]; missing: string[] }> {
+  const want = [...new Set(mpns.map((m) => m.trim()).filter(Boolean))];
+  if (!want.length) return { ids: [], missing: [] };
+  const P = siteSchema.siteProducts;
+  const rows = await siteDb.select({ id: P.id, mpn: P.mpn }).from(P).where(inArray(sql`lower(${P.mpn})`, want.map((m) => m.toLowerCase())));
+  const ids: number[] = [];
+  const missing: string[] = [];
+  for (const m of want) {
+    const hit = rows.find((r) => r.mpn.toLowerCase() === m.toLowerCase());
+    if (hit) ids.push(hit.id);
+    else missing.push(m);
+  }
+  return { ids, missing };
+}
+
+/** Part numbers of products, in the order of the ids (for the editor's "Related products" box). */
+export async function mpnsOf(ids: number[]): Promise<string[]> {
+  if (!ids.length) return [];
+  const P = siteSchema.siteProducts;
+  const rows = await siteDb.select({ id: P.id, mpn: P.mpn }).from(P).where(inArray(P.id, ids));
+  return ids.flatMap((id) => rows.find((r) => r.id === id && r.mpn)?.mpn ?? []);
 }
 
 // ---------- product .md upload ----------
@@ -506,12 +565,13 @@ export async function importProductMarkdown(text: string, userId: number): Promi
   ]);
   const { input, warnings } = productFromMarkdown(text, { brands, categories, industries });
   const [existing] = await siteDb
-    .select({ id: siteSchema.siteProducts.id, status: siteSchema.siteProducts.status, images: siteSchema.siteProducts.images })
+    .select({ id: siteSchema.siteProducts.id, status: siteSchema.siteProducts.status, images: siteSchema.siteProducts.images, seo: siteSchema.siteProducts.seo })
     .from(siteSchema.siteProducts)
     .where(input.mpn ? or(eq(siteSchema.siteProducts.mpn, input.mpn), eq(siteSchema.siteProducts.slug, input.slug)) : eq(siteSchema.siteProducts.slug, input.slug))
     .limit(1);
   if (existing) {
-    await saveProduct({ ...input, status: existing.status, images: existing.images }, userId, existing.id);
+    // a page heading set in the portal or by Claude is not in the file: keep it
+    await saveProduct({ ...input, status: existing.status, images: existing.images, seo: { ...input.seo, ...(existing.seo.h1 ? { h1: existing.seo.h1 } : {}) } }, userId, existing.id);
     return { id: existing.id, created: false, warnings };
   }
   return { id: await saveProduct(input, userId), created: true, warnings };
@@ -553,6 +613,7 @@ export async function importListing(items: ListingItem[], userId: number): Promi
     siteDb.select({ id: siteSchema.siteCategories.id, slug: siteSchema.siteCategories.slug }).from(siteSchema.siteCategories),
   ]);
   const result: ListingImportResult = { added: 0, priced: 0, unchanged: 0, queued: 0, skipped, warnings: [] };
+  let locked = 0;
   // the listing price plus the store markup, rounded up to end in 9 (Website › Settings › Store)
   const { markupPercent } = await getStore();
   const priceOf = (p: string | null) => (p ? markedUp(p, markupPercent) : null);
@@ -560,14 +621,18 @@ export async function importListing(items: ListingItem[], userId: number): Promi
 
   for (const item of items) {
     const [existing] = await siteDb
-      .select({ id: siteSchema.siteProducts.id, listPrice: siteSchema.siteProducts.listPrice, images: siteSchema.siteProducts.images })
+      .select({ id: siteSchema.siteProducts.id, listPrice: siteSchema.siteProducts.listPrice, images: siteSchema.siteProducts.images, priceLocked: siteSchema.siteProducts.priceLocked })
       .from(siteSchema.siteProducts)
       .where(sql`lower(${siteSchema.siteProducts.mpn}) = ${item.mpn.toLowerCase()}`)
       .limit(1);
     if (existing) {
       const price = priceOf(item.price);
-      if (price && price !== existing.listPrice) {
+      if (price && price !== existing.listPrice && existing.priceLocked) {
+        locked++;
+        result.unchanged++;
+      } else if (price && price !== existing.listPrice) {
         await siteDb.update(siteSchema.siteProducts).set({ listPrice: price, updatedAt: new Date() }).where(eq(siteSchema.siteProducts.id, existing.id));
+        await recordCatalogChanges({ userId, action: "website.price_import", reason: "Import listing" }, [{ productId: existing.id, field: "list_price", old: existing.listPrice, value: price }]);
         result.priced++;
       } else result.unchanged++;
       if (!existing.images.length) result.queued += await queuePictures(existing.id, item.pageUrl);
@@ -620,6 +685,7 @@ export async function importListing(items: ListingItem[], userId: number): Promi
     result.added++;
     result.queued += await queuePictures(productId, item.pageUrl);
   }
+  if (locked) result.warnings.push(`${locked} price-locked product${locked === 1 ? "" : "s"} kept ${locked === 1 ? "its" : "their"} price.`);
   if (missingCategories.size) result.warnings.push(`No matching category for ${[...missingCategories].join(", ")}: pick one on those products.`);
   return result;
 }

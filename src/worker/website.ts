@@ -8,13 +8,15 @@ import { runPictureQueue } from "@/lib/website/picture-queue";
 import { publishDuePosts } from "@/lib/website/posts";
 import { monthlyAudit, runAuditQueue } from "@/lib/website/seo-audit";
 import { syncFromSales } from "@/lib/website/web-sales-sync";
+import { salesEndedBetween } from "@/lib/website/catalog";
+import { revalidateSite } from "@/lib/website/revalidate";
 import { sendStatusEmail, syncOnlinePayments } from "@/lib/website/store";
 import { dubaiDay } from "@/lib/website/traffic";
 
 const TICK_MS = 60_000;
 const ROLLUP_MS = 15 * 60_000;
 const SALES_SYNC_MS = 5 * 60_000;
-const g = globalThis as unknown as { __websiteTimer?: NodeJS.Timeout; __websiteBusy?: boolean; __websiteDown?: boolean; __websiteRollupAt?: number; __websitePrunedOn?: string; __websiteGscOn?: string; __websitePicturesTimer?: NodeJS.Timeout; __websiteSalesAt?: number; __websiteRankOn?: string; __websiteAiOn?: string; __websiteAuditOn?: string; __websiteIndexOff?: string; __websiteSeoBusy?: boolean };
+const g = globalThis as unknown as { __websiteTimer?: NodeJS.Timeout; __websiteBusy?: boolean; __websiteDown?: boolean; __websiteRollupAt?: number; __websitePrunedOn?: string; __websiteGscOn?: string; __websitePicturesTimer?: NodeJS.Timeout; __websiteSalesAt?: number; __websiteRankOn?: string; __websiteAiOn?: string; __websiteAuditOn?: string; __websiteIndexOff?: string; __websiteSeoBusy?: boolean; __websiteSaleCheckAt?: number };
 
 /**
  * Public website, on the website's own database: publishes scheduled posts when their time comes, and every 15
@@ -29,6 +31,15 @@ async function tick() {
   try {
     const n = await publishDuePosts();
     if (n) console.log(`[website] published ${n} scheduled post(s)`);
+    // a sale that ended since the last minute: refresh the site at once, so pages, JSON-LD and feeds drop it together
+    const checkedAt = g.__websiteSaleCheckAt ?? Date.now() - TICK_MS;
+    const now = Date.now();
+    const ended = await salesEndedBetween(new Date(checkedAt), new Date(now));
+    g.__websiteSaleCheckAt = now;
+    if (ended) {
+      await revalidateSite(["catalog"]);
+      console.log(`[website] ${ended} sale(s) ended: site refreshed`);
+    }
     if (!g.__websiteRollupAt || Date.now() - g.__websiteRollupAt >= ROLLUP_MS) {
       const today = dubaiDay();
       const from = dubaiDay(new Date(Date.now() - (g.__websiteRollupAt ? 1 : 34) * 86400_000));

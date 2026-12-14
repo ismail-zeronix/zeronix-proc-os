@@ -37,7 +37,13 @@ export async function POST(req: Request) {
   // what this person sees in the portal is what Claude sees: their own data scope, and only the tools of their apps
   const ctx: McpCtx = { auth, viewer: { id: auth.userId, seesAll: auth.seesAll }, base: portalBase(req.url) };
   const tools = mcpTools.filter((t) => t.allowed(auth));
-  const server = { tools, canWrite: auth.write, run: (name: string, args: Record<string, unknown>) => tools.find((t) => t.name === name)!.call(args, ctx) };
+  const server = {
+    tools,
+    canWrite: auth.write,
+    run: (name: string, args: Record<string, unknown>) => tools.find((t) => t.name === name)!.call(args, ctx),
+    // a tool of an app this person lacks: say so, rather than "unknown tool"
+    denied: (name: string) => mcpTools.find((t) => t.name === name && !t.allowed(auth))?.deniedText,
+  };
 
   if (Array.isArray(body)) {
     const answers = (await Promise.all(body.slice(0, 10).map((m) => handleRpc(m as RpcMessage, server)))).filter(Boolean);

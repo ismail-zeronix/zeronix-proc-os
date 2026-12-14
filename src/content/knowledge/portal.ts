@@ -174,7 +174,7 @@ export const PORTAL: Article[] = [
     title: "Use Claude with ZeronixOS",
     summary: "Connect Claude to the portal so it can read your figures, suggest what to do next and, if you allow it, add tasks, notes, leads and draft quotes.",
     tags: ["claude", "ai", "assistant", "mcp", "connector", "admin", "sales", "how to", "setup", "disconnect"],
-    reviewed: "2026-11-24",
+    reviewed: "2026-12-15",
     blocks: [
       { h: "What it is" },
       {
@@ -215,9 +215,9 @@ export const PORTAL: Article[] = [
         table: {
           head: ["", "What"],
           rows: [
-            ["Read (always)", "Business overview, search, your deals, customers, quotes, sales orders, your tasks, supplier prices, the team. With Accounts: money owed, bills due, reports (P&L, balance sheet, cash flow, ageing, sales, VAT and more). With Website: web shop orders"],
-            ["Write (only if you ticked Write)", "Create a task or follow-up, add a note or log a call, update a deal (stage, value, close date, won or lost), add a lead or a new customer, make a DRAFT quote"],
-            ["Never", "Delete anything, post invoices, payments, bills or journals, send emails or WhatsApp to customers, send a quote"],
+            ["Read (always)", "Business overview, search, your deals, customers, quotes, sales orders, your tasks, supplier prices, the team. With Accounts: money owed, bills due, reports (P&L, balance sheet, cash flow, ageing, sales, VAT and more). With Website: web shop orders, and the website catalogue (products, prices, SEO, categories, price history)"],
+            ["Write (only if you ticked Write)", "Create a task or follow-up, add a note or log a call, update a deal (stage, value, close date, won or lost), add a lead or a new customer, make a DRAFT quote. With Website: change a website price (refused when it is locked, on sale, changed meanwhile or moves more than 10% without your OK), lock a price, update a product's SEO and description, add a DRAFT product, roll a price back"],
+            ["Never", "Delete anything, post invoices, payments, bills or journals, send emails or WhatsApp to customers, send a quote, publish a website product or change its web address, set a sale price"],
           ],
         },
       },
@@ -227,6 +227,8 @@ export const PORTAL: Article[] = [
           "Sales staff must be punched in for Claude to make changes, the same as in the portal. Reading works any time.",
           "Notes and timeline entries Claude adds end with (via Claude), so the team can see where they came from.",
           "Draft quotes stay drafts: check the prices and send them yourself from Sales → Quotes.",
+          "Website products Claude adds stay drafts: review and publish them yourself in Website → Products. Every website change it makes is in the product's price history with the reason it gave, and can be rolled back.",
+          "To keep Claude (and Import listing) off a price, tick Lock the price on the product in Website → Products.",
           "Claude can be wrong. Check figures that matter (VAT, payroll, large amounts) in the portal before acting on them.",
         ],
       },

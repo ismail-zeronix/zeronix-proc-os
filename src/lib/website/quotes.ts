@@ -4,7 +4,7 @@ import { countryName } from "@/lib/countries";
 import { z } from "zod";
 import { siteDb, siteSchema } from "@/db/site";
 import { classifySource } from "./traffic";
-import { EXPORT_SHIPPING_LABEL, requestDetailsSchema, requestReference } from "./store-core";
+import { effectivePrice, EXPORT_SHIPPING_LABEL, requestDetailsSchema, requestReference } from "./store-core";
 import type { SiteQuoteItem, SiteRequestDetails } from "./types";
 
 /**
@@ -102,14 +102,14 @@ export async function createOrderRequest(input: QuoteInput & { export: NonNullab
 
   const slugs = [...new Set(input.items.flatMap((i) => (i.slug ? [i.slug] : [])))];
   const P = siteSchema.siteProducts;
-  const found = slugs.length ? await siteDb.select({ id: P.id, slug: P.slug, name: P.name, mpn: P.mpn, status: P.status, priceMode: P.priceMode, listPrice: P.listPrice }).from(P).where(inArray(P.slug, slugs)) : [];
+  const found = slugs.length ? await siteDb.select({ id: P.id, slug: P.slug, name: P.name, mpn: P.mpn, status: P.status, priceMode: P.priceMode, listPrice: P.listPrice, salePrice: P.salePrice, saleEndsAt: P.saleEndsAt }).from(P).where(inArray(P.slug, slugs)) : [];
   const items: SiteQuoteItem[] = [];
   for (const i of input.items) {
     const p = found.find((x) => x.slug === i.slug && x.status === "published");
     if (!p) continue;
     const same = items.find((x) => x.productId === p.id);
     if (same) same.qty = Math.min(10_000, same.qty + i.qty);
-    else items.push({ productId: p.id, name: p.name, mpn: p.mpn ?? "", qty: i.qty, unitPrice: p.priceMode === "public" && p.listPrice ? p.listPrice : null });
+    else items.push({ productId: p.id, name: p.name, mpn: p.mpn ?? "", qty: i.qty, unitPrice: p.priceMode === "public" && p.listPrice ? effectivePrice(p).price : null });
   }
   if (!items.length) return { problem: "The items in your cart are no longer available. Please add them again." };
   const subtotal = (items.reduce((s, i) => s + Math.round(Number(i.unitPrice ?? 0) * 100) * i.qty, 0) / 100).toFixed(2);

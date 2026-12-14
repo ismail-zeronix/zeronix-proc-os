@@ -130,6 +130,7 @@ export function ProductCard({
   specs,
   photo,
   price,
+  was,
   buy,
   mpn,
   stock,
@@ -142,6 +143,8 @@ export function ProductCard({
   photo?: string;
   /** Formatted public price ("AED 4,399"); null shows "price on request". */
   price?: string | null;
+  /** Formatted list price, struck through, while a sale runs ("AED 4,699"). */
+  was?: string | null;
   /** The raw price ("4489.00") when the product is sold online: the card then has Add to cart instead of Add to quote. */
   buy?: string | null;
   /** Manufacturer part number, shown after the brand. */
@@ -190,7 +193,14 @@ export function ProductCard({
           {price ? (
             <p className="leading-tight">
               <span className="block text-[0.8125rem] font-bold whitespace-nowrap text-ink tabular-nums sm:text-base sm:font-semibold">{price}</span>
-              <span className="text-[0.625rem] font-medium text-muted-ink sm:text-[0.6875rem] sm:font-semibold">incl. VAT</span>
+              <span className="text-[0.625rem] font-medium text-muted-ink sm:text-[0.6875rem] sm:font-semibold">
+                {was && (
+                  <>
+                    <s className="tabular-nums">{was}</s>{" "}
+                  </>
+                )}
+                incl. VAT
+              </span>
             </p>
           ) : (
             <Link href={`/quote?product=${encodeURIComponent(slug)}`} className="relative z-10 text-[0.6875rem] leading-tight font-semibold text-brand-800 hover:text-brand-950 sm:text-xs">

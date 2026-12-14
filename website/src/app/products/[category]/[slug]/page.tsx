@@ -109,7 +109,7 @@ export default async function ProductPage({ params }: PageProps<"/products/[cate
               {p.brand && <Tag>{p.brand}</Tag>}
               <Tag>{p.category}</Tag>
             </div>
-            <h1 className="text-h2 break-words text-ink">{p.name}</h1>
+            <h1 className="text-h2 break-words text-ink">{p.h1 || p.name}</h1>
             <div className="-mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-ink sm:-mt-2 sm:text-sm">
               {p.mpn && (
                 <span>
@@ -156,7 +156,7 @@ export default async function ProductPage({ params }: PageProps<"/products/[cate
               </ul>
             )}
             {sold && p.price ? (
-              <BuyBox item={{ slug: p.slug, name: p.name, href: `/products/${p.categorySlug}/${p.slug}`, image: p.images[0]?.src ?? null, price: p.price }} quoteHref={quote} stock={p.availability} own={own} whatsapp={wa} />
+              <BuyBox item={{ slug: p.slug, name: p.name, href: `/products/${p.categorySlug}/${p.slug}`, image: p.images[0]?.src ?? null, price: p.price }} quoteHref={quote} stock={p.availability} own={own} whatsapp={wa} was={p.compareAtPrice} saleEnds={p.saleEndsAt} />
             ) : (
             <div className="mark-corner rounded-card bg-band p-4 text-white sm:p-6">
               <p className="text-xs text-white/60 sm:text-sm">Price</p>
@@ -359,6 +359,7 @@ export default async function ProductPage({ params }: PageProps<"/products/[cate
           name: p.name,
           sku: p.mpn || undefined,
           mpn: p.mpn || undefined,
+          gtin: p.gtin || undefined,
           brand: p.brand ? { "@type": "Brand", name: p.brand } : undefined,
           category: p.category,
           image: p.images.map((i) => `${SITE_URL}${i.src}`),
@@ -371,8 +372,11 @@ export default async function ProductPage({ params }: PageProps<"/products/[cate
               ? {
                   "@type": "Offer",
                   url,
+                  // p.price is what a buyer pays now (a running sale included); the portal's Claude connector previews
+                  // these Offer fields (src/lib/website/agent-catalog-core.ts structuredDataPreview): keep the two in step
                   price: Number(p.price).toFixed(2),
                   priceCurrency: p.currency || "AED",
+                  priceValidUntil: p.saleEndsAt ? p.saleEndsAt.slice(0, 10) : undefined,
                   availability: STOCK_SCHEMA[p.availability] ?? STOCK_SCHEMA.in_stock,
                   itemCondition: "https://schema.org/NewCondition",
                   priceSpecification: { "@type": "UnitPriceSpecification", price: Number(p.price).toFixed(2), priceCurrency: p.currency || "AED", valueAddedTaxIncluded: true },

@@ -19,6 +19,8 @@ export interface McpCtx {
 export interface McpTool extends ToolInfo {
   /** Offered to this person at all (their apps / Accounts access)? Hidden tools are neither listed nor run. */
   allowed(auth: McpAuth): boolean;
+  /** What a person without access is told when they call it anyway (NO_ACCESS). */
+  deniedText: string;
   call(args: Record<string, unknown>, ctx: McpCtx): Promise<ToolResult>;
 }
 
@@ -45,6 +47,8 @@ export function defineTool<S extends z.ZodObject>(def: {
   write?: boolean;
   /** Who gets the tool; default everyone who may connect. */
   needs?: (a: McpAuth) => boolean;
+  /** The NO_ACCESS text for someone who fails `needs`, e.g. "needs the Website app". */
+  needsText?: string;
   input: S;
   run(args: z.output<S>, ctx: McpCtx): Promise<unknown>;
 }): McpTool {
@@ -57,6 +61,7 @@ export function defineTool<S extends z.ZodObject>(def: {
     inputSchema: schema,
     write: !!def.write,
     allowed: (a) => (def.needs ? def.needs(a) : true),
+    deniedText: `${def.name} ${def.needsText ?? "needs an app you do not have"} in Zeronix OS. Ask an admin for access.`,
     async call(args, ctx) {
       const data = toPlain(await def.run(parseInput(def.input, args), ctx));
       return { content: [{ type: "text", text: JSON.stringify(data) }], structuredContent: data };

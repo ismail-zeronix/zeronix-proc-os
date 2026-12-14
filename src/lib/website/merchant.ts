@@ -55,6 +55,9 @@ export async function merchantRows(): Promise<(MerchantRow & { uaeAvailable: boo
       images: P.images,
       priceMode: P.priceMode,
       listPrice: P.listPrice,
+      salePrice: P.salePrice,
+      saleEndsAt: P.saleEndsAt,
+      gtin: P.gtin,
       currency: P.currency,
       mpn: P.mpn,
       availability: P.availability,
@@ -87,7 +90,7 @@ async function feed() {
 /** What the site turns into /feed/google.xml. */
 export async function publicMerchantFeed(): Promise<SiteMerchantFeedResponse> {
   const { settings, items } = await feed();
-  return { contract: CONTRACT_VERSION, enabled: settings.enabled, items: items.map(({ id, title, description, link, imageLink, additionalImageLinks, availability, availabilityDate, price, currency, brand, mpn, identifierExists, productType, googleProductCategory, color, shipping }) => ({ id, title, description, link, imageLink, additionalImageLinks, availability, availabilityDate, price, currency, brand, mpn, identifierExists, productType, googleProductCategory, color, shipping })) };
+  return { contract: CONTRACT_VERSION, enabled: settings.enabled, items: items.map(({ id, title, description, link, imageLink, additionalImageLinks, availability, availabilityDate, price, salePrice, salePriceEffectiveDate, currency, brand, mpn, gtin, identifierExists, productType, googleProductCategory, color, shipping }) => ({ id, title, description, link, imageLink, additionalImageLinks, availability, availabilityDate, price, salePrice, salePriceEffectiveDate, currency, brand, mpn, gtin, identifierExists, productType, googleProductCategory, color, shipping })) };
 }
 
 export interface MerchantCheck {

@@ -17,7 +17,7 @@ vi.mock("next/navigation", () => ({
 
 import { handleRpc, type RpcServer } from "@/lib/mcp/rpc";
 import { CLAUDE_CALLBACK, parseScope, pkceMatches, redirectAllowed, redirectMatches } from "@/lib/mcp/oauth-rules";
-import { UserError } from "@/lib/user-error";
+import { CodedError, UserError } from "@/lib/user-error";
 
 const verifier = "a".repeat(20) + "-B_c.d~" + "e".repeat(30);
 const challenge = createHash("sha256").update(verifier).digest("base64url");
@@ -92,6 +92,24 @@ describe("Claude connector: JSON-RPC", () => {
     expect(refused.result.content[0].text).toBe("There is no deal 9.");
     const crashed = (await handleRpc({ jsonrpc: "2.0", id: 6, method: "tools/call", params: { name: "crash" } }, server(true))) as { result: { content: { text: string }[] } };
     expect(crashed.result.content[0].text).not.toMatch(/SELECT/);
+  });
+
+  it("says NO_ACCESS for a tool of an app the person lacks, and passes error codes on", async () => {
+    const s: RpcServer = {
+      ...server(true),
+      denied: (name) => (name === "website_products" ? "website_products needs the Website app in Zeronix OS. Ask an admin for access." : null),
+      async run() {
+        throw new CodedError("PRICE_LOCKED", "This product's price is locked.", { productId: 3 });
+      },
+    };
+    const denied = (await handleRpc({ jsonrpc: "2.0", id: 10, method: "tools/call", params: { name: "website_products" } }, s)) as { result: { isError: boolean; content: { text: string }[]; structuredContent: { error: { code: string } } } };
+    expect(denied.result.isError).toBe(true);
+    expect(denied.result.content[0].text).toMatch(/^NO_ACCESS: website_products needs the Website app/);
+    expect(denied.result.structuredContent.error.code).toBe("NO_ACCESS");
+    expect(await handleRpc({ jsonrpc: "2.0", id: 11, method: "tools/call", params: { name: "nope" } }, s)).toMatchObject({ error: { code: -32602 } });
+    const coded = (await handleRpc({ jsonrpc: "2.0", id: 12, method: "tools/call", params: { name: "look" } }, s)) as { result: { isError: boolean; content: { text: string }[]; structuredContent: { error: { code: string; details: unknown } } } };
+    expect(coded.result.content[0].text).toBe("PRICE_LOCKED: This product's price is locked.");
+    expect(coded.result.structuredContent.error).toMatchObject({ code: "PRICE_LOCKED", details: { productId: 3 } });
   });
 
   it("rejects unknown tools and methods; notifications get no answer", async () => {

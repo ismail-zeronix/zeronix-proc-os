@@ -21,7 +21,7 @@ import {
 import { postPath } from "./post-parse";
 import { modelKey, rankRelated, twinNote } from "./same-model";
 import { getStore } from "./store";
-import { deliveryZones, highestDeliveryFee } from "./store-core";
+import { deliveryZones, effectivePrice, highestDeliveryFee } from "./store-core";
 import type { SiteImage, SiteSpecTemplate } from "./types";
 
 /**
@@ -53,7 +53,7 @@ const icon = (v: string): SiteIcon | "" => ((SITE_ICONS as readonly string[]).in
 export const imageRef = (img: SiteImage | null | undefined, fallbackAlt = ""): SiteImageRef | null => (img?.fileId ? { src: `/media/${img.fileId}`, alt: img.alt || fallbackAlt } : null);
 
 /** Template fields in order, then any extra spec keys the template does not name. */
-function specGroups(specs: Record<string, string>, template: SiteSpecTemplate | null): SiteSpecGroup[] {
+export function specGroups(specs: Record<string, string>, template: SiteSpecTemplate | null): SiteSpecGroup[] {
   const used = new Set<string>();
   const groups: SiteSpecGroup[] = (template?.groups ?? [])
     .map((g) => ({
@@ -75,6 +75,8 @@ const summaryCols = {
   highlights: P.highlights,
   priceMode: P.priceMode,
   listPrice: P.listPrice,
+  salePrice: P.salePrice,
+  saleEndsAt: P.saleEndsAt,
   currency: P.currency,
   mpn: P.mpn,
   availability: P.availability,
@@ -92,6 +94,9 @@ function toSummary(r: SummaryRow): SiteProductSummary {
   const keys = (r.template as SiteSpecTemplate | null)?.groups.flatMap((g) => g.fields.map((f) => f.key)) ?? [];
   const keySpecs = [...keys, ...Object.keys(specs)].filter((k, i, a) => a.indexOf(k) === i && specs[k]).slice(0, 3).map((k) => specs[k]);
   const images = (r.images ?? []) as SiteImage[];
+  // a running sale is the price shown everywhere, with the list price struck through (store-core.ts effectivePrice)
+  const eff = effectivePrice({ listPrice: r.listPrice as string | null, salePrice: r.salePrice as string | null, saleEndsAt: r.saleEndsAt as Date | null });
+  const shown = r.priceMode === "public";
   return {
     slug: r.slug!,
     name: r.name!,
@@ -103,7 +108,8 @@ function toSummary(r: SummaryRow): SiteProductSummary {
     keySpecs: keySpecs.map((s) => (s.length > 28 ? `${s.slice(0, 26)}…` : s)),
     highlights: (r.highlights ?? []) as string[],
     priceMode: r.priceMode ?? "on_request",
-    price: r.priceMode === "public" ? (r.listPrice as string | null) : null,
+    price: shown ? eff.price : null,
+    ...(shown && eff.onSale ? { compareAtPrice: eff.compareAt, saleEndsAt: eff.saleEndsAt } : {}),
     currency: r.currency ?? "AED",
     mpn: r.mpn ?? "",
     availability: r.availability ?? "in_stock",
@@ -267,6 +273,9 @@ export async function publicCategory(slug: string): Promise<SiteCategoryPage | n
   };
 }
 
+/** The price a buyer pays now, in SQL: the same rule as store-core.ts effectivePrice. */
+const PAID = sql`(case when ${P.salePrice} > 0 and ${P.salePrice} < ${P.listPrice} and (${P.saleEndsAt} is null or ${P.saleEndsAt} > now()) then ${P.salePrice} else ${P.listPrice} end)`;
+
 /** A parent's published sub-categories that have products (Gaming PCs › 1440p…), cheapest first. */
 async function subcategoriesOf(parentId: number) {
   const rows = await siteDb
@@ -274,19 +283,19 @@ async function subcategoriesOf(parentId: number) {
       slug: C.slug,
       name: C.name,
       count: sql<number>`count(${P.id})::int`,
-      from: sql<string | null>`min(case when ${P.priceMode} = 'public' then ${P.listPrice} end)::text`,
+      from: sql<string | null>`min(case when ${P.priceMode} = 'public' then ${PAID} end)::text`,
     })
     .from(C)
     .innerJoin(P, and(eq(P.categoryId, C.id), eq(P.status, "published")))
     .where(and(eq(C.parentId, parentId), eq(C.status, "published")))
     .groupBy(C.id, C.slug, C.name, C.sort)
-    .orderBy(sql`min(case when ${P.priceMode} = 'public' then ${P.listPrice} end) asc nulls last`, asc(C.sort), asc(C.name));
+    .orderBy(sql`min(case when ${P.priceMode} = 'public' then ${PAID} end) asc nulls last`, asc(C.sort), asc(C.name));
   return rows;
 }
 
 export async function publicProduct(slug: string): Promise<SiteProductPage | null> {
   const [row] = await siteDb
-    .select({ ...summaryCols, mpn: P.mpn, series: P.series, summaryHtml: P.summaryHtml, uaeAvailable: P.uaeAvailable, uae: P.uaeNotes, sourceUrl: P.sourceUrl, checkedAt: P.specsCheckedAt, pros: P.pros, cons: P.cons, faq: P.faq, seo: P.seo, categoryId: P.categoryId, brandWarrantyNote: B.uaeWarrantyNote })
+    .select({ ...summaryCols, mpn: P.mpn, gtin: P.gtin, relatedIds: P.relatedIds, series: P.series, summaryHtml: P.summaryHtml, uaeAvailable: P.uaeAvailable, uae: P.uaeNotes, sourceUrl: P.sourceUrl, checkedAt: P.specsCheckedAt, pros: P.pros, cons: P.cons, faq: P.faq, seo: P.seo, categoryId: P.categoryId, brandWarrantyNote: B.uaeWarrantyNote })
     .from(P)
     .innerJoin(C, eq(C.id, P.categoryId))
     .leftJoin(B, eq(B.id, P.brandId))
@@ -303,10 +312,19 @@ export async function publicProduct(slug: string): Promise<SiteProductPage | nul
   const key = modelKey(row.categoryId, row.name ?? "");
   const twins = others.filter((o) => modelKey(row.categoryId, o.name ?? "") === key).sort((a, b) => a.id - b.id);
   const mySpecs = (row.specs ?? {}) as Record<string, string>;
-  const related = rankRelated(
-    others.filter((o) => !twins.includes(o)),
-    row,
-  ).map(toSummary);
+  // picked by hand first (published ones, in their order), then the best of the rest
+  const pinnedIds = (row.relatedIds ?? []).filter((id) => id !== row.id);
+  const pinnedRows = pinnedIds.length ? await products(inArray(P.id, pinnedIds), 20) : [];
+  const pinned = pinnedIds.flatMap((id) => pinnedRows.find((p) => p.id === id) ?? []);
+  const related = [
+    ...pinned,
+    ...rankRelated(
+      others.filter((o) => !twins.includes(o) && !pinnedIds.includes(o.id)),
+      row,
+    ),
+  ]
+    .slice(0, Math.max(10, pinned.length))
+    .map(toSummary);
   return {
     contract: CONTRACT_VERSION,
     ...toSummary(row),
@@ -331,9 +349,11 @@ export async function publicProduct(slug: string): Promise<SiteProductPage | nul
         }
       : {}),
     seo: { title: row.seo.title, description: row.seo.description },
+    ...(row.seo.h1?.trim() ? { h1: row.seo.h1.trim() } : {}),
+    ...(row.gtin ? { gtin: row.gtin } : {}),
     brandWarrantyNote: row.brandWarrantyNote ?? "",
     guides,
-    store: { deliveryFee: highestDeliveryFee(store.delivery, Number(row.listPrice) || 0), freeAbove: store.delivery.freeAbove, returnDays: store.returnDays ?? 0, zones: deliveryZones(store.delivery) },
+    store: { deliveryFee: highestDeliveryFee(store.delivery, Number(effectivePrice(row).price) || 0), freeAbove: store.delivery.freeAbove, returnDays: store.returnDays ?? 0, zones: deliveryZones(store.delivery) },
   };
 }
 

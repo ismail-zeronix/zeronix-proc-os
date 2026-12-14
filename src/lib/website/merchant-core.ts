@@ -1,6 +1,16 @@
 import type { SiteMerchantItem } from "./contract";
 import type { SiteImage, SiteSpecTemplate } from "./types";
-import { highestDeliveryFee, type DeliveryRules } from "./store-core";
+import { effectivePrice, highestDeliveryFee, type DeliveryRules } from "./store-core";
+
+/** GTIN-8/12/13/14 with a valid check digit; the value as given (leading zeros kept), or null. */
+export function validGtin(raw: string): string | null {
+  const v = raw.trim();
+  if (!/^(\d{8}|\d{12}|\d{13}|\d{14})$/.test(v)) return null;
+  const digits = [...v].map(Number);
+  const check = digits.pop()!;
+  const sum = digits.reverse().reduce((t, d, i) => t + d * (i % 2 === 0 ? 3 : 1), 0);
+  return (10 - (sum % 10)) % 10 === check ? v : null;
+}
 
 /**
  * Google Merchant Center feed (owner 2026-12-02): which published products go to Google, and how each item is filled
@@ -94,6 +104,11 @@ export interface MerchantRow {
   images: SiteImage[];
   priceMode: "hidden" | "on_request" | "public";
   listPrice: string | null;
+  /** The sale (store-core.ts effectivePrice); optional so older callers and tests need not set it. */
+  salePrice?: string | null;
+  saleEndsAt?: Date | null;
+  /** EAN / UPC; "" or missing when unknown. */
+  gtin?: string;
   currency: string;
   mpn: string;
   availability: "in_stock" | "ships_soon" | "on_order";
@@ -198,7 +213,10 @@ export function buildMerchantFeed(rows: MerchantRow[], s: MerchantSettings, deli
     const description = feedDescription(r);
     const brand = r.brand.trim();
     const mpn = r.mpn.trim();
-    const fee = delivery ? highestDeliveryFee(delivery, price) : 0;
+    // Google: price is the regular price and sale_price the running sale, with its end so the sale never outlives the page
+    const sale = effectivePrice(r, now);
+    const fee = delivery ? highestDeliveryFee(delivery, Number(sale.price ?? price)) : 0;
+    const gtin = validGtin(r.gtin ?? "") ?? "";
     items.push({
       productId: r.id,
       imageFileId: r.images[0].fileId,
@@ -215,10 +233,13 @@ export function buildMerchantFeed(rows: MerchantRow[], s: MerchantSettings, deli
       availability: backorder ? "backorder" : "in_stock",
       availabilityDate: backorder ? `${dubaiDate(new Date(now.getTime() + s.backorderDays * 86400_000))}T00:00+0400` : "",
       price: price.toFixed(2),
+      salePrice: sale.onSale ? sale.price! : "",
+      salePriceEffectiveDate: sale.onSale && sale.saleEndsAt ? `${dubaiDate(now)}T00:00+0400/${dubaiDate(new Date(sale.saleEndsAt))}T23:59+0400` : "",
       currency: r.currency || "AED",
       brand: brand.slice(0, 70),
       mpn: mpn.slice(0, 70),
-      identifierExists: Boolean(brand && mpn),
+      gtin,
+      identifierExists: Boolean(brand && (mpn || gtin)),
       // Google: the full path of the store's own navigation, the product page breadcrumb (support.google.com/merchants/answer/6324406)
       productType: ["Home", "Products", r.category].filter(Boolean).join(" > "),
       googleProductCategory: cat.googleCategory,

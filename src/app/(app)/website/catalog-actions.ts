@@ -10,6 +10,8 @@ import {
   importListing,
   importProductMarkdown,
   picturesFromLinks,
+  priceFields,
+  productIdsByMpn,
   productIdsMatching,
   saveBrand,
   saveCategory,
@@ -30,6 +32,7 @@ import type { ListingItem } from "@/lib/website/listing-import";
 import { createHelperKey } from "@/lib/website/picture-helper";
 import { pictureQueueStatus, retryPictureQueue } from "@/lib/website/picture-queue";
 import type { PictureQueueStatus } from "@/lib/website/picture-queue-core";
+import { recordCatalogChanges, type CatalogChange } from "@/lib/website/catalog-audit";
 import { revalidateSite } from "@/lib/website/revalidate";
 import type { SiteImage } from "@/lib/website/types";
 import { parseInput } from "@/lib/user-error";
@@ -41,7 +44,7 @@ const status = z.enum(["draft", "published", "archived"]);
 const icon = z.union([z.enum(SITE_ICONS), z.literal("")]);
 const image = z.object({ fileId: z.number().int().positive(), alt: text(300), source: text(200).optional() });
 const faq = z.array(z.object({ q: text(300).min(1), a: text(2000).min(1) })).max(20);
-const seo = z.object({ title: text(70).optional(), description: text(170).optional(), noindex: z.boolean().optional() });
+const seo = z.object({ title: text(70).optional(), description: text(170).optional(), h1: text(160).optional(), noindex: z.boolean().optional() });
 const lines = (max: number) => z.array(text(300)).max(max).transform((a) => a.filter(Boolean));
 const slug = text(90).regex(/^[a-z0-9-]*$/, "A web address may only use lowercase letters, digits and dashes");
 
@@ -116,6 +119,22 @@ export async function saveBrandAction(input: BrandInput, id?: number): Promise<R
   });
 }
 
+const money = (label: string) =>
+  z
+    .string()
+    .trim()
+    .nullable()
+    .optional()
+    .transform((v, ctx) => {
+      const n = (v ?? "").replace(/,/g, "");
+      if (!n) return null;
+      if (!/^\d{1,9}(\.\d{1,2})?$/.test(n)) {
+        ctx.addIssue({ code: "custom", message: `The ${label} is a number like 4149 or 4149.50` });
+        return z.NEVER;
+      }
+      return Number(n).toFixed(2);
+    });
+
 const productSchema = z
   .object({
     slug,
@@ -156,13 +175,39 @@ const productSchema = z
         return Number(n).toFixed(2);
       }),
   })
+  .extend({
+    salePrice: money("sale price"),
+    saleEndsOn: z.union([z.literal(""), z.iso.date()]).nullable().optional().transform((v) => (v === undefined ? undefined : v || null)),
+    priceLocked: z.boolean().optional(),
+    priceLockedReason: text(200).optional(),
+    gtin: z.union([z.literal(""), z.string().trim().regex(/^(\d{8}|\d{12}|\d{13}|\d{14})$/, "A GTIN (EAN/UPC barcode) has 8, 12, 13 or 14 digits")]).optional(),
+    tags: z.array(text(40)).max(30).optional().transform((a) => (a ? [...new Set(a.filter(Boolean))] : a)),
+    relatedMpns: z.array(text(80)).max(12).optional(),
+  })
   .refine((p) => p.status !== "published" || p.categoryId, { message: "Pick a category before publishing" })
+  .refine((p) => !p.salePrice || (p.listPrice && Number(p.salePrice) < Number(p.listPrice)), { message: "The sale price must be below the price" })
   .refine((p) => p.priceMode !== "public" || p.listPrice, { message: 'Enter the price, or set it to "Price on request"' });
 
-export async function saveProductAction(input: ProductInput, id?: number): Promise<Result<number>> {
+export async function saveProductAction(input: ProductInput & { relatedMpns?: string[] }, id?: number): Promise<Result<number>> {
   return attempt(async () => {
     const me = await assertApp("website");
-    const saved = await saveProduct(productSchema.parse(input), me.id, id).catch(uniqueSlug);
+    const { relatedMpns, ...parsed } = productSchema.parse(input);
+    let relatedIds: number[] | undefined;
+    if (relatedMpns) {
+      const r = await productIdsByMpn(relatedMpns);
+      if (r.missing.length) throw new Problem(`No product has the part number ${r.missing.join(", ")} (related products).`);
+      relatedIds = r.ids.filter((x) => x !== id);
+    }
+    const before = id ? await priceFields(id) : null;
+    const saved = await saveProduct({ ...parsed, relatedIds }, me.id, id).catch(uniqueSlug);
+    // price fields changed here go in the price history too (the Claude connector's website_price_history and rollback)
+    const after = await priceFields(saved);
+    if (after) {
+      const changes: CatalogChange[] = (Object.keys(after) as (keyof typeof after)[])
+        .filter((k) => String(before?.[k] ?? null) !== String(after[k] ?? null) && !(!before && after[k] === false))
+        .map((k) => ({ productId: saved, field: k, old: before?.[k] ?? null, value: after[k] }));
+      if (changes.length) await recordCatalogChanges({ userId: me.id, action: "website.price_edit", reason: id ? "Edited in Website › Products" : "Added in Website › Products" }, changes);
+    }
     await done("/website/products", ["catalog"]);
     return saved;
   });
