@@ -13,6 +13,7 @@ import { deliveryZones, emirateList, type DeliveryRules } from "@/lib/delivery";
 import { useStoreInfo } from "@/lib/store-info";
 import { StockLabel, type Stock } from "./stock";
 import { AddToCart } from "./cart-buttons";
+import { PaymentBadges } from "./payment-badges";
 import { QtyStepper } from "./cart-view";
 import { aed, priceText } from "./fields";
 
@@ -31,14 +32,6 @@ const trust = (own: boolean, intl: boolean) => [
  * Delivering outside the UAE (the header's "Deliver to", owner 2026-12-13): the price is indicative, Buy now becomes
  * Request order (the checkout then sends an order request, no payment), and UAE delivery charges and ways to pay are hidden.
  */
-/** How the shop takes payment, as plain labels (no card logos we have no right to show): from Website › Settings › Store. */
-function payLabels(payments: string[]): string[] {
-  const out: string[] = [];
-  if (payments.includes("card")) out.push("Visa", "Mastercard", "Apple Pay", "Google Pay");
-  if (payments.includes("cod")) out.push("Cash on delivery");
-  if (payments.includes("bank")) out.push("Bank transfer");
-  return out;
-}
 
 export function BuyBox({
   item,
@@ -145,15 +138,8 @@ export function BuyBox({
         {store?.deliveryNote && !intl && <p className="-mt-1 text-xs text-ink">{store.deliveryNote}</p>}
         {rules && <DeliveryNote rules={rules} goods={price * qty} />}
         {intl && <p className="-mt-1 text-xs text-ink">No payment now: send an order request and our export team replies with a quotation, including shipping options.</p>}
-        {store && !intl && payLabels(store.payments).length > 0 && (
-          <ul aria-label="Ways to pay" className="flex flex-wrap gap-1.5">
-            {payLabels(store.payments).map((l) => (
-              <li key={l} className="rounded border border-line/80 bg-surface-soft px-1.5 py-0.5 text-[0.6875rem] font-semibold text-ink/80">
-                {l}
-              </li>
-            ))}
-          </ul>
-        )}
+        {/* ways to pay (owner 2026-12-15): card marks + "Secure online payment by Nomod", then COD / bank chips */}
+        {!intl && <PaymentBadges />}
         {whatsapp && !own && (
           <a href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(`Hi, I have a question about the ${item.name}.`)}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-700 hover:text-brand-950" data-track="buybox-whatsapp">
             <MessageCircle className="size-3.5" /> Questions? Ask us on WhatsApp

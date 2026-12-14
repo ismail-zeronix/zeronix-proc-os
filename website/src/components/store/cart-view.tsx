@@ -10,6 +10,7 @@ import { useStoreInfo } from "@/lib/store-info";
 import { useDeliveryCountry } from "@/lib/delivery-country";
 import { openDeliverTo } from "@/components/layout/deliver-to";
 import { aed, FreeDeliveryBar, priceText, RequestTotals, Totals, TrustNotes } from "./fields";
+import { PaymentBadges } from "./payment-badges";
 
 /** Quantity stepper used by the cart and the product buy box. */
 export function QtyStepper({ value, onChange, label }: { value: number; onChange: (n: number) => void; label: string }) {
@@ -135,6 +136,7 @@ export function CartView({ whatsapp = "" }: { whatsapp?: string }) {
           Buying 10 or more? Get a B2B quote
         </Link>
         <TrustNotes />
+        {!intl && <PaymentBadges others={false} />}
       </aside>
     </div>
   );

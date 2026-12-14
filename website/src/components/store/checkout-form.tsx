@@ -21,6 +21,7 @@ import { CartView } from "./cart-view";
 import { RequestForm } from "./request-form";
 import { EmailCode } from "./email-code";
 import { aed, Field, FreeDeliveryBar, input, priceText, Totals, TrustNotes } from "./fields";
+import { CardMarks } from "./payment-badges";
 import { PLACING_MIN_MS, PlacingOrder } from "./placing-order";
 import { checkSession, SIGNED_OUT } from "./session-watch";
 
@@ -495,6 +496,7 @@ function OnlineCheckout({ whatsapp = "" }: { whatsapp?: string }) {
                 <span>
                   <span className="block font-semibold text-ink">{PAY_LABEL[p].title}</span>
                   <span className="text-xs text-muted-ink">{PAY_LABEL[p].text}</span>
+                  {p === "card" && <CardMarks className="mt-1.5 flex" />}
                 </span>
               </label>
             ))}
