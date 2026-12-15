@@ -63,6 +63,7 @@ const sourceCols = {
   priceMode: P.priceMode,
   listPrice: P.listPrice,
   salePrice: P.salePrice,
+  saleStartsAt: P.saleStartsAt,
   saleEndsAt: P.saleEndsAt,
   priceLocked: P.priceLocked,
   priceLockedReason: P.priceLockedReason,
@@ -77,7 +78,7 @@ const sourceQuery = () =>
 const asSource = (r: Awaited<ReturnType<ReturnType<typeof sourceQuery>["execute"]>>[number]): AgentProductSource => ({ ...r, seo: (r.seo ?? {}) as SiteSeo });
 
 /** The price a buyer pays now, in SQL: store-core.ts effectivePrice. */
-const ON_SALE = sql`(${P.salePrice} > 0 and ${P.salePrice} < ${P.listPrice} and (${P.saleEndsAt} is null or ${P.saleEndsAt} > now()))`;
+const ON_SALE = sql`(${P.salePrice} > 0 and ${P.salePrice} < ${P.listPrice} and (${P.saleStartsAt} is null or ${P.saleStartsAt} <= now()) and (${P.saleEndsAt} is null or ${P.saleEndsAt} > now()))`;
 const SHOWN = sql`(${P.priceMode} = 'public' and ${P.listPrice} > 0)`;
 const SEO_TITLE = sql`coalesce(btrim(${P.seo}->>'title'), '') <> ''`;
 const SEO_META = sql`coalesce(btrim(${P.seo}->>'description'), '') <> ''`;
@@ -341,7 +342,7 @@ interface PriceRequest {
 /** website_update_price and website_rollback_price: guards, one compare-and-set, the audit row, the site refresh. */
 async function applyPrice(req: PriceRequest, actor: Actor, links: AgentLinks) {
   const state = async () => {
-    const [p] = await siteDb.select({ status: P.status, listPrice: P.listPrice, salePrice: P.salePrice, saleEndsAt: P.saleEndsAt, priceLocked: P.priceLocked }).from(P).where(eq(P.id, req.productId));
+    const [p] = await siteDb.select({ status: P.status, listPrice: P.listPrice, salePrice: P.salePrice, saleStartsAt: P.saleStartsAt, saleEndsAt: P.saleEndsAt, priceLocked: P.priceLocked }).from(P).where(eq(P.id, req.productId));
     if (!p) throw new CodedError("NOT_FOUND", `There is no website product ${req.productId}.`);
     let current = p.listPrice;
     if (req.variantId) {

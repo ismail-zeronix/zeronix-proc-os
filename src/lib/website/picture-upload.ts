@@ -11,11 +11,13 @@ export interface UploadedPicture {
   saving: Pick<Compressed, "before" | "after">;
 }
 
-export async function uploadSitePicture(original: File, alt = ""): Promise<UploadedPicture> {
+/** `folder`: the media library folder to file it in (null = the top of the library). */
+export async function uploadSitePicture(original: File, alt = "", folder: number | null = null): Promise<UploadedPicture> {
   const c = await compressImage(original);
   const form = new FormData();
   form.append("file", c.file);
   form.set("alt", alt);
+  if (folder) form.set("folder", String(folder));
   const res = await fetch("/api/website-media", { method: "POST", body: form });
   const json = (await res.json().catch(() => ({}))) as { images?: SiteImage[]; error?: string };
   if (!res.ok || !json.images?.[0]) throw new Error(json.error ?? `The upload did not go through (${res.status}).`);

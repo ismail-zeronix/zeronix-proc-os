@@ -14,8 +14,10 @@ type K = { label: string; href: string };
 const NETWORK_BRANDS = ["Ubiquiti", "MikroTik", "Grandstream", "Ruijie"];
 const SELLER = ["Supplier in UAE", "Wholesaler in Dubai", "Dealer in Dubai", "Reseller in UAE"];
 
-function keywords(categories: SiteNavLink[]): K[] {
+function keywords(categories: SiteNavLink[], collections: { slug: string; name: string }[]): K[] {
   const out: K[] = [
+    // the collections in search (Website › Collections) first: each answers one buyer's question
+    ...collections.slice(0, 6).map((c) => ({ label: c.name, href: `/collections/${c.slug}` })),
     { label: "Best IT Bulk Supplier in UAE", href: "/wholesale" },
     { label: "Wholesale Laptops in Dubai", href: "/wholesale?category=laptop" },
     { label: "IT Exporter from Dubai to Africa", href: "/export" },
@@ -40,8 +42,8 @@ function keywords(categories: SiteNavLink[]): K[] {
   return out;
 }
 
-export function KeywordLinks({ categories }: { categories: SiteNavLink[] }) {
-  const list = keywords(categories);
+export function KeywordLinks({ categories, collections = [] }: { categories: SiteNavLink[]; collections?: { slug: string; name: string }[] }) {
+  const list = keywords(categories, collections);
   return (
     <section aria-label="Popular searches" className="container-site mt-1.5 sm:mt-3">
       <div className="-mx-3 bg-panel px-3 py-4 sm:mx-0 sm:rounded-xl sm:px-5 sm:py-5">

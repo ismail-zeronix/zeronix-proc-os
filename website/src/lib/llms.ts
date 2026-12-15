@@ -23,6 +23,8 @@ const EMIRATES = ["Dubai", "Abu Dhabi", "Sharjah", "Ajman", "Ras Al Khaimah", "F
 const url = (path: string) => `${SITE_URL}${path === "/" ? "" : path}`;
 const clean = (s: string) => s.replace(/\s+/g, " ").trim();
 const link = (title: string, path: string, note?: string) => `- [${clean(title)}](${url(path)})${note ? `: ${clean(note)}` : ""}`;
+/** A date and time as the UAE reads it: "24 Dec 2026, 23:59". */
+const dubai = (iso: string) => new Date(iso).toLocaleString("en-GB", { timeZone: "Asia/Dubai", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const priced = (p: Product) => (p.priceMode === "public" ? formatPrice(p.price, p.currency) : null);
 const priceOf = (p: Product) => (priced(p) ? `${priced(p)} incl. 5% VAT` : "price on request (ask for a B2B quote)");
@@ -139,6 +141,8 @@ export async function buildLlms(full: boolean): Promise<string> {
 
   section("Products by category", data.categories.map((c) => link(c.name, `/products/${c.slug}`, `${c.summary ? `${c.summary} ` : ""}(${plural(c.count, "product")})`)));
   section("IT by industry", data.industries.map((i) => link(i.name, `/industries/${i.slug}`, i.summary)), "Each page lists the roles in that industry, what each role needs and the recommended models.");
+  section("Shop by need", (data.collections ?? []).map((c) => link(c.name, `/collections/${c.slug}`, [c.summary, c.criteria && `Qualifies: ${c.criteria}`, `(${plural(c.count, "product")})`].filter(Boolean).join(" "))), "Products grouped around a buyer's question, with the criteria each one meets. Prices and stock are live.");
+  section("Current offers", (data.offers ?? []).map((o) => link(o.title, `/offers/${o.slug}`, [o.state === "live" ? (o.endsAt ? `On now, ends ${dubai(o.endsAt)} (UAE time).` : "On now.") : `Starts ${o.startsAt ? dubai(o.startsAt) : "soon"} (UAE time).`, o.summary].filter(Boolean).join(" "))), "Seasonal offer pages. Prices are each product's own live price; a sale shows only while it runs.");
   section("Buying guides", guides.map((p) => link(p.title, p.path, p.excerpt)), "Ranked picks with a comparison table and FAQ, written for UAE companies.");
   section("IT services", services.map((p) => link(p.title, p.path, p.excerpt)));
   section("Brands", data.brands.map((b) => link(b.name, `/brands/${b.slug}`)));

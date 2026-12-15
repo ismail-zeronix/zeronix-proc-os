@@ -34,7 +34,8 @@ export function Panel({ title, hint, children, className }: { title: string; hin
         <h2 className="text-sm font-semibold">{title}</h2>
         {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
       </div>
-      <div className="grid gap-3 p-3">{children}</div>
+      {/* minmax(0,1fr): a truncated line inside (e.g. a product list) must not widen the panel */}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 p-3">{children}</div>
     </section>
   );
 }

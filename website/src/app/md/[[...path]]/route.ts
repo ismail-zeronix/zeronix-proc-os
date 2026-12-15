@@ -1,5 +1,5 @@
-import { getBrand, getCategories, getCategory, getIndustries, getIndustry, getPost, getProduct } from "@/lib/api";
-import { brandMarkdown, categoryMarkdown, indexMarkdown, industryMarkdown, markdownRoute, postMarkdown, productMarkdown, tokenEstimate } from "@/lib/agent";
+import { getBrand, getCategories, getCategory, getCollection, getCollections, getIndustries, getIndustry, getOffer, getOffers, getPost, getProduct } from "@/lib/api";
+import { brandMarkdown, categoryMarkdown, collectionMarkdown, indexMarkdown, industryMarkdown, markdownRoute, offerMarkdown, postMarkdown, productMarkdown, tokenEstimate } from "@/lib/agent";
 import { buildLlms } from "@/lib/llms";
 
 /**
@@ -42,6 +42,22 @@ export async function GET(_req: Request, ctx: RouteContext<"/md/[[...path]]">) {
       case "brand": {
         const b = await getBrand(route.slug);
         text = b && brandMarkdown(b);
+        break;
+      }
+      case "collections":
+        text = indexMarkdown("Shop by need: collections", "/collections", (await getCollections()).collections.map((c) => ({ name: c.name, path: `/collections/${c.slug}`, note: c.summary })));
+        break;
+      case "collection": {
+        const c = await getCollection(route.slug);
+        text = c && collectionMarkdown(c);
+        break;
+      }
+      case "offers":
+        text = indexMarkdown("Offers", "/offers", (await getOffers()).campaigns.map((c) => ({ name: c.title, path: `/offers/${c.slug}`, note: `${c.state === "live" ? "On now" : c.state === "upcoming" ? "Coming soon" : "Ended"}. ${c.summary}` })));
+        break;
+      case "offer": {
+        const o = await getOffer(route.slug);
+        text = o && offerMarkdown(o);
         break;
       }
       case "post": {

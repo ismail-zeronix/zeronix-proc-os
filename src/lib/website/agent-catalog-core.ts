@@ -142,6 +142,7 @@ export interface AgentProductSource {
   priceMode: "hidden" | "on_request" | "public";
   listPrice: string | null;
   salePrice: string | null;
+  saleStartsAt?: Date | null;
   saleEndsAt: Date | null;
   priceLocked: boolean;
   priceLockedReason: string;

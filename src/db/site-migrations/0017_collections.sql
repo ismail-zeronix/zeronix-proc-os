@@ -1,0 +1,22 @@
+CREATE TABLE "site_collections" (
+	"id" serial PRIMARY KEY NOT NULL,
+	"slug" text NOT NULL,
+	"name" text NOT NULL,
+	"heading" text DEFAULT '' NOT NULL,
+	"summary" text DEFAULT '' NOT NULL,
+	"criteria" text DEFAULT '' NOT NULL,
+	"intro" text DEFAULT '' NOT NULL,
+	"intro_html" text DEFAULT '' NOT NULL,
+	"rule" jsonb NOT NULL,
+	"faq" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"seo" jsonb DEFAULT '{}'::jsonb NOT NULL,
+	"image" jsonb,
+	"sort" integer DEFAULT 0 NOT NULL,
+	"status" text DEFAULT 'draft' NOT NULL,
+	"created_by" integer,
+	"updated_by" integer,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"published_at" timestamp with time zone,
+	CONSTRAINT "site_collections_slug_unique" UNIQUE("slug")
+);

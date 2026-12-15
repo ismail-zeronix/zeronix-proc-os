@@ -131,7 +131,7 @@ export function PostEditor({ id, initial, status, publishAt, checks, revisions, 
             <div className="flex items-center gap-2">
               <span className="text-sm font-medium">Text (Markdown)</span>
               <span className="text-xs text-muted-foreground">
-                Shortcodes on their own line: {"{{product:slug}}"} · {"{{compare}}"} · {"{{cta}}"}
+                Shortcodes on their own line: {"{{product:slug}}"} · {"{{compare}}"} · {"{{collection:slug}}"} · {"{{cta}}"}
               </span>
               <div className="ml-auto flex gap-1">
                 <Button type="button" size="sm" variant={preview === null ? "secondary" : "ghost"} onClick={() => setPreview(null)}>

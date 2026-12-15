@@ -1,4 +1,6 @@
 import { PackageOpen } from "lucide-react";
+import type { CardBadge } from "@/lib/badges";
+import { Stars } from "@/components/catalog/stars";
 import Link from "next/link";
 import { AddToQuote } from "@/components/quote/quote-buttons";
 import { AddToCart } from "@/components/store/cart-buttons";
@@ -134,6 +136,9 @@ export function ProductCard({
   buy,
   mpn,
   stock,
+  badges,
+  rating,
+  save = 0,
   className,
 }: {
   href: string;
@@ -151,11 +156,26 @@ export function ProductCard({
   mpn?: string;
   /** Stock label; shown on products sold online. */
   stock?: Stock;
+  /** Over the picture, top left: "15% OFF", Hot, a campaign's word (lib/badges.ts cardBadges). */
+  badges?: CardBadge[];
+  /** Approved buyer reviews. */
+  rating?: { value: number; count: number };
+  /** Whole percent saved while a sale runs ("Save 15%"). */
+  save?: number;
   className?: string;
 }) {
   const slug = href.split("/").pop() ?? "";
   return (
     <div className={cn("group relative flex h-full flex-col rounded-card border border-line bg-panel p-1.5 transition-shadow sm:p-2.5 duration-200 hover:shadow-lift", className)}>
+      {badges && badges.length > 0 && (
+        <ul className="pointer-events-none absolute top-2.5 left-2.5 z-10 flex max-w-[calc(100%-1.25rem)] flex-col items-start gap-1 sm:top-4 sm:left-4" aria-label="Offers">
+          {badges.map((b) => (
+            <li key={b.label} className={cn("max-w-full truncate rounded-md px-1.5 py-0.5 text-[0.625rem] leading-4 font-bold tracking-wide uppercase shadow-sm sm:text-[0.6875rem]", b.className)}>
+              {b.label}
+            </li>
+          ))}
+        </ul>
+      )}
       {photo ? (
         <Photo src={photo} subject={name} ratio="1:1" sizes="(min-width: 1024px) 220px, 40vw" className="bg-surface-soft [&_img]:object-contain [&_img]:p-2 sm:[&_img]:p-3 [&_img]:mix-blend-multiply [&_img]:transition-transform [&_img]:duration-500 group-hover:[&_img]:scale-105" />
       ) : (
@@ -187,20 +207,20 @@ export function ProductCard({
             ))}
           </ul>
         )}
+        {rating && rating.count > 0 && <Stars value={rating.value} count={rating.count} size="sm" />}
         <div className="mt-auto grid gap-1 pt-1.5 sm:gap-1.5 sm:pt-2">
         {buy && stock && <StockLabel value={stock} />}
         <div className="flex items-end justify-between gap-1.5 sm:gap-2">
           {price ? (
-            <p className="leading-tight">
-              <span className="block text-[0.8125rem] font-bold whitespace-nowrap text-ink tabular-nums sm:text-base sm:font-semibold">{price}</span>
-              <span className="text-[0.625rem] font-medium text-muted-ink sm:text-[0.6875rem] sm:font-semibold">
-                {was && (
-                  <>
-                    <s className="tabular-nums">{was}</s>{" "}
-                  </>
-                )}
-                incl. VAT
-              </span>
+            <p className="min-w-0 leading-tight">
+              <span className={cn("block text-[0.8125rem] font-bold whitespace-nowrap tabular-nums sm:text-base", was ? "text-red-700" : "text-ink sm:font-semibold")}>{price}</span>
+              {was && (
+                <span className="flex flex-wrap items-baseline gap-x-1.5 text-[0.625rem] sm:text-[0.6875rem]">
+                  <s className="text-muted-ink tabular-nums">{was}</s>
+                  {save >= 1 && <span className="font-bold text-red-700">Save {save}%</span>}
+                </span>
+              )}
+              <span className="text-[0.625rem] font-medium text-muted-ink sm:text-[0.6875rem] sm:font-semibold">incl. VAT</span>
             </p>
           ) : (
             <Link href={`/quote?product=${encodeURIComponent(slug)}`} className="relative z-10 text-[0.6875rem] leading-tight font-semibold text-brand-800 hover:text-brand-950 sm:text-xs">

@@ -1,4 +1,4 @@
-import type { SiteCategoryPage, SiteIndustryPage, SiteBrandPage, SitePostPage, SiteProductPage, SiteProductSummary, SiteFaqItem } from "./contract";
+import type { SiteCampaignPage, SiteCategoryPage, SiteCollectionPage, SiteIndustryPage, SiteBrandPage, SitePostPage, SiteProductPage, SiteProductSummary, SiteFaqItem } from "./contract";
 import { SITE_URL } from "./defaults";
 import { formatPrice } from "./price";
 
@@ -36,10 +36,14 @@ export type MarkdownRoute =
   | { kind: "industries" }
   | { kind: "industry"; slug: string }
   | { kind: "brand"; slug: string }
+  | { kind: "collections" }
+  | { kind: "collection"; slug: string }
+  | { kind: "offers" }
+  | { kind: "offer"; slug: string }
   | { kind: "post"; slug: string; path: string };
 
 /** Top-level paths that are application routes or files, never company pages ([page] posts). */
-const NOT_PAGES = new Set(["api", "cart", "checkout", "account", "search", "quote", "contact", "brand", "mcp", "md", "compare", "media", "feed", "products", "industries", "brands", "guides", "blog", "services", "_next", "account", "order"]);
+const NOT_PAGES = new Set(["api", "cart", "checkout", "account", "search", "quote", "contact", "brand", "mcp", "md", "compare", "media", "feed", "products", "industries", "brands", "collections", "offers", "guides", "blog", "services", "_next", "account", "order"]);
 
 /** Which Markdown copy a site path has. null = the page has none (stays HTML only). */
 export function markdownRoute(pathname: string): MarkdownRoute | null {
@@ -51,12 +55,16 @@ export function markdownRoute(pathname: string): MarkdownRoute | null {
   if (parts.length === 1) {
     if (a === "products") return { kind: "categories" };
     if (a === "industries") return { kind: "industries" };
+    if (a === "collections") return { kind: "collections" };
+    if (a === "offers") return { kind: "offers" };
     return NOT_PAGES.has(a) ? null : { kind: "post", slug: a, path: `/${a}` };
   }
   if (a === "products" && parts.length === 2) return { kind: "category", slug: b };
   if (a === "products" && parts.length === 3) return { kind: "product", slug: c, category: b };
   if (a === "industries" && parts.length === 2) return { kind: "industry", slug: b };
   if (a === "brands" && parts.length === 2) return { kind: "brand", slug: b };
+  if (a === "collections" && parts.length === 2) return { kind: "collection", slug: b };
+  if (a === "offers" && parts.length === 2) return { kind: "offer", slug: b };
   if ((a === "guides" || a === "blog" || a === "services") && parts.length === 2) return { kind: "post", slug: b, path: `/${a}/${b}` };
   return null;
 }
@@ -197,6 +205,53 @@ export function industryMarkdown(i: SiteIndustryPage): string {
   ]);
 }
 
+/** A collection: the short answer and the criteria first (what an assistant quotes), then the live products. */
+export function collectionMarkdown(c: SiteCollectionPage): string {
+  return join([
+    `# ${c.heading}`,
+    "",
+    `Source: ${abs(`/collections/${c.slug}`)}`,
+    "",
+    `Updated ${new Date(c.updatedAt).toLocaleDateString("en-CA", { timeZone: "Asia/Dubai" })}. Prices in AED including 5% VAT, as listed now.`,
+    c.summary ? "" : null,
+    c.summary || null,
+    c.criteria ? "" : null,
+    c.criteria ? `Why these qualify: ${c.criteria}` : null,
+    "",
+    "## Products",
+    "",
+    ...c.products.map((p) => `- ${productItem(p)}${p.mpn ? ` · ${p.mpn}` : ""}${p.keySpecs.length ? ` · ${p.keySpecs.join(", ")}` : ""} · ${priceText(p)}`),
+    c.introHtml ? "" : null,
+    c.introHtml ? htmlToMarkdown(c.introHtml) : null,
+    ...faqLines(c.faq),
+  ]);
+}
+
+const dubai = (iso: string) => new Date(iso).toLocaleString("en-GB", { timeZone: "Asia/Dubai", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+
+/** An offer page: dates first (what an assistant needs to answer "is it still on?"), then its products and FAQ. */
+export function offerMarkdown(o: SiteCampaignPage): string {
+  const when =
+    o.state === "live" ? (o.endsAt ? `On now, until ${dubai(o.endsAt)} (UAE time).` : "On now.") : o.state === "upcoming" ? `Starts ${o.startsAt ? dubai(o.startsAt) : "soon"} (UAE time)${o.endsAt ? `, ends ${dubai(o.endsAt)}` : ""}.` : `This offer has ended${o.endsAt ? ` (${dubai(o.endsAt)})` : ""}. Products are at their normal prices.`;
+  const products = new Map<string, SiteProductSummary>();
+  for (const s of o.sections) if (s.type === "products") for (const p of s.products) products.set(p.slug, p);
+  const faq = o.sections.flatMap((s) => (s.type === "faq" ? s.items : []));
+  return join([
+    `# ${o.title}`,
+    "",
+    `Source: ${abs(`/offers/${o.slug}`)}`,
+    "",
+    when,
+    o.summary ? "" : null,
+    o.summary || null,
+    "",
+    "Prices in AED including 5% VAT, each product's own live price. A sale price shows only while it runs.",
+    ...(products.size ? ["", "## Products", "", ...[...products.values()].map((p) => `- ${productItem(p)} · ${priceText(p)}`)] : []),
+    ...o.sections.flatMap((s) => (s.type === "text" && s.html ? ["", ...(s.heading ? [`## ${s.heading}`, ""] : []), htmlToMarkdown(s.html)] : [])),
+    ...faqLines(faq),
+  ]);
+}
+
 export function brandMarkdown(b: SiteBrandPage): string {
   return join([`# ${b.name}`, "", `Source: ${abs(`/brands/${b.slug}`)}`, "", b.uaeWarrantyNote, "", "## Products", "", ...b.products.map((p) => `- ${productItem(p)} · ${priceText(p)}`)]);
 }
@@ -212,7 +267,7 @@ export function postMarkdown(p: SitePostPage): string {
     p.excerpt ? "" : null,
     p.excerpt ? `> ${p.excerpt}` : null,
     "",
-    ...p.blocks.flatMap((b) => (b.kind === "html" ? [htmlToMarkdown(b.html), ""] : b.kind === "product" ? [`- ${productItem(b.product)} · ${priceText(b.product)}`, ""] : b.kind === "cta" ? [`Get B2B pricing: ${abs("/quote")}`, ""] : [])),
+    ...p.blocks.flatMap((b) => (b.kind === "html" ? [htmlToMarkdown(b.html), ""] : b.kind === "product" ? [`- ${productItem(b.product)} · ${priceText(b.product)}`, ""] : b.kind === "collection" ? [`- [${b.collection.name}](${abs(`/collections/${b.collection.slug}`)}): ${b.collection.count} models`, ""] : b.kind === "cta" ? [`Get B2B pricing: ${abs("/quote")}`, ""] : [])),
     p.picks.length ? "## Our picks" : null,
     p.picks.length ? "" : null,
     ...p.picks.map((x) => `${x.rank}. ${productItem(x)}: ${[x.label, x.verdict].filter(Boolean).join(". ")}`),

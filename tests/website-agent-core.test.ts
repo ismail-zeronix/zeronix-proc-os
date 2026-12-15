@@ -57,9 +57,9 @@ describe("website tools: price guards", () => {
 describe("website tools: effective price (sales)", () => {
   const now = new Date("2026-12-15T10:00:00Z");
   it("uses the sale price while it runs and the list price otherwise", () => {
-    expect(effectivePrice({ listPrice: "1000.00", salePrice: "899.00", saleEndsAt: new Date("2026-12-20T00:00:00Z") }, now)).toEqual({ price: "899.00", compareAt: "1000.00", saleEndsAt: "2026-12-20T00:00:00.000Z", onSale: true });
+    expect(effectivePrice({ listPrice: "1000.00", salePrice: "899.00", saleEndsAt: new Date("2026-12-20T00:00:00Z") }, now)).toEqual({ price: "899.00", compareAt: "1000.00", saleStartsAt: null, saleEndsAt: "2026-12-20T00:00:00.000Z", onSale: true });
     expect(effectivePrice({ listPrice: "1000.00", salePrice: "899.00", saleEndsAt: null }, now)).toMatchObject({ price: "899.00", onSale: true, saleEndsAt: null });
-    expect(effectivePrice({ listPrice: "1000.00", salePrice: "899.00", saleEndsAt: new Date("2026-12-15T09:59:59Z") }, now)).toEqual({ price: "1000.00", compareAt: null, saleEndsAt: null, onSale: false });
+    expect(effectivePrice({ listPrice: "1000.00", salePrice: "899.00", saleEndsAt: new Date("2026-12-15T09:59:59Z") }, now)).toMatchObject({ price: "1000.00", compareAt: null, saleEndsAt: null, onSale: false });
   });
   it("ignores a sale that is not below the list price, and no price stays null", () => {
     expect(effectivePrice({ listPrice: "1000.00", salePrice: "1000.00" }, now)).toMatchObject({ price: "1000.00", onSale: false });

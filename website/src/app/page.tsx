@@ -1,11 +1,12 @@
 import { CompanyFacts } from "@/components/brand/company-facts";
+import { OfferStrip } from "@/components/campaign/home-strip";
 import { CtaStrip, Faq, quoteLink } from "@/components/catalog/page-parts";
 import { Benefits, Hero, heroPicks } from "@/components/home/hero";
 import { KeywordLinks } from "@/components/home/keyword-links";
 import { LazyShelf } from "@/components/home/lazy-shelf";
 import { Brands, CategoryShelf, CategoryTiles, Featured, HowItWorks, Industries, LatestGuides, LatestPosts, WholesaleBand, WhyUs } from "@/components/home/sections";
 import type { CategoryCardData } from "@/components/home/category-icons";
-import { getCategories, getCategory, getIndustries, getNav, getPosts, getProducts, getSettings, getWholesale } from "@/lib/api";
+import { getCategories, getCategory, getCollections, getIndustries, getNav, getOffers, getPosts, getProducts, getSettings, getWholesale } from "@/lib/api";
 import type { SiteCategoriesResponse, SiteCategoryPage, SiteProductSummary } from "@/lib/contract";
 import { formatPrice } from "@/lib/price";
 import { BRAND_SEO } from "@/lib/seo-brands";
@@ -92,7 +93,7 @@ function featuredMix(pages: (SiteCategoryPage | null)[], skip: SiteProductSummar
 }
 
 export default async function HomePage() {
-  const [{ brand, home }, nav, { industries }, newest, guides, { categories }, wholesale, blog] = await Promise.all([
+  const [{ brand, home }, nav, { industries }, newest, guides, { categories }, wholesale, blog, collections, offers] = await Promise.all([
     getSettings(),
     getNav(),
     getIndustries(),
@@ -101,6 +102,8 @@ export default async function HomePage() {
     getCategories(),
     getWholesale({}),
     getPosts({ kind: "articles" }),
+    getCollections(),
+    getOffers(),
   ]);
   // Every category with at least MIN_SHELF products gets its own rail (the live counts say which, so a short one never
   // flashes skeletons and then vanishes). The first is in the page HTML; the rest load as the visitor scrolls to them
@@ -121,6 +124,7 @@ export default async function HomePage() {
 
   return (
     <div className="page-grey bg-page pb-4 sm:pb-6">
+      <OfferStrip home={offers.home} />
       <Hero brand={brand} />
       <CategoryTiles cards={cards} ctaLabel={brand.ctaLabel} />
       <Featured featured={home.featured} products={featured.length >= 4 ? featured : newest.products} />
@@ -142,7 +146,7 @@ export default async function HomePage() {
       <Faq items={homeFaq(brand.name)} />
       <CtaStrip title={home.ctaBand.title} text={home.ctaBand.text} quoteHref={quoteLink({})} label={brand.ctaLabel} />
       {/* the searches we want to be found for, and every country we ship to (above the footer) */}
-      <KeywordLinks categories={nav.categories} />
+      <KeywordLinks categories={nav.categories} collections={collections.collections.filter((c) => c.indexable)} />
     </div>
   );
 }

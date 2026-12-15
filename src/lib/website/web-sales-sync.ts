@@ -5,6 +5,7 @@ import { siteDb, siteSchema } from "@/db/site";
 import { dubaiToday } from "@/lib/dates";
 import { invoiceState } from "@/lib/invoicing";
 import { paidByInvoice } from "@/lib/orders-data";
+import { orderDelivered } from "./reviews";
 
 const O = siteSchema.siteOrders;
 
@@ -44,6 +45,7 @@ export async function syncFromSales(): Promise<{ id: number; number: string; sta
     const next = isDelivered ? "delivered" : isPaid && (w.status === "new" || w.status === "confirmed") ? "paid" : null;
     if (next && next !== w.status) {
       await siteDb.update(O).set({ status: next, syncNote: "", updatedAt: new Date() }).where(eq(O.id, w.id));
+      if (next === "delivered") await orderDelivered(w.id);
       changed.push({ id: w.id, number: w.number, status: next });
     }
   }

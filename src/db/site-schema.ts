@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
-import { boolean, date, index, integer, jsonb, numeric, primaryKey, pgTable, real, serial, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
-import type { SiteCheck, SiteFaq, SiteImage, SiteIndustryRole, SitePostProduct, SiteQuoteItem, SiteRequestDetails, SiteSeo, SiteSpecTemplate, SiteUaeNotes, SiteUtm } from "@/lib/website/types";
+import { type AnyPgColumn, boolean, date, index, integer, jsonb, numeric, primaryKey, pgTable, real, serial, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import type { CampaignContent } from "@/lib/website/campaign-core";
+import type { SiteCheck, SiteCollectionRule, SiteFaq, SiteImage, SiteIndustryRole, SitePostProduct, SiteQuoteItem, SiteRequestDetails, SiteSeo, SiteSpecTemplate, SiteUaeNotes, SiteUtm } from "@/lib/website/types";
 
 // ---------- Public website: zeronixtech.com (WEBSITE-PLAN.md) ----------
 // These tables live in the website's OWN database (zeronix-site-db, SITE_DATABASE_URL), not in the ZeronixOS one, so
@@ -11,9 +12,24 @@ import type { SiteCheck, SiteFaq, SiteImage, SiteIndustryRole, SitePostProduct, 
 
 const siteStatus = ["draft", "published", "archived"] as const;
 
-/** A picture for the public site, on its own volume (SITE_FILES_DIR). SiteImage.fileId points here. */
-export const siteMedia = pgTable("site_media", {
+/** Folders in Admin › Media library (Campaigns › Christmas & New Year…). A folder holds pictures and other folders. */
+export const siteMediaFolders = pgTable("site_media_folders", {
   id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  /** null = at the top of the library. A folder with pictures or folders in it cannot be deleted. */
+  parentId: integer("parent_id").references((): AnyPgColumn => siteMediaFolders.id, { onDelete: "restrict" }),
+  /** ZeronixOS users.id. */
+  createdBy: integer("created_by"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** A picture for the public site, on its own volume (SITE_FILES_DIR). SiteImage.fileId points here. */
+export const siteMedia = pgTable(
+  "site_media",
+  {
+  id: serial("id").primaryKey(),
+  /** The folder it is filed in; null = the top of the library. */
+  folderId: integer("folder_id").references(() => siteMediaFolders.id, { onDelete: "set null" }),
   name: text("name").notNull(),
   storedName: text("stored_name").notNull(),
   mime: text("mime").notNull(),
@@ -24,7 +40,9 @@ export const siteMedia = pgTable("site_media", {
   /** ZeronixOS users.id of whoever uploaded it. */
   uploadedBy: integer("uploaded_by"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+  },
+  (t) => [index("site_media_folder_idx").on(t.folderId)],
+);
 
 /** The byline people see (E-E-A-T): made from the uploader's portal user on their first upload, then edited here. */
 export const siteAuthors = pgTable("site_authors", {
@@ -137,10 +155,12 @@ export const siteProducts = pgTable(
     /** Stock label on the site, set by hand: "in_stock", "ships_soon" (2–5 days) or "on_order". */
     availability: text("availability", { enum: ["in_stock", "ships_soon", "on_order"] }).notNull().default("in_stock"),
     /**
-     * A sale set by hand in Website › Products (AED with VAT, below list_price), until sale_ends_at (null = until removed).
-     * While it runs the site, JSON-LD, feeds and checkout use it (store-core.ts effectivePrice); list_price is struck through.
+     * A sale set by hand in Website › Products (AED with VAT, below list_price), from sale_starts_at (null = now) until
+     * sale_ends_at (null = until removed). While it runs the site, JSON-LD, feeds and checkout use it (store-core.ts
+     * effectivePrice); list_price is struck through.
      */
     salePrice: numeric("sale_price", { precision: 12, scale: 2 }),
+    saleStartsAt: timestamp("sale_starts_at", { withTimezone: true }),
     saleEndsAt: timestamp("sale_ends_at", { withTimezone: true }),
     /** Protects the price from automatic repricing (Import listing, the Claude connector); a person can still edit it. */
     priceLocked: boolean("price_locked").notNull().default(false),
@@ -152,6 +172,8 @@ export const siteProducts = pgTable(
     gtin: text("gtin").notNull().default(""),
     /** Internal labels for finding and grouping products; not shown on the site. */
     tags: text("tags").array().notNull().default(sql`'{}'::text[]`),
+    /** Badges on the card (Website › Settings › Badges), up to 2, each with an optional last day. */
+    badges: jsonb("badges").$type<SiteProductBadge[]>().notNull().default([]),
     /** Products picked by hand for "Related products", shown first (published ones only). */
     relatedIds: integer("related_ids").array().notNull().default(sql`'{}'::integer[]`),
     status: text("status", { enum: siteStatus }).notNull().default("draft"),
@@ -194,6 +216,70 @@ export const siteProductLinks = pgTable(
   },
   (t) => [primaryKey({ columns: [t.productId, t.industryId, t.role] }), index("site_product_links_industry_idx").on(t.industryId, t.rank)],
 );
+
+/**
+ * A reusable set of products with its own evergreen page at /collections/{slug} ("AI laptops in the UAE", "Laptops under
+ * AED 3,000"): hand-picked products and/or a rule over the catalogue (SiteCollectionRule), never copies of products, so
+ * prices and stock always come from site_products. In search only when it is good enough (collections-core.ts
+ * collectionIndexable). Drafts are made by anyone with the Website app; only an admin publishes or archives.
+ */
+export const siteCollections = pgTable("site_collections", {
+  id: serial("id").primaryKey(),
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  /** The page heading; empty = the name. */
+  heading: text("heading").notNull().default(""),
+  /** The answer-first paragraph under the heading (40-60 words): what search snippets and AI assistants quote. */
+  summary: text("summary").notNull().default(""),
+  /** Why these products qualify, in plain words ("NPU of 40+ TOPS or an RTX GPU with 8 GB+, and 32 GB memory"). */
+  criteria: text("criteria").notNull().default(""),
+  /** Buying advice under the products (Markdown, and the HTML the portal renders from it). */
+  intro: text("intro").notNull().default(""),
+  introHtml: text("intro_html").notNull().default(""),
+  rule: jsonb("rule").$type<SiteCollectionRule>().notNull(),
+  faq: jsonb("faq").$type<SiteFaq[]>().notNull().default([]),
+  seo: jsonb("seo").$type<SiteSeo>().notNull().default({}),
+  /** Share picture (Open Graph); empty = the site's default one. */
+  image: jsonb("image").$type<SiteImage>(),
+  sort: integer("sort").notNull().default(0),
+  status: text("status", { enum: siteStatus }).notNull().default("draft"),
+  /** ZeronixOS users.id. */
+  createdBy: integer("created_by"),
+  updatedBy: integer("updated_by"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  publishedAt: timestamp("published_at", { withTimezone: true }),
+});
+
+/**
+ * Campaign pages (/offers/{slug}, Website › Campaigns): sections + theme, never prices. The builder saves `draft`; Publish
+ * copies it to `content` and the dates to starts_at / ends_at, so a live page changes only when an admin publishes.
+ * The address is kept for good and reused each year (/offers/white-friday).
+ */
+export const siteCampaigns = pgTable("site_campaigns", {
+  id: serial("id").primaryKey(),
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  status: text("status", { enum: siteStatus }).notNull().default("draft"),
+  /** The live copy's dates (UTC); the worker refreshes the site when one passes. */
+  startsAt: timestamp("starts_at", { withTimezone: true }),
+  endsAt: timestamp("ends_at", { withTimezone: true }),
+  /** What visitors see; null until the first publish. */
+  content: jsonb("content").$type<CampaignContent>(),
+  /** What the builder edits (auto-saved). */
+  draft: jsonb("draft").$type<CampaignContent>().notNull(),
+  /** On the home page (strip) while it runs: admins only. */
+  promoteHome: boolean("promote_home").notNull().default(false),
+  /** Its folder in the media library (Campaigns › {name}): banners are uploaded there. */
+  mediaFolderId: integer("media_folder_id"),
+  /** ZeronixOS users.id. */
+  createdBy: integer("created_by"),
+  updatedBy: integer("updated_by"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  /** The draft's last save. */
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  publishedAt: timestamp("published_at", { withTimezone: true }),
+});
 
 /** Guides, comparisons, articles and company pages: uploaded as .md (claude-seo), reviewed as a draft, then published. */
 export const sitePosts = pgTable(
@@ -698,6 +784,8 @@ export const siteOrders = pgTable(
     location: jsonb("location").$type<{ lat: number; lng: number; accuracy?: number; at: string }>(),
     internalNote: text("internal_note").notNull().default(""),
     status: text("status", { enum: ["new", "confirmed", "paid", "shipped", "delivered", "cancelled"] }).notNull().default("new"),
+    /** When it first became delivered (the review request goes out 3 days later). */
+    deliveredAt: timestamp("delivered_at", { withTimezone: true }),
     site: text("site").notNull().default(""),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -772,4 +860,93 @@ export const siteCarts = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("site_carts_updated_idx").on(t.updatedAt), index("site_carts_customer_idx").on(t.customerId), index("site_carts_email_idx").on(t.email)],
+);
+
+// ---------- Badges and reviews (2026-12-15) ----------
+
+/** A product badge on the card (Hot, Deal, New): Website › Settings › Badges. The "-X% OFF" badge is automatic. */
+export interface SiteProductBadge {
+  id: number;
+  /** ISO time it stops showing; null = until removed. */
+  until: string | null;
+}
+
+export const siteBadges = pgTable("site_badges", {
+  id: serial("id").primaryKey(),
+  label: text("label").notNull(),
+  /** A colour key (website lib/badges.ts), never a free colour. */
+  color: text("color").notNull().default("red"),
+  sort: integer("sort").notNull().default(0),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * One review request per delivered order: the emailed link (/review/{token}; only the hash is kept) and the private
+ * service rating the buyer gives with it. The token is the proof of purchase: only buyers can review.
+ */
+export const siteReviewRequests = pgTable("site_review_requests", {
+  id: serial("id").primaryKey(),
+  orderId: integer("order_id")
+    .notNull()
+    .unique()
+    .references(() => siteOrders.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull().unique(),
+  sentAt: timestamp("sent_at", { withTimezone: true }),
+  sentCount: integer("sent_count").notNull().default(0),
+  /** ZeronixOS users.id of whoever sent it by hand; null = the automatic one. */
+  sentBy: integer("sent_by"),
+  lastError: text("last_error").notNull().default(""),
+  /** Delivery and service, 1-5, for the team only (a shop's reviews of itself get no stars in Google). */
+  serviceRating: integer("service_rating"),
+  serviceComment: text("service_comment").notNull().default(""),
+  submittedAt: timestamp("submitted_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** A buyer's review of one product from one order. Shown on the product page once an admin approves it. */
+export const siteReviews = pgTable(
+  "site_reviews",
+  {
+    id: serial("id").primaryKey(),
+    productId: integer("product_id")
+      .notNull()
+      .references(() => siteProducts.id, { onDelete: "cascade" }),
+    orderId: integer("order_id").references(() => siteOrders.id, { onDelete: "set null" }),
+    requestId: integer("request_id").references(() => siteReviewRequests.id, { onDelete: "set null" }),
+    /** As shown: first name and initial ("Ahmed K."). */
+    authorName: text("author_name").notNull(),
+    email: text("email").notNull(),
+    rating: integer("rating").notNull(),
+    title: text("title").notNull().default(""),
+    body: text("body").notNull().default(""),
+    /** pending -> approved / rejected (reasons are the Google policy list: never "negative"). */
+    status: text("status", { enum: ["pending", "approved", "rejected"] }).notNull().default("pending"),
+    rejectReason: text("reject_reason").notNull().default(""),
+    moderatedBy: integer("moderated_by"),
+    moderatedAt: timestamp("moderated_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("site_reviews_order_product_uq").on(t.orderId, t.productId), index("site_reviews_product_idx").on(t.productId, t.status), index("site_reviews_status_idx").on(t.status, t.createdAt)],
+);
+
+/** A buyer's photo with a review (up to 5): served only while the review is approved and the photo not hidden. */
+export const siteReviewPhotos = pgTable(
+  "site_review_photos",
+  {
+    id: serial("id").primaryKey(),
+    reviewId: integer("review_id").references(() => siteReviews.id, { onDelete: "cascade" }),
+    /** The request it was uploaded with, before the review is saved. */
+    requestId: integer("request_id").references(() => siteReviewRequests.id, { onDelete: "cascade" }),
+    storedName: text("stored_name").notNull(),
+    mime: text("mime").notNull(),
+    size: integer("size").notNull(),
+    width: integer("width").notNull().default(0),
+    height: integer("height").notNull().default(0),
+    /** Hidden by an admin (a screenshot, a person's face): the review can still show. */
+    hidden: boolean("hidden").notNull().default(false),
+    sort: integer("sort").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("site_review_photos_review_idx").on(t.reviewId)],
 );

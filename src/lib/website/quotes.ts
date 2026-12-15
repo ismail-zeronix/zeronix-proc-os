@@ -102,7 +102,7 @@ export async function createOrderRequest(input: QuoteInput & { export: NonNullab
 
   const slugs = [...new Set(input.items.flatMap((i) => (i.slug ? [i.slug] : [])))];
   const P = siteSchema.siteProducts;
-  const found = slugs.length ? await siteDb.select({ id: P.id, slug: P.slug, name: P.name, mpn: P.mpn, status: P.status, priceMode: P.priceMode, listPrice: P.listPrice, salePrice: P.salePrice, saleEndsAt: P.saleEndsAt }).from(P).where(inArray(P.slug, slugs)) : [];
+  const found = slugs.length ? await siteDb.select({ id: P.id, slug: P.slug, name: P.name, mpn: P.mpn, status: P.status, priceMode: P.priceMode, listPrice: P.listPrice, salePrice: P.salePrice, saleStartsAt: P.saleStartsAt, saleEndsAt: P.saleEndsAt }).from(P).where(inArray(P.slug, slugs)) : [];
   const items: SiteQuoteItem[] = [];
   for (const i of input.items) {
     const p = found.find((x) => x.slug === i.slug && x.status === "published");

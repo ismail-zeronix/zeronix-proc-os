@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, Eye, EyeOff, MessageSquareQuote, Search, ShoppingCart, Trash2 } from "lucide-react";
+import { Archive, Eye, EyeOff, MessageSquareQuote, Search, ShoppingCart, Tag, Trash2 } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -12,6 +12,9 @@ import type { Result } from "@/lib/prospecting/result";
 import type { ProductBulkOp, ProductFilter } from "@/lib/website/catalog";
 import { AVAILABILITY, AVAILABILITY_LABEL } from "@/lib/website/store-core";
 import { bulkProductsAction, bulkStatusAction } from "./catalog-actions";
+import { bulkBadgeAction } from "./review-actions";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { setCollectionStatusAction } from "./collection-actions";
 import { bulkPostStatusAction } from "./content-actions";
 import { useSelection } from "@/components/data-table";
 
@@ -34,9 +37,20 @@ function useBulk() {
 const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 
 /** Products: publish, unpublish, archive, how they are sold, category, delete; for the ticked ones or all matching. */
-export function ProductBulkActions({ filter, categories, canDelete }: { filter: ProductFilter; categories: { id: number; name: string }[]; canDelete: boolean }) {
+export function ProductBulkActions({ filter, categories, canDelete, badges }: { filter: ProductFilter; categories: { id: number; name: string }[]; canDelete: boolean; badges: { id: number; label: string }[] }) {
   const { sel, pending, run } = useBulk();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [badgeOpen, setBadgeOpen] = useState(false);
+  const [badge, setBadge] = useState({ id: 0, lastDay: "" });
+  const badgeRun = (remove: boolean) => {
+    const b = badges.find((x) => x.id === badge.id);
+    if (!b) return void toast.error("Pick a badge");
+    setBadgeOpen(false);
+    run(
+      () => bulkBadgeAction(target, b.id, badge.lastDay || null, remove),
+      (v: { changed: number; skipped: string[] }) => `"${b.label}" ${remove ? "taken off" : "put on"} ${plural(v.changed, "product")}${v.skipped.length ? ` · skipped ${v.skipped.join(", ")}` : ""}`,
+    );
+  };
   const target = sel.allMatching ? { filter } : { ids: sel.ids };
   const apply = (change: ProductBulkOp, verb: string) =>
     run(
@@ -94,6 +108,50 @@ export function ProductBulkActions({ filter, categories, canDelete }: { filter: 
           </NativeSelectOption>
         ))}
       </NativeSelect>
+      {badges.length > 0 && (
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={pending}
+          onClick={() => {
+            setBadge({ id: badges[0].id, lastDay: "" });
+            setBadgeOpen(true);
+          }}
+          title="Hot, Deal, New…: up to 2 per product"
+        >
+          <Tag /> Badge
+        </Button>
+      )}
+      <Dialog open={badgeOpen} onOpenChange={setBadgeOpen}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Badge for {plural(sel.count, "product")}</DialogTitle>
+            <DialogDescription>Products that already carry two other badges are skipped.</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3 text-sm">
+            <label className="grid gap-1">
+              <span className="text-xs font-medium">Badge</span>
+              <NativeSelect value={badge.id} onChange={(e) => setBadge({ ...badge, id: Number(e.target.value) })}>
+                {badges.map((b) => (
+                  <NativeSelectOption key={b.id} value={b.id}>
+                    {b.label}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </label>
+            <label className="grid gap-1">
+              <span className="text-xs font-medium">Last day (optional, ends 23:59 Dubai)</span>
+              <Input type="date" value={badge.lastDay} onChange={(e) => setBadge({ ...badge, lastDay: e.target.value })} />
+            </label>
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => badgeRun(true)}>
+              Take it off
+            </Button>
+            <Button onClick={() => badgeRun(false)}>Put it on</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       {canDelete && (
         <Button size="sm" variant="ghost" className="text-destructive" disabled={pending} onClick={() => setConfirmDelete(true)}>
           <Trash2 /> Delete
@@ -195,5 +253,24 @@ export function ProductFilters({ categories }: { categories: { id: number; name:
         ))}
       </NativeSelect>
     </div>
+  );
+}
+
+/** Collections: publish, unpublish, archive (admins only: the list shows these buttons to admins only). */
+export function CollectionBulkActions() {
+  const { sel, pending, run } = useBulk();
+  const apply = (to: "published" | "draft" | "archived", verb: string) => run(() => setCollectionStatusAction(sel.ids, to), (n: number) => `${plural(n, "collection")} ${verb}`);
+  return (
+    <>
+      <Button size="sm" pending={pending} onClick={() => apply("published", "published")}>
+        <Eye /> Publish
+      </Button>
+      <Button size="sm" variant="outline" disabled={pending} onClick={() => apply("draft", "moved to draft")}>
+        <EyeOff /> Unpublish
+      </Button>
+      <Button size="sm" variant="outline" disabled={pending} onClick={() => apply("archived", "archived")}>
+        <Archive /> Archive
+      </Button>
+    </>
   );
 }

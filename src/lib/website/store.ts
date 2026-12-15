@@ -12,6 +12,7 @@ import { applyCartOffer, OFFER_LABEL, type CartOffer } from "./carts-core";
 import { markCartOrdered, offerFromToken } from "./carts";
 import { alertOrder, alertRequest, alertUnpaid, closeOrderAlert } from "./checkout-alert";
 import { startSession } from "./customer-sessions";
+import { orderDelivered } from "./reviews";
 
 export { customerFromToken } from "./customer-sessions";
 
@@ -174,7 +175,7 @@ export async function priceCart(items: { slug: string; qty: number }[]): Promise
   const slugs = [...new Set(items.map((i) => i.slug))];
   const rows = slugs.length
     ? await siteDb
-        .select({ id: S.siteProducts.id, slug: S.siteProducts.slug, name: S.siteProducts.name, mpn: S.siteProducts.mpn, status: S.siteProducts.status, priceMode: S.siteProducts.priceMode, listPrice: S.siteProducts.listPrice, salePrice: S.siteProducts.salePrice, saleEndsAt: S.siteProducts.saleEndsAt })
+        .select({ id: S.siteProducts.id, slug: S.siteProducts.slug, name: S.siteProducts.name, mpn: S.siteProducts.mpn, status: S.siteProducts.status, priceMode: S.siteProducts.priceMode, listPrice: S.siteProducts.listPrice, salePrice: S.siteProducts.salePrice, saleStartsAt: S.siteProducts.saleStartsAt, saleEndsAt: S.siteProducts.saleEndsAt })
         .from(S.siteProducts)
         .where(inArray(S.siteProducts.slug, slugs))
     : [];
@@ -497,6 +498,7 @@ export async function setOrderStatus(id: number, status: OrderStatus, internalNo
     .where(eq(S.siteOrders.id, id));
   // the customer hears about a real change only (saving a note on the same status sends nothing)
   if (before && before.status !== status) {
+    if (status === "delivered") await orderDelivered(id);
     void sendStatusEmail(id, status);
     await closeOrderAlert(id);
   }

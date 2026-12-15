@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { isPunchedIn, loadAccess, NOT_PUNCHED_IN } from "@/lib/auth/session";
 import { MAX_IMAGE_BYTES, saveSiteImageData } from "@/lib/website/catalog";
+import { folderExists } from "@/lib/website/media-library";
 
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status });
 
@@ -24,12 +25,15 @@ export async function POST(req: NextRequest) {
   if (!files.length) return fail("Choose a picture.", 400);
   if (files.length > 20) return fail("Upload at most 20 pictures at a time.", 400);
   const alt = String(form.get("alt") ?? "").trim();
+  // the library folder to file them in (Admin › Media library); empty = the top of the library
+  const folderRaw = Number(form.get("folder") ?? 0);
+  const folderId = Number.isInteger(folderRaw) && folderRaw > 0 && (await folderExists(folderRaw)) ? folderRaw : null;
   for (const f of files) if (f.size > MAX_IMAGE_BYTES) return fail(`"${f.name}" is still over 8 MB after making it smaller. Use a smaller picture.`, 413);
 
   const saved = [];
   for (const f of files) {
     try {
-      saved.push(await saveSiteImageData(Buffer.from(await f.arrayBuffer()), f.type, f.name.replace(/[\/\r\n]/g, "_"), alt, access.user.id));
+      saved.push(await saveSiteImageData(Buffer.from(await f.arrayBuffer()), f.type, f.name.replace(/[\/\r\n]/g, "_"), alt, access.user.id, "", folderId));
     } catch (e) {
       return fail(`"${f.name}": ${(e as Error).message}`, 415);
     }

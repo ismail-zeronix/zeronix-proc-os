@@ -3,6 +3,8 @@ import { and, asc, desc, eq } from "drizzle-orm";
 import { siteDb, siteSchema } from "@/db/site";
 import { CONTRACT_VERSION, type SiteLlmsResponse } from "./contract";
 import { postPath } from "./post-parse";
+import { publicCampaigns } from "./campaigns";
+import { liveCollections } from "./collections";
 import { publicCategories, publicIndustries, productCards } from "./site-catalog";
 
 /**
@@ -26,6 +28,8 @@ export async function publicLlms(): Promise<SiteLlmsResponse> {
       .limit(5000),
   ]);
   const changed = new Map(productRows.map((r) => [r.id, r.updatedAt]));
+  const collections = (await liveCollections().catch(() => [])).filter((c) => c.indexable);
+  const offers = (await publicCampaigns().catch(() => ({ campaigns: [] }))).campaigns.flatMap((c) => (c.state === "live" || c.state === "upcoming" ? [{ slug: c.slug, title: c.title, summary: c.summary, state: c.state, startsAt: c.startsAt, endsAt: c.endsAt }] : []));
   // productCards drops products whose category is not published, like every other public list
   const cards = productRows.length ? await productCards({ ids: productRows.map((r) => r.id) }) : [];
   return {
@@ -36,6 +40,8 @@ export async function publicLlms(): Promise<SiteLlmsResponse> {
     products: cards
       .sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name))
       .map(({ id, ...p }) => ({ ...p, path: `/products/${p.categorySlug}/${p.slug}`, updatedAt: (changed.get(id) ?? new Date()).toISOString() })),
+    collections: collections.map((c) => ({ slug: c.row.slug, name: c.row.name, summary: c.row.summary, criteria: c.row.criteria, count: c.products.length, updatedAt: c.row.updatedAt.toISOString() })),
+    offers,
     posts: posts.map((p) => ({
       path: postPath(p.type, p.slug),
       type: p.type,

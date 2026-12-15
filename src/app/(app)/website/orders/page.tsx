@@ -10,6 +10,9 @@ import { countryName } from "@/lib/countries";
 import { AppLink } from "@/components/app-link";
 import { OrderActions } from "./order-actions";
 import { SalesOrderDialog } from "./sales-order-dialog";
+import { ReviewRequest } from "./review-request";
+import { reviewRequestsFor } from "@/lib/website/reviews";
+import { REVIEW_AUTO_WINDOW_DAYS } from "@/lib/website/reviews-core";
 import { LIST_PAGE } from "@/components/list-page";
 
 export const metadata = { title: "Orders · Zeronix Website" };
@@ -35,6 +38,10 @@ export default async function OrdersPage({ searchParams }: PageProps<"/website/o
   const status = (ORDER_STATUSES.find((s) => s === tab) ?? "new") as OrderStatus;
   const page = pageParam(sp.page);
   const [rows, counts] = await Promise.all([listOrders(status, page, PAGE_SIZE), orderCounts()]);
+  // delivered orders: when the review link went (it also goes by itself, 3 days after delivery)
+  const asked = status === "delivered" ? await reviewRequestsFor(rows.map((o) => o.id)) : new Map();
+  // eslint-disable-next-line react-hooks/purity -- a server render: judged once, at render time
+  const autoFrom = Date.now() - REVIEW_AUTO_WINDOW_DAYS * 86_400_000;
 
   return (
     <div className={LIST_PAGE}>
@@ -150,6 +157,10 @@ export default async function OrdersPage({ searchParams }: PageProps<"/website/o
               {/* no Sales order yet, or the one it had was cancelled (the sync note says so) */}
               {(!o.salesOrderId || salesGone(o.syncNote)) && o.status !== "cancelled" && <SalesOrderDialog orderId={o.id} number={o.number} />}
               {o.syncNote && <p className="rounded-md bg-amber-50 px-2 py-1.5 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">{o.syncNote}</p>}
+              {o.status === "delivered" && (() => {
+                const q = asked.get(o.id);
+                return <ReviewRequest orderId={o.id} sent={q ? { when: q.sentAt ? ago(q.sentAt) : null, count: q.sentCount, error: q.error } : null} auto={!!o.deliveredAt && o.deliveredAt.getTime() > autoFrom} />;
+              })()}
               <OrderActions id={o.id} status={o.status} note={o.internalNote} tracking={o.tracking} pickup={o.delivery === "pickup"} />
             </div>
           </li>

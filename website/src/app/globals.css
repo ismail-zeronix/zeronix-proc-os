@@ -510,3 +510,50 @@
 @media (prefers-reduced-motion: reduce) {
   .placing-text { animation: none; color: #fff; background: none; }
 }
+
+/* Campaign pages (/offers): falling snow and sparkles on the top banner (components/campaign/effects.tsx). A flake's
+   column is as tall as the banner, so moving it by 100% of its own height carries the flake from top to bottom. */
+.cp-flake {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  animation: cp-fall linear infinite;
+  will-change: transform;
+}
+.cp-flake > i {
+  display: block;
+  aspect-ratio: 1;
+  width: 100%;
+  border-radius: 9999px;
+  background: #fff;
+  box-shadow: 0 0 6px rgb(255 255 255 / 0.7);
+  animation: cp-sway ease-in-out infinite alternate;
+}
+@keyframes cp-fall {
+  from { transform: translateY(-6%); }
+  to { transform: translateY(100%); }
+}
+@keyframes cp-sway {
+  from { transform: translateX(-10px); }
+  to { transform: translateX(10px); }
+}
+.cp-sparkle {
+  position: absolute;
+  aspect-ratio: 1;
+  background: radial-gradient(circle, #fff 0 20%, rgb(255 255 255 / 0.5) 35%, transparent 70%);
+  border-radius: 9999px;
+  animation: cp-twinkle ease-in-out infinite;
+}
+@keyframes cp-twinkle {
+  0%, 100% { opacity: 0.15; transform: scale(0.6); }
+  50% { opacity: 1; transform: scale(1.15); }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* still snow, no movement: the season still shows */
+  .cp-flake, .cp-flake > i, .cp-sparkle { animation: none; }
+  .cp-flake { transform: translateY(var(--cp-y, 40%)); }
+}
+/* the builder's preview: the section being edited, and a hint on hover */
+[data-cp-preview] [data-cp-section] { cursor: pointer; }
+[data-cp-preview] [data-cp-section]:hover { outline: 2px dashed rgb(73 60 216 / 0.45); outline-offset: 2px; }
+[data-cp-preview] [data-cp-section][data-cp-selected] { outline: 2px solid #493cd8; outline-offset: 2px; }

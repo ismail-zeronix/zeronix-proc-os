@@ -21,6 +21,8 @@ import { getBlogSettings, getBrand } from "./settings";
 import { MARKER, postPath, readingMinutes, tocOf } from "./post-parse";
 import { modelLeads } from "./same-model";
 import { viewsByPath } from "./analytics";
+import { campaignSitemap } from "./campaigns";
+import { liveCollections, publicCollections } from "./collections";
 import { imageRef, productCards, publicCompare } from "./site-catalog";
 import type { SiteImage } from "./types";
 
@@ -238,6 +240,7 @@ export async function publicPost(slug: string): Promise<SitePostPage | null> {
   const refs: string[] = [];
   for (let i = 1; i < parts.length; i += 3) if (parts[i] === "product") refs.push(decodeURIComponent(parts[i + 1]));
   const shortcodeProducts = refs.length ? await productCards({ refs }) : [];
+  const shortcodeCollections = parts.some((x, i) => i % 3 === 1 && x === "collection") ? (await publicCollections()).collections : [];
   const blocks: SitePostBlock[] = [];
   for (let i = 0; i < parts.length; i += 3) {
     if (parts[i].trim()) blocks.push({ kind: "html", html: parts[i] });
@@ -246,6 +249,11 @@ export async function publicPost(slug: string): Promise<SitePostPage | null> {
     const arg = decodeURIComponent(parts[i + 2] ?? "");
     if (kind === "compare") blocks.push({ kind: "compare" });
     else if (kind === "cta") blocks.push({ kind: "cta", text: arg });
+    else if (kind === "collection") {
+      // an unpublished or empty collection is left out, like a product that is not on the site
+      const c = shortcodeCollections.find((x) => x.slug === arg.toLowerCase());
+      if (c) blocks.push({ kind: "collection", collection: c });
+    }
     else {
       const p = shortcodeProducts.find((x) => x.slug === arg || x.mpn.toLowerCase() === arg.toLowerCase());
       if (p) blocks.push({ kind: "product", product: p });
@@ -326,6 +334,9 @@ export async function publicSitemap(): Promise<SiteSitemapResponse> {
   const Cat = siteSchema.siteCategories;
   const Prod = siteSchema.siteProducts;
   const Br = siteSchema.siteBrands;
+  // published collections; a failing one must never take the sitemap (and with it the proxy's page list) down
+  const collections = await liveCollections().catch(() => []);
+  const offers = await campaignSitemap().catch(() => []);
   const [ind, cats, prods, brands, posts] = await Promise.all([
     siteDb.select({ slug: I.slug, at: I.updatedAt }).from(I).where(eq(I.status, "published")),
     siteDb.select({ id: Cat.id, slug: Cat.slug, parentId: Cat.parentId, at: Cat.createdAt }).from(Cat).where(eq(Cat.status, "published")),
@@ -385,6 +396,13 @@ export async function publicSitemap(): Promise<SiteSitemapResponse> {
       ...brands.map((x) => ({ path: `/brands/${x.slug}`, updatedAt: iso(latest(prods.filter((p) => p.brandId === x.id).map((p) => p.at), everything)), ...noindex(!branded.has(x.id)) })),
       ...posts.map((p) => ({ path: postPath(p.type, p.slug), updatedAt: iso(postAt(p)), images: pics(p.cover ? [p.cover as SiteImage] : []) })),
       ...authors.map((a) => ({ path: `/blog/author/${a}`, updatedAt: iso(latest(posts.filter((p) => p.authorSlug === a).map(postAt), everything)) })),
+      // collections: every published one is a page; in search only when indexable (collections-core.ts), and the hub
+      // only once one of them is
+      ...(collections.length ? [{ path: "/collections", updatedAt: iso(latest(collections.map((c) => c.row.updatedAt), everything)), ...noindex(!collections.some((c) => c.indexable)) }] : []),
+      ...collections.map((c) => ({ path: `/collections/${c.row.slug}`, updatedAt: iso(c.row.updatedAt), images: pics(c.row.image ? [c.row.image] : []), ...noindex(!c.indexable) })),
+      // offers: every published one keeps its address (an ended one comes back next season)
+      ...(offers.length ? [{ path: "/offers", updatedAt: iso(latest(offers.map((o) => o.updatedAt), everything)), ...noindex(!offers.some((o) => o.indexable)) }] : []),
+      ...offers.map((o) => ({ path: `/offers/${o.slug}`, updatedAt: iso(o.updatedAt), images: o.image ? [o.image.src] : [], ...noindex(!o.indexable) })),
     ],
   };
 }

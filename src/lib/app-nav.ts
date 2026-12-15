@@ -1,4 +1,4 @@
-import { Activity, CircleHelp, ListChecks, LayoutTemplate, Megaphone, Percent, ShoppingCart, BadgeCheck, Boxes, FileMinus, Factory, Newspaper, Tags, Ban, BarChart3, ClipboardCheck, ListOrdered, Send, Database, Target, Upload, Globe, Inbox, MessagesSquare, Landmark, ListTree, NotebookPen, TriangleAlert, FolderKanban, Bot, Building2, ClipboardList, FileText, HandCoins, Banknote, History, Kanban, LayoutDashboard, Receipt, ReceiptText, Search, SlidersHorizontal, Sparkles, Truck, Users, UsersRound, SearchCheck, Wallet, type LucideIcon, PhoneCall, Package, ScanBarcode, Images, ShoppingBasket } from "lucide-react";
+import { Activity, CircleHelp, ListChecks, LayoutTemplate, Megaphone, Percent, ShoppingCart, BadgeCheck, Boxes, FileMinus, Factory, Newspaper, Tags, Ban, BarChart3, ClipboardCheck, ListOrdered, Send, Database, Target, Upload, Globe, Inbox, MessagesSquare, Landmark, ListTree, NotebookPen, TriangleAlert, FolderKanban, Bot, Building2, ClipboardList, FileText, HandCoins, Banknote, History, Kanban, LayoutDashboard, Receipt, ReceiptText, Search, SlidersHorizontal, Sparkles, Truck, Users, UsersRound, SearchCheck, Wallet, type LucideIcon, PhoneCall, Package, ScanBarcode, Images, ShoppingBasket, Layers, Star } from "lucide-react";
 import type { AppKey } from "./apps";
 
 export interface NavItem {
@@ -88,6 +88,8 @@ export const APP_NAV: Partial<Record<AppKey, NavGroup[]>> = {
       items: [
         { href: "/website", label: "Overview", icon: LayoutDashboard, exact: true },
         { href: "/website/content", label: "Content", icon: Newspaper },
+        // dated offer pages built from sections (/offers/slug): Christmas, White Friday, National Day…
+        { href: "/website/campaigns", label: "Campaigns", icon: Megaphone },
         { href: "/website/seo", label: "SEO", icon: SearchCheck },
       ],
     },
@@ -99,6 +101,8 @@ export const APP_NAV: Partial<Record<AppKey, NavGroup[]>> = {
         { href: "/website/orders", label: "Orders", icon: ShoppingCart, badge: "orders" },
         { href: "/website/carts", label: "Abandoned carts", icon: ShoppingBasket, badge: "carts" },
         { href: "/website/customers", label: "Customers", icon: UsersRound },
+        // verified-buyer product reviews (approved by an admin) and the private service ratings
+        { href: "/website/reviews", label: "Reviews", icon: Star, badge: "reviews" },
       ],
     },
     {
@@ -108,6 +112,8 @@ export const APP_NAV: Partial<Record<AppKey, NavGroup[]>> = {
         { href: "/website/categories", label: "Categories", icon: Tags },
         { href: "/website/brands", label: "Brands", icon: BadgeCheck },
         { href: "/website/industries", label: "Industries", icon: Factory },
+        // reusable product sets with their own page (/collections/slug), for search and campaign pages
+        { href: "/website/collections", label: "Collections", icon: Layers },
       ],
     },
     {
@@ -301,6 +307,7 @@ export function navFor(app: AppKey, perms: NavPerms = {}): NavGroup[] {
 /** Hover text for a sidebar badge. */
 export const BADGE_LABELS: Record<string, string> = {
   carts: "abandoned carts with an email, not reminded yet",
+  reviews: "buyer reviews waiting for an admin",
   review: "waiting for review",
   replies: "replies waiting for someone",
   alerts: "new this week",

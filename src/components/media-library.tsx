@@ -1,11 +1,11 @@
 "use client";
 
-import { Check, CircleAlert, ImageOff, Images, LoaderCircle, Trash2, Upload } from "lucide-react";
+import { Check, ChevronRight, CircleAlert, Folder, FolderInput, FolderPlus, ImageOff, Images, LoaderCircle, Pencil, Trash2, Upload } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { deleteMediaAction, pickMediaAction, updateMediaAction } from "@/app/(app)/admin/media/actions";
+import { allFoldersAction, createFolderAction, deleteFolderAction, deleteMediaAction, moveMediaAction, pickMediaAction, renameFolderAction, updateMediaAction, type PickPage } from "@/app/(app)/admin/media/actions";
 import { CopyButton } from "@/components/copy-button";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -14,7 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ago } from "@/lib/format";
 import { bytesLabel, savingLabel } from "@/lib/image-compress";
-import type { MediaRow } from "@/lib/website/media-library";
+import type { MediaFolder, MediaRow } from "@/lib/website/media-library";
 import { PICTURE_ACCEPT, uploadSitePicture } from "@/lib/website/picture-upload";
 import type { SiteImage } from "@/lib/website/types";
 
@@ -24,7 +24,7 @@ import type { SiteImage } from "@/lib/website/types";
  */
 
 const src = (id: number) => `/api/website-media/${id}`;
-const KIND: Record<string, string> = { post: "Post", product: "Product", category: "Category", industry: "Industry", brand: "Brand", author: "Author" };
+const KIND: Record<string, string> = { post: "Post", product: "Product", category: "Category", industry: "Industry", brand: "Brand", author: "Author", campaign: "Campaign" };
 
 function Thumb({ id, alt, className = "" }: { id: number; alt: string; className?: string }) {
   const [missing, setMissing] = useState(false);
@@ -61,7 +61,7 @@ function Thumb({ id, alt, className = "" }: { id: number; alt: string; className
 type Job = { key: string; name: string; state: "waiting" | "working" | "done" | "failed"; note: string };
 
 /** Pick or drop pictures; each is made smaller in the browser, then uploaded. `onUploaded` gets the new pictures. */
-export function UploadPictures({ onUploaded, multiple = true, alt = "" }: { onUploaded: (images: SiteImage[]) => void; multiple?: boolean; alt?: string }) {
+export function UploadPictures({ onUploaded, multiple = true, alt = "", folder = null }: { onUploaded: (images: SiteImage[]) => void; multiple?: boolean; alt?: string; folder?: number | null }) {
   const input = useRef<HTMLInputElement>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [over, setOver] = useState(false);
@@ -78,7 +78,7 @@ export function UploadPictures({ onUploaded, multiple = true, alt = "" }: { onUp
     for (const { file, key } of queued) {
       patch(key, { state: "working", note: "Making it smaller…" });
       try {
-        const up = await uploadSitePicture(file, alt);
+        const up = await uploadSitePicture(file, alt, folder);
         added.push(up.image);
         patch(key, { state: "done", note: savingLabel(up.saving) });
       } catch (e) {
@@ -135,7 +135,7 @@ export function UploadPictures({ onUploaded, multiple = true, alt = "" }: { onUp
 }
 
 /** The library page's Upload button: a dialog that uploads, then shows the new pictures in the list. */
-export function MediaUploadButton() {
+export function MediaUploadButton({ folder = null, folderName }: { folder?: number | null; folderName?: string }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [round, setRound] = useState(0);
@@ -154,9 +154,11 @@ export function MediaUploadButton() {
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Upload pictures</DialogTitle>
-            <DialogDescription>Each picture is made smaller in your browser before it is sent. Its width and height stay the same.</DialogDescription>
+            <DialogDescription>
+              {folderName ? `Into the folder ${folderName}. ` : ""}Each picture is made smaller in your browser before it is sent. Its width and height stay the same.
+            </DialogDescription>
           </DialogHeader>
-          <UploadPictures key={round} onUploaded={(imgs) => (toast.success(imgs.length === 1 ? "Picture uploaded" : `${imgs.length} pictures uploaded`), router.refresh())} />
+          <UploadPictures key={round} folder={folder} onUploaded={(imgs) => (toast.success(imgs.length === 1 ? "Picture uploaded" : `${imgs.length} pictures uploaded`), router.refresh())} />
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>
               Close
@@ -210,6 +212,7 @@ export function MediaBrowser({ rows, layout }: { rows: MediaRow[]; layout: "grid
           <Button size="sm" variant="ghost" onClick={() => setSelected([])}>
             Clear
           </Button>
+          <MoveToFolder ids={selected} onMoved={() => (setSelected([]), router.refresh())} />
           <Button size="sm" variant="destructive" pending={pending} disabled={usedChosen > 0} title={usedChosen ? "Only pictures no page uses can be deleted" : undefined} onClick={() => remove(selected)}>
             <Trash2 /> Delete
           </Button>
@@ -342,14 +345,243 @@ function MediaDetails({ row, pending, onDelete, onSaved }: { row: MediaRow; pend
   );
 }
 
+// ---------- folders ----------
+
+/** Name a folder: a new one, or a new name for one. Opens fresh every time. */
+function FolderNameDialog({ open, onOpenChange, title, initial, onSave }: { open: boolean; onOpenChange: (v: boolean) => void; title: string; initial: string; onSave: (name: string) => Promise<boolean> }) {
+  const [name, setName] = useState(initial);
+  const [wasOpen, setWasOpen] = useState(false);
+  const [pending, start] = useTransition();
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setName(initial);
+  }
+  const save = () => start(async () => void ((await onSave(name)) && onOpenChange(false)));
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+        </DialogHeader>
+        <form
+          className="grid gap-1.5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save();
+          }}
+        >
+          <Label htmlFor="folder-name">Folder name</Label>
+          <Input id="folder-name" autoFocus value={name} maxLength={60} onChange={(e) => setName(e.target.value)} placeholder="Christmas banners" />
+        </form>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button pending={pending} disabled={!name.trim()} onClick={save}>
+            Save
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** "Library › Campaigns › Christmas" with each step a link (or a button in the picker). */
+function FolderTrail({ trail, open }: { trail: { id: number; name: string }[]; open: (id: number | null) => React.ReactNode }) {
+  const steps = [{ id: null as number | null, name: "Library" }, ...trail];
+  return (
+    <nav aria-label="Folder" className="flex min-w-0 flex-wrap items-center gap-0.5 text-sm">
+      {steps.map((s, i) => (
+        <span key={s.id ?? 0} className="flex items-center gap-0.5">
+          {i > 0 && <ChevronRight className="size-3.5 text-muted-foreground" />}
+          {i === steps.length - 1 ? <span className="font-medium">{s.name}</span> : open(s.id)}
+        </span>
+      ))}
+    </nav>
+  );
+}
+
+/** A folder as a tile: name and what is in it. */
+function FolderTile({ f }: { f: MediaFolder }) {
+  return (
+    <>
+      <Folder className="size-5 shrink-0 fill-amber-200/60 text-amber-600" />
+      <span className="grid min-w-0">
+        <span className="truncate text-sm font-medium">{f.name}</span>
+        <span className="text-[11px] text-muted-foreground tabular-nums">
+          {f.pictures} picture{f.pictures === 1 ? "" : "s"}
+          {f.folders ? ` · ${f.folders} folder${f.folders === 1 ? "" : "s"}` : ""}
+        </span>
+      </span>
+    </>
+  );
+}
+
+/**
+ * Admin › Media library's folder row: where you are, the folders here, and New folder / Rename / Delete. Folders hold
+ * pictures and more folders (Campaigns › Christmas & New Year…).
+ */
+export function MediaFolders({ folder, trail, folders, base }: { folder: number | null; trail: { id: number; name: string }[]; folders: MediaFolder[]; base: string }) {
+  const router = useRouter();
+  // the page's other settings (grid or list, the view) stay as they are
+  const href = (id: number | null) => (id ? `${base}${base.includes("?") ? "&" : "?"}folder=${id}` : base);
+  const [dialog, setDialog] = useState<"new" | "rename" | null>(null);
+  const [pending, start] = useTransition();
+  const here = trail.at(-1);
+  const make = async (name: string) => {
+    const res = await createFolderAction(name, folder);
+    if (res.error !== undefined) return (toast.error(res.error), false);
+    toast.success("Folder made");
+    router.refresh();
+    return true;
+  };
+  const rename = async (name: string) => {
+    if (!folder) return false;
+    const res = await renameFolderAction(folder, name);
+    if (res.error !== undefined) return (toast.error(res.error), false);
+    router.refresh();
+    return true;
+  };
+  const remove = () =>
+    start(async () => {
+      if (!folder) return;
+      const res = await deleteFolderAction(folder);
+      if (res.error !== undefined) return void toast.error(res.error);
+      toast.success("Folder deleted");
+      router.replace(href(trail.at(-2)?.id ?? null));
+    });
+  return (
+    <div className="grid gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <FolderTrail
+          trail={trail}
+          open={(id) => (
+            <Link href={href(id)} className="text-muted-foreground hover:text-foreground hover:underline">
+              {id === null ? "Library" : trail.find((t) => t.id === id)?.name}
+            </Link>
+          )}
+        />
+        <span className="flex-1" />
+        {here && (
+          <>
+            <Button size="sm" variant="ghost" onClick={() => setDialog("rename")}>
+              <Pencil /> Rename
+            </Button>
+            <Button size="sm" variant="ghost" className="text-destructive" pending={pending} onClick={remove} title="Only an empty folder can be deleted">
+              <Trash2 /> Delete folder
+            </Button>
+          </>
+        )}
+        <Button size="sm" variant="outline" onClick={() => setDialog("new")}>
+          <FolderPlus /> New folder
+        </Button>
+      </div>
+      {folders.length > 0 && (
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2">
+          {folders.map((f) => (
+            <li key={f.id}>
+              <Link href={href(f.id)} className="flex items-center gap-2.5 rounded-lg border bg-card px-3 py-2 hover:border-foreground/30">
+                <FolderTile f={f} />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      <FolderNameDialog open={dialog === "new"} onOpenChange={(v) => setDialog(v ? "new" : null)} title={here ? `New folder in ${here.name}` : "New folder"} initial="" onSave={make} />
+      <FolderNameDialog open={dialog === "rename"} onOpenChange={(v) => setDialog(v ? "rename" : null)} title="Rename folder" initial={here?.name ?? ""} onSave={rename} />
+    </div>
+  );
+}
+
+/** "Move to…": file the selected pictures in another folder. */
+function MoveToFolder({ ids, onMoved }: { ids: number[]; onMoved: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [list, setList] = useState<{ id: number; path: string }[] | null>(null);
+  const [to, setTo] = useState("top");
+  const [pending, start] = useTransition();
+  const show = () => {
+    setOpen(true);
+    setTo("top");
+    start(async () => {
+      const res = await allFoldersAction();
+      if (res.error !== undefined) return void toast.error(res.error);
+      setList(res.value);
+    });
+  };
+  const move = () =>
+    start(async () => {
+      const res = await moveMediaAction(ids, to === "top" ? null : Number(to));
+      if (res.error !== undefined) return void toast.error(res.error);
+      toast.success(res.value === 1 ? "Picture moved" : `${res.value} pictures moved`);
+      setOpen(false);
+      onMoved();
+    });
+  return (
+    <>
+      <Button size="sm" variant="outline" onClick={show}>
+        <FolderInput /> Move to…
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Move {ids.length === 1 ? "the picture" : `${ids.length} pictures`}</DialogTitle>
+            <DialogDescription>Pages that use them keep showing them: only the folder changes.</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-1.5">
+            <Label htmlFor="move-to">Folder</Label>
+            <select id="move-to" value={to} onChange={(e) => setTo(e.target.value)} className="h-9 rounded-md border bg-transparent px-2 text-sm">
+              <option value="top">Library (no folder)</option>
+              {(list ?? []).map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.path}
+                </option>
+              ))}
+            </select>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            <Button pending={pending} disabled={!list} onClick={move}>
+              Move
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
 // ---------- picker ----------
 
-/** "Choose from library": search the site's pictures and pick one (or several). Opens fresh every time. */
-export function MediaPicker({ open, onOpenChange, multiple = false, onPick }: { open: boolean; onOpenChange: (v: boolean) => void; multiple?: boolean; onPick: (images: SiteImage[]) => void }) {
+/**
+ * "Choose from library": browse folders, search, upload into the open folder, and pick one picture (or several). Opens
+ * fresh every time, in `folder` when given (a campaign opens its own folder).
+ */
+export function MediaPicker({
+  open,
+  onOpenChange,
+  multiple = false,
+  onPick,
+  folder: startFolder = null,
+  alt = "",
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  multiple?: boolean;
+  onPick: (images: SiteImage[]) => void;
+  folder?: number | null;
+  /** The description new uploads start with. */
+  alt?: string;
+}) {
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
-  const [data, setData] = useState<{ rows: MediaRow[]; total: number } | null>(null);
+  const [folder, setFolder] = useState<number | null>(startFolder);
+  const [data, setData] = useState<PickPage | null>(null);
   const [picked, setPicked] = useState<MediaRow[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [round, setRound] = useState(0);
+  const [justUploaded, setJustUploaded] = useState<number[]>([]);
   const [loading, start] = useTransition();
   const [wasOpen, setWasOpen] = useState(false);
   if (open !== wasOpen) {
@@ -357,8 +589,11 @@ export function MediaPicker({ open, onOpenChange, multiple = false, onPick }: { 
     if (open) {
       setQ("");
       setPage(1);
+      setFolder(startFolder);
       setPicked([]);
       setData(null);
+      setUploading(false);
+      setJustUploaded([]);
     }
   }
   useEffect(() => {
@@ -366,67 +601,128 @@ export function MediaPicker({ open, onOpenChange, multiple = false, onPick }: { 
     const t = setTimeout(
       () =>
         start(async () => {
-          const res = await pickMediaAction({ q: q.trim() || undefined, page });
+          const res = await pickMediaAction({ q: q.trim() || undefined, page, folder });
           if (res.error !== undefined) return void toast.error(res.error);
           setData(res.value);
         }),
       q ? 300 : 0,
     );
     return () => clearTimeout(t);
-  }, [open, q, page]);
+  }, [open, q, page, folder, round]);
 
+  // pictures just uploaded here are picked for you once the list shows them
+  const [seenRound, setSeenRound] = useState(0);
+  if (data && justUploaded.length && seenRound !== round) {
+    setSeenRound(round);
+    const fresh = data.rows.filter((r) => justUploaded.includes(r.id));
+    if (fresh.length) setPicked(multiple ? fresh : fresh.slice(0, 1));
+  }
+
+  const go = (id: number | null) => {
+    setFolder(id);
+    setPage(1);
+    setQ("");
+  };
   const pages = data ? Math.max(1, Math.ceil(data.total / 24)) : 1;
   const toggle = (r: MediaRow) => setPicked((p) => (p.some((x) => x.id === r.id) ? p.filter((x) => x.id !== r.id) : multiple ? [...p, r] : [r]));
   const finish = (rows: MediaRow[]) => {
     onPick(rows.map((r) => ({ fileId: r.id, alt: r.alt })));
     onOpenChange(false);
   };
+  const here = data?.trail.at(-1);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>Choose from the library</DialogTitle>
-          <DialogDescription>Pictures already uploaded for the site, newest first.</DialogDescription>
+          <DialogDescription>Pictures already uploaded for the site, newest first. Upload new ones into the folder you are in.</DialogDescription>
         </DialogHeader>
-        <Input
-          type="search"
-          value={q}
-          onChange={(e) => {
-            setQ(e.target.value);
-            setPage(1);
-          }}
-          placeholder="Search name, description or id"
-          aria-label="Search pictures"
-        />
-        <div className="max-h-[55vh] min-h-48 overflow-y-auto">
+        <div className="flex flex-wrap items-center gap-2">
+          <Input
+            type="search"
+            value={q}
+            className="h-8 max-w-64"
+            onChange={(e) => {
+              setQ(e.target.value);
+              setPage(1);
+            }}
+            placeholder="Search every folder"
+            aria-label="Search pictures"
+          />
+          <span className="flex-1" />
+          <Button size="sm" variant={uploading ? "secondary" : "outline"} onClick={() => setUploading((u) => !u)}>
+            <Upload /> Upload{here ? ` to ${here.name}` : ""}
+          </Button>
+        </div>
+        {uploading && (
+          <UploadPictures
+            key={`${folder}-${round}`}
+            multiple={multiple}
+            alt={alt}
+            folder={folder}
+            onUploaded={(imgs) => {
+              setJustUploaded(imgs.map((i) => i.fileId));
+              setUploading(false);
+              setQ("");
+              setPage(1);
+              setRound((r) => r + 1);
+            }}
+          />
+        )}
+        {!q && data && (
+          <FolderTrail
+            trail={data.trail}
+            open={(id) => (
+              <button type="button" className="text-muted-foreground hover:text-foreground hover:underline" onClick={() => go(id)}>
+                {id === null ? "Library" : data.trail.find((t) => t.id === id)?.name}
+              </button>
+            )}
+          />
+        )}
+        <div className="max-h-[50vh] min-h-48 overflow-y-auto">
           {!data ? (
             <div className="grid place-items-center py-12 text-muted-foreground">
               <LoaderCircle className="size-5 animate-spin" />
             </div>
-          ) : data.rows.length ? (
-            <ul className={`grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-2 ${loading ? "opacity-60" : ""}`}>
-              {data.rows.map((r) => {
-                const on = picked.some((x) => x.id === r.id);
-                return (
-                  <li key={r.id}>
-                    <button
-                      type="button"
-                      onClick={() => toggle(r)}
-                      onDoubleClick={() => !multiple && finish([r])}
-                      className={`grid w-full gap-1 overflow-hidden rounded-lg border bg-card text-left ${on ? "ring-2 ring-primary" : "hover:border-foreground/30"}`}
-                    >
-                      <Thumb id={r.id} alt={r.alt} className="aspect-square w-full" />
-                      <span className="truncate px-1.5 pb-1 text-[11px]" title={r.name}>
-                        {r.name}
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
           ) : (
-            <p className="py-12 text-center text-sm text-muted-foreground">No pictures match.</p>
+            <div className={`grid gap-2 ${loading ? "opacity-60" : ""}`}>
+              {data.folders.length > 0 && (
+                <ul className="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-2">
+                  {data.folders.map((f) => (
+                    <li key={f.id}>
+                      <button type="button" onClick={() => go(f.id)} className="flex w-full items-center gap-2.5 rounded-lg border bg-card px-3 py-2 text-left hover:border-foreground/30">
+                        <FolderTile f={f} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {data.rows.length ? (
+                <ul className="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-2">
+                  {data.rows.map((r) => {
+                    const on = picked.some((x) => x.id === r.id);
+                    return (
+                      <li key={r.id}>
+                        <button
+                          type="button"
+                          onClick={() => toggle(r)}
+                          onDoubleClick={() => !multiple && finish([r])}
+                          className={`grid w-full gap-1 overflow-hidden rounded-lg border bg-card text-left ${on ? "ring-2 ring-primary" : "hover:border-foreground/30"}`}
+                        >
+                          <Thumb id={r.id} alt={r.alt} className="aspect-square w-full" />
+                          <span className="truncate px-1.5 pb-1 text-[11px]" title={r.name}>
+                            {r.name}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <p className="py-10 text-center text-sm text-muted-foreground">{q ? "No pictures match." : "No pictures in this folder yet. Upload some, or open another folder."}</p>
+              )}
+            </div>
           )}
         </div>
         <DialogFooter className="items-center gap-2 sm:justify-between">

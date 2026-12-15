@@ -11,13 +11,13 @@ import { audit } from "@/lib/audit";
  */
 
 /** Fields whose changes make up a product's price history. */
-export const PRICE_FIELDS = ["list_price", "sale_price", "sale_ends_at", "price_locked"] as const;
+export const PRICE_FIELDS = ["list_price", "sale_price", "sale_starts_at", "sale_ends_at", "price_locked"] as const;
 export type PriceField = (typeof PRICE_FIELDS)[number];
 
 export interface CatalogChange {
   productId: number;
   variantId?: number | null;
-  /** list_price, sale_price, sale_ends_at, price_locked, seo_title, meta_description, h1, description, tags... */
+  /** list_price, sale_price, sale_starts_at, sale_ends_at, price_locked, seo_title, meta_description, h1, description, tags... */
   field: string;
   old: unknown;
   value: unknown;

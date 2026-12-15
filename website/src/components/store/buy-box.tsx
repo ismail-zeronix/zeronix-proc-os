@@ -1,6 +1,8 @@
 "use client";
 
-import { Globe2, MessageCircle, ReceiptText, ShieldCheck, ShoppingCart, Truck } from "lucide-react";
+import { Globe2, Lock, MessageCircle, ShieldCheck, ShoppingCart, Truck } from "lucide-react";
+import type { CardBadge } from "@/lib/badges";
+import { savingPercent } from "@/lib/badges";
 import { SafeImage as Image } from "@/components/brand/safe-image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -17,11 +19,14 @@ import { PaymentBadges } from "./payment-badges";
 import { QtyStepper } from "./cart-view";
 import { aed, priceText } from "./fields";
 
-/** The trust row; `own` = a Zeronix-built PC, which carries our warranty rather than the maker's. */
-const trust = (own: boolean, intl: boolean) => [
+/**
+ * The trust row: delivery, and the warranty only when the product states its own (owner 2026-12-15: some products are
+ * international versions, so the page never promises a UAE warranty or a tax invoice in general).
+ */
+const trust = (warranty: string, intl: boolean) => [
   intl ? { icon: Globe2, text: "International shipping" } : { icon: Truck, text: "Delivery across the UAE" },
-  { icon: ShieldCheck, text: own ? "1-year Zeronix warranty" : "Official UAE warranty" },
-  { icon: ReceiptText, text: "VAT tax invoice" },
+  ...(warranty ? [{ icon: ShieldCheck, text: warranty }] : []),
+  { icon: Lock, text: "Secure checkout" },
 ];
 
 /**
@@ -41,6 +46,8 @@ export function BuyBox({
   whatsapp = "",
   was = null,
   saleEnds = null,
+  warranty = "",
+  badges = [],
 }: {
   item: Omit<CartItem, "qty">;
   quoteHref: string;
@@ -51,6 +58,10 @@ export function BuyBox({
   was?: string | null;
   /** ISO time the sale ends, when it has an end. */
   saleEnds?: string | null;
+  /** The product's own warranty line ("1 year international"); "" shows none. */
+  warranty?: string;
+  /** "15% OFF", Hot...: shown above the price. */
+  badges?: CardBadge[];
 }) {
   const router = useRouter();
   const store = useStoreInfo();
@@ -91,16 +102,25 @@ export function BuyBox({
     <>
       <div ref={box} className="grid gap-3 rounded-card border border-line/70 bg-panel p-3.5 sm:gap-4 sm:p-5">
         <div>
+          {badges.length > 0 && (
+            <ul className="mb-2 flex flex-wrap gap-1.5" aria-label="Offers">
+              {badges.map((b) => (
+                <li key={b.label} className={cn("rounded-md px-2 py-0.5 text-xs font-bold tracking-wide uppercase", b.className)}>
+                  {b.label}
+                </li>
+              ))}
+            </ul>
+          )}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="font-heading text-xl font-semibold tracking-tight text-ink tabular-nums sm:text-3xl">
+            <p className={cn("font-heading text-xl font-semibold tracking-tight tabular-nums sm:text-3xl", was && Number(was) > price ? "text-red-700" : "text-ink")}>
               {priceText(item.price)}
               {was && Number(was) > price && <s className="ml-2 align-middle text-sm font-medium text-muted-ink sm:text-base">{priceText(was)}</s>}
             </p>
             {stock && <StockLabel value={stock} className="rounded-full bg-surface-soft px-2.5 py-1 text-xs" />}
           </div>
           {was && Number(was) > price && (
-            <p className="text-xs font-semibold text-ink">
-              Save {aed(Number(was) - price)}
+            <p className="text-xs font-semibold text-red-700 sm:text-sm">
+              You save {aed(Number(was) - price)} ({savingPercent(item.price, was)}%)
               {saleEnds && <> · offer ends {new Date(saleEnds).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Dubai" })}</>}
             </p>
           )}
@@ -114,7 +134,7 @@ export function BuyBox({
             </p>
           ) : (
             <p className="text-xs text-muted-ink">
-              Incl. 5% VAT ({aed(price - price / 1.05)}) · tax invoice with every order
+              Incl. 5% VAT ({aed(price - price / 1.05)})
             </p>
           )}
         </div>
@@ -128,7 +148,7 @@ export function BuyBox({
           </button>
         </div>
         <ul className="grid grid-cols-3 gap-2 border-t border-line/70 pt-3 sm:pt-4">
-          {trust(own, intl).map((t) => (
+          {trust(warranty, intl).map((t) => (
             <li key={t.text} className="flex flex-col items-center gap-1.5 text-center text-[0.6875rem] leading-tight text-muted-ink sm:flex-row sm:text-left sm:text-xs">
               <t.icon className="size-4 shrink-0 text-brand-700" strokeWidth={1.75} />
               {t.text}

@@ -2,6 +2,7 @@ import "server-only";
 import { lookup } from "node:dns/promises";
 import { and, asc, desc, eq, ilike, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { siteDb, siteSchema } from "@/db/site";
+import type { SiteProductBadge } from "@/db/site-schema";
 import { db, schema } from "@/db";
 import { recordCatalogChanges } from "./catalog-audit";
 import { siteFiles } from "./media";
@@ -26,14 +27,14 @@ export async function saveSiteImage(file: File, alt: string, userId: number): Pr
 }
 
 /** Same as saveSiteImage for bytes already in hand (a picture downloaded from a link). The stored name is always new. */
-export async function saveSiteImageData(data: Buffer, mime: string, name: string, alt: string, userId: number | null, source = ""): Promise<SiteImage> {
+export async function saveSiteImageData(data: Buffer, mime: string, name: string, alt: string, userId: number | null, source = "", folderId: number | null = null): Promise<SiteImage> {
   const ext = IMAGE_TYPES[mime];
   if (!ext) throw new Error("Use a JPG, PNG, WebP or AVIF picture");
   if (data.length > MAX_IMAGE_BYTES) throw new Error("Pictures can be up to 8 MB");
   const storedName = await siteFiles.save(data, ext);
   const [row] = await siteDb
     .insert(siteSchema.siteMedia)
-    .values({ name: name.slice(0, 200), storedName, mime, size: data.length, alt: alt.slice(0, 300), source: source.slice(0, 200), uploadedBy: userId })
+    .values({ name: name.slice(0, 200), storedName, mime, size: data.length, alt: alt.slice(0, 300), source: source.slice(0, 200), uploadedBy: userId, folderId })
     .returning({ id: siteSchema.siteMedia.id });
   return { fileId: row.id, alt: alt.slice(0, 300) };
 }
@@ -272,6 +273,8 @@ export interface ProductInput {
   availability?: Availability;
   /** A sale (AED with VAT, below the list price); null ends it. Optional like the price. */
   salePrice?: string | null;
+  /** The sale's first day, YYYY-MM-DD in Dubai (it starts at 00:00); null = at once. */
+  saleStartsOn?: string | null;
   /** The sale's last day, YYYY-MM-DD in Dubai (it ends at 23:59); null = until removed. */
   saleEndsOn?: string | null;
   /** Keeps automatic repricing (Import listing, the Claude connector) off this price. */
@@ -281,6 +284,8 @@ export interface ProductInput {
   tags?: string[];
   /** "Related products" picked by hand, in order. */
   relatedIds?: number[];
+  /** Up to 2 badges from Website › Settings › Badges, each with an optional end (ISO). */
+  badges?: SiteProductBadge[];
 }
 
 /** What the Products list is showing: a search, a status and a category (0 = products without one). */
@@ -318,6 +323,10 @@ export async function listProducts(opts: ProductFilter & { page?: number; pageSi
       images: sql<number>`jsonb_array_length(${siteSchema.siteProducts.images})`,
       priceMode: siteSchema.siteProducts.priceMode,
       listPrice: siteSchema.siteProducts.listPrice,
+      salePrice: siteSchema.siteProducts.salePrice,
+      saleStartsAt: siteSchema.siteProducts.saleStartsAt,
+      saleEndsAt: siteSchema.siteProducts.saleEndsAt,
+      badges: siteSchema.siteProducts.badges,
       pictureStatus: sql<"queued" | "fetching" | "done" | "failed" | null>`(select q.status from site_picture_queue q where q.product_id = ${siteSchema.siteProducts.id})`,
       pictureError: sql<string | null>`(select q.error from site_picture_queue q where q.product_id = ${siteSchema.siteProducts.id})`,
       specs: sql<number>`(select count(*)::int from jsonb_object_keys(${siteSchema.siteProducts.specs}))`,
@@ -401,10 +410,11 @@ export async function getProduct(id: number) {
 }
 
 export async function saveProduct(input: ProductInput, userId: number, id?: number): Promise<number> {
-  const { links, specsChecked, saleEndsOn, ...rest } = input;
+  const { links, specsChecked, saleStartsOn, saleEndsOn, ...rest } = input;
   const P = siteSchema.siteProducts;
   const values = {
     ...rest,
+    ...(saleStartsOn !== undefined ? { saleStartsAt: saleStartsOn ? new Date(`${saleStartsOn}T00:00:00+04:00`) : null } : {}),
     ...(saleEndsOn !== undefined ? { saleEndsAt: saleEndsOn ? new Date(`${saleEndsOn}T23:59:59+04:00`) : null } : {}),
     // when and by whom a lock was set; kept while it stays locked, cleared on unlock
     ...(input.priceLocked !== undefined
@@ -429,21 +439,21 @@ export async function saveProduct(input: ProductInput, userId: number, id?: numb
   });
 }
 
-/** Published products whose sale ended in (from, to]: the worker refreshes the site when there are any. */
+/** Published products whose sale started or ended in (from, to]: the worker refreshes the site when there are any. */
 export async function salesEndedBetween(from: Date, to: Date): Promise<number> {
   const P = siteSchema.siteProducts;
   const [{ n }] = await siteDb
     .select({ n: sql<number>`count(*)::int` })
     .from(P)
-    .where(and(eq(P.status, "published"), isNotNull(P.salePrice), sql`${P.saleEndsAt} > ${from.toISOString()}::timestamptz and ${P.saleEndsAt} <= ${to.toISOString()}::timestamptz`));
+    .where(and(eq(P.status, "published"), isNotNull(P.salePrice), sql`((${P.saleEndsAt} > ${from.toISOString()}::timestamptz and ${P.saleEndsAt} <= ${to.toISOString()}::timestamptz) or (${P.saleStartsAt} > ${from.toISOString()}::timestamptz and ${P.saleStartsAt} <= ${to.toISOString()}::timestamptz))`));
   return n;
 }
 
 /** The price fields of a product, to see what an editor save changed (catalog-audit.ts). */
 export async function priceFields(id: number) {
   const P = siteSchema.siteProducts;
-  const [r] = await siteDb.select({ listPrice: P.listPrice, salePrice: P.salePrice, saleEndsAt: P.saleEndsAt, priceLocked: P.priceLocked }).from(P).where(eq(P.id, id));
-  return r ? { list_price: r.listPrice, sale_price: r.salePrice, sale_ends_at: r.saleEndsAt?.toISOString() ?? null, price_locked: r.priceLocked } : null;
+  const [r] = await siteDb.select({ listPrice: P.listPrice, salePrice: P.salePrice, saleStartsAt: P.saleStartsAt, saleEndsAt: P.saleEndsAt, priceLocked: P.priceLocked }).from(P).where(eq(P.id, id));
+  return r ? { list_price: r.listPrice, sale_price: r.salePrice, sale_starts_at: r.saleStartsAt?.toISOString() ?? null, sale_ends_at: r.saleEndsAt?.toISOString() ?? null, price_locked: r.priceLocked } : null;
 }
 
 /** Product ids for part numbers, in the order given; unknown part numbers come back in `missing`. */

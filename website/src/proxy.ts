@@ -35,6 +35,17 @@ export async function proxy(req: NextRequest) {
     return NextResponse.rewrite(to);
   }
 
+  // the portal editor's live preview of a draft (signed ?preview= token, checked by the portal): not in the list of
+  // known pages yet, shown inside the portal's frame, never indexed or cached
+  if ((pathname.startsWith("/collections/") || pathname.startsWith("/offers/")) && req.nextUrl.searchParams.has("preview")) {
+    const res = NextResponse.next();
+    const portal = process.env.PORTAL_PUBLIC_URL?.replace(/\/+$/, "");
+    res.headers.set("Content-Security-Policy", `frame-ancestors 'self'${portal ? ` ${portal}` : ""}`);
+    res.headers.set("X-Robots-Tag", "noindex, nofollow");
+    res.headers.set("Cache-Control", "private, no-store");
+    return res;
+  }
+
   // a product, post or other page that does not exist answers a real 404, and one asked for under the wrong category
   // or section a real 308 (lib/known-pages.ts: a streamed page can no longer change its "200 OK" once it finds out)
   if (req.method === "GET" || req.method === "HEAD") {

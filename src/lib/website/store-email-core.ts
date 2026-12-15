@@ -33,6 +33,8 @@ export interface EmailParts {
   /** A big code (sign-in). */
   code?: string;
   items?: EmailItem[];
+  /** Product cards with a picture (the review request). `image` is a full https address. */
+  products?: { name: string; image: string | null; href: string }[];
   totals?: { label: string; value: string; strong?: boolean }[];
   /** Label / value rows (delivery, payment, tracking). */
   facts?: { label: string; value: string }[];
@@ -62,6 +64,14 @@ export function renderStoreEmail(p: EmailParts, siteUrl: string): { html: string
         .map(
           (i) =>
             `<tr>${td(`padding:12px 0;border-bottom:1px solid ${C.line};font:14px/1.45 ${FONT};color:${C.ink}`, `${esc(i.name)}${i.detail ? `<br><span style="font-size:12px;color:${C.muted}">${esc(i.detail)}</span>` : ""}`)}${td(`padding:12px 0 12px 12px;border-bottom:1px solid ${C.line};font:600 14px/1.45 ${FONT};color:${C.ink};text-align:right;white-space:nowrap;vertical-align:top`, esc(i.amount))}</tr>`,
+        )
+        .join("")}</table>`
+    : "";
+  const products = p.products?.length
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 18px;border-top:1px solid ${C.line}">${p.products
+        .map(
+          (x) =>
+            `<tr>${td(`padding:12px 12px 12px 0;border-bottom:1px solid ${C.line};width:72px;vertical-align:middle`, x.image ? `<img src="${esc(x.image)}" width="64" height="64" alt="" style="display:block;border:1px solid ${C.line};border-radius:8px;object-fit:contain;background:#ffffff">` : "")}${td(`padding:12px 0;border-bottom:1px solid ${C.line};font:14px/1.45 ${FONT};color:${C.ink};vertical-align:middle`, `${esc(x.name)}<br><a href="${esc(x.href)}" style="display:inline-block;margin-top:6px;font:600 13px/1 ${FONT};color:${C.button};text-decoration:none">&#9733; Write a review &rarr;</a>`)}</tr>`,
         )
         .join("")}</table>`
     : "";
@@ -99,7 +109,7 @@ export function renderStoreEmail(p: EmailParts, siteUrl: string): { html: string
 </td></tr>
 <tr><td style="background:#ffffff;border-radius:0 0 12px 12px;padding:28px 24px 12px">
   <h1 style="margin:0 0 14px;font:700 21px/1.3 ${FONT};color:${C.ink}">${esc(p.title)}</h1>
-  ${p.paragraphs.map(para).join("")}${code}${items}${totals}${facts}${note}${button}
+  ${p.paragraphs.map(para).join("")}${code}${items}${products}${totals}${facts}${note}${button}
   ${p.closing ? `<p style="margin:0 0 18px;font:14px/1.6 ${FONT};color:${C.muted}">${lines(p.closing)}</p>` : ""}
   ${p.unsubscribe ? `<p style="margin:0 0 18px;font:12px/1.6 ${FONT};color:${C.muted}"><a href="${esc(p.unsubscribe.href)}" style="color:${C.muted};text-decoration:underline">${esc(p.unsubscribe.label)}</a></p>` : ""}
 </td></tr>
@@ -115,6 +125,7 @@ export function renderStoreEmail(p: EmailParts, siteUrl: string): { html: string
     ...p.paragraphs.flatMap((t) => [t, ""]),
     ...(p.code ? [p.code, ""] : []),
     ...(p.items?.length ? [...p.items.map((i) => `${i.name}${i.detail ? ` (${i.detail})` : ""}: ${i.amount}`), ""] : []),
+    ...(p.products?.length ? [...p.products.map((x) => `${x.name}: ${x.href}`), ""] : []),
     ...(p.totals?.length ? [...p.totals.map((t) => `${t.label}: ${t.value}`), ""] : []),
     ...(p.facts?.length ? [...p.facts.map((f) => `${f.label}: ${f.value}`), ""] : []),
     ...(p.note ? [p.note.title, p.note.body, ""] : []),
@@ -271,6 +282,32 @@ export function staffOrderEmail(o: MailOrder, siteUrl: string) {
   };
 }
 
+/**
+ * The review request, a few days after delivery: each product with its picture and a link to the review form. Asked of
+ * every buyer, whatever happened, with no reward (Google: reviews are honestly asked for and never filtered by mood).
+ */
+export function reviewRequestEmail(o: { number: string; name: string }, products: { name: string; image: string | null }[], link: string, siteUrl: string) {
+  const first = o.name.trim().split(/\s+/)[0] || "there";
+  return {
+    subject: `How are your products from order ${o.number}?`,
+    ...renderStoreEmail(
+      {
+        preheader: "Rate what you bought and help other buyers choose. It takes a minute.",
+        title: "How is everything working?",
+        paragraphs: [
+          `Hello ${first},`,
+          `Your order ${o.number} was delivered a few days ago. Would you rate the products you bought? Other buyers read these reviews before they choose, and we read every one.`,
+          "You can add up to 5 photos of the product. Good or bad, we publish honest reviews from buyers; we only hold back spam, offensive words and personal details.",
+        ],
+        products: products.map((x) => ({ ...x, href: link })),
+        button: { label: "Review your order", href: link },
+        closing: "You are receiving this because you bought from zeronixtech.com. Something wrong with your order? Reply to this email and we will help.",
+      },
+      siteUrl,
+    ),
+  };
+}
+
 export type MailStatus = "confirmed" | "paid" | "shipped" | "delivered" | "cancelled";
 export const MAIL_STATUSES: readonly string[] = ["confirmed", "paid", "shipped", "delivered", "cancelled"];
 
@@ -293,7 +330,7 @@ export function orderStatusEmail(o: MailOrder, status: MailStatus, store: { bank
     delivered: {
       subject: `Order ${o.number} has been delivered`,
       title: "Your order has been delivered",
-      text: `Your order ${o.number} has been delivered. Thank you for buying from Zeronix Tech. Your products carry the manufacturer's UAE warranty; reply to this email if you need help with setup or support.`,
+      text: `Your order ${o.number} has been delivered. Thank you for buying from Zeronix Tech. Your products carry the warranty shown on their page; reply to this email if you need help with setup or support.`,
     },
     cancelled: {
       subject: `Order ${o.number} has been cancelled`,

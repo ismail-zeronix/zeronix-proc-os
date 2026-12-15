@@ -1,5 +1,6 @@
 "use server";
 
+import { cleanProductBadges } from "@/lib/website/badges";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { assertApp } from "@/lib/auth/session";
@@ -177,12 +178,14 @@ const productSchema = z
   })
   .extend({
     salePrice: money("sale price"),
+    saleStartsOn: z.union([z.literal(""), z.iso.date()]).nullable().optional().transform((v) => (v === undefined ? undefined : v || null)),
     saleEndsOn: z.union([z.literal(""), z.iso.date()]).nullable().optional().transform((v) => (v === undefined ? undefined : v || null)),
     priceLocked: z.boolean().optional(),
     priceLockedReason: text(200).optional(),
     gtin: z.union([z.literal(""), z.string().trim().regex(/^(\d{8}|\d{12}|\d{13}|\d{14})$/, "A GTIN (EAN/UPC barcode) has 8, 12, 13 or 14 digits")]).optional(),
     tags: z.array(text(40)).max(30).optional().transform((a) => (a ? [...new Set(a.filter(Boolean))] : a)),
     relatedMpns: z.array(text(80)).max(12).optional(),
+    badges: z.array(z.object({ id: z.number().int().positive(), until: z.iso.datetime({ offset: true }).nullable() })).max(2, "Two badges at most").optional(),
   })
   .refine((p) => p.status !== "published" || p.categoryId, { message: "Pick a category before publishing" })
   .refine((p) => !p.salePrice || (p.listPrice && Number(p.salePrice) < Number(p.listPrice)), { message: "The sale price must be below the price" })
@@ -199,7 +202,9 @@ export async function saveProductAction(input: ProductInput & { relatedMpns?: st
       relatedIds = r.ids.filter((x) => x !== id);
     }
     const before = id ? await priceFields(id) : null;
-    const saved = await saveProduct({ ...parsed, relatedIds }, me.id, id).catch(uniqueSlug);
+    // only badges still in the list, one of each, two at most
+    const badges = parsed.badges ? await cleanProductBadges(parsed.badges) : undefined;
+    const saved = await saveProduct({ ...parsed, relatedIds, badges }, me.id, id).catch(uniqueSlug);
     // price fields changed here go in the price history too (the Claude connector's website_price_history and rollback)
     const after = await priceFields(saved);
     if (after) {
