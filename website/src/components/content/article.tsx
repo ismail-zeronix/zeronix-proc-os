@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Action, SectionHeading, Tag } from "@/components/brand/action";
 import { Photo } from "@/components/brand/photo";
 import { ImagePlaceholder, SafeImage } from "@/components/brand/safe-image";
+import { CollectionCard } from "@/components/catalog/collection-card";
 import { CompareTable } from "@/components/catalog/compare-table";
 import { Breadcrumbs, CtaStrip, Faq, JsonLd, ProductTile, quoteLink, type Crumb } from "@/components/catalog/page-parts";
 import type { SiteBrand, SitePostPage } from "@/lib/contract";
@@ -262,6 +263,10 @@ export function Article({ post, brand, crumbs, products, shop = [], trending = [
               ) : b.kind === "compare" && post.picks.length >= 2 ? (
                 <div key={i} className="not-prose my-10">
                   <CompareTable products={post.picks} groups={post.compare} />
+                </div>
+              ) : b.kind === "collection" ? (
+                <div key={i} className="not-prose my-8 max-w-md">
+                  <CollectionCard c={b.collection} />
                 </div>
               ) : b.kind === "cta" ? (
                 <InlineCta key={i} text={b.text || post.ctaText} href={quote} label={ctaLabel} />

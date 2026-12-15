@@ -106,6 +106,7 @@ export interface MerchantRow {
   listPrice: string | null;
   /** The sale (store-core.ts effectivePrice); optional so older callers and tests need not set it. */
   salePrice?: string | null;
+  saleStartsAt?: Date | null;
   saleEndsAt?: Date | null;
   /** EAN / UPC; "" or missing when unknown. */
   gtin?: string;
@@ -234,7 +235,7 @@ export function buildMerchantFeed(rows: MerchantRow[], s: MerchantSettings, deli
       availabilityDate: backorder ? `${dubaiDate(new Date(now.getTime() + s.backorderDays * 86400_000))}T00:00+0400` : "",
       price: price.toFixed(2),
       salePrice: sale.onSale ? sale.price! : "",
-      salePriceEffectiveDate: sale.onSale && sale.saleEndsAt ? `${dubaiDate(now)}T00:00+0400/${dubaiDate(new Date(sale.saleEndsAt))}T23:59+0400` : "",
+      salePriceEffectiveDate: sale.onSale && sale.saleEndsAt ? `${dubaiDate(sale.saleStartsAt ? new Date(sale.saleStartsAt) : now)}T00:00+0400/${dubaiDate(new Date(sale.saleEndsAt))}T23:59+0400` : "",
       currency: r.currency || "AED",
       brand: brand.slice(0, 70),
       mpn: mpn.slice(0, 70),

@@ -78,6 +78,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   // Website (zeronixtech.com): one page per part since 2026-12-02 (owner: a submenu instead of one long page)
   { key: "website-brand", home: "website", group: "Site", label: "Brand and contact", hint: "Name, tagline, phone, WhatsApp, address and profiles", href: "/website/settings/brand", editBy: "admin" },
   { key: "website-store", home: "website", group: "Shop", label: "Store and checkout", hint: "Markup, ways to pay, delivery charges, returns and order emails", href: "/website/settings/store", editBy: "admin" },
+  { key: "website-badges", home: "website", group: "Shop", label: "Product badges", hint: "Hot, Deal, New…: the list the team puts on product cards (2 per product)", href: "/website/settings/badges", editBy: "admin" },
   { key: "website-merchant", home: "website", group: "Shop", label: "Google Merchant Center", hint: "The product feed for Google Shopping, and its check", href: "/website/settings/merchant", editBy: "admin" },
   { key: "website-openai", home: "website", group: "Shop", label: "ChatGPT product feed", hint: "Products for organic ChatGPT search: no ads, no ChatGPT checkout", href: "/website/settings/openai", editBy: "admin" },
   { key: "website-blog", home: "website", group: "Search", label: "Blog", hint: "Trending searches: pin or hide them", href: "/website/settings/blog", editBy: "admin" },

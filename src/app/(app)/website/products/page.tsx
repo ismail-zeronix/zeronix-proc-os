@@ -6,6 +6,9 @@ import { requireApp } from "@/lib/auth/session";
 import { ago } from "@/lib/format";
 import { listBrands, listCategories, listProducts, type ProductFilter } from "@/lib/website/catalog";
 import { getStore } from "@/lib/website/store";
+import { listBadges } from "@/lib/website/badges";
+import { BadgeChip } from "../settings/badges/badges-form";
+import { SaleCell } from "./sale-cell";
 import { ProductBulkActions, ProductFilters } from "../bulk-actions";
 import { DataTable } from "@/components/data-table";
 import { StatusBadge } from "../status-badge";
@@ -32,7 +35,9 @@ export default async function ProductsPage({ searchParams }: PageProps<"/website
     // from the Brands list's product counts
     brandId: Number.isInteger(Number(one(sp.brand))) && Number(one(sp.brand)) > 0 ? Number(one(sp.brand)) : undefined,
   };
-  const [{ rows, total }, store, categories, pictures, brands] = await Promise.all([listProducts({ ...filter, page, pageSize: PAGE_SIZE }), getStore(), listCategories(), pictureQueueStatus(), filter.brandId ? listBrands() : Promise.resolve([])]);
+  const [{ rows, total }, store, categories, pictures, brands, badges] = await Promise.all([listProducts({ ...filter, page, pageSize: PAGE_SIZE }), getStore(), listCategories(), pictureQueueStatus(), filter.brandId ? listBrands() : Promise.resolve([]), listBadges()]);
+  // eslint-disable-next-line react-hooks/purity -- a server render: sale and badge states are judged once, at render time
+  const now = Date.now();
   const brandName = brands.find((b) => b.id === filter.brandId)?.name;
   // the URL without the brand, for the chip's remove button
   const withoutBrand = new URLSearchParams(Object.entries(sp).flatMap(([k, v]) => (k === "brand" || k === "page" || typeof v !== "string" ? [] : [[k, v]])));
@@ -63,14 +68,15 @@ export default async function ProductsPage({ searchParams }: PageProps<"/website
         noun="product"
         total={total}
         empty={filter.q || filter.status || filter.categoryId !== undefined || filter.brandId ? "No products match these filters." : "No products yet. Import a listing or upload a product .md."}
-        actions={<ProductBulkActions filter={filter} categories={categoryOptions} canDelete={user.role === "admin"} />}
+        actions={<ProductBulkActions filter={filter} categories={categoryOptions} canDelete={user.role === "admin"} badges={badges.map((b) => ({ id: b.id, label: b.label }))} />}
         pager={<Pager path="/website/products" params={sp} page={page} total={total} showSingle />}
         columns={[
           { label: "Product" },
           { label: "Part number" },
           { label: "Brand" },
           { label: "Category" },
-          { label: "Sold as", className: "text-right whitespace-nowrap" },
+          { label: "Price", className: "text-right whitespace-nowrap" },
+          { label: "Sale price", className: "text-right whitespace-nowrap" },
           { label: "Specs", className: "text-right" },
           { label: "Pictures", className: "text-right" },
           { label: "Industries", className: "text-right" },
@@ -80,9 +86,16 @@ export default async function ProductsPage({ searchParams }: PageProps<"/website
         rows={rows.map((r) => ({
           id: r.id,
           cells: [
-            <Link key="n" href={`/website/products/${r.id}`} className="font-medium hover:underline">
-              {r.name}
-            </Link>,
+            <span key="n" className="inline-flex flex-wrap items-center gap-1.5">
+              <Link href={`/website/products/${r.id}`} className="font-medium hover:underline">
+                {r.name}
+              </Link>
+              {r.badges.map((b) => {
+                const def = badges.find((x) => x.id === b.id);
+                const ended = !!b.until && new Date(b.until).getTime() < now;
+                return def && !ended ? <BadgeChip key={b.id} label={def.label} color={def.color} className="h-4 px-1 text-[0.625rem]" /> : null;
+              })}
+            </span>,
             <span key="m" className="text-muted-foreground">
               {r.mpn}
             </span>,
@@ -91,6 +104,7 @@ export default async function ProductsPage({ searchParams }: PageProps<"/website
             <span key="p" className="tabular-nums">
               {r.priceMode === "public" && r.listPrice ? `AED ${Number(r.listPrice).toLocaleString("en-US")}` : <span className="text-muted-foreground">Quote</span>}
             </span>,
+            <SaleCell key="sp" listPrice={r.priceMode === "public" ? r.listPrice : null} salePrice={r.salePrice} startsAt={r.saleStartsAt} endsAt={r.saleEndsAt} now={now} />,
             <span key="s" className="tabular-nums">
               {r.specs}
             </span>,

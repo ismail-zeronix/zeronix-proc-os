@@ -5,6 +5,7 @@ import { requireApp } from "@/lib/auth/session";
 import { quoteCounts } from "@/lib/website/quotes";
 import { remindableCount } from "@/lib/website/carts";
 import { orderCounts } from "@/lib/website/store";
+import { reviewCounts } from "@/lib/website/reviews";
 
 export default async function WebsiteLayout({ children }: LayoutProps<"/website">) {
   const { user } = await requireApp("website");
@@ -37,15 +38,20 @@ export default async function WebsiteLayout({ children }: LayoutProps<"/website"
   // new B2B pricing requests wait on the Leads item until someone converts them or marks them as spam, and new web
   // orders wait on Orders until someone confirms them
   // abandoned carts with an email that nobody has reminded yet (0 until the carts migration has run)
-  const [orders, carts] = await Promise.all([
+  // buyer reviews waiting for an admin (0 until the reviews migration has run)
+  const [orders, carts, reviews] = await Promise.all([
     orderCounts().then(
       (c) => c.new ?? 0,
       () => 0,
     ),
     remindableCount().catch(() => 0),
+    reviewCounts().then(
+      (c) => c.pending,
+      () => 0,
+    ),
   ]);
   return (
-    <AppShell app="website" badges={{ leads, orders, carts }} perms={{ admin: user.role === "admin" }}>
+    <AppShell app="website" badges={{ leads, orders, carts, reviews }} perms={{ admin: user.role === "admin" }}>
       {children}
     </AppShell>
   );

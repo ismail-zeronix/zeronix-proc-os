@@ -13,6 +13,9 @@ import type { ProductInput } from "@/lib/website/catalog";
 import { AVAILABILITY, AVAILABILITY_LABEL, type Availability } from "@/lib/website/store-core";
 import type { SiteImage, SiteSpecTemplate } from "@/lib/website/types";
 import { picturesFromLinksAction, saveProductAction, searchPortalProductsAction } from "../../catalog-actions";
+import type { BadgeColor } from "@/lib/website/contract";
+import type { SiteProductBadge } from "@/db/site-schema";
+import { BadgeChip } from "../../settings/badges/badges-form";
 import { FaqRows, Field, ImagesField, LinesInput, Panel, Rows, StatusSelect, useLocal, useSave } from "../../catalog-ui";
 
 const blank: ProductInput = {
@@ -49,9 +52,11 @@ interface Props {
   categories: { id: number; name: string; specTemplate: SiteSpecTemplate }[];
   brands: { id: number; name: string }[];
   industries: { id: number; name: string }[];
+  /** Website › Settings › Badges. */
+  badgeOptions: { id: number; label: string; color: BadgeColor }[];
 }
 
-export function ProductForm({ id, initial, checkedAt, categories, brands, industries }: Props) {
+export function ProductForm({ id, initial, checkedAt, categories, brands, industries, badgeOptions }: Props) {
   const [f, patch] = useLocal<FormValue>({ ...blank, ...initial, uaeNotes: initial?.uaeNotes ?? {}, seo: initial?.seo ?? {} });
   const [pending, save] = useSave("/website/products", id);
   const template = categories.find((c) => c.id === f.categoryId)?.specTemplate;
@@ -204,9 +209,12 @@ export function ProductForm({ id, initial, checkedAt, categories, brands, indust
               <Input id="price" inputMode="decimal" value={f.listPrice ?? ""} disabled={f.priceMode !== "public"} onChange={(e) => patch({ listPrice: e.target.value })} />
             </Field>
           </div>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             <Field id="sale-price" label="Sale price, AED with VAT" hint="Empty = no sale">
               <Input id="sale-price" inputMode="decimal" value={f.salePrice ?? ""} disabled={f.priceMode !== "public"} onChange={(e) => patch({ salePrice: e.target.value })} />
+            </Field>
+            <Field id="sale-starts" label="Sale's first day" hint="Empty = at once">
+              <Input id="sale-starts" type="date" value={f.saleStartsOn ?? ""} disabled={!f.salePrice} onChange={(e) => patch({ saleStartsOn: e.target.value })} />
             </Field>
             <Field id="sale-ends" label="Sale's last day" hint="Empty = until removed">
               <Input id="sale-ends" type="date" value={f.saleEndsOn ?? ""} disabled={!f.salePrice} onChange={(e) => patch({ saleEndsOn: e.target.value })} />
@@ -233,6 +241,9 @@ export function ProductForm({ id, initial, checkedAt, categories, brands, indust
           <Button type="submit" pending={pending}>
             Save
           </Button>
+        </Panel>
+        <Panel title="Badges" hint="Up to 2 on the product card; % OFF shows by itself during a sale">
+          <BadgesField value={f.badges ?? []} options={badgeOptions} onChange={(badges) => patch({ badges })} />
         </Panel>
         <Panel title="Pictures" hint="The first one is the main picture">
           <ImagesField multiple value={f.images} onChange={(images) => patch({ images })} altDefault={f.name} />
@@ -275,6 +286,45 @@ export function ProductForm({ id, initial, checkedAt, categories, brands, indust
         </Panel>
       </div>
     </form>
+  );
+}
+
+/** A date in Dubai (YYYY-MM-DD) for the date input, from the stored end time. */
+const dubaiDay = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dubai" }).format(new Date(iso));
+
+/** Two slots, each a badge from the list and an optional last day (it stops at 23:59 Dubai that day). */
+function BadgesField({ value, options, onChange }: { value: SiteProductBadge[]; options: Props["badgeOptions"]; onChange: (v: SiteProductBadge[]) => void }) {
+  const [now] = useState(() => Date.now());
+  if (!options.length) return <p className="text-xs text-muted-foreground">No badges yet: an admin adds them in Website › Settings › Product badges.</p>;
+  const slots = [value[0] ?? null, value[1] ?? null];
+  const set = (i: number, b: SiteProductBadge | null) => onChange(slots.map((s, j) => (j === i ? b : s)).filter((s): s is SiteProductBadge => !!s));
+  return (
+    <div className="grid gap-2">
+      {slots.map((s, i) => {
+        const opt = options.find((o) => o.id === s?.id);
+        const expired = !!s?.until && new Date(s.until).getTime() < now;
+        return (
+          <div key={i} className="grid grid-cols-[1fr_9rem] items-start gap-2">
+            <Field id={`badge-${i}`} label={i ? "Second badge" : "Badge"}>
+              <NativeSelect id={`badge-${i}`} className="w-full" value={s?.id ?? ""} onChange={(e) => set(i, e.target.value ? { id: Number(e.target.value), until: s?.until ?? null } : null)}>
+                <NativeSelectOption value="">None</NativeSelectOption>
+                {options
+                  .filter((o) => o.id === s?.id || !slots.some((x) => x?.id === o.id))
+                  .map((o) => (
+                    <NativeSelectOption key={o.id} value={o.id}>
+                      {o.label}
+                    </NativeSelectOption>
+                  ))}
+              </NativeSelect>
+            </Field>
+            <Field id={`badge-until-${i}`} label="Last day" hint={expired ? "Ended: not shown" : "Empty = until removed"}>
+              <Input id={`badge-until-${i}`} type="date" disabled={!s} value={s?.until ? dubaiDay(s.until) : ""} onChange={(e) => s && set(i, { ...s, until: e.target.value ? new Date(`${e.target.value}T23:59:59+04:00`).toISOString() : null })} />
+            </Field>
+            {opt && <BadgeChip label={opt.label} color={opt.color} className={`col-span-2 -mt-1 justify-self-start ${expired ? "opacity-40" : ""}`} />}
+          </div>
+        );
+      })}
+    </div>
   );
 }
 

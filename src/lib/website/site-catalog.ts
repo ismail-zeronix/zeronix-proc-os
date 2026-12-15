@@ -4,6 +4,7 @@ import { siteDb, siteSchema } from "@/db/site";
 import {
   CONTRACT_VERSION,
   SITE_ICONS,
+  type SiteBadge,
   type SiteBrandPage,
   type SiteCategoriesResponse,
   type SiteCategoryPage,
@@ -22,7 +23,8 @@ import { postPath } from "./post-parse";
 import { modelKey, rankRelated, twinNote } from "./same-model";
 import { getStore } from "./store";
 import { deliveryZones, effectivePrice, highestDeliveryFee } from "./store-core";
-import type { SiteImage, SiteSpecTemplate } from "./types";
+import { ruleHasFilter } from "./collections-core";
+import type { SiteCollectionRule, SiteImage, SiteSpecTemplate } from "./types";
 
 /**
  * Catalog data for the public site (/api/site/*). Only published rows of published parents leave here, and only the
@@ -76,6 +78,7 @@ const summaryCols = {
   priceMode: P.priceMode,
   listPrice: P.listPrice,
   salePrice: P.salePrice,
+  saleStartsAt: P.saleStartsAt,
   saleEndsAt: P.saleEndsAt,
   currency: P.currency,
   mpn: P.mpn,
@@ -85,9 +88,14 @@ const summaryCols = {
   category: C.name,
   categorySlug: C.slug,
   template: C.specTemplate,
+  // the badges still running, in the badge list's order (Website › Settings › Badges)
+  badgeList: sql<SiteBadge[]>`coalesce((select json_agg(json_build_object('label', b.label, 'color', b.color) order by b.sort, b.id) from jsonb_to_recordset(${P.badges}) as x(id int, until timestamptz) join site_badges b on b.id = x.id where x.until is null or x.until > now()), '[]'::json)`,
+  // approved buyer reviews: "4.5|12", or null with none
+  ratingText: sql<string | null>`(select round(avg(r.rating)::numeric, 1)::text || '|' || count(*) from site_reviews r where r.product_id = ${P.id} and r.status = 'approved' having count(*) > 0)`,
 };
 
-type SummaryRow = { [K in keyof typeof summaryCols]: (typeof summaryCols)[K]["_"]["data"] | null };
+type ColData<X> = X extends SQL<infer T> ? T : X extends { _: { data: infer D } } ? D : never;
+type SummaryRow = { [K in keyof typeof summaryCols]: ColData<(typeof summaryCols)[K]> | null };
 
 function toSummary(r: SummaryRow): SiteProductSummary {
   const specs = (r.specs ?? {}) as Record<string, string>;
@@ -95,7 +103,7 @@ function toSummary(r: SummaryRow): SiteProductSummary {
   const keySpecs = [...keys, ...Object.keys(specs)].filter((k, i, a) => a.indexOf(k) === i && specs[k]).slice(0, 3).map((k) => specs[k]);
   const images = (r.images ?? []) as SiteImage[];
   // a running sale is the price shown everywhere, with the list price struck through (store-core.ts effectivePrice)
-  const eff = effectivePrice({ listPrice: r.listPrice as string | null, salePrice: r.salePrice as string | null, saleEndsAt: r.saleEndsAt as Date | null });
+  const eff = effectivePrice({ listPrice: r.listPrice as string | null, salePrice: r.salePrice as string | null, saleStartsAt: r.saleStartsAt as Date | null, saleEndsAt: r.saleEndsAt as Date | null });
   const shown = r.priceMode === "public";
   return {
     slug: r.slug!,
@@ -113,18 +121,23 @@ function toSummary(r: SummaryRow): SiteProductSummary {
     currency: r.currency ?? "AED",
     mpn: r.mpn ?? "",
     availability: r.availability ?? "in_stock",
+    ...(r.badgeList?.length ? { badges: r.badgeList.slice(0, 2) } : {}),
+    ...(r.ratingText ? { rating: { value: Number(r.ratingText.split("|")[0]), count: Number(r.ratingText.split("|")[1]) } } : {}),
   };
 }
 
+/** The price a buyer pays now, in SQL: the same rule as store-core.ts effectivePrice. */
+const PAID = sql`(case when ${P.salePrice} > 0 and ${P.salePrice} < ${P.listPrice} and (${P.saleStartsAt} is null or ${P.saleStartsAt} <= now()) and (${P.saleEndsAt} is null or ${P.saleEndsAt} > now()) then ${P.salePrice} else ${P.listPrice} end)`;
+
 /** Published products in published categories (a product with no brand is still shown). */
-async function products(where?: SQL, limit = 200, newest = false): Promise<(SummaryRow & { id: number })[]> {
+async function products(where?: SQL, limit = 200, newest = false, order?: SQL[]): Promise<(SummaryRow & { id: number })[]> {
   return (await siteDb
     .select(summaryCols)
     .from(P)
     .innerJoin(C, eq(C.id, P.categoryId))
     .leftJoin(B, eq(B.id, P.brandId))
     .where(and(eq(P.status, "published"), eq(C.status, "published"), where))
-    .orderBy(...(newest ? [desc(P.updatedAt), asc(P.name)] : [asc(P.name)]))
+    .orderBy(...(order ?? (newest ? [desc(P.updatedAt), asc(P.name)] : [asc(P.name)])))
     .limit(limit)) as (SummaryRow & { id: number })[];
 }
 
@@ -143,6 +156,49 @@ export async function productCards(by: { ids?: number[]; refs?: string[] }): Pro
     .leftJoin(B, eq(B.id, P.brandId))
     .where(and(eq(P.status, "published"), eq(C.status, "published"), where));
   return rows.map((r) => ({ ...toSummary(r as SummaryRow), id: r.id as number, mpn: r.mpn }));
+}
+
+/**
+ * The products a collection shows (collections-core.ts, SiteCollectionRule): the hand-picked ones in their order, then
+ * the published products matching every filter that is set, up to the rule's limit. Live cards: prices, sales and stock
+ * as on every other page. A parent category includes its sub-categories; a price filter only matches shown prices.
+ */
+export async function ruleProducts(rule: SiteCollectionRule, opts: { everything?: boolean } = {}): Promise<(SiteProductSummary & { id: number })[]> {
+  const picked = rule.pick.length ? await products(inArray(P.id, rule.pick), rule.pick.length) : [];
+  picked.sort((a, b) => rule.pick.indexOf(a.id) - rule.pick.indexOf(b.id));
+  let matched: typeof picked = [];
+  const room = rule.limit - picked.length;
+  // a collection with no filter is only its picks; a campaign section with no filter shows every published product
+  if (room > 0 && (ruleHasFilter(rule) || opts.everything)) {
+    const where: SQL[] = [];
+    if (rule.categories.length) {
+      const cats = await siteDb.select({ id: C.id, slug: C.slug, parentId: C.parentId }).from(C);
+      const chosen = new Set(cats.filter((c) => rule.categories.includes(c.slug)).map((c) => c.id));
+      const ids = cats.filter((c) => chosen.has(c.id) || (c.parentId !== null && chosen.has(c.parentId))).map((c) => c.id);
+      // the categories it names are gone: nothing matches (an empty IN list would be invalid SQL)
+      where.push(ids.length ? inArray(P.categoryId, ids) : sql`false`);
+    }
+    if (rule.brands.length) where.push(inArray(B.slug, rule.brands));
+    if (rule.tags.length) where.push(sql`${P.tags} && array[${sql.join(rule.tags.map((t) => sql`${t}`), sql`, `)}]::text[]`);
+    if (rule.priceMin !== null || rule.priceMax !== null) where.push(eq(P.priceMode, "public"), sql`${PAID} > 0`);
+    if (rule.priceMin !== null) where.push(sql`${PAID} >= ${rule.priceMin}`);
+    if (rule.priceMax !== null) where.push(sql`${PAID} <= ${rule.priceMax}`);
+    if (rule.inStockOnly) where.push(eq(P.availability, "in_stock"));
+    // a sale running now (store-core.ts effectivePrice), on a shown price
+    if (rule.onSaleOnly) where.push(eq(P.priceMode, "public"), sql`${PAID} < ${P.listPrice}`);
+    if (picked.length) where.push(sql`${P.id} not in (${sql.join(picked.map((r) => sql`${r.id}`), sql`, `)})`);
+    const shown = sql`(case when ${P.priceMode} = 'public' then ${PAID} end)`;
+    const order =
+      rule.sort === "price_asc"
+        ? [sql`${shown} asc nulls last`, asc(P.name)]
+        : rule.sort === "price_desc"
+          ? [sql`${shown} desc nulls last`, asc(P.name)]
+          : rule.sort === "name"
+            ? [asc(P.name)]
+            : [desc(P.updatedAt), asc(P.name)];
+    matched = await products(where.length ? and(...where) : undefined, room, false, order);
+  }
+  return [...picked, ...matched].slice(0, rule.limit).map((r) => ({ ...toSummary(r), id: r.id }));
 }
 
 /** Words to match: each must appear in the product's name, part number, brand or category ("thinkpad i7 16gb"). */
@@ -273,8 +329,6 @@ export async function publicCategory(slug: string): Promise<SiteCategoryPage | n
   };
 }
 
-/** The price a buyer pays now, in SQL: the same rule as store-core.ts effectivePrice. */
-const PAID = sql`(case when ${P.salePrice} > 0 and ${P.salePrice} < ${P.listPrice} and (${P.saleEndsAt} is null or ${P.saleEndsAt} > now()) then ${P.salePrice} else ${P.listPrice} end)`;
 
 /** A parent's published sub-categories that have products (Gaming PCs › 1440p…), cheapest first. */
 async function subcategoriesOf(parentId: number) {

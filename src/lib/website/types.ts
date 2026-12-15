@@ -93,3 +93,28 @@ export interface SiteUtm {
   term?: string;
   content?: string;
 }
+
+/**
+ * Which products a collection shows (Website › Collections): the hand-picked ones first, in their order, then every
+ * published product that matches all the filters that are set. With no filter set, only the picks are shown.
+ */
+export interface SiteCollectionRule {
+  /** site_products.id picked by hand, in order. */
+  pick: number[];
+  /** Category slugs; a parent category includes its sub-categories. */
+  categories: string[];
+  /** Brand slugs. */
+  brands: string[];
+  /** site_products.tags; a product needs any one of them. */
+  tags: string[];
+  /** AED including VAT, on the price a buyer pays now (a running sale included); products without a shown price never match a price filter. */
+  priceMin: number | null;
+  priceMax: number | null;
+  /** Only products marked "In stock". */
+  inStockOnly: boolean;
+  /** Only products with a sale running now (optional: older rules do not have it). */
+  onSaleOnly?: boolean;
+  sort: "picked" | "price_asc" | "price_desc" | "newest" | "name";
+  /** Most products shown, 4 to 48. */
+  limit: number;
+}

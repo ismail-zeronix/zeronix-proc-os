@@ -121,12 +121,12 @@ export function postFromMarkdown(text: string, lookup: PostLookup): { input: Pos
 // ---------- shortcodes ----------
 
 /**
- * Shortcodes on a line of their own: {{product:slug-or-part-number}}, {{compare}} (the picks side by side) and
- * {{cta}} or {{cta:Button text}}. They are rendered as live components by the site, so the HTML keeps a marker
+ * Shortcodes on a line of their own: {{product:slug-or-part-number}}, {{compare}} (the picks side by side),
+ * {{collection:slug}} (a card linking to that collection) and {{cta}} or {{cta:Button text}}. They are rendered as live components by the site, so the HTML keeps a marker
  * paragraph (@@sc:kind:arg@@) that survives sanitising and is split out by the site API.
  */
-const SHORTCODE = /^\{\{\s*(product|compare|cta)\s*(?::\s*([^}]*?))?\s*\}\}$/gm;
-export const MARKER = /<p>@@sc:(product|compare|cta):([^@]*)@@<\/p>/g;
+const SHORTCODE = /^\{\{\s*(product|compare|collection|cta)\s*(?::\s*([^}]*?))?\s*\}\}$/gm;
+export const MARKER = /<p>@@sc:(product|compare|collection|cta):([^@]*)@@<\/p>/g;
 
 export function renderPostBody(body: string): string {
   return renderMarkdown(body.replace(SHORTCODE, (_, kind: string, arg = "") => `@@sc:${kind}:${encodeURIComponent(arg.trim())}@@`));

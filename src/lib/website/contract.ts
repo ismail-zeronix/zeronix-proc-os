@@ -181,6 +181,51 @@ export interface SiteProductSummary {
   mpn: string;
   /** Stock label set in Website › Products. */
   availability: "in_stock" | "ships_soon" | "on_order";
+  /** Badges an admin gave it (Hot, Deal), up to 2; the "-X% OFF" one is worked out from the prices on the site. */
+  badges?: SiteBadge[];
+  /** Approved buyer reviews: average (1 decimal) and how many; missing when it has none. */
+  rating?: { value: number; count: number };
+}
+
+/** Colours a badge can take: the site maps each to fixed classes (website lib/badges.ts). */
+export const BADGE_COLORS = ["red", "orange", "green", "purple", "navy", "gold", "pink", "teal"] as const;
+export type BadgeColor = (typeof BADGE_COLORS)[number];
+
+export interface SiteBadge {
+  label: string;
+  color: BadgeColor;
+}
+
+/** One approved review on a product page. Every review is from a buyer (the link is sent after delivery). */
+export interface SiteReview {
+  id: number;
+  author: string;
+  rating: number;
+  title: string;
+  body: string;
+  /** ISO date it was written. */
+  date: string;
+  photos: { src: string; width: number; height: number }[];
+}
+
+export interface SiteReviews {
+  average: number;
+  count: number;
+  /** How many reviews gave 1, 2, 3, 4 and 5 stars (index 0 = 1 star). */
+  stars: [number, number, number, number, number];
+  /** Newest first, up to 30. */
+  items: SiteReview[];
+}
+
+/** /review/{token}: the buyer's order, each product with what they already wrote, and the service rating. */
+export interface SiteReviewForm {
+  contract: number;
+  orderNumber: string;
+  firstName: string;
+  products: { productId: number; name: string; image: SiteImageRef | null; href: string | null; review: { rating: number; title: string; body: string; author: string; status: "pending" | "approved" | "rejected"; photos: { id: number; src: string }[] } | null }[];
+  service: { rating: number; comment: string } | null;
+  /** The name shown on reviews ("Ahmed K."), from the order. */
+  author: string;
 }
 
 export interface SiteSpecGroup {
@@ -212,12 +257,16 @@ export interface SiteProductPage extends SiteProductSummary {
   brandWarrantyNote?: string;
   /** Published guides that pick this product. */
   guides?: SitePostLink[];
+  /** Published collections this product is in ("Featured in"), indexable ones only. */
+  collections?: SiteCollectionChip[];
   /** Delivery and returns from Website › Settings › Store, for the page and the Offer's shipping and return policy. */
   store?: SiteStoreTerms;
   /** The same model under other part numbers (same name, same category): part number, what differs, price. */
   sameModel?: { slug: string; mpn: string; note: string; price: string | null }[];
   /** Set when another part number's page is this model's canonical page (lib/website/same-model.ts). */
   canonicalSlug?: string;
+  /** Approved buyer reviews; missing when there are none. */
+  reviews?: SiteReviews;
 }
 
 /** A link to a guide or article. */
@@ -280,6 +329,235 @@ export interface SiteCategoryPage extends SiteNavLink {
   guides?: SitePostLink[];
   /** Published sub-categories with products: how many, and the lowest online price ("from AED x"), null when none is priced. */
   subcategories?: { slug: string; name: string; count: number; from: string | null }[];
+  /** Indexable collections drawn from this category ("Related collections"). */
+  collections?: SiteCollectionChip[];
+}
+
+/** A link to a collection page (chips on product and category pages). */
+export interface SiteCollectionChip {
+  slug: string;
+  name: string;
+}
+
+/** A collection on the /collections hub, in llms.txt and the sitemap. */
+export interface SiteCollectionCard extends SiteCollectionChip {
+  summary: string;
+  criteria: string;
+  /** Products the page shows now. */
+  count: number;
+  /** Offered to search engines (collections-core.ts collectionIndexable); false = noindex,follow and out of the sitemap. */
+  indexable: boolean;
+  image: SiteImageRef | null;
+  updatedAt: string;
+}
+
+export interface SiteCollectionsResponse {
+  contract: number;
+  collections: SiteCollectionCard[];
+}
+
+/**
+ * /collections/{slug}: a reusable product set with its own page. Products are live catalogue cards (prices, sales and
+ * stock as everywhere else); the page links each one to its own product page.
+ */
+export interface SiteCollectionPage extends SiteCollectionCard {
+  contract: number;
+  /** The page heading. */
+  heading: string;
+  /** Buying advice under the products (HTML rendered by the portal). */
+  introHtml: string;
+  faq: SiteFaqItem[];
+  products: SiteProductSummary[];
+  seo: { title?: string; description?: string };
+  /** The categories the products come from, most products first (breadcrumbs, "View more" links). */
+  categories: { slug: string; name: string; count: number }[];
+  /** Other indexable collections, for links at the bottom. */
+  related: SiteCollectionChip[];
+  /** True when this is a signed preview of a draft (never cached, never indexed). */
+  preview?: boolean;
+}
+
+// ---------- campaigns (/offers/{slug}): dated pages built from sections in Website › Campaigns ----------
+
+export const CAMPAIGN_THEME_KEYS = ["christmas", "new-year", "white-friday", "national-day", "ramadan", "eid", "diwali", "ai-festival"] as const;
+export type CampaignThemeKey = (typeof CAMPAIGN_THEME_KEYS)[number];
+
+/** A theme's colours (hex). They apply inside the campaign page only: the site header and footer keep the brand. */
+export interface CampaignThemeColors {
+  bg: string;
+  panel: string;
+  soft: string;
+  ink: string;
+  muted: string;
+  primary: string;
+  onPrimary: string;
+  accent: string;
+  onAccent: string;
+  heroFrom: string;
+  heroTo: string;
+  heroInk: string;
+  /** Badges, countdown digits, small highlights (gold for Christmas). */
+  highlight: string;
+}
+
+export interface CampaignTheme {
+  label: string;
+  /** Moving decoration on the top banner, when the hero turns it on. */
+  effect: "snow" | "sparkle" | "none";
+  colors: CampaignThemeColors;
+}
+
+/** Theme presets. Every pair used for text passes WCAG AA (tests/website-campaigns.test.ts). */
+export const CAMPAIGN_THEMES: Record<CampaignThemeKey, CampaignTheme> = {
+  christmas: {
+    label: "Christmas & New Year",
+    effect: "snow",
+    colors: { bg: "#f8f3ea", panel: "#ffffff", soft: "#f1e6d6", ink: "#1d2b22", muted: "#52615a", primary: "#b0132b", onPrimary: "#ffffff", accent: "#0f4d33", onAccent: "#ffffff", heroFrom: "#6d0b1c", heroTo: "#0c3b27", heroInk: "#ffffff", highlight: "#e3b04b" },
+  },
+  "new-year": {
+    label: "New Year",
+    effect: "sparkle",
+    colors: { bg: "#f5f4fb", panel: "#ffffff", soft: "#e9e6f7", ink: "#15123a", muted: "#555274", primary: "#1c1850", onPrimary: "#ffffff", accent: "#c99a1e", onAccent: "#15123a", heroFrom: "#0b0a2a", heroTo: "#3a2a7a", heroInk: "#ffffff", highlight: "#f0c24b" },
+  },
+  "white-friday": {
+    label: "White Friday",
+    effect: "none",
+    colors: { bg: "#f4f4f5", panel: "#ffffff", soft: "#e8e8ea", ink: "#111113", muted: "#55555c", primary: "#111113", onPrimary: "#ffffff", accent: "#f5c400", onAccent: "#111113", heroFrom: "#000000", heroTo: "#2d2d33", heroInk: "#ffffff", highlight: "#f5c400" },
+  },
+  "national-day": {
+    label: "UAE National Day",
+    effect: "sparkle",
+    colors: { bg: "#f5f7f5", panel: "#ffffff", soft: "#e4ece6", ink: "#111a14", muted: "#4f5d53", primary: "#00692b", onPrimary: "#ffffff", accent: "#c8102e", onAccent: "#ffffff", heroFrom: "#003d19", heroTo: "#00732f", heroInk: "#ffffff", highlight: "#c8102e" },
+  },
+  ramadan: {
+    label: "Ramadan",
+    effect: "sparkle",
+    colors: { bg: "#f7f5ef", panel: "#ffffff", soft: "#ece6d6", ink: "#10241f", muted: "#4c5d57", primary: "#0d6b63", onPrimary: "#ffffff", accent: "#8a6410", onAccent: "#ffffff", heroFrom: "#062e2a", heroTo: "#0f6b61", heroInk: "#ffffff", highlight: "#d9a93a" },
+  },
+  eid: {
+    label: "Eid",
+    effect: "sparkle",
+    colors: { bg: "#f5f8f4", panel: "#ffffff", soft: "#e3eee1", ink: "#13261b", muted: "#4b5f52", primary: "#166534", onPrimary: "#ffffff", accent: "#8a5d06", onAccent: "#ffffff", heroFrom: "#0b3d24", heroTo: "#1f7a4d", heroInk: "#ffffff", highlight: "#e0b13c" },
+  },
+  diwali: {
+    label: "Diwali",
+    effect: "sparkle",
+    colors: { bg: "#fff8f0", panel: "#ffffff", soft: "#fbe8d4", ink: "#2a1206", muted: "#6a4a3a", primary: "#b03a0a", onPrimary: "#ffffff", accent: "#6b21a8", onAccent: "#ffffff", heroFrom: "#4a0e4e", heroTo: "#b03a0a", heroInk: "#ffffff", highlight: "#f5b301" },
+  },
+  "ai-festival": {
+    label: "AI Festival",
+    effect: "sparkle",
+    colors: { bg: "#f5f3ff", panel: "#ffffff", soft: "#e9e5ff", ink: "#241657", muted: "#5a5285", primary: "#493cd8", onPrimary: "#ffffff", accent: "#0f766e", onAccent: "#ffffff", heroFrom: "#120a3d", heroTo: "#493cd8", heroInk: "#ffffff", highlight: "#c6f432" },
+  },
+};
+
+/** Picture sizes the editor asks for (pixels). The site keeps these shapes, so words drawn into a banner are never cut. */
+export const CAMPAIGN_PICTURE_SIZES = {
+  hero: { w: 1920, h: 640, label: "Top banner, desktop" },
+  heroMobile: { w: 1080, h: 1350, label: "Top banner, phone" },
+  banner1: { w: 1920, h: 480, label: "Banner, full width" },
+  banner2: { w: 960, h: 480, label: "Banner, 2 in a row" },
+  banner3: { w: 800, h: 600, label: "Banner, 3 in a row" },
+  banner4: { w: 600, h: 600, label: "Banner, 4 in a row" },
+  bannerMobile: { w: 1080, h: 720, label: "Banner, phone" },
+  text: { w: 1200, h: 900, label: "Picture beside text" },
+  share: { w: 1200, h: 630, label: "Share picture (WhatsApp, LinkedIn)" },
+} as const;
+export type CampaignPictureSize = keyof typeof CAMPAIGN_PICTURE_SIZES;
+
+/** The banner size for a row of `cols` banners on desktop. */
+export const bannerSize = (cols: number): CampaignPictureSize => (cols <= 1 ? "banner1" : cols === 2 ? "banner2" : cols === 3 ? "banner3" : "banner4");
+
+export const CAMPAIGN_SECTION_TYPES = ["hero", "products", "banners", "chips", "tiles", "text", "trust", "faq", "countdown", "cta"] as const;
+export type CampaignSectionType = (typeof CAMPAIGN_SECTION_TYPES)[number];
+
+/** Spacing steps, never free sizes: the site maps each to fixed classes (website lib/campaign-layout.ts). */
+export const CAMPAIGN_SPACES = ["none", "xs", "sm", "md", "lg", "xl"] as const;
+export const CAMPAIGN_PADS = ["none", "sm", "md", "lg", "xl"] as const;
+export const CAMPAIGN_GAPS = ["sm", "md", "lg"] as const;
+export const CAMPAIGN_BGS = ["none", "panel", "soft", "primary", "accent"] as const;
+
+export interface CampaignLayout {
+  /** Space above and below the section. */
+  mt: (typeof CAMPAIGN_SPACES)[number];
+  mb: (typeof CAMPAIGN_SPACES)[number];
+  /** Space inside the section's panel. */
+  pad: (typeof CAMPAIGN_PADS)[number];
+  /** Page width, or edge to edge. */
+  width: "container" | "full";
+  /** Columns on desktop (1-6), tablet (1-4) and phone (1-3), for grids: products, banners, tiles, trust. */
+  cols: { d: number; t: number; m: number };
+  gap: (typeof CAMPAIGN_GAPS)[number];
+  /** The section's background, from the theme. */
+  bg: (typeof CAMPAIGN_BGS)[number];
+  align: "left" | "center";
+}
+
+export interface SiteCampaignButton {
+  label: string;
+  href: string;
+}
+
+interface SiteCampaignSectionBase {
+  /** Stable id: the page anchor is #s-{id}. */
+  id: string;
+  heading: string;
+  subheading: string;
+  layout: CampaignLayout;
+}
+
+export type SiteCampaignSection = SiteCampaignSectionBase &
+  (
+    | { type: "hero"; tag: string; title: string; text: string; image: SiteImageRef | null; imageMobile: SiteImageRef | null; button: SiteCampaignButton | null; countdown: boolean; snow: boolean }
+    | { type: "products"; products: SiteProductSummary[]; display: "grid" | "carousel"; badge: string; more: SiteCampaignButton | null }
+    | { type: "banners"; items: { image: SiteImageRef | null; imageMobile: SiteImageRef | null; href: string; alt: string }[] }
+    | { type: "chips"; items: SiteCampaignButton[] }
+    | { type: "tiles"; kind: "categories" | "brands"; items: { href: string; title: string; count: number; image: string | null; icon: string }[] }
+    | { type: "text"; html: string; image: SiteImageRef | null; imageSide: "left" | "right"; button: SiteCampaignButton | null }
+    | { type: "trust"; items: { icon: string; title: string; text: string }[] }
+    | { type: "faq"; items: SiteFaqItem[] }
+    | { type: "countdown"; label: string }
+    | { type: "cta"; text: string; button: SiteCampaignButton | null }
+  );
+
+/** Where a published campaign stands now: before its start, running, or over (the address stays for next year). */
+export type CampaignState = "draft" | "upcoming" | "live" | "ended";
+
+export interface SiteCampaignCard {
+  slug: string;
+  name: string;
+  /** The page heading. */
+  title: string;
+  /** The answer-first paragraph under the heading. */
+  summary: string;
+  state: CampaignState;
+  startsAt: string | null;
+  endsAt: string | null;
+  image: SiteImageRef | null;
+  theme: CampaignThemeKey;
+}
+
+/** /offers/{slug}. Prices are the products' own (a campaign never holds prices); badges show only while it is live. */
+export interface SiteCampaignPage extends SiteCampaignCard {
+  contract: number;
+  colors: CampaignThemeColors;
+  effect: CampaignTheme["effect"];
+  sections: SiteCampaignSection[];
+  seo: { title?: string; description?: string };
+  indexable: boolean;
+  updatedAt: string;
+  /** Other running or upcoming offers, for links at the bottom (and from an ended page). */
+  others: SiteCampaignCard[];
+  /** True when this is a signed preview of the draft (never cached, never indexed). */
+  preview?: boolean;
+}
+
+export interface SiteCampaignsResponse {
+  contract: number;
+  /** Live first, then upcoming, then ended in the last year. */
+  campaigns: SiteCampaignCard[];
+  /** The live campaign an admin put on the home page, if any. */
+  home: { slug: string; title: string; stripText: string; endsAt: string | null; primary: string; onPrimary: string } | null;
 }
 
 export interface SiteCategoriesResponse {
@@ -362,7 +640,7 @@ export interface SiteBlogTerm extends SiteBlogTermRef {
 }
 
 /** The body, cut at its shortcodes: HTML pieces and live components between them. */
-export type SitePostBlock = { kind: "html"; html: string } | { kind: "product"; product: SiteProductSummary } | { kind: "compare" } | { kind: "cta"; text: string };
+export type SitePostBlock = { kind: "html"; html: string } | { kind: "product"; product: SiteProductSummary } | { kind: "compare" } | { kind: "collection"; collection: SiteCollectionCard } | { kind: "cta"; text: string };
 
 export interface SitePostPick extends SiteProductSummary {
   rank: number;
@@ -434,6 +712,10 @@ export interface SiteLlmsResponse {
   brands: { slug: string; name: string }[];
   products: (SiteProductSummary & { mpn: string; path: string; updatedAt: string })[];
   posts: { path: string; type: SitePostType; title: string; excerpt: string; updatedAt: string }[];
+  /** Indexable collections (optional: older portals do not send it). */
+  collections?: { slug: string; name: string; summary: string; criteria: string; count: number; updatedAt: string }[];
+  /** Offers running now or coming soon, with their dates (optional: older portals do not send it). */
+  offers?: { slug: string; title: string; summary: string; state: "live" | "upcoming"; startsAt: string | null; endsAt: string | null }[];
 }
 
 /**

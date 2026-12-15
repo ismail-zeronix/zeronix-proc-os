@@ -9,6 +9,7 @@ import { getCategories, getSettings } from "@/lib/api";
 import { SITE_URL } from "@/lib/defaults";
 import { GAMES } from "@/lib/gaming";
 import { loadGamingPcs } from "@/lib/gaming-pcs";
+import { cardBadges, savingPercent } from "@/lib/badges";
 import { formatPrice } from "@/lib/price";
 import { fitTitle } from "@/lib/seo";
 import { cn } from "@/lib/utils";
@@ -108,7 +109,7 @@ export default async function GamingPage() {
             <ul className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
               {products.map((p) => (
                 <li key={p.slug}>
-                  <ProductCard href={`/products/${p.categorySlug}/${p.slug}`} brand={p.brand || p.category} name={p.name} specs={p.keySpecs} photo={p.image?.src} price={formatPrice(p.price, p.currency)} buy={p.price} mpn={p.mpn} stock={p.availability} />
+                  <ProductCard href={`/products/${p.categorySlug}/${p.slug}`} brand={p.brand || p.category} name={p.name} specs={p.keySpecs} photo={p.image?.src} price={formatPrice(p.price, p.currency)} was={formatPrice(p.compareAtPrice, p.currency)} buy={p.price} mpn={p.mpn} stock={p.availability} badges={cardBadges(p)} rating={p.rating} save={savingPercent(p.price, p.compareAtPrice)} />
                 </li>
               ))}
             </ul>

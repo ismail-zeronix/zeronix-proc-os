@@ -207,6 +207,8 @@ export function markedUp(price: string | number, percent: number): string {
 export interface PriceFields {
   listPrice: string | number | null;
   salePrice?: string | number | null;
+  /** The sale waits until then (null = runs now): a campaign's sale is set up ahead and starts by itself. */
+  saleStartsAt?: Date | string | null;
   saleEndsAt?: Date | string | null;
 }
 
@@ -217,20 +219,24 @@ export interface EffectivePrice {
   compareAt: string | null;
   /** ISO time the running sale ends; null when there is no sale or it has no end. */
   saleEndsAt: string | null;
+  /** ISO time the running sale started, when it had a start; null otherwise. */
+  saleStartsAt: string | null;
   onSale: boolean;
 }
 
 /**
  * The one rule for which price counts (site cards and pages, JSON-LD, checkout, carts, feeds, the Claude connector): a
- * sale runs while its price is above 0 and below the list price and its end is empty or still ahead.
+ * sale runs while its price is above 0 and below the list price, its start is empty or past and its end is empty or still
+ * ahead.
  */
 export function effectivePrice(p: PriceFields, now: Date = new Date()): EffectivePrice {
   const list = p.listPrice === null || p.listPrice === undefined || p.listPrice === "" ? null : Number(p.listPrice);
   const sale = p.salePrice === null || p.salePrice === undefined || p.salePrice === "" ? null : Number(p.salePrice);
   const ends = p.saleEndsAt ? new Date(p.saleEndsAt) : null;
-  const onSale = list !== null && list > 0 && sale !== null && sale > 0 && sale < list && (!ends || ends.getTime() > now.getTime());
-  if (onSale) return { price: sale!.toFixed(2), compareAt: list!.toFixed(2), saleEndsAt: ends ? ends.toISOString() : null, onSale: true };
-  return { price: list === null || !Number.isFinite(list) ? null : list.toFixed(2), compareAt: null, saleEndsAt: null, onSale: false };
+  const starts = p.saleStartsAt ? new Date(p.saleStartsAt) : null;
+  const onSale = list !== null && list > 0 && sale !== null && sale > 0 && sale < list && (!starts || starts.getTime() <= now.getTime()) && (!ends || ends.getTime() > now.getTime());
+  if (onSale) return { price: sale!.toFixed(2), compareAt: list!.toFixed(2), saleEndsAt: ends ? ends.toISOString() : null, saleStartsAt: starts ? starts.toISOString() : null, onSale: true };
+  return { price: list === null || !Number.isFinite(list) ? null : list.toFixed(2), compareAt: null, saleEndsAt: null, saleStartsAt: null, onSale: false };
 }
 
 export interface OrderLine {

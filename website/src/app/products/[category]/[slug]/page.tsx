@@ -4,6 +4,8 @@ import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { Action, ArrowCircle, SectionHeading, Tag } from "@/components/brand/action";
 import { ProductGallery } from "@/components/catalog/product-gallery";
+import { ProductReviews } from "@/components/catalog/product-reviews";
+import { Stars } from "@/components/catalog/stars";
 import { BuyBox } from "@/components/store/buy-box";
 import { STOCK_SCHEMA } from "@/components/store/stock";
 import { Breadcrumbs, CtaStrip, Faq, JsonLd, quoteLink } from "@/components/catalog/page-parts";
@@ -14,6 +16,7 @@ import { ChatNowButton } from "@/components/quote/chat-now";
 import { getProduct, getSettings } from "@/lib/api";
 import { SITE_URL } from "@/lib/defaults";
 import { canonicalPair } from "@/lib/seo";
+import { cardBadges } from "@/lib/badges";
 import { formatPrice } from "@/lib/price";
 import { aboutModel, productDescription, productFaq, productTitle, shortName } from "@/lib/product-copy";
 
@@ -47,7 +50,7 @@ function highlightsOf(p: { highlights: string[]; specGroups: { rows: { label: st
 }
 
 const AVAILABILITY_TEXT = {
-  in_stock: "UAE stock, delivered across the Emirates",
+  in_stock: "In stock, delivered across the Emirates",
   ships_soon: "Ships in 2–5 days, delivered across the Emirates",
   on_order: "Ordered in for you; we confirm the date",
 } as const;
@@ -110,6 +113,15 @@ export default async function ProductPage({ params }: PageProps<"/products/[cate
               <Tag>{p.category}</Tag>
             </div>
             <h1 className="text-h2 break-words text-ink">{p.h1 || p.name}</h1>
+            {p.reviews && (
+              <a href="#reviews" className="-mt-1.5 inline-flex w-fit items-center gap-2 text-sm text-muted-ink hover:text-ink sm:-mt-2">
+                <Stars value={p.reviews.average} />
+                <span className="font-semibold text-ink tabular-nums">{p.reviews.average.toFixed(1)}</span>
+                <span className="underline-offset-2 hover:underline">
+                  {p.reviews.count} review{p.reviews.count === 1 ? "" : "s"}
+                </span>
+              </a>
+            )}
             <div className="-mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-ink sm:-mt-2 sm:text-sm">
               {p.mpn && (
                 <span>
@@ -156,12 +168,12 @@ export default async function ProductPage({ params }: PageProps<"/products/[cate
               </ul>
             )}
             {sold && p.price ? (
-              <BuyBox item={{ slug: p.slug, name: p.name, href: `/products/${p.categorySlug}/${p.slug}`, image: p.images[0]?.src ?? null, price: p.price }} quoteHref={quote} stock={p.availability} own={own} whatsapp={wa} was={p.compareAtPrice} saleEnds={p.saleEndsAt} />
+              <BuyBox item={{ slug: p.slug, name: p.name, href: `/products/${p.categorySlug}/${p.slug}`, image: p.images[0]?.src ?? null, price: p.price }} quoteHref={quote} stock={p.availability} own={own} whatsapp={wa} was={p.compareAtPrice} saleEnds={p.saleEndsAt} warranty={own ? "1-year Zeronix warranty" : (p.uae.warranty ?? "")} badges={cardBadges(p)} />
             ) : (
             <div className="mark-corner rounded-card bg-band p-4 text-white sm:p-6">
               <p className="text-xs text-white/60 sm:text-sm">Price</p>
               <p className="mt-0.5 font-heading text-lg font-semibold sm:mt-1 sm:text-2xl">B2B price on request</p>
-              <p className="mt-1 text-xs text-white/60 sm:text-sm">Volume pricing for your quantity, with a VAT invoice.</p>
+              <p className="mt-1 text-xs text-white/60 sm:text-sm">Volume pricing for your quantity.</p>
               <div className="mt-3.5 flex flex-wrap gap-2 sm:mt-5 sm:gap-3">
                 <Action href={quote} variant="light">Get B2B price</Action>
                 <AddToQuote slug={p.slug} name={p.name} label className="border-white/20 text-white hover:border-cta" />
@@ -308,6 +320,12 @@ export default async function ProductPage({ params }: PageProps<"/products/[cate
               {p.brand} in the UAE
             </Link>
           )}
+          {/* the collections this model is in (Website › Collections): links into pages built around a buyer's question */}
+          {p.collections?.map((x) => (
+            <Link key={x.slug} href={`/collections/${x.slug}`} className="rounded-full border border-line bg-panel px-3.5 py-1.5 hover:border-brand-700/40">
+              {x.name}
+            </Link>
+          ))}
         </nav>
 
       <section id="specs" className="container-site scroll-mt-32 py-5 sm:py-10">
@@ -325,6 +343,8 @@ export default async function ProductPage({ params }: PageProps<"/products/[cate
           </p>
         )}
       </section>
+
+      {p.reviews && <ProductReviews reviews={p.reviews} name={shortName(p)} />}
 
       <Faq items={faq} title={`${shortName(p)}: questions we get asked`} />
 
@@ -366,6 +386,18 @@ export default async function ProductPage({ params }: PageProps<"/products/[cate
           url,
           description: p.highlights.join(". ") || about[0]?.text || undefined,
           additionalProperty: p.specGroups.flatMap((g) => g.rows.map((r) => ({ "@type": "PropertyValue", name: r.label, value: r.value }))),
+          // buyer reviews shown on this page (Google: marked-up reviews must be visible, from buyers, about this product)
+          aggregateRating: p.reviews ? { "@type": "AggregateRating", ratingValue: p.reviews.average.toFixed(1), reviewCount: p.reviews.count, bestRating: 5, worstRating: 1 } : undefined,
+          review: p.reviews
+            ? p.reviews.items.slice(0, 10).map((r) => ({
+                "@type": "Review",
+                author: { "@type": "Person", name: r.author },
+                datePublished: r.date.slice(0, 10),
+                name: r.title || undefined,
+                reviewBody: r.body,
+                reviewRating: { "@type": "Rating", ratingValue: r.rating, bestRating: 5, worstRating: 1 },
+              }))
+            : undefined,
           // a price only when the product shows one; "price on request" products carry no offer rather than a made-up one
           offers:
             p.priceMode === "public" && Number(p.price) > 0

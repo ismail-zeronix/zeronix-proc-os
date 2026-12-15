@@ -6,6 +6,11 @@ import {
   type SiteBrandPage,
   type SiteCategoriesResponse,
   type SiteCategoryPage,
+  type SiteCollectionPage,
+  type SiteCollectionsResponse,
+  type SiteCampaignPage,
+  type SiteReviewForm,
+  type SiteCampaignsResponse,
   type SiteCompareResponse,
   type SiteIndustriesResponse,
   type SiteIndustryPage,
@@ -106,6 +111,40 @@ export const getIndustry = (slug: string) => getOne<SiteIndustryPage>(`/industri
 export const getCategory = (slug: string) => getOne<SiteCategoryPage>(`/categories/${enc(slug)}`, ["catalog"]);
 export const getProduct = (slug: string) => getOne<SiteProductPage>(`/products/${enc(slug)}`, ["catalog"]);
 export const getBrand = (slug: string) => getOne<SiteBrandPage>(`/brands/${enc(slug)}`, ["catalog"]);
+export const getCollections = () => get<SiteCollectionsResponse>("/collections", ["collections", "catalog"], { contract: CONTRACT_VERSION, collections: [] });
+export const getCollection = (slug: string) => getOne<SiteCollectionPage>(`/collections/${enc(slug)}`, ["collections", "catalog"]);
+
+/**
+ * A draft collection for the portal editor's live preview (signed token, 30 minutes): never cached, so every save
+ * shows at once; null = no such collection or the token is wrong or old.
+ */
+export async function getCollectionPreview(slug: string, token: string): Promise<SiteCollectionPage | null> {
+  const base = process.env.PORTAL_INTERNAL_URL;
+  const key = process.env.SITE_API_KEY;
+  if (!base || !key) return null;
+  const res = await fetch(`${base.replace(/\/$/, "")}/api/site/collections/${enc(slug)}?preview=${enc(token)}`, { headers: { "x-site-key": key }, cache: "no-store", signal: AbortSignal.timeout(8000) }).catch(() => null);
+  return res?.ok ? ((await res.json()) as SiteCollectionPage) : null;
+}
+export const getOffers = () => get<SiteCampaignsResponse>("/offers", ["campaigns", "catalog"], { contract: CONTRACT_VERSION, campaigns: [], home: null });
+export const getOffer = (slug: string) => getOne<SiteCampaignPage>(`/offers/${enc(slug)}`, ["campaigns", "catalog"]);
+
+/** The review form behind an emailed link (/review/{token}): never cached. null = not a valid link. */
+export async function getReviewForm(token: string): Promise<SiteReviewForm | null> {
+  const base = process.env.PORTAL_INTERNAL_URL;
+  const key = process.env.SITE_API_KEY;
+  if (!base || !key || !/^\d{1,10}\.[A-Za-z0-9_-]{24}$/.test(token)) return null;
+  const res = await fetch(`${base.replace(/\/$/, "")}/api/site/reviews/${enc(token)}`, { headers: { "x-site-key": key }, cache: "no-store", signal: AbortSignal.timeout(8000) }).catch(() => null);
+  return res?.ok ? ((await res.json()) as SiteReviewForm) : null;
+}
+
+/** A campaign's draft for the builder's live preview (signed token, 30 minutes): never cached, so every save shows at once. */
+export async function getOfferPreview(slug: string, token: string): Promise<SiteCampaignPage | null> {
+  const base = process.env.PORTAL_INTERNAL_URL;
+  const key = process.env.SITE_API_KEY;
+  if (!base || !key) return null;
+  const res = await fetch(`${base.replace(/\/$/, "")}/api/site/offers/${enc(slug)}?preview=${enc(token)}`, { headers: { "x-site-key": key }, cache: "no-store", signal: AbortSignal.timeout(8000) }).catch(() => null);
+  return res?.ok ? ((await res.json()) as SiteCampaignPage) : null;
+}
 export const getCompare = (slugs: string[]) => getOne<SiteCompareResponse>(`/compare?p=${slugs.map(enc).join(",")}`, ["catalog"]);
 
 export const getPosts = (q: { kind?: "blog" | "guides" | "articles" | "services"; industry?: string; category?: string; author?: string; blogCategory?: string; topic?: string; brand?: string; page?: number }) => {

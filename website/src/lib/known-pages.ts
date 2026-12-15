@@ -25,6 +25,7 @@ export const TOP_ROUTES = new Set([
   "brands",
   "cart",
   "checkout",
+  "collections",
   "compare",
   "connect",
   "contact",
@@ -39,8 +40,11 @@ export const TOP_ROUTES = new Set([
   "mcp",
   "md",
   "media",
+  "offers",
   "products",
   "quote",
+  "review",
+  "review-photo",
   "search",
   "services",
   "video-conferencing",
@@ -58,13 +62,17 @@ export interface KnownPages {
   authors: Set<string>;
   /** Blog landing pages with posts, as "kind/slug": "topic/business-laptops". */
   blogTerms: Set<string>;
+  /** Published collections (/collections/slug). Optional: lists built before collections existed. */
+  collections?: Set<string>;
+  /** Published offers (/offers/slug). Optional, as for collections. */
+  offers?: Set<string>;
 }
 
 const isTermKind = (x: string | undefined) => (BLOG_TERM_KINDS as readonly string[]).includes(x ?? "");
 
 /** Reads the sitemap paths (portal /api/site/sitemap) into sets of slugs per kind of page. */
 export function knownFromPaths(paths: string[]): KnownPages {
-  const k: KnownPages = { categories: new Set(), products: new Map(), posts: new Map(), industries: new Set(), brands: new Set(), authors: new Set(), blogTerms: new Set() };
+  const k: KnownPages = { categories: new Set(), products: new Map(), posts: new Map(), industries: new Set(), brands: new Set(), authors: new Set(), blogTerms: new Set(), collections: new Set(), offers: new Set() };
   for (const path of paths) {
     const s = path.split("/").filter(Boolean);
     if (s[0] === "products" && s.length === 2) k.categories.add(s[1]);
@@ -74,6 +82,8 @@ export function knownFromPaths(paths: string[]): KnownPages {
     else if (s[0] === "blog" && isTermKind(s[1]) && s.length === 3) k.blogTerms.add(`${s[1]}/${s[2]}`);
     else if (s[0] === "industries" && s.length === 2) k.industries.add(s[1]);
     else if (s[0] === "brands" && s.length === 2) k.brands.add(s[1]);
+    else if (s[0] === "collections" && s.length === 2) k.collections?.add(s[1]);
+    else if (s[0] === "offers" && s.length === 2) k.offers?.add(s[1]);
     else if (s.length === 1 && !TOP_ROUTES.has(s[0])) k.posts.set(s[0], path);
   }
   return k;
@@ -120,6 +130,12 @@ export function pageExists(pathname: string, k: KnownPages): boolean | null {
       const found = b.split("-vs-").filter((x) => k.products.has(x)).length;
       return found >= 2 ? null : false;
     }
+    case "collections":
+      if (s.length !== 2) return null;
+      return k.collections ? k.collections.has(b) : null;
+    case "offers":
+      if (s.length !== 2) return null;
+      return k.offers ? k.offers.has(b) : null;
     case "video-conferencing":
       return s.length === 2 ? EMIRATE_PAGES.some((e) => e.slug === b) : null;
     default:

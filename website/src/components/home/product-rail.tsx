@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ProductCard } from "@/components/brand/cards";
 import { RAIL_ROW } from "@/components/brand/skeleton";
 import type { SiteProductSummary } from "@/lib/contract";
+import { cardBadges, savingPercent } from "@/lib/badges";
 import { formatPrice } from "@/lib/price";
 import { cn } from "@/lib/utils";
 
@@ -12,7 +13,7 @@ import { cn } from "@/lib/utils";
  * A row of product cards that scrolls sideways. Phones swipe with snapping; on desktop the arrows move by whole cards
  * (so snapping never has to correct the stop) and a mouse can drag the row. The arrows fade out at either end.
  */
-export function ProductRail({ products, label }: { products: SiteProductSummary[]; label: string }) {
+export function ProductRail({ products, label, badge }: { products: SiteProductSummary[]; label: string; /** A word on every card (a campaign row while the offer runs). */ badge?: string }) {
   const row = useRef<HTMLUListElement>(null);
   const drag = useRef<{ x: number; left: number; moved: boolean } | null>(null);
   const [edge, setEdge] = useState({ start: true, end: true });
@@ -96,8 +97,8 @@ export function ProductRail({ products, label }: { products: SiteProductSummary[
         className={cn(RAIL_ROW, "snap-x snap-mandatory")}
       >
         {products.map((p) => (
-          <li key={p.slug} className="snap-start">
-            <ProductCard href={`/products/${p.categorySlug}/${p.slug}`} brand={p.brand || p.category} name={p.name} specs={p.keySpecs} photo={p.image?.src} price={formatPrice(p.price, p.currency)} was={formatPrice(p.compareAtPrice, p.currency)} buy={p.price} mpn={p.mpn} stock={p.availability} />
+          <li key={p.slug} className="relative snap-start">
+            <ProductCard href={`/products/${p.categorySlug}/${p.slug}`} brand={p.brand || p.category} name={p.name} specs={p.keySpecs} photo={p.image?.src} price={formatPrice(p.price, p.currency)} was={formatPrice(p.compareAtPrice, p.currency)} buy={p.price} mpn={p.mpn} stock={p.availability} badges={cardBadges(p, badge)} rating={p.rating} save={savingPercent(p.price, p.compareAtPrice)} />
           </li>
         ))}
       </ul>

@@ -56,6 +56,7 @@ export async function merchantRows(): Promise<(MerchantRow & { uaeAvailable: boo
       priceMode: P.priceMode,
       listPrice: P.listPrice,
       salePrice: P.salePrice,
+      saleStartsAt: P.saleStartsAt,
       saleEndsAt: P.saleEndsAt,
       gtin: P.gtin,
       currency: P.currency,

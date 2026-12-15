@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { isPunchedIn, loadAccess, NOT_PUNCHED_IN } from "@/lib/auth/session";
 import { attempt, Problem, type Result } from "@/lib/prospecting/result";
-import { deleteUnusedMedia, listMedia, updateMedia, type MediaRow, type MediaView } from "@/lib/website/media-library";
+import { allFolders, createFolder, deleteFolder, deleteUnusedMedia, folderTrail, listFolders, listMedia, moveMedia, renameFolder, updateMedia, type MediaFolder, type MediaRow, type MediaView } from "@/lib/website/media-library";
 
 /** Admin › Media library, and the "Choose from library" picker in the Website app's picture fields. */
 
@@ -17,12 +17,74 @@ async function assertMedia() {
 
 const done = () => revalidatePath("/admin/media");
 
-/** One page of pictures for the picker (newest first). */
-export async function pickMediaAction(input: { q?: string; page?: number; view?: MediaView }): Promise<Result<{ rows: MediaRow[]; total: number }>> {
+export interface PickPage {
+  rows: MediaRow[];
+  total: number;
+  /** The folders inside the open folder, and the path to it (top first). */
+  folders: MediaFolder[];
+  trail: { id: number; name: string }[];
+}
+
+/** One page of pictures for the picker (newest first), in a folder (null = the top of the library). */
+export async function pickMediaAction(input: { q?: string; page?: number; view?: MediaView; folder?: number | null }): Promise<Result<PickPage>> {
   return attempt(async () => {
     await assertMedia();
-    const p = z.object({ q: z.string().max(100).optional(), page: z.number().int().min(1).max(10_000).optional(), view: z.enum(["all", "unused"]).optional() }).parse(input);
-    return listMedia({ ...p, pageSize: 24 });
+    const p = z
+      .object({ q: z.string().max(100).optional(), page: z.number().int().min(1).max(10_000).optional(), view: z.enum(["all", "unused"]).optional(), folder: z.number().int().positive().nullable().optional() })
+      .parse(input);
+    const folder = p.folder ?? null;
+    const [list, folders, trail] = await Promise.all([listMedia({ ...p, folder, pageSize: 24 }), p.q ? Promise.resolve([]) : listFolders(folder), folderTrail(folder)]);
+    return { ...list, folders, trail };
+  });
+}
+
+const problem = (e: Error): never => {
+  throw new Problem(e.message);
+};
+
+export async function createFolderAction(name: string, parentId: number | null): Promise<Result<number>> {
+  return attempt(async () => {
+    const user = await assertMedia();
+    const p = z.object({ name: z.string().max(100), parentId: z.number().int().positive().nullable() }).parse({ name, parentId });
+    const id = await createFolder(p.name, p.parentId, user.id).catch(problem);
+    done();
+    return id;
+  });
+}
+
+export async function renameFolderAction(id: number, name: string): Promise<Result<undefined>> {
+  return attempt(async () => {
+    await assertMedia();
+    await renameFolder(z.number().int().positive().parse(id), z.string().max(100).parse(name)).catch(problem);
+    done();
+    return undefined;
+  });
+}
+
+export async function deleteFolderAction(id: number): Promise<Result<undefined>> {
+  return attempt(async () => {
+    await assertMedia();
+    await deleteFolder(z.number().int().positive().parse(id)).catch(problem);
+    done();
+    return undefined;
+  });
+}
+
+/** Files pictures in a folder (null = the top of the library). */
+export async function moveMediaAction(ids: number[], folderId: number | null): Promise<Result<number>> {
+  return attempt(async () => {
+    await assertMedia();
+    const n = await moveMedia(z.array(z.number().int().positive()).min(1).max(200).parse(ids), z.number().int().positive().nullable().parse(folderId)).catch(problem);
+    done();
+    return n;
+  });
+}
+
+/** Every folder with its path, for "Move to". */
+export async function allFoldersAction(): Promise<Result<{ id: number; path: string }[]>> {
+  return attempt(async () => {
+    await assertMedia();
+    return allFolders();
   });
 }
 

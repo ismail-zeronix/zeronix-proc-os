@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { BackButton } from "@/components/back-button";
 import { requireApp } from "@/lib/auth/session";
 import { getProduct, industryOptions, listBrands, listCategories, mpnsOf } from "@/lib/website/catalog";
+import { listBadges } from "@/lib/website/badges";
 import { dubaiDate } from "@/lib/website/merchant-core";
 import { ProductForm } from "./product-form";
 
@@ -13,7 +14,7 @@ export default async function ProductPage({ params }: PageProps<"/website/produc
   const isNew = id === "new";
   const row = isNew ? null : await getProduct(Number(id));
   if (!isNew && !row) notFound();
-  const [categories, brands, industries, relatedMpns] = await Promise.all([listCategories(), listBrands(), industryOptions(), mpnsOf(row?.relatedIds ?? [])]);
+  const [categories, brands, industries, relatedMpns, badges] = await Promise.all([listCategories(), listBrands(), industryOptions(), mpnsOf(row?.relatedIds ?? []), listBadges()]);
   const siteUrl = process.env.SITE_PUBLIC_URL ?? "https://zeronixtech.com";
   const category = categories.find((c) => c.id === row?.categoryId);
   return (
@@ -29,11 +30,12 @@ export default async function ProductPage({ params }: PageProps<"/website/produc
       </div>
       <ProductForm
         id={row?.id}
-        initial={row ? { ...row, specsChecked: false, links: row.links, saleEndsOn: row.saleEndsAt ? dubaiDate(row.saleEndsAt) : null, relatedMpns } : undefined}
+        initial={row ? { ...row, specsChecked: false, links: row.links, saleStartsOn: row.saleStartsAt ? dubaiDate(row.saleStartsAt) : null, saleEndsOn: row.saleEndsAt ? dubaiDate(row.saleEndsAt) : null, relatedMpns } : undefined}
         checkedAt={row?.specsCheckedAt?.toISOString() ?? null}
         categories={categories.map((c) => ({ id: c.id, name: c.name, specTemplate: c.specTemplate }))}
         brands={brands.map((b) => ({ id: b.id, name: b.name }))}
         industries={industries}
+        badgeOptions={badges.map((b) => ({ id: b.id, label: b.label, color: b.color }))}
       />
     </div>
   );

@@ -44,7 +44,7 @@ export const AI_CRAWLERS = {
  * /guides: every one has the plain page as its canonical, yet the 2026-12-09 site check spent 250 of its 600 pages on
  * them (one /quote?product=… per product), crawl time Google would rather spend on products. The plain pages stay open.
  */
-export const PRIVATE_PATHS = ["/api/", "/cart", "/checkout", "/account", "/search", "/brand$", "/md/", "/quote?", "/wholesale?", "/guides?industry="];
+export const PRIVATE_PATHS = ["/api/", "/cart", "/checkout", "/account", "/review/", "/search", "/brand$", "/md/", "/quote?", "/wholesale?", "/guides?industry="];
 
 const DAYS: Record<string, string> = { Mo: "Mon", Tu: "Tue", We: "Wed", Th: "Thu", Fr: "Fri", Sa: "Sat", Su: "Sun" };
 

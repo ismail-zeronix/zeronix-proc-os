@@ -9,7 +9,9 @@ import { publishDuePosts } from "@/lib/website/posts";
 import { monthlyAudit, runAuditQueue } from "@/lib/website/seo-audit";
 import { syncFromSales } from "@/lib/website/web-sales-sync";
 import { salesEndedBetween } from "@/lib/website/catalog";
+import { campaignsTurnedBetween } from "@/lib/website/campaigns";
 import { revalidateSite } from "@/lib/website/revalidate";
+import { sendDueReviewRequests } from "@/lib/website/reviews";
 import { sendStatusEmail, syncOnlinePayments } from "@/lib/website/store";
 import { dubaiDay } from "@/lib/website/traffic";
 
@@ -31,14 +33,20 @@ async function tick() {
   try {
     const n = await publishDuePosts();
     if (n) console.log(`[website] published ${n} scheduled post(s)`);
-    // a sale that ended since the last minute: refresh the site at once, so pages, JSON-LD and feeds drop it together
+    // a sale that started or ended since the last minute, or a campaign that began or finished: refresh the site at once,
+    // so pages, JSON-LD and feeds change together
     const checkedAt = g.__websiteSaleCheckAt ?? Date.now() - TICK_MS;
     const now = Date.now();
     const ended = await salesEndedBetween(new Date(checkedAt), new Date(now));
     g.__websiteSaleCheckAt = now;
     if (ended) {
       await revalidateSite(["catalog"]);
-      console.log(`[website] ${ended} sale(s) ended: site refreshed`);
+      console.log(`[website] ${ended} sale(s) started or ended: site refreshed`);
+    }
+    const turned = await campaignsTurnedBetween(new Date(checkedAt), new Date(now));
+    if (turned.length) {
+      await revalidateSite(["campaigns", "catalog"]);
+      console.log(`[website] campaign(s) started or ended: ${turned.join(", ")}`);
     }
     if (!g.__websiteRollupAt || Date.now() - g.__websiteRollupAt >= ROLLUP_MS) {
       const today = dubaiDay();
@@ -59,6 +67,9 @@ async function tick() {
       // card orders paid at Nomod whose customer never came back to the return page
       const paid = await syncOnlinePayments();
       if (paid.length) console.log(`[website] paid online: ${paid.join(", ")}`);
+      // review requests, a few days after delivery (reviews.ts)
+      const asked = await sendDueReviewRequests();
+      if (asked) console.log(`[website] review request(s) sent: ${asked}`);
     }
     const today = dubaiDay();
     if (g.__websiteGscOn !== today && new Date(Date.now() + 4 * 3600_000).getUTCHours() >= 6) {

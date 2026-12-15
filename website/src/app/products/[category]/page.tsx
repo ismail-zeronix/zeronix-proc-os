@@ -256,6 +256,11 @@ export default async function CategoryPage({ params, searchParams }: PageProps<"
           </div>
         </section>
       )}
+      {landing && (c.collections?.length ?? 0) > 0 && (
+        <nav aria-label="Collections" className="container-site py-2 sm:py-4">
+          <ChipLinks label="Shop by need:" items={c.collections!.map((x) => ({ href: `/collections/${x.slug}`, label: x.name }))} />
+        </nav>
+      )}
       {landing && ((c.guides?.length ?? 0) > 0 || c.industries.length > 0) && (
         <nav aria-label="Guides and industries" className="container-site grid gap-2.5 py-4 text-xs sm:gap-3 sm:py-8 sm:text-sm">
           {(c.guides?.length ?? 0) > 0 && (
