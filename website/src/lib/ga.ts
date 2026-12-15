@@ -10,7 +10,19 @@ import { sessionUtm } from "./track";
  * test) nothing happens.
  */
 
-type Gtag = (command: "event", name: string, params: Record<string, string>) => void;
+type Gtag = (command: "event", name: string, params: Record<string, unknown>) => void;
+
+// gtag loads lazily (after the page has loaded): wait for it up to 15 s so the event never lands before GA's config
+function fire(name: string, params: Record<string, unknown>) {
+  if (typeof window === "undefined") return;
+  const w = window as unknown as { gtag?: Gtag };
+  let tries = 0;
+  const go = () => {
+    if (typeof w.gtag === "function") return w.gtag("event", name, params);
+    if (++tries < 30) setTimeout(go, 500);
+  };
+  go();
+}
 
 /** The product slug of a /products/{category}/{slug} page, else "". */
 export function productOnPage(path = location.pathname): string {
@@ -29,12 +41,29 @@ export function gaEvent(name: "generate_lead" | "whatsapp_click" | "phone_click"
     ...(utm.medium ? { utm_medium: utm.medium } : {}),
     ...(utm.campaign ? { utm_campaign: utm.campaign } : {}),
   };
-  const w = window as unknown as { gtag?: Gtag };
-  // gtag loads lazily (after the page has loaded): wait for it up to 15 s so the event never lands before GA's config
-  let tries = 0;
-  const fire = () => {
-    if (typeof w.gtag === "function") return w.gtag("event", name, all);
-    if (++tries < 30) setTimeout(fire, 500);
-  };
-  fire();
+  fire(name, all);
+}
+
+/** A cart line as GA4 ecommerce wants it. */
+export interface GaItem {
+  item_id: string;
+  item_name: string;
+  price: number;
+  quantity: number;
+}
+
+/** GA4 ecommerce: add_to_cart and purchase, in AED. */
+export function gaCommerce(name: "add_to_cart" | "purchase", value: number, items: GaItem[], transactionId?: string) {
+  fire(name, { currency: "AED", value: Math.round(value * 100) / 100, items, ...(transactionId ? { transaction_id: transactionId } : {}) });
+}
+
+/**
+ * GA4 promotion and list events from the data-promo marks: an offer section ("cp:{offer}:{section}") is a promotion,
+ * a collection ("col:{slug}") an item list.
+ */
+export function gaPromo(kind: "view" | "select", promo: string) {
+  const [type, slug, section] = promo.split(":");
+  if (!slug) return;
+  if (type === "cp") fire(kind === "view" ? "view_promotion" : "select_promotion", { promotion_id: slug, promotion_name: slug, creative_slot: section ?? "" });
+  else if (type === "col") fire(kind === "view" ? "view_item_list" : "select_item", { item_list_id: slug, item_list_name: slug });
 }

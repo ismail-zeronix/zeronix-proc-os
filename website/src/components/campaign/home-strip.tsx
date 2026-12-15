@@ -8,7 +8,7 @@ export function OfferStrip({ home }: { home: SiteCampaignsResponse["home"] }) {
   return (
     <Link
       href={`/offers/${home.slug}`}
-      data-track={`cp:${home.slug}:home-strip`}
+      data-promo={`cp:${home.slug}:home-strip`}
       className="flex items-center justify-center gap-2 px-4 py-2.5 text-center text-sm font-semibold hover:opacity-95"
       style={{ background: home.primary, color: home.onPrimary }}
     >

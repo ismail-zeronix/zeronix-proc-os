@@ -249,6 +249,7 @@ async function saveOrder(store: StoreSettings, input: CheckoutInput, customerId:
         notes: input.notes,
         location: input.location ? { ...input.location, at: new Date().toISOString() } : null,
         site,
+        attribution: input.attribution && Object.keys(input.attribution).length ? input.attribution : null,
         internalNote: offer ? `Cart reminder offer: ${OFFER_LABEL[offer.offer]}` : "",
       })
       .returning({ id: S.siteOrders.id });

@@ -341,7 +341,7 @@ export function CampaignSection({ s, page, preview }: { s: SiteCampaignSection; 
   if (s.type === "banners" && !preview && !s.items.some((b) => b.image)) return null;
   if (s.type === "products" && !s.products.length && !preview) return null;
   return (
-    <section id={s.id === firstProducts ? "deals" : `s-${s.id}`} data-cp-section={s.id} className={cn(outerClass(s.layout), "scroll-mt-28")}>
+    <section id={s.id === firstProducts ? "deals" : `s-${s.id}`} data-cp-section={s.id} data-promo={preview ? undefined : `cp:${page.slug}:${s.id}`} className={cn(outerClass(s.layout), "scroll-mt-28")}>
       <div className={panelClass(s.layout)}>
         {s.type !== "hero" && s.type !== "cta" && <Heading s={s} />}
         {s.type === "hero" && <Heading s={s} />}

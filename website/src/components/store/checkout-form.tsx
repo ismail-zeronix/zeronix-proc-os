@@ -9,6 +9,8 @@ import { ErrorText } from "@/components/forms/error-text";
 import { PhoneInput } from "@/components/forms/phone-input";
 import { activity, cartAsked, cartContact, cartId, cartNoReminders, cartStage, newCartId, offerDiscount, setOffer, useOffer } from "@/lib/activity";
 import { cart, cartTotal, useCart } from "@/lib/cart";
+import { gaCommerce } from "@/lib/ga";
+import { promoTouch } from "@/lib/track";
 import { splitPhone, UAE, type Country } from "@/lib/countries";
 import { deliveryFee, freeDeliveryProgress } from "@/lib/delivery";
 import { locateCountry } from "@/lib/locate";
@@ -249,6 +251,7 @@ function OnlineCheckout({ whatsapp = "" }: { whatsapp?: string }) {
     }
     setSending(true);
     const started = Date.now();
+    const touch = promoTouch();
     const res = await fetch("/api/order", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -266,6 +269,7 @@ function OnlineCheckout({ whatsapp = "" }: { whatsapp?: string }) {
         website: f.website,
         cartKey: cartId(),
         ...(offer ? { offer: offer.token } : {}),
+        ...(touch ? { attribution: touch } : {}),
       }),
     }).catch(() => null);
     const data = await res?.json().catch(() => ({}));
@@ -284,6 +288,7 @@ function OnlineCheckout({ whatsapp = "" }: { whatsapp?: string }) {
       return setError(res ? (data?.error ?? "We could not place the order. Please try again or call us.") : "We could not reach the shop. Check your connection and try again.");
     }
     activity("order", `${data.number} · AED ${data.total} · ${PAY_LABEL[payment].title}${offer ? ` · ${offer.label}` : ""}`);
+    gaCommerce("purchase", Number(data.total), items.map((i) => ({ item_id: i.slug, item_name: i.name, price: Number(i.price), quantity: i.qty })), data.number);
     // the "placing your order" screen stays up for a moment, even when the shop answers at once
     await new Promise((done) => setTimeout(done, Math.max(0, PLACING_MIN_MS - (Date.now() - started))));
     cart.clear();

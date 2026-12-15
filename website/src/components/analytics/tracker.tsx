@@ -3,12 +3,14 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { activity } from "@/lib/activity";
-import { gaEvent, productOnPage } from "@/lib/ga";
-import { keepUtm, rememberLanding, send, session, track, utmFromUrl } from "@/lib/track";
+import { gaEvent, gaPromo, productOnPage } from "@/lib/ga";
+import { keepUtm, rememberLanding, rememberTouch, send, session, touchOf, track, utmFromUrl } from "@/lib/track";
 
 /**
  * Page views, time on page and scroll depth, button clicks marked `data-track`, links to other sites, and the chat
  * widget's own events. Mounted once in the root layout; a client-side navigation counts as a new page view.
+ * Offer sections and collection lists (marked data-promo) report once each when they come into view, and a click in
+ * one remembers it for the order (Website › Campaigns › Results).
  */
 export function Tracker() {
   const pathname = usePathname();
@@ -38,6 +40,41 @@ export function Tracker() {
     if (fresh) rememberLanding(pathname, ref, utm);
     page.current = { path: pathname, active: 0, visibleSince: document.visibilityState === "visible" ? Date.now() : 0, scroll: 0, reported: 0 };
     send([{ type: "pageview", path: pathname, sid, ...(ref ? { ref: ref.slice(0, 500) } : {}), ...(Object.keys(utm).length ? { utm } : {}) }]);
+    // opening an offer or a collection page is itself a touch
+    const landing = /^\/(offers|collections)\/([a-z0-9-]+)$/.exec(pathname);
+    if (landing) rememberTouch(touchOf(`${landing[1] === "offers" ? "cp" : "col"}:${landing[2]}`));
+
+    // each marked section once per page view, when at least a third of it has been on screen
+    if (typeof IntersectionObserver === "undefined") return;
+    const seen = new Set<string>();
+    const watched = new WeakSet<Element>();
+    const io = new IntersectionObserver(
+      (entries) => {
+        const views: Record<string, unknown>[] = [];
+        for (const e of entries) {
+          const promo = (e.target as HTMLElement).dataset.promo;
+          if (!e.isIntersecting || !promo || seen.has(promo)) continue;
+          seen.add(promo);
+          io.unobserve(e.target);
+          views.push({ type: "promo_view", path: pathname, sid, target: promo.slice(0, 200) });
+          gaPromo("view", promo);
+        }
+        send(views);
+      },
+      { threshold: 0.3 },
+    );
+    // the new page may still be painting after a client-side navigation: look again a little later
+    const watch = () => document.querySelectorAll<HTMLElement>("[data-promo]").forEach((el) => {
+      if (watched.has(el)) return;
+      watched.add(el);
+      io.observe(el);
+    });
+    watch();
+    const timers = [setTimeout(watch, 600), setTimeout(watch, 2500)];
+    return () => {
+      timers.forEach(clearTimeout);
+      io.disconnect();
+    };
   }, [pathname]);
 
   useEffect(() => {
@@ -57,6 +94,16 @@ export function Tracker() {
     const onClick = (e: MouseEvent) => {
       const el = e.target instanceof Element ? e.target : null;
       const tagged = el?.closest<HTMLElement>("[data-track]");
+      const promo = el?.closest<HTMLElement>("[data-promo]")?.dataset.promo;
+      if (promo && el?.closest("a[href],button")) {
+        // a banner's own mark ("cp:{offer}:{section}:{n}") is more precise than its section's
+        const cp = tagged?.dataset.track?.startsWith("cp:") ? tagged.dataset.track : "";
+        const target = cp || promo;
+        track("promo_click", target);
+        rememberTouch(touchOf(target));
+        gaPromo("select", target);
+        if (cp) return;
+      }
       if (tagged?.dataset.track) return track("cta_click", tagged.dataset.track);
       const a = el?.closest<HTMLAnchorElement>("a[href]");
       if (!a) return;

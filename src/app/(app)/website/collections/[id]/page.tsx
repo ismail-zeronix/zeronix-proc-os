@@ -1,3 +1,5 @@
+import { ChartColumn } from "lucide-react";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BackButton } from "@/components/back-button";
 import { requireApp } from "@/lib/auth/session";
@@ -23,6 +25,12 @@ export default async function CollectionPage({ params }: PageProps<"/website/col
         <BackButton fallback="/website/collections" />
         <h1 className="text-sm font-semibold">{row?.name ?? "New collection"}</h1>
         {row && <StatusBadge status={row.status} />}
+        {row && (
+          <Link href={`/website/collections/${row.id}/results`} className="ml-auto inline-flex items-center gap-1 text-xs text-primary hover:underline">
+            <ChartColumn className="size-3.5" aria-hidden />
+            Results
+          </Link>
+        )}
       </div>
       <CollectionForm
         id={row?.id}

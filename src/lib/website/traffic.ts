@@ -6,7 +6,7 @@ import { z } from "zod";
  * exist, what a valid one looks like, which visitors are bots, where a visit came from, and the visitor hash.
  */
 
-export const EVENT_TYPES = ["pageview", "engaged", "cta_click", "outbound", "compare", "filter", "quote_submit", "chat_open", "chat_lead", "delivery_country_changed", "international_checkout_started", "international_order_request_submitted"] as const;
+export const EVENT_TYPES = ["pageview", "engaged", "cta_click", "outbound", "compare", "filter", "quote_submit", "chat_open", "chat_lead", "delivery_country_changed", "international_checkout_started", "international_order_request_submitted", "promo_view", "promo_click", "add_to_cart"] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 
 const short = (max: number) => z.string().trim().max(max);

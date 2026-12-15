@@ -372,6 +372,11 @@ export const checkoutSchema = z
     /** The browser's cart id (abandoned carts), and the signed link of a reminder whose offer they are using. */
     cartKey: z.string().regex(/^[a-z0-9-]{8,40}$/i).optional(),
     offer: z.string().max(80).optional(),
+    /** The offer or collection this visit last came through (the site's sessionStorage), for campaign results. */
+    attribution: z
+      .object({ campaign: z.string().regex(/^[a-z0-9-]{1,80}$/), section: z.string().regex(/^[a-z0-9-]{1,40}$/i), collection: z.string().regex(/^[a-z0-9-]{1,80}$/) })
+      .partial()
+      .optional(),
   })
   .refine((v) => v.delivery !== "delivery" || (v.address.emirate && `${v.address.area} ${v.address.street}`.trim().length >= 3), { message: "Please fill in the delivery address", path: ["address"] });
 export type CheckoutInput = z.infer<typeof checkoutSchema>;

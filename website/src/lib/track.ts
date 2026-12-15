@@ -7,7 +7,7 @@
  * the visitor in.
  */
 
-export type TrackType = "pageview" | "engaged" | "cta_click" | "outbound" | "compare" | "filter" | "quote_submit" | "chat_open" | "chat_lead" | "delivery_country_changed" | "international_checkout_started" | "international_order_request_submitted";
+export type TrackType = "pageview" | "engaged" | "cta_click" | "outbound" | "compare" | "filter" | "quote_submit" | "chat_open" | "chat_lead" | "delivery_country_changed" | "international_checkout_started" | "international_order_request_submitted" | "promo_view" | "promo_click" | "add_to_cart";
 
 export interface FirstTouch {
   path: string;
@@ -101,4 +101,42 @@ export function send(events: Record<string, unknown>[]) {
 /** One event from anywhere on the site, e.g. track("compare", "hp-840-g11,dell-7450"). */
 export function track(type: TrackType, target?: string, value?: number) {
   send([{ type, path: location.pathname, sid: session().sid, ...(target ? { target: target.slice(0, 200) } : {}), ...(value !== undefined ? { value } : {}) }]);
+}
+
+/** The offer or collection this visit last came through: saved with an order, for Website › Campaigns › Results. */
+export interface PromoTouch {
+  campaign?: string;
+  section?: string;
+  collection?: string;
+}
+
+const TOUCH = "zx-cp";
+const SLUG = /^[a-z0-9-]{1,80}$/;
+
+/** "cp:{offer}:{section}[:n]" or "col:{collection}" (the data-promo marks) as a touch. */
+export function touchOf(promo: string): PromoTouch | null {
+  const [kind, slug, section] = promo.split(":");
+  if (!slug || !SLUG.test(slug)) return null;
+  if (kind === "col") return { collection: slug };
+  if (kind !== "cp") return null;
+  return section && /^[a-z0-9-]{1,40}$/i.test(section) ? { campaign: slug, section } : { campaign: slug };
+}
+
+/** The latest touch wins: a later offer or collection replaces the earlier one for this tab's visit. */
+export function rememberTouch(touch: PromoTouch | null) {
+  if (touch) store("session")?.setItem(TOUCH, JSON.stringify(touch));
+}
+
+export function promoTouch(): PromoTouch | null {
+  try {
+    const t = JSON.parse(store("session")?.getItem(TOUCH) ?? "null") as PromoTouch | null;
+    if (!t || typeof t !== "object") return null;
+    const clean: PromoTouch = {};
+    if (typeof t.campaign === "string" && SLUG.test(t.campaign)) clean.campaign = t.campaign;
+    if (clean.campaign && typeof t.section === "string" && /^[a-z0-9-]{1,40}$/i.test(t.section)) clean.section = t.section;
+    if (typeof t.collection === "string" && SLUG.test(t.collection)) clean.collection = t.collection;
+    return Object.keys(clean).length ? clean : null;
+  } catch {
+    return null;
+  }
 }

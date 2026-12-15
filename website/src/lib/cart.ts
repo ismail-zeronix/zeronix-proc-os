@@ -2,6 +2,8 @@
 
 import { useSyncExternalStore } from "react";
 import { activity, scheduleSync } from "./activity";
+import { gaCommerce } from "./ga";
+import { track } from "./track";
 
 /**
  * The visitor's cart: products sold online, kept in their own browser like the quote list. The price here is only what
@@ -76,6 +78,8 @@ export const cart = {
     const found = items.find((i) => i.slug === item.slug);
     write(found ? items.map((i) => (i.slug === item.slug ? { ...i, ...item, qty: clampQty(i.qty + qty) } : i)) : [...items, { ...item, qty: clampQty(qty) }]);
     activity("cart_add", `${qty} × ${item.name} · AED ${item.price}`);
+    track("add_to_cart", item.slug, clampQty(qty));
+    gaCommerce("add_to_cart", Number(item.price) * qty, [{ item_id: item.slug, item_name: item.name, price: Number(item.price), quantity: qty }]);
   },
   setQty(slug: string, qty: number) {
     write(read().map((i) => (i.slug === slug ? { ...i, qty: clampQty(qty) } : i)));

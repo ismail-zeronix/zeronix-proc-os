@@ -89,7 +89,7 @@ export default async function CollectionPage(props: Props) {
         </section>
       )}
 
-      <section id="products" className="container-site scroll-mt-32 py-6 sm:py-10">
+      <section id="products" data-promo={c.preview ? undefined : `col:${c.slug}`} className="container-site scroll-mt-32 py-6 sm:py-10">
         {c.products.length > 0 ? (
           <ProductGrid products={c.products} />
         ) : (

@@ -747,6 +747,13 @@ export const siteLoginCodes = pgTable(
 );
 
 /** A web order: priced by the portal from site_products when it was placed (never from the browser). */
+/** The last offer or collection touch of the visit that ordered: an offer page or one of its sections, or a collection. */
+export interface SiteOrderAttribution {
+  campaign?: string;
+  section?: string;
+  collection?: string;
+}
+
 export const siteOrders = pgTable(
   "site_orders",
   {
@@ -786,6 +793,8 @@ export const siteOrders = pgTable(
     status: text("status", { enum: ["new", "confirmed", "paid", "shipped", "delivered", "cancelled"] }).notNull().default("new"),
     /** When it first became delivered (the review request goes out 3 days later). */
     deliveredAt: timestamp("delivered_at", { withTimezone: true }),
+    /** The offer or collection the buyer last came through in that visit (Website › Campaigns › Results). */
+    attribution: jsonb("attribution").$type<SiteOrderAttribution>(),
     site: text("site").notNull().default(""),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
