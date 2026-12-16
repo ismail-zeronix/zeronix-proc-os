@@ -36,6 +36,7 @@ describe.skipIf(!live)("order to cash (needs the dev database)", () => {
   let seller = 0;
   let accountant = 0;
   let boss = 0;
+  let stranger = 0;
   let userIds: number[] = [];
   const tag = `ZZO2C${Date.now()}`;
   const prefix = `T${String(Date.now()).slice(-6)}-`;
@@ -80,9 +81,10 @@ describe.skipIf(!live)("order to cash (needs the dev database)", () => {
     const mk = async (name: string, apps: string[]) =>
       (await db.insert(schema.users).values({ name: `${tag}-${name}`, email: `${tag}-${name}@example.test`, passwordHash: "x", role: "sales", apps }).returning({ id: schema.users.id }))[0].id;
     seller = await mk("seller", ["crm", "sales"]);
+    stranger = await mk("stranger", ["crm", "sales"]);
     accountant = await mk("accountant", ["crm", "sales", "accounts"]);
     boss = (await db.insert(schema.users).values({ name: `${tag}-boss`, email: `${tag}-boss@example.test`, passwordHash: "x", role: "admin" }).returning({ id: schema.users.id }))[0].id;
-    userIds = [seller, accountant, boss];
+    userIds = [seller, accountant, boss, stranger];
     await db.insert(schema.attendancePunches).values(userIds.map((userId) => ({ userId, day: today })));
     savedSeries = await db.select({ key: schema.settings.key, value: schema.settings.value }).from(schema.settings).where(inArray(schema.settings.key, ["invoice_prefix", "invoice_next_number", "invoice_digits", "quote_trn", "receipt_prefix", "receipt_next_number", "receipt_digits"]));
     for (const [key, value] of [["invoice_prefix", prefix], ["invoice_next_number", "41"], ["invoice_digits", "3"], ["quote_trn", "100000000000003"]] as const)
@@ -131,13 +133,15 @@ describe.skipIf(!live)("order to cash (needs the dev database)", () => {
     await expect(Q.setQuoteStatus(quoteId, "rejected")).rejects.toThrow(/became sales order/);
   });
 
-  it("lets only an admin change a confirmed order, and leaves its quote and its invoice alone", async () => {
+  it("lets its salesperson change a confirmed order, but no other, and leaves its quote and its invoice alone", async () => {
     const { dealId, quoteId, orderId } = await deliveredOrder("EditOrder");
     const [old] = await db.select().from(schema.salesOrderItems).where(eq(schema.salesOrderItems.orderId, orderId));
     const edit = { customerRef: "PO-78", termsDays: 30, deliveryAddress: "Gate 2", notes: "Call first", vatPct: 5, lines: [{ description: "Laptop", qty: 3, costAed: 900, unitPriceAed: 1000 }], reason: "One more laptop" };
-    await expect(O.saveOrder(orderId, edit)).rejects.toThrow(/Only an admin/);
-    await as(boss, "admin");
+    await as(stranger);
+    await expect(O.saveOrder(orderId, edit)).rejects.toThrow(/not assigned/);
+    await as(seller);
     await O.saveOrder(orderId, edit);
+    await as(boss, "admin");
     const order = async () => (await db.select().from(schema.salesOrders).where(eq(schema.salesOrders.id, orderId)))[0];
     expect(await order()).toMatchObject({ status: "delivered", customerRef: "PO-78", subtotal: 3000, vatAmount: 150, total: 3150, costTotal: 2700, deliveryAddress: "Gate 2" });
     expect((await db.select().from(schema.quotes).where(eq(schema.quotes.id, quoteId)))[0]).toMatchObject({ status: "accepted", total: 2625 });

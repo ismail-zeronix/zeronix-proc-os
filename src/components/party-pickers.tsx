@@ -1,11 +1,12 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-import { Building2, Plus, Replace, Save, Search } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Building2, Pencil, Plus, Replace, Save, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { createCustomerFromAccounts } from "@/app/(app)/accounts/actions";
+import { customerDetails, saveCustomerDetails } from "@/app/(app)/sales/customer-actions";
 import { CountryPicker, PhoneInput, phoneOk, phoneText, phoneValue, type PhoneValue } from "@/components/phone-input";
 import { Kbd } from "@/components/item-picker";
 import { SupplierDialog } from "@/components/supplier-form";
@@ -22,6 +23,72 @@ import { errorText } from "@/lib/user-error";
 /** A picked customer; the details come with a pick from the list (not from a saved document). */
 export type PickedCustomer = { id: number; name: string; address?: string; trn?: string; phone?: string };
 
+const blankCustomer = { name: "", country: HOME_COUNTRY as string, trn: "", address: "", emirate: "", email: "" };
+type CustomerForm = typeof blankCustomer;
+
+/** The boxes of a customer's billing details, the same in New customer and Edit customer. */
+function CustomerFields({ prefix, f, setF, phone, setPhone, phoneRequired = true, followCountry }: { prefix: string; f: CustomerForm; setF: (f: CustomerForm) => void; phone: PhoneValue; setPhone: (p: PhoneValue) => void; phoneRequired?: boolean; /** The phone's code follows the country until someone picks it by hand. */ followCountry: boolean }) {
+  const [phoneCountryPicked, setPhoneCountryPicked] = useState(!followCountry);
+  const set = (k: keyof CustomerForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-1.5 sm:col-span-2">
+        <Label htmlFor={`${prefix}-name`}>Name</Label>
+        <Input id={`${prefix}-name`} autoFocus value={f.name} onChange={set("name")} maxLength={200} placeholder="As on the tax invoice" />
+      </div>
+      <div className="grid gap-1.5">
+        <Label htmlFor={`${prefix}-country`}>Country</Label>
+        <CountryPicker
+          id={`${prefix}-country`}
+          value={f.country}
+          onChange={(c) => {
+            setF({ ...f, country: c });
+            // the phone follows the country until someone picks its code by hand
+            if (!phoneCountryPicked) setPhone({ ...phone, country: c });
+          }}
+        />
+      </div>
+      <div className="grid gap-1.5">
+        <Label htmlFor={`${prefix}-phone`}>Phone / WhatsApp</Label>
+        <PhoneInput
+          id={`${prefix}-phone`}
+          required={phoneRequired}
+          value={phone}
+          onChange={(v) => {
+            if (v.country !== phone.country) setPhoneCountryPicked(true);
+            setPhone(v);
+          }}
+        />
+      </div>
+      <div className="grid gap-1.5">
+        <Label htmlFor={`${prefix}-email`}>Email</Label>
+        <Input id={`${prefix}-email`} type="email" value={f.email} onChange={set("email")} maxLength={200} placeholder="Optional" />
+      </div>
+      <div className="grid gap-1.5">
+        <Label htmlFor={`${prefix}-trn`}>TRN</Label>
+        <Input id={`${prefix}-trn`} inputMode="numeric" value={f.trn} onChange={set("trn")} maxLength={30} placeholder="If VAT registered" />
+      </div>
+      {f.country === "AE" && (
+        <div className="grid gap-1.5 sm:col-span-2">
+          <Label htmlFor={`${prefix}-emirate`}>Emirate</Label>
+          <NativeSelect id={`${prefix}-emirate`} value={f.emirate} onChange={set("emirate")}>
+            <NativeSelectOption value="">Not set</NativeSelectOption>
+            {EMIRATES.filter((e) => e !== "Outside UAE").map((e) => (
+              <NativeSelectOption key={e} value={e}>
+                {e}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </div>
+      )}
+      <div className="grid gap-1.5 sm:col-span-2">
+        <Label htmlFor={`${prefix}-addr`}>Billing address</Label>
+        <Textarea id={`${prefix}-addr`} rows={2} value={f.address} onChange={set("address")} maxLength={500} placeholder="Printed on invoices" />
+      </div>
+    </div>
+  );
+}
+
 /**
  * A customer added in Accounts, with no lead or deal. `onAdded` keeps the person on the form they are filling in;
  * without it the new customer's page opens under `goTo`.
@@ -30,15 +97,11 @@ export function NewCustomerDialog({ onAdded, defaultOpen = false, goTo, trigger,
   const router = useRouter();
   const [open, setOpen] = useState(defaultOpen);
   const [pending, start] = useTransition();
-  const blank = { name: "", country: HOME_COUNTRY as string, trn: "", address: "", emirate: "", email: "" };
-  const [f, setF] = useState(blank);
+  const [f, setF] = useState(blankCustomer);
   const [phone, setPhone] = useState<PhoneValue>(phoneValue("", HOME_COUNTRY));
-  const [phoneCountryPicked, setPhoneCountryPicked] = useState(false);
-  const set = (k: keyof typeof blank) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
   const reset = () => {
-    setF({ ...blank, name: initialName });
+    setF({ ...blankCustomer, name: initialName });
     setPhone(phoneValue("", HOME_COUNTRY));
-    setPhoneCountryPicked(false);
   };
   const uae = f.country === "AE";
   const save = () =>
@@ -80,61 +143,7 @@ export function NewCustomerDialog({ onAdded, defaultOpen = false, goTo, trigger,
           <DialogTitle>New customer</DialogTitle>
           <DialogDescription>No lead or deal needed. It is the same company record CRM and Sales see. Name, country and phone are needed.</DialogDescription>
         </DialogHeader>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="grid gap-1.5 sm:col-span-2">
-            <Label htmlFor="nc-name">Name</Label>
-            <Input id="nc-name" autoFocus value={f.name} onChange={set("name")} maxLength={200} placeholder="As on the tax invoice" />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="nc-country">Country</Label>
-            <CountryPicker
-              id="nc-country"
-              value={f.country}
-              onChange={(c) => {
-                setF({ ...f, country: c });
-                // the phone follows the country until someone picks its code by hand
-                if (!phoneCountryPicked) setPhone({ ...phone, country: c });
-              }}
-            />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="nc-phone">Phone / WhatsApp</Label>
-            <PhoneInput
-              id="nc-phone"
-              required
-              value={phone}
-              onChange={(v) => {
-                if (v.country !== phone.country) setPhoneCountryPicked(true);
-                setPhone(v);
-              }}
-            />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="nc-email">Email</Label>
-            <Input id="nc-email" type="email" value={f.email} onChange={set("email")} maxLength={200} placeholder="Optional" />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="nc-trn">TRN</Label>
-            <Input id="nc-trn" inputMode="numeric" value={f.trn} onChange={set("trn")} maxLength={30} placeholder="If VAT registered" />
-          </div>
-          {uae && (
-            <div className="grid gap-1.5 sm:col-span-2">
-              <Label htmlFor="nc-emirate">Emirate</Label>
-              <NativeSelect id="nc-emirate" value={f.emirate} onChange={set("emirate")}>
-                <NativeSelectOption value="">Not set</NativeSelectOption>
-                {EMIRATES.filter((e) => e !== "Outside UAE").map((e) => (
-                  <NativeSelectOption key={e} value={e}>
-                    {e}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-            </div>
-          )}
-          <div className="grid gap-1.5 sm:col-span-2">
-            <Label htmlFor="nc-addr">Billing address</Label>
-            <Textarea id="nc-addr" rows={2} value={f.address} onChange={set("address")} maxLength={500} placeholder="Printed on invoices" />
-          </div>
-        </div>
+        <CustomerFields prefix="nc" f={f} setF={setF} phone={phone} setPhone={setPhone} followCountry />
         <DialogFooter>
           <Button data-dialog-save pending={pending} disabled={!can} onClick={save} title={can ? undefined : "Enter the name and a valid phone number"}>
             <Save /> Add customer
@@ -142,6 +151,84 @@ export function NewCustomerDialog({ onAdded, defaultOpen = false, goTo, trigger,
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/**
+ * Corrects the customer's own record (name, TRN, address, phone, email) without leaving the document. One record for CRM,
+ * Sales and Accounts, so the change shows everywhere.
+ */
+export function EditCustomerDialog({ id, open, onOpenChange, onSaved }: { id: number; open: boolean; onOpenChange: (o: boolean) => void; onSaved: (c: PickedCustomer) => void }) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Edit customer</DialogTitle>
+          <DialogDescription>Changes the customer everywhere: CRM, quotes, orders and new invoices. Other invoices already issued keep their details.</DialogDescription>
+        </DialogHeader>
+        {/* mounted fresh on every open: always the details as they are now */}
+        <EditCustomerBody
+          id={id}
+          onSaved={(c) => {
+            onOpenChange(false);
+            onSaved(c);
+          }}
+        />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Edit customer beside a customer's name on a page; the page shows the new details once saved. */
+export function EditCustomerButton({ id, className }: { id: number; className?: string }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button type="button" variant="ghost" size="icon-xs" className={className} data-customer-edit="" onClick={() => setOpen(true)} aria-label="Edit customer" title="Edit customer: name, TRN, address, phone">
+        <Pencil />
+      </Button>
+      <EditCustomerDialog id={id} open={open} onOpenChange={setOpen} onSaved={() => router.refresh()} />
+    </>
+  );
+}
+
+function EditCustomerBody({ id, onSaved }: { id: number; onSaved: (c: PickedCustomer) => void }) {
+  const q = useQuery({ queryKey: ["customer-details", id], queryFn: () => customerDetails(id), staleTime: 0, gcTime: 0, refetchOnWindowFocus: false });
+  if (q.error) return <p className="py-8 text-center text-sm text-red-600 dark:text-red-400">{errorText(q.error)}</p>;
+  if (!q.data) return <p className="py-8 text-center text-sm text-muted-foreground">Loading the customer…</p>;
+  return <EditCustomerForm id={id} saved={q.data} onSaved={onSaved} />;
+}
+
+function EditCustomerForm({ id, saved, onSaved }: { id: number; saved: Awaited<ReturnType<typeof customerDetails>>; onSaved: (c: PickedCustomer) => void }) {
+  const queries = useQueryClient();
+  const [pending, start] = useTransition();
+  const { phone: savedPhone, ...rest } = saved;
+  const [f, setF] = useState<CustomerForm>({ ...rest, country: rest.country || HOME_COUNTRY });
+  const [first] = useState<PhoneValue>(() => phoneValue(savedPhone, rest.country || HOME_COUNTRY));
+  const [phone, setPhone] = useState<PhoneValue>(first);
+  const samePhone = phoneText(phone) === phoneText(first);
+  const can = f.name.trim().length >= 2 && (samePhone || phoneOk(phone));
+  const save = () =>
+    start(async () => {
+      try {
+        const c = await saveCustomerDetails(id, { ...f, emirate: f.country === "AE" ? f.emirate : "", phone: samePhone ? savedPhone : phoneText(phone) });
+        void queries.invalidateQueries({ queryKey: ["customer-picker"] });
+        toast.success(`${c.name} saved`);
+        onSaved(c);
+      } catch (e) {
+        toast.error(errorText(e));
+      }
+    });
+  return (
+    <>
+      <CustomerFields prefix="ec" f={f} setF={setF} phone={phone} setPhone={setPhone} phoneRequired={!!savedPhone} followCountry={!savedPhone} />
+      <DialogFooter>
+        <Button data-dialog-save pending={pending} disabled={!can} onClick={save} title={can ? undefined : "Enter the name and a valid phone number"}>
+          <Save /> Save customer
+        </Button>
+      </DialogFooter>
+    </>
   );
 }
 
@@ -156,6 +243,7 @@ export function CustomerPicker({
   id,
   value,
   onChange,
+  onEdited,
   locked = false,
   canAdd = true,
   notFound = "No customer matches. Add them with New customer.",
@@ -167,6 +255,8 @@ export function CustomerPicker({
   id: string;
   value: PickedCustomer | null;
   onChange: (c: PickedCustomer | null) => void;
+  /** After Edit on the card corrected the customer's record (offered also when the customer itself is locked). Left out: the pick takes the new details. */
+  onEdited?: (c: PickedCustomer) => void;
   locked?: boolean;
   /** Offer New customer in the list. */
   canAdd?: boolean;
@@ -180,6 +270,7 @@ export function CustomerPicker({
   trn?: string | null;
 }) {
   const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
   // the letter typed on the closed box starts the search
   const [seed, setSeed] = useState("");
   const show = (q = "") => {
@@ -230,6 +321,10 @@ export function CustomerPicker({
       <div className="flex min-w-0 items-start gap-2">
         <Building2 className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
         <span className="min-w-0 flex-1 font-medium break-words">{value.name}</span>
+        {/* not a <button>: it also works on a saved document, whose boxes are switched off by their fieldset */}
+        <Button variant="ghost" size="xs" className="-my-0.5 shrink-0 cursor-pointer" data-customer-edit="" nativeButton={false} render={<span />} onClick={() => setEditing(true)} title="Correct the name, TRN, address or phone">
+          <Pencil /> Edit
+        </Button>
         {!locked && (
           <Button id={id} type="button" variant="ghost" size="xs" className="-my-0.5 shrink-0" data-customer-picker="picked" onClick={() => show()} title="Pick another customer">
             <Replace /> Change
@@ -257,6 +352,7 @@ export function CustomerPicker({
         </p>
       )}
       {list}
+      <EditCustomerDialog id={value.id} open={editing} onOpenChange={setEditing} onSaved={onEdited ?? ((c) => onChange({ ...value, ...c }))} />
     </div>
   );
 }

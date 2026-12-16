@@ -192,7 +192,7 @@ export const SALES_GUIDE: Article[] = [
             ["Draft", "Made, not yet sent", "Shows under Drafts on the Sales overview"],
             ["Sent", "Waiting for their answer", "The deal moves to Quote sent"],
             ["Accepted", "The customer said yes", "The deal is marked Won at the quoted amount; Convert to sales order appears"],
-            ["Rejected", "The customer said no", "Only an admin can still change the quote"],
+            ["Rejected", "The customer said no", "The quote can still be corrected with Edit"],
             ["Expired", "Passed its valid-until date (shown automatically)", "Change Valid until to give the customer more time"],
           ],
         },
@@ -200,8 +200,8 @@ export const SALES_GUIDE: Article[] = [
       { h: "Changing a quote" },
       {
         ul: [
-          "Press Edit at the bottom. The same screen can now be typed in: customer, lines, valid until, terms or salesperson. Save changes keeps the number; Cancel puts everything back. If the quote was already sent, send it again.",
-          "Once the customer has answered (Accepted or Rejected), or the quote became an order or invoice, only an admin can edit it. Only an admin can take back Accepted.",
+          "Press Edit at the bottom. The same screen can now be typed in: customer, lines, valid until, terms or salesperson. Edit on the customer card corrects the customer's name, TRN, address or phone everywhere. Save changes keeps the number; Cancel puts everything back. If the quote was already sent, send it again.",
+          "Once the customer has answered (Accepted or Rejected), or the quote became an order or invoice, Edit still corrects it, but its customer and deal stay and the order or invoice keeps its own lines. Only an admin can take back Accepted.",
           "The bin deletes a quote that should never have existed. Prefer Rejected for a real quote the customer turned down.",
         ],
       },
@@ -226,7 +226,7 @@ export const SALES_GUIDE: Article[] = [
       {
         ol: [
           "Customer PO / LPO number and its date (optional, but fill them in when you have them).",
-          "Credit terms: cash, 7, 15, 30 days... They set the invoice due date.",
+          "Payment terms: cash, bank transfer, or 7, 15, 30 days credit... They set the invoice due date (cash and bank transfer: the invoice date).",
           "Delivery address, if different from the billing address.",
           "Notes: printed on the proforma.",
           "Press Make the sales order. It gets its ZSO number.",
@@ -238,7 +238,7 @@ export const SALES_GUIDE: Article[] = [
         table: {
           head: ["Button", "What it does"],
           rows: [
-            ["Edit (admins only)", "Changes the lines, prices, PO number, terms, delivery address and note. The order keeps its number; its quote and invoice stay as they are"],
+            ["Edit", "Changes the lines, prices, PO number, terms, delivery address and note. The order keeps its number; its quote and invoice stay as they are"],
             ["Preview", "The proforma invoice, for customers who pay before delivery. Print and PDF are above it"],
             ["Mark delivered", "Optional, before or after the invoice: delivery date, who received them, where. The delivery note gets its ZDN number"],
             ["Delivery note", "Once marked delivered: print it for the customer to sign"],

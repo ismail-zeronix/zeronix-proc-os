@@ -17,6 +17,15 @@ export function invoiceNumber(prefix: string, n: number, digits: number): string
 /** Credit terms offered on an order. 0 = cash or payment on delivery. */
 export const TERMS_OPTIONS = [0, 7, 15, 30, 45, 60] as const;
 
+/** "Bank transfer" as the terms of a quote, order or invoice: no credit days, so due on the invoice date. Kept in the same terms_days column. */
+export const BANK_TRANSFER_TERMS = -1;
+
+/** The terms a quote, order or invoice can have, plus the one it already has when that is not in the list. */
+export function saleTermsChoices(current: number): number[] {
+  const credit = [...new Set<number>([...TERMS_OPTIONS, current])].filter((d) => d > 0).sort((a, b) => a - b);
+  return [0, BANK_TRANSFER_TERMS, ...credit];
+}
+
 /** What a new invoice says under the totals until Accounts › Settings › Invoice notes and terms changes it. */
 export const DEFAULT_INVOICE_NOTES = "Thank you for your business.";
 export const DEFAULT_INVOICE_TERMS = [
@@ -34,12 +43,13 @@ export const termLines = (s: string) =>
     .filter(Boolean);
 
 export function termsLabel(days: number): string {
+  if (days === BANK_TRANSFER_TERMS) return "Bank transfer";
   return days === 0 ? "Cash / on delivery" : `${days} days credit`;
 }
 
 /** Payment is due this many days after the invoice date. */
 export function dueDateFor(issueDate: string, termsDays: number): string {
-  return addDays(issueDate, termsDays);
+  return addDays(issueDate, Math.max(0, termsDays));
 }
 
 /** Whole days from one YYYY-MM-DD day to another (positive when `to` is later). */

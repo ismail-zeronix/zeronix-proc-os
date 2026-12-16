@@ -11,6 +11,7 @@ import { ProjectMoneyPanel } from "@/components/project-money-panel";
 import { StageMenu } from "@/components/stage-menu";
 import { StatStrip } from "@/components/stat-strip";
 import { TaskDialog, TaskItem } from "@/components/task-ui";
+import { EditCustomerButton } from "@/components/party-pickers";
 import { Button } from "@/components/ui/button";
 import { AvatarStack } from "@/components/user-avatar";
 import { RecordChat } from "@/components/chat/record-chat";
@@ -301,9 +302,12 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
             <h2 className="mb-1.5 text-sm font-medium">Customer</h2>
             <div className="grid gap-1.5 text-sm">
               {canSales ? (
-                <AppLink href={`/crm/companies/${p.companyId}`} className={`${meta} font-medium hover:underline`}>
-                  <Building2 /> {p.companyName}
-                </AppLink>
+                <span className="flex items-center gap-1">
+                  <AppLink href={`/crm/companies/${p.companyId}`} className={`${meta} font-medium hover:underline`}>
+                    <Building2 /> {p.companyName}
+                  </AppLink>
+                  <EditCustomerButton id={p.companyId} />
+                </span>
               ) : (
                 <span className={`${meta} font-medium`}>
                   <Building2 /> {p.companyName}

@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { AppLink } from "@/components/app-link";
 import { BackButton } from "@/components/back-button";
 import { ProjectMoneyPanel } from "@/components/project-money-panel";
+import { EditCustomerButton } from "@/components/party-pickers";
 import { Button } from "@/components/ui/button";
 import { UrlTabs } from "@/components/url-tabs";
 import { requireFinance } from "@/lib/auth/session";
@@ -41,7 +42,8 @@ export default async function AccountsProjectPage({ params, searchParams }: Page
           <span className="truncate text-xs text-muted-foreground">
             <Link href={`/accounts/customers/${p.companyId}`} className="hover:underline">
               {p.companyName}
-            </Link>{" "}
+            </Link>
+            <EditCustomerButton id={p.companyId} className="-my-1 mx-0.5 align-middle" />
             · {p.stage === "lost" ? "Lost" : projectStatusLabel(p.status)}
             {project && (
               <>

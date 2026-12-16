@@ -5,6 +5,8 @@
  * Only an admin edits a saved document. Anyone else in Accounts sends a change request (a note) that an admin carries
  * out by editing, or rejects.
  */
+import { termsLabel } from "@/lib/invoicing";
+
 
 export const DOC_TYPES = ["invoice", "receipt", "supplier_payment", "bill", "expense", "credit_note", "debit_note", "journal"] as const;
 export type DocType = (typeof DOC_TYPES)[number];
@@ -82,13 +84,15 @@ const show = (v: unknown): string => {
   return String(v);
 };
 
+const showField = (key: string, v: unknown) => (key === "termsDays" && typeof v === "number" ? termsLabel(v) : show(v));
+
 /** What changed between two snapshots of a document, field by field ("lines" compared as one list). */
 export function diffSnapshots(before: Snapshot, after: Snapshot, labels: Record<string, string> = {}): FieldChange[] {
   const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])];
   const out: FieldChange[] = [];
   for (const k of keys) {
-    const a = show(before[k]);
-    const b = show(after[k]);
+    const a = showField(k, before[k]);
+    const b = showField(k, after[k]);
     if (a !== b) out.push({ field: labels[k] ?? k, before: a, after: b });
   }
   return out;
@@ -103,7 +107,8 @@ export const FIELD_LABELS: Record<string, string> = {
   paidOn: "Date",
   billDate: "Date",
   dueDate: "Due date",
-  termsDays: "Credit terms (days)",
+  termsDays: "Payment terms",
+  customerTrn: "TRN",
   customerAddress: "Address",
   customerRef: "Customer PO",
   supplierRef: "Supplier reference",

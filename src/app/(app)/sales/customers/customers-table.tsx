@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, Building2, Copy, ExternalLink, FilePlus2, Mail, Phone, Repeat, ScrollText, Sparkles, Star, UserRound, UsersRound, X } from "lucide-react";
+import { AlertTriangle, Building2, Copy, ExternalLink, FilePlus2, Mail, Pencil, Phone, Repeat, ScrollText, Sparkles, Star, UserRound, UsersRound, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { OwnerContextItems, OwnersDropdown, useCustomerOwners, type Person } from "@/components/customer-owners";
 import { SelectionContext, type Selection } from "@/components/data-table";
 import { ExportActions } from "@/components/list-actions";
+import { EditCustomerDialog } from "@/components/party-pickers";
 import { Empty } from "@/components/stat-tile";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -255,66 +256,73 @@ function copy(text: string, what: string) {
 function RowMenu({ c, users, canEdit, crm, state }: Omit<RowProps, "today"> & { state: ReturnType<typeof useCustomerOwners> }) {
   const router = useRouter();
   const base = salesBaseOf(usePathname());
+  const [editing, setEditing] = useState(false);
   return (
-    <ContextMenuContent className="w-56">
-      <ContextMenuGroup>
-        <ContextMenuLabel className="truncate">{c.name}</ContextMenuLabel>
-        <ContextMenuItem onClick={() => router.push(`${base}/customers/${c.id}`)}>
-          <Building2 /> Open customer
+    <>
+      <ContextMenuContent className="w-56">
+        <ContextMenuGroup>
+          <ContextMenuLabel className="truncate">{c.name}</ContextMenuLabel>
+          <ContextMenuItem onClick={() => router.push(`${base}/customers/${c.id}`)}>
+            <Building2 /> Open customer
+          </ContextMenuItem>
+          <ContextMenuItem onClick={() => setEditing(true)}>
+            <Pencil /> Edit customer
+          </ContextMenuItem>
+        </ContextMenuGroup>
+        <ContextMenuItem onClick={() => router.push(`${base}/quotes/new?company=${c.id}`)}>
+          <FilePlus2 /> New quote
         </ContextMenuItem>
-      </ContextMenuGroup>
-      <ContextMenuItem onClick={() => router.push(`${base}/quotes/new?company=${c.id}`)}>
-        <FilePlus2 /> New quote
-      </ContextMenuItem>
-      <ContextMenuItem onClick={() => router.push(`${base}/customers/${c.id}?tab=statement`)}>
-        <ScrollText /> Statement
-      </ContextMenuItem>
-      {crm && (
-        <ContextMenuItem onClick={() => router.push(`/crm/companies/${c.id}`)}>
-          <ExternalLink /> Contacts and deals in CRM
+        <ContextMenuItem onClick={() => router.push(`${base}/customers/${c.id}?tab=statement`)}>
+          <ScrollText /> Statement
         </ContextMenuItem>
-      )}
-      <ContextMenuSeparator />
-      <ContextMenuSub>
-        <ContextMenuSubTrigger>
-          <UsersRound /> Owners
-          {state.owners.length > 0 && <AvatarStack users={state.owners} size={16} max={3} className="ml-auto" />}
-        </ContextMenuSubTrigger>
-        <ContextMenuSubContent className="w-56">
-          <ContextMenuGroup>
-            {canEdit ? (
-              <>
-                <ContextMenuLabel>The first is the main owner</ContextMenuLabel>
-                <OwnerContextItems users={users} state={state} />
-              </>
-            ) : (
-              <ContextMenuLabel className="whitespace-normal">
-                {state.owners.length ? state.owners.map((o) => o.name).join(", ") : "No owner yet"}. Only an admin changes owners.
-              </ContextMenuLabel>
-            )}
-          </ContextMenuGroup>
-        </ContextMenuSubContent>
-      </ContextMenuSub>
-      <ContextMenuSeparator />
-      <ContextMenuItem onClick={() => copy(c.name, "Name")}>
-        <Copy /> Copy name
-      </ContextMenuItem>
-      {c.trn && (
-        <ContextMenuItem onClick={() => copy(c.trn, "TRN")}>
-          <Copy /> Copy TRN
+        {crm && (
+          <ContextMenuItem onClick={() => router.push(`/crm/companies/${c.id}`)}>
+            <ExternalLink /> Contacts and deals in CRM
+          </ContextMenuItem>
+        )}
+        <ContextMenuSeparator />
+        <ContextMenuSub>
+          <ContextMenuSubTrigger>
+            <UsersRound /> Owners
+            {state.owners.length > 0 && <AvatarStack users={state.owners} size={16} max={3} className="ml-auto" />}
+          </ContextMenuSubTrigger>
+          <ContextMenuSubContent className="w-56">
+            <ContextMenuGroup>
+              {canEdit ? (
+                <>
+                  <ContextMenuLabel>The first is the main owner</ContextMenuLabel>
+                  <OwnerContextItems users={users} state={state} />
+                </>
+              ) : (
+                <ContextMenuLabel className="whitespace-normal">
+                  {state.owners.length ? state.owners.map((o) => o.name).join(", ") : "No owner yet"}. Only an admin changes owners.
+                </ContextMenuLabel>
+              )}
+            </ContextMenuGroup>
+          </ContextMenuSubContent>
+        </ContextMenuSub>
+        <ContextMenuSeparator />
+        <ContextMenuItem onClick={() => copy(c.name, "Name")}>
+          <Copy /> Copy name
         </ContextMenuItem>
-      )}
-      {c.contact?.phone && (
-        <ContextMenuItem onClick={() => copy(c.contact!.phone, "Phone")}>
-          <Phone /> Copy phone
-        </ContextMenuItem>
-      )}
-      {c.contact?.email && (
-        <ContextMenuItem onClick={() => copy(c.contact!.email, "Email")}>
-          <Mail /> Copy email
-        </ContextMenuItem>
-      )}
-    </ContextMenuContent>
+        {c.trn && (
+          <ContextMenuItem onClick={() => copy(c.trn, "TRN")}>
+            <Copy /> Copy TRN
+          </ContextMenuItem>
+        )}
+        {c.contact?.phone && (
+          <ContextMenuItem onClick={() => copy(c.contact!.phone, "Phone")}>
+            <Phone /> Copy phone
+          </ContextMenuItem>
+        )}
+        {c.contact?.email && (
+          <ContextMenuItem onClick={() => copy(c.contact!.email, "Email")}>
+            <Mail /> Copy email
+          </ContextMenuItem>
+        )}
+      </ContextMenuContent>
+      {editing && <EditCustomerDialog id={c.id} open onOpenChange={setEditing} onSaved={() => router.refresh()} />}
+    </>
   );
 }
 

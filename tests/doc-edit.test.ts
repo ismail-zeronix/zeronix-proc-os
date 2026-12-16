@@ -112,11 +112,33 @@ describe.skipIf(!live)("editing saved documents and change requests (throwaway o
     await db.update(schema.settings).set({ value: savedTrn ?? "" }).where(D.eq(schema.settings.key, "quote_trn"));
   });
 
-  it("refuses an edit from someone who is not an admin", async () => {
+  it("lets a salesperson with Accounts edit an invoice, but not cancel it or carry out a change request", async () => {
     await as(admin, "admin");
     const i = await invoice(1000);
     await as(clerk, "sales");
-    await expect(edit(i.id, 1200)).rejects.toThrow(/Admin access/);
+    await edit(i.id, 1200);
+    const [inv] = await db.select().from(schema.invoices).where(D.eq(schema.invoices.id, i.id));
+    expect(inv).toMatchObject({ number: i.number, subtotal: 1200, total: 1260 });
+    await expect(A.cancelInvoice(i.id, "Wrong customer")).rejects.toThrow(/Admin access/);
+    await expect(edit(i.id, 1300, { requestId: 1 })).rejects.toThrow(/Only an admin/);
+  });
+
+  it("corrects the customer's own record; the invoice takes it only when it is edited with it", async () => {
+    const S = await import("@/app/(app)/sales/customer-actions");
+    await as(admin, "admin");
+    const i = await invoice(1000);
+    await as(clerk, "sales");
+    const was = await S.customerDetails(companyId);
+    const said = async () => (await db.select({ name: schema.invoices.customerName, trn: schema.invoices.customerTrn }).from(schema.invoices).where(D.eq(schema.invoices.id, i.id)))[0];
+    await expect(S.saveCustomerDetails(companyId, { ...was, trn: "123" })).rejects.toThrow(/15 digits/);
+    const c = await S.saveCustomerDetails(companyId, { ...was, name: `${tag} Renamed`, trn: "100123456700003" });
+    expect(c).toMatchObject({ id: companyId, name: `${tag} Renamed`, trn: "100123456700003", phone: was.phone });
+    expect(await said()).toEqual({ name: was.name, trn: was.trn });
+    await edit(i.id, 1000);
+    expect(await said()).toEqual({ name: was.name, trn: was.trn });
+    await edit(i.id, 1000, { updateCustomer: true });
+    expect(await said()).toEqual({ name: `${tag} Renamed`, trn: "100123456700003" });
+    await S.saveCustomerDetails(companyId, was);
   });
 
   it("edits an invoice under the same number: the old entry is reversed as an edit and the new one posts", async () => {

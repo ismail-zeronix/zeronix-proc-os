@@ -42,8 +42,8 @@ export async function generateMetadata({ params }: PageProps<"/accounts/invoices
 }
 
 /**
- * One tax invoice on the document editor: to look at, with its payments, costs and files; an admin changes it with Edit
- * (updateInvoice). `?request=` carries out a change request. Others ask instead.
+ * One tax invoice on the document editor: to look at, with its payments, costs and files; anyone with
+ * Accounts changes it with Edit (updateInvoice). `?request=` lets an admin carry out a change request; cancelling is theirs.
  */
 export default async function InvoicePage({ params, searchParams }: PageProps<"/accounts/invoices/[id]">) {
   const access = await requireFinance();
@@ -105,7 +105,6 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
           <Truck /> Delivery note
         </Button>
       )}
-      {editable && !isAdmin && <RequestChangeButton docType="invoice" docId={inv.id} number={inv.number} />}
       {inv.credits.length > 0 && advances.length > 0 && <RefundAdvanceDialog party="customer" advances={advances} accounts={accounts} />}
       {advances.length > 0 && inv.status !== "cancelled" && s.balance > 0 && <ApplyAdvanceDialog party="customer" advances={advances} documents={[{ id: inv.id, number: inv.number, issueDate: inv.issueDate, balance: s.balance }]} />}
       {inv.status !== "cancelled" && s.balance > 0 && <RecordPaymentDialog invoiceId={inv.id} invoiceNumber={inv.number} balance={s.balance} issueDate={inv.issueDate} accounts={accounts} />}
@@ -265,7 +264,7 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
         />
       )}
       <p className="px-1 text-xs text-muted-foreground">
-        Issued by {inv.author?.name ?? "-"}. {isAdmin ? "Edit corrects it under the same number; a credit note gives back part of it." : "Only an admin can edit it: use Request a change. A credit note gives back part of it."}
+        Issued by {inv.author?.name ?? "-"}. Edit corrects it under the same number; a credit note gives back part of it.
       </p>
     </>
   );
@@ -314,8 +313,8 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
       realProfit: true,
       totals: { subtotal: inv.subtotal, vat: inv.vatAmount, total: inv.total },
       paper: opening ? null : <SalesDocument d={doc} brand={brand} />,
-      canEdit: editable && isAdmin,
-      locked: editable ? "Issued: only an admin can change it" : opening ? "Opening balance" : "Cancelled",
+      canEdit: editable,
+      locked: editable ? undefined : opening ? "Opening balance" : "Cancelled",
       preview: param(sp.view) === "preview",
     },
   });

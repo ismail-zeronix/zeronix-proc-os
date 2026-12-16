@@ -54,7 +54,6 @@ export async function OrderView({ access, base, id, searchParams }: { access: Ac
   const active = o.invoices.find((i) => i.status !== "cancelled");
   // the real profit exists once the order is invoiced
   const saleCost = canAccounts && active ? await saleCostOf(active.id) : null;
-  const isAdmin = user.role === "admin";
   const itemIds = o.items.map((l) => l.itemId).filter((x): x is number => !!x);
   const [brand, doc, revisions, people, deal, [quote], skus] = await Promise.all([
     quoteBrand(),
@@ -261,8 +260,8 @@ export async function OrderView({ access, base, id, searchParams }: { access: Ac
       realProfit: !!saleCost,
       totals: { subtotal: o.subtotal, vat: o.vatAmount, total: o.total },
       paper: <SalesDocument d={doc} brand={brand} />,
-      canEdit: isAdmin && o.status !== "cancelled",
-      locked: o.status === "cancelled" ? "Cancelled" : isAdmin ? undefined : "Confirmed: only an admin can change it",
+      canEdit: o.status !== "cancelled",
+      locked: o.status === "cancelled" ? "Cancelled" : undefined,
       preview: param(searchParams.view) === "preview",
     },
   });

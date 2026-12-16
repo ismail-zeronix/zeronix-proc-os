@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { saleTermsChoices, termsLabel } from "@/lib/invoicing";
 import { cn } from "@/lib/utils";
 import { EMIRATES } from "@/lib/website/store-core";
 import { createSalesOrderAction, salesOrderDraftAction } from "./actions";
@@ -149,9 +150,9 @@ export function SalesOrderDialog({ orderId, number }: { orderId: number; number:
               <div className="grid gap-1">
                 <Label htmlFor="terms">Payment terms</Label>
                 <NativeSelect id="terms" value={termsDays} onChange={(e) => setTermsDays(Number(e.target.value))}>
-                  {[0, 7, 15, 30, 45, 60].map((d) => (
+                  {saleTermsChoices(termsDays).map((d) => (
                     <NativeSelectOption key={d} value={d}>
-                      {d === 0 ? "Due on receipt" : `${d} days`}
+                      {termsLabel(d)}
                     </NativeSelectOption>
                   ))}
                 </NativeSelect>

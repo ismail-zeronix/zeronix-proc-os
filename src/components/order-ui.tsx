@@ -16,7 +16,7 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { dubaiToday } from "@/lib/dates";
-import { dueDateFor, PAYMENT_METHODS, termsLabel, TERMS_OPTIONS } from "@/lib/invoicing";
+import { dueDateFor, PAYMENT_METHODS, saleTermsChoices, termsLabel } from "@/lib/invoicing";
 import { longDay, money } from "@/lib/quotation";
 import { salesBaseOf } from "@/lib/sales-base";
 import { errorText } from "@/lib/user-error";
@@ -39,10 +39,9 @@ function useRun() {
 }
 
 function TermsSelect({ id, value, onChange }: { id: string; value: number; onChange: (v: number) => void }) {
-  const options: number[] = TERMS_OPTIONS.includes(value as (typeof TERMS_OPTIONS)[number]) ? [...TERMS_OPTIONS] : [...TERMS_OPTIONS, value].sort((a, b) => a - b);
   return (
     <NativeSelect id={id} value={String(value)} onChange={(e) => onChange(Number(e.target.value))}>
-      {options.map((t) => (
+      {saleTermsChoices(value).map((t) => (
         <NativeSelectOption key={t} value={String(t)}>
           {termsLabel(t)}
         </NativeSelectOption>
@@ -103,7 +102,7 @@ export function ConvertToOrderDialog({ quoteId, quoteNumber, defaultTerms, accep
             </div>
           </div>
           <div className="grid gap-1.5">
-            <Label htmlFor="co-terms">Credit terms</Label>
+            <Label htmlFor="co-terms">Payment terms</Label>
             <TermsSelect id="co-terms" value={f.termsDays} onChange={(termsDays) => setF({ ...f, termsDays })} />
           </div>
           <div className="grid gap-1.5">
@@ -274,7 +273,7 @@ export function IssueInvoiceDialog({
             <Input id="ii-date" type="date" min={deliveredOn || undefined} max={dubaiToday()} value={f.issueDate} onChange={(e) => setF({ ...f, issueDate: e.target.value })} />
           </div>
           <div className="grid gap-1.5">
-            <Label htmlFor="ii-terms">Credit terms</Label>
+            <Label htmlFor="ii-terms">Payment terms</Label>
             <TermsSelect id="ii-terms" value={f.termsDays} onChange={(t) => setF({ ...f, termsDays: t })} />
           </div>
         </div>

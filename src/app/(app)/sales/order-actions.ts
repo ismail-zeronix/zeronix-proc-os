@@ -62,7 +62,7 @@ export async function createOrder(input: z.input<typeof directOrderSchema>) {
   return { id: result.id, number: result.number };
 }
 
-/** A confirmed order is changed by an admin only (lib/sales-docs.ts writeOrder). */
+/** Changes a confirmed order: anyone who may work on it (lib/sales-docs.ts writeOrder keeps its quote and invoice as they are). */
 export async function saveOrder(orderId: number, input: z.input<typeof saveOrderSchema>) {
   const me = await assertAnyApp("sales", "accounts");
   await assertDealOf("sales_orders", orderId, true);

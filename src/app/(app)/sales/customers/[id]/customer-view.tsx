@@ -113,7 +113,7 @@ export async function CustomerAccountView({ access, base, id, searchParams: sp }
           company={{ id: company.id, name: company.name, industry: company.industry, emirate: company.emirate, country: company.country, website: company.website, phone: company.phone, email: company.email, tradeLicenseNo: company.tradeLicenseNo, trn: company.trn, address: company.address, source: company.source, notes: company.notes, creditLimit: finance ? company.creditLimit : undefined }}
           trigger={
             <Button variant="outline" size="sm" title="TRN, billing address and other details">
-              <Pencil /> Billing details
+              <Pencil /> Edit customer
             </Button>
           }
         />

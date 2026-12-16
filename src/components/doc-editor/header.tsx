@@ -8,7 +8,7 @@ import { CategorySelect, SaleSelect, SupplierSelect } from "@/components/purchas
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { dubaiToday } from "@/lib/dates";
-import { dueDateFor, termsLabel, TERMS_OPTIONS } from "@/lib/invoicing";
+import { dueDateFor, saleTermsChoices, termsLabel, TERMS_OPTIONS } from "@/lib/invoicing";
 import { longDay } from "@/lib/quotation";
 import type { Ed } from "./types";
 
@@ -49,7 +49,8 @@ export function Choice<T extends string | number>({ label, value, options, onCha
 
 function Terms({ ed, id, label }: { ed: Ed; id: string; label: string }) {
   const { s, set } = ed;
-  const days: number[] = TERMS_OPTIONS.includes(s.termsDays as (typeof TERMS_OPTIONS)[number]) ? [...TERMS_OPTIONS] : [...TERMS_OPTIONS, s.termsDays].sort((a, b) => a - b);
+  const billDays: number[] = TERMS_OPTIONS.includes(s.termsDays as (typeof TERMS_OPTIONS)[number]) ? [...TERMS_OPTIONS] : [...TERMS_OPTIONS, s.termsDays].sort((a, b) => a - b);
+  const days = s.type === "bill" ? billDays : saleTermsChoices(s.termsDays);
   const dated = s.type === "invoice" || s.type === "bill";
   return (
     <Field label={label} htmlFor={id} aside={dated && s.date ? `Due ${longDay(dueDateFor(s.date, s.termsDays)).replace(/ \d{4}$/, "")}` : undefined}>
@@ -77,6 +78,7 @@ function SaleHeader({ ed }: { ed: Ed }) {
             id="doc-co"
             value={s.company}
             onChange={ed.pickCompany}
+            onEdited={ed.customerEdited}
             locked={ed.viewing || !!s.quote || !!p.edit?.customerLocked}
             canAdd={p.can.finance}
             notFound={p.can.finance ? "No customer matches. Add them with New customer." : "No customer matches. Add the company in CRM first."}

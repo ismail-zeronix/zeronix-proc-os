@@ -273,6 +273,26 @@ function Editor({ editing, onEdit, onView, ...p }: EditorProps & { editing: bool
     });
   };
 
+  const customerEdited: Ed["customerEdited"] = (c) => {
+    const was = info?.address;
+    // an address typed only for this document stays, unless the customer's own address is what changed
+    const next = (d: DocState) => (d.company?.id === c.id ? { ...d, company: { ...d.company, ...c }, trn: c.trn ?? "", address: !d.address || c.address !== was ? (c.address ?? "") : d.address } : d);
+    if (!viewing) change(next);
+    else if (!invoice) {
+      // a saved quote or order shows the customer as they are now: nothing more to save
+      setS(next);
+      router.refresh();
+    } else if (c.name !== s.company?.name || (c.trn ?? "") !== s.trn || c.address !== was) {
+      // an issued invoice keeps the details it was issued with until it is saved again
+      if (p.view?.canEdit) {
+        startEdit();
+        change(next);
+        toast.info("The customer is corrected. Press Save changes to put it on this invoice too.", { duration: 8000 });
+      } else toast.info("The customer is corrected. This invoice keeps the details it was issued with.", { duration: 8000 });
+    }
+    setInfo((i) => i && { ...i, name: c.name, address: c.address ?? "", trn: c.trn ?? "", phone: c.phone ?? "" });
+  };
+
   /* ---------- bill: sold goods that wait for their bill ---------- */
 
   const used = new Set(s.lines.map((l) => l.waits?.key));
@@ -309,7 +329,7 @@ function Editor({ editing, onEdit, onView, ...p }: EditorProps & { editing: bool
   // the kind, customer and deal are chosen only on a new document that is not made from a quote (a project picks its quote here)
   const fixed = (!!s.quote && s.kind !== "project") || !!p.edit;
   const pickKind = (kind: typeof s.kind) => kind !== s.kind && change((d) => ({ ...d, ...noBilling(d), kind, deal: d.deal && d.deal.kind !== kind ? null : d.deal }));
-  const ed: Ed = { p, viewing, s, t, check, info, billing, bill: billPart, setStage, pickDeal, pickKind, cols, setCols, moves, fixed, current, setCurrent, set, line, add, addMany, addSection, copy, remove, pickFor, addItem, pickCompany, open: setWin, waiting, saleWaits, pickSale };
+  const ed: Ed = { p, viewing, s, t, check, info, billing, bill: billPart, setStage, pickDeal, pickKind, cols, setCols, moves, fixed, current, setCurrent, set, line, add, addMany, addSection, copy, remove, pickFor, addItem, pickCompany, customerEdited, open: setWin, waiting, saleWaits, pickSale };
 
   /* ---------- saving ---------- */
 
@@ -353,7 +373,7 @@ function Editor({ editing, onEdit, onView, ...p }: EditorProps & { editing: bool
       version: p.edit ? version : null,
     };
     if (p.edit) {
-      await updateInvoice(p.edit.id, { ...d, reason, requestId: p.edit.request?.id ?? null });
+      await updateInvoice(p.edit.id, { ...d, reason, requestId: p.edit.request?.id ?? null, updateCustomer: s.company!.name !== p.initial.company?.name || s.trn !== p.initial.trn });
       toast.success(`Invoice ${p.edit.number} changed`);
       return { id: p.edit.id, number: p.edit.number, href: `/accounts/invoices/${p.edit.id}` };
     }
