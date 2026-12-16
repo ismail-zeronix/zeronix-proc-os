@@ -889,7 +889,7 @@ export const quotes = pgTable(
     contactId: integer("contact_id").references(() => contacts.id, { onDelete: "set null" }),
     /** The salesperson the quote is in the name of (may differ from who typed it). */
     ownerId: integer("owner_id").references(() => users.id, { onDelete: "set null" }),
-    /** Payment terms offered, in days after the invoice (0 = cash); carried to the order. */
+    /** Payment terms offered, in days after the invoice (0 = cash, -1 = bank transfer); carried to the order. */
     termsDays: integer("terms_days"),
     /** Inside the company only, never printed. */
     notes: text("notes").notNull().default(""),
@@ -1024,7 +1024,7 @@ export const salesOrders = pgTable(
     /** The customer's LPO / PO number and date. */
     customerRef: text("customer_ref").notNull().default(""),
     customerRefDate: date("customer_ref_date"),
-    /** Days the customer has to pay after the invoice date (0 = cash / on delivery). */
+    /** Days the customer has to pay after the invoice date (0 = cash / on delivery, -1 = bank transfer). */
     termsDays: integer("terms_days").notNull().default(30),
     /** open, delivered, invoiced, cancelled */
     status: text("status").notNull().default("open"),

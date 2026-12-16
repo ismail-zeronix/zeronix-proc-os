@@ -10,10 +10,10 @@ import { assertSameVersion, consumeDraft, editorFields } from "@/lib/doc-drafts"
 import { recordRevision } from "@/lib/doc-edit";
 import type { Snapshot } from "@/lib/doc-edit-rules";
 import { nextSeq } from "@/lib/doc-numbers";
-import { termsLabel, yearNumber } from "@/lib/invoicing";
+import { BANK_TRANSFER_TERMS, termsLabel, yearNumber } from "@/lib/invoicing";
 import { lineItems } from "@/lib/items-check";
 import { currentOrgId, setTxOrg } from "@/lib/org";
-import { costFields, discountFields, money, quoteNumber, quoteStatusLabel, round2, totals } from "@/lib/quotation";
+import { costFields, discountFields, money, quoteNumber, round2, totals } from "@/lib/quotation";
 import { acceptQuote } from "@/lib/quote-accept";
 import { trnProblem } from "@/lib/sales";
 import type { Tx } from "@/lib/tx";
@@ -46,7 +46,7 @@ export const saveQuoteSchema = z.object({
   /** The salesperson it is in the name of. */
   ownerId: z.number().int().positive("Pick the salesperson"),
   validUntil: dayString("Pick the valid-until date"),
-  termsDays: z.number().int().min(0).max(365),
+  termsDays: z.number().int().min(BANK_TRANSFER_TERMS).max(365),
   vatPct: z.number().min(0).max(100),
   lines: z.array(quoteLineSchema).min(1, "Add at least one line").max(300),
   terms: z.string().trim().max(4000).default(""),
@@ -60,13 +60,13 @@ export type QuoteValues = z.output<typeof saveQuoteSchema>;
 export const convertSchema = z.object({
   customerRef: z.string().trim().max(80).default(""),
   customerRefDate: dayString("Pick a valid date").nullable().optional(),
-  termsDays: z.number().int().min(0).max(365),
+  termsDays: z.number().int().min(BANK_TRANSFER_TERMS).max(365),
   deliveryAddress: z.string().trim().max(500).default(""),
   notes: z.string().trim().max(2000).default(""),
 });
 
-/** Who saves: an admin may also change a quote that was answered or ordered, and a confirmed order. */
-type Saver = { id: number; role: string };
+/** Who saves. Whether they may work on the document is checked by the action (its deal, or its salesperson). */
+type Saver = { id: number };
 
 /** The live sales order or invoice a quote became. */
 async function convertedTo(tx: Tx | typeof db, quoteId: number): Promise<string | null> {
@@ -142,7 +142,7 @@ export async function writeQuote(tx: Tx, me: Saver, quoteId: number | null, d: Q
   let id = quoteId;
   let number = "";
   let before: { total: number; status: string; dealId: number | null; says: Snapshot } | null = null;
-  // answered, or already an order or invoice: only an admin corrects it, and the deal, its value and its other quotes stay as they are
+  // answered, or already an order or invoice: it can still be corrected, but the deal, its value and its other quotes stay as they are
   let closed = false;
   if (dealId) await tx.execute(sql`SELECT pg_advisory_xact_lock(7012, ${dealId})`);
   if (id) {
@@ -151,7 +151,6 @@ export async function writeQuote(tx: Tx, me: Saver, quoteId: number | null, d: Q
     if (q.projectId) throw new UserError("A project's quote is changed from its BOQ in Projects.");
     const became = await convertedTo(tx, id);
     closed = !!became || (q.status !== "draft" && q.status !== "sent");
-    if (closed && me.role !== "admin") throw new UserError(became ? `Quote ${q.number} became ${became} and cannot be changed. Ask an admin.` : `Quote ${q.number} was ${quoteStatusLabel(q.status).toLowerCase()} and cannot be changed. Ask an admin.`);
     if (closed && (dealId !== q.dealId || d.companyId !== q.companyId)) throw new UserError("The customer and the deal of this quote stay as they are.");
   }
   if (dealId && !closed) {
@@ -224,11 +223,10 @@ async function orderSnapshot(tx: Tx, id: number): Promise<Snapshot> {
 }
 
 /**
- * An admin corrects a confirmed order. Its quote stays what the customer accepted, and an invoice already made from it
+ * Corrects a confirmed order (its salespeople, the accounts team, admins). Its quote stays what the customer accepted, and an invoice already made from it
  * stays as issued. The deal is worth what the order says, until it is invoiced.
  */
 export async function writeOrder(tx: Tx, me: Saver, orderId: number, d: z.output<typeof saveOrderSchema>): Promise<{ id: number; number: string; dealId: number | null }> {
-  if (me.role !== "admin") throw new UserError("Only an admin can change a confirmed sales order.");
   const O = schema.salesOrders;
   const L = schema.salesOrderItems;
   await consumeDraft(tx, me.id, d.draftId);

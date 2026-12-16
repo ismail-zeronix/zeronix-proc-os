@@ -775,7 +775,7 @@ async function followUpGaps(tx: Parameters<Parameters<typeof db.transaction>[0]>
   const blocking = gaps.filter((g) => g.blocksInvoice);
   await tx.insert(schema.tasks).values({
     title: `Complete customer details: ${companyName}`,
-    notes: `Missing: ${gaps.map((g) => g.label).join(", ")}.${blocking.length ? ` The tax invoice cannot be issued until ${blocking.map((g) => g.label.toLowerCase()).join(" and ")} ${blocking.length === 1 ? "is" : "are"} fixed.` : ""} Fix them in Sales › Customers › Billing details, or on the CRM company page.`,
+    notes: `Missing: ${gaps.map((g) => g.label).join(", ")}.${blocking.length ? ` The tax invoice cannot be issued until ${blocking.map((g) => g.label.toLowerCase()).join(" and ")} ${blocking.length === 1 ? "is" : "are"} fixed.` : ""} Fix them with Edit on the customer: on the quote, order or invoice, in the customer list, or on the CRM company page.`,
     dueDate: addDays(dubaiToday(), 1),
     priority: blocking.length ? "high" : "normal",
     assignedTo: ownerId ?? me,

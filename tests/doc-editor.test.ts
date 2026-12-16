@@ -234,7 +234,7 @@ describe.skipIf(!live)("saving from the document editor (throwaway organisation)
     expect(await E.revisionsOf("quote", q.id)).toEqual([]);
     await Q.saveQuote(q.id, { ...quote({ termsDays: 60 }), reason: "Customer asked" });
     const [r] = E.revisionViews(await E.revisionsOf("quote", q.id));
-    expect([r.revision, r.reason, r.changes]).toEqual([1, "Customer asked", [{ field: "Credit terms (days)", before: "30", after: "60" }]]);
+    expect([r.revision, r.reason, r.changes]).toEqual([1, "Customer asked", [{ field: "Payment terms", before: "30 days credit", after: "60 days credit" }]]);
   });
 
   it("carries decimals, discounts, sections and kinds from the quote to the order and its invoice", async () => {
@@ -257,6 +257,17 @@ describe.skipIf(!live)("saving from the document editor (throwaway organisation)
     const doc = await (await import("@/lib/doc-views")).invoiceDoc(inv);
     expect(doc.items[0].description).toContain("List price 10.00 less 10%");
     expect(doc.items.map((l) => l.section)).toEqual(["Network", "Work"]);
+  });
+
+  it("keeps Bank transfer as the terms from the quote to the order and the invoice, due on the invoice date", async () => {
+    await as(admin, "admin");
+    const q = await Q.saveQuote(null, quote({ termsDays: -1 }));
+    const o = await O.convertQuoteToOrder(q.id, { customerRef: "PO-11", termsDays: -1 });
+    const i = await A.issueInvoice(o.id, { issueDate: today, termsDays: -1, customerAddress: "Dubai" });
+    const [inv] = await db.select().from(schema.invoices).where(D.eq(schema.invoices.id, i.id));
+    expect([inv.termsDays, inv.dueDate]).toEqual([-1, today]);
+    const full = (await (await import("@/lib/accounts-data")).getInvoice(i.id))!;
+    expect((await (await import("@/lib/doc-views")).invoiceDoc(full)).meta).toContainEqual(["Terms", "Bank transfer"]);
   });
 
   it("makes a direct sales order in one step, and nothing at all when a part of it fails", async () => {

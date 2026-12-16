@@ -28,6 +28,7 @@ import { TempBadge } from "@/components/sales-bits";
 import { StageMenu } from "@/components/stage-menu";
 import { TaskDialog, TaskItem } from "@/components/task-ui";
 import { InvoiceStateBadge, OrderStatusBadge } from "@/components/order-bits";
+import { EditCustomerButton } from "@/components/party-pickers";
 import { Button } from "@/components/ui/button";
 import { RecordChat } from "@/components/chat/record-chat";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -149,6 +150,7 @@ export default async function DealPage({ params, searchParams }: PageProps<"/crm
         <Link href={`/crm/companies/${deal.companyId}`} className={`${meta} font-medium text-foreground hover:underline`} title="Company">
           <Building2 /> {deal.companyName}
         </Link>
+        <EditCustomerButton id={deal.companyId} className="-ml-3" />
         {contact ? (
           <span className={meta} title="Primary contact">
             <User /> {contact.name}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ageBucket, buildStatement, checkPaymentAmount, daysBetween, dueDateFor, invoiceNumber, invoiceState, termsLabel, yearNumber } from "@/lib/invoicing";
+import { ageBucket, BANK_TRANSFER_TERMS, buildStatement, checkPaymentAmount, daysBetween, dueDateFor, invoiceNumber, invoiceState, saleTermsChoices, termsLabel, yearNumber } from "@/lib/invoicing";
 
 describe("document numbers", () => {
   it("numbers per year with four digits", () => {
@@ -20,6 +20,12 @@ describe("credit terms and due dates", () => {
     expect(dueDateFor("2026-10-21", 0)).toBe("2026-10-21");
     expect(termsLabel(0)).toBe("Cash / on delivery");
     expect(termsLabel(7)).toBe("7 days credit");
+    // bank transfer: no credit days, due on the invoice date
+    expect(termsLabel(BANK_TRANSFER_TERMS)).toBe("Bank transfer");
+    expect(dueDateFor("2026-10-21", BANK_TRANSFER_TERMS)).toBe("2026-10-21");
+    expect(saleTermsChoices(0)).toEqual([0, -1, 7, 15, 30, 45, 60]);
+    expect(saleTermsChoices(-1)).toEqual([0, -1, 7, 15, 30, 45, 60]);
+    expect(saleTermsChoices(20)).toEqual([0, -1, 7, 15, 20, 30, 45, 60]);
     expect(daysBetween("2026-10-21", "2026-10-31")).toBe(10);
   });
 });

@@ -52,7 +52,7 @@ const inputSchema = z.object({
     .object({ name: z.string().trim().max(200), trn: z.string().trim().max(30), emirate: z.string().trim().max(60), address: z.string().trim().max(500), phone: z.string().trim().max(60) })
     .optional(),
   ownerId: id,
-  termsDays: z.number().int().min(0).max(365),
+  termsDays: z.number().int().min(-1).max(365),
 });
 
 /** Customer (picked or new) → instant quote → Sales order, and the web order linked to it. */

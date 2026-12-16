@@ -158,11 +158,13 @@ describe.skipIf(!live)("quote actions (needs the dev database)", () => {
     const log = await db.select().from(schema.activities).where(eq(schema.activities.dealId, dealId));
     expect(log.some((a) => a.type === "stage" && a.body.includes("Won"))).toBe(true);
     expect(log.some((a) => a.body.includes("marked accepted"))).toBe(true);
-    // an accepted quote is locked for everyone but an admin, also by the way back to Sent
+    // an accepted quote can still be corrected by its salesperson
     const [row] = await db.select().from(schema.quotes).where(eq(schema.quotes.id, id));
     const edit = { companyId: row.companyId, dealId, ownerId: boss, validUntil: "2020-01-01", termsDays: 0, vatPct: 5, lines: [{ description: "Server", qty: 1, unitPriceAed: 9000 }], reason: "Wrong quantity" };
     await as(seller, "seller");
-    await expect(Q.saveQuote(id, edit)).rejects.toThrow(/Ask an admin|not assigned/);
+    await Q.saveQuote(id, { ...edit, lines: [{ description: "Server", qty: 1, unitPriceAed: 9500 }] });
+    const [mine] = await db.select().from(schema.quotes).where(eq(schema.quotes.id, id));
+    expect(mine).toMatchObject({ status: "accepted", subtotal: 9500 });
     await as(boss, "boss", "admin");
     await Q.saveQuote(id, edit);
     const [after] = await db.select().from(schema.quotes).where(eq(schema.quotes.id, id));

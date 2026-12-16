@@ -119,6 +119,8 @@ export interface Ed {
   pickCompany: (c: PickedCustomer | null) => void;
   open: (w: "paste" | "deal" | "waiting") => void;
   /** Bill: sold goods no bill covers yet, and those of the linked sale a typed line must match. */
+  /** The customer's own record was corrected: the document shows it at once. */
+  customerEdited: (c: PickedCustomer) => void;
   waiting: WaitingLine[];
   saleWaits: WaitingLine[];
   pickSale: (v: string) => void;

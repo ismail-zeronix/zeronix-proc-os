@@ -14,7 +14,7 @@ import { closeRequestsOnVoid, notifyClosed } from "@/lib/doc-void";
 import { lineStockOf, stockStartOf } from "@/lib/inventory/data";
 import { dubaiToday } from "@/lib/dates";
 import { takeInvoiceNumber, takeReceiptNumber } from "@/lib/doc-numbers";
-import { checkPaymentAmount, dueDateFor, invoiceState, methodLabel, termsLabel } from "@/lib/invoicing";
+import { BANK_TRANSFER_TERMS, checkPaymentAmount, dueDateFor, invoiceState, methodLabel, termsLabel } from "@/lib/invoicing";
 import { assertSameVersion, consumeDraft, editorFields } from "@/lib/doc-drafts";
 import { discountFields, lineTotal } from "@/lib/quotation";
 import { collectTitle, writeCreditNote } from "@/lib/ledger/notes";
@@ -54,7 +54,7 @@ function refresh(ids: { dealId?: number | null; orderId?: number | null; invoice
 
 const issueSchema = z.object({
   issueDate: day,
-  termsDays: z.number().int().min(0).max(365),
+  termsDays: z.number().int().min(BANK_TRANSFER_TERMS).max(365),
   customerAddress: z.string().trim().max(500).default(""),
   /** Serial numbers sold, by order line id (lines of items with serials, once stock has started). */
   serials: z.record(z.string(), z.array(z.string().trim().min(1).max(80)).max(1000)).default({}),
@@ -122,9 +122,9 @@ export async function issueInvoice(orderId: number, input: IssueInput) {
     const [company] = await tx.select().from(schema.companies).where(eq(schema.companies.id, o.companyId));
     // a UAE tax invoice needs the customer's address, and a registered customer's TRN must be valid
     const customerAddress = d.customerAddress || o.deliveryAddress || company.address || (company.emirate ? `${company.emirate}, United Arab Emirates` : "");
-    if (!customerAddress) throw new UserError(`Add ${company.name}'s billing address (Sales › Customers › Billing details) before issuing the invoice.`);
+    if (!customerAddress) throw new UserError(`Add ${company.name}'s billing address (Edit on the customer) before issuing the invoice.`);
     const badTrn = trnProblem(company.trn);
-    if (badTrn) throw new UserError(`${badTrn} Fix it in Sales › Customers › Billing details before issuing the invoice.`);
+    if (badTrn) throw new UserError(`${badTrn} Fix it with Edit on the customer before issuing the invoice.`);
     const items = await tx.select().from(schema.salesOrderItems).where(eq(schema.salesOrderItems.orderId, orderId)).orderBy(asc(schema.salesOrderItems.position), asc(schema.salesOrderItems.id));
     // who collects the money: the deal owner, or the salesperson of the instant quote
     const [deal] = o.dealId ? await tx.select({ ownerId: schema.deals.ownerId }).from(schema.deals).where(eq(schema.deals.id, o.dealId)) : [];
@@ -535,7 +535,7 @@ const directInvoiceSchema = z.object({
   companyId: z.number().int().positive("Pick the customer"),
   issueDate: day,
   supplyDate: day.nullable().optional(),
-  termsDays: z.number().int().min(0).max(365),
+  termsDays: z.number().int().min(BANK_TRANSFER_TERMS).max(365),
   customerAddress: z.string().trim().max(500).default(""),
   customerRef: z.string().trim().max(60).default(""),
   /** Printed under the totals. Left out: the invoice_notes / invoice_terms settings (new), or unchanged (edit). */
@@ -727,13 +727,17 @@ const editSchema = z.object({
   requestId: z.number().int().positive().nullable().optional(),
 });
 
-const invoiceEditSchema = directInvoiceSchema.omit({ quoteId: true, kind: true, dealId: true, stage: true }).extend(editSchema.shape);
+const invoiceEditSchema = directInvoiceSchema.omit({ quoteId: true, kind: true, dealId: true, stage: true }).extend(editSchema.shape).extend({
+  /** The customer was corrected while editing: the invoice takes the name and TRN on their record now. */
+  updateCustomer: z.boolean().optional(),
+});
 export type InvoiceEditInput = z.input<typeof invoiceEditSchema>;
 
 /** What an invoice says, for its History (before and after an edit). */
 function invoiceSnapshot(inv: typeof schema.invoices.$inferSelect, lines: { description: string; qty: number; unitPrice: number; taxCode: string; lineKind: string }[]) {
   return {
     customer: inv.customerName,
+    customerTrn: inv.customerTrn,
     customerAddress: inv.customerAddress,
     customerRef: inv.customerRef,
     notes: inv.notes,
@@ -750,13 +754,15 @@ function invoiceSnapshot(inv: typeof schema.invoices.$inferSelect, lines: { desc
 }
 
 /**
- * An admin corrects an issued invoice: customer, dates, terms, lines and VAT. It keeps its number; what it posted is
+ * Anyone with Accounts corrects an issued invoice: customer, dates, terms, lines and VAT (cancelling stays with admins). It keeps its number; what it posted is
  * reversed (":edit") and posted again, and its History keeps what it said before. Refused once money or a credit note
  * would no longer fit, later stock movements depend on a changed line, or the period is closed.
  */
 export async function updateInvoice(invoiceId: number, input: InvoiceEditInput) {
-  const me = await requireAdmin();
+  const me = await assertFinance();
   const d = parseInput(invoiceEditSchema, input);
+  // only an admin carries out a colleague's change request
+  if (d.requestId && me.role !== "admin") throw new UserError("Only an admin can carry out a change request.");
   if (d.issueDate > dubaiToday()) throw new UserError("The invoice date cannot be in the future.");
   const coded = d.lines.map((l) => ({ ...l, taxCode: l.taxCode ?? taxCodeForRate(d.vatPct) }));
   const t = docTax(coded.map((l) => ({ net: lineTotal(l), code: l.taxCode })));
@@ -783,9 +789,10 @@ export async function updateInvoice(invoiceId: number, input: InvoiceEditInput) 
     if (early) throw new UserError(`A payment on it is dated ${longDay(early.appliedOn)}, before the new invoice date.`);
 
     let company = { name: inv.customerName, trn: inv.customerTrn, address: "" };
-    if (d.companyId !== inv.companyId) {
-      if (inv.orderId || inv.quoteId) throw new UserError("This invoice was made from an order or a quote: its customer cannot change. Cancel it and issue a new one.");
-      if (allocations.length) throw new UserError("Payments are set against this invoice: take them off before changing the customer.");
+    const other = d.companyId !== inv.companyId;
+    if (other || d.updateCustomer) {
+      if (other && (inv.orderId || inv.quoteId)) throw new UserError("This invoice was made from an order or a quote: its customer cannot change. Cancel it and issue a new one.");
+      if (other && allocations.length) throw new UserError("Payments are set against this invoice: take them off before changing the customer.");
       const [c] = await tx.select().from(schema.companies).where(eq(schema.companies.id, d.companyId));
       if (!c) throw new UserError("That customer no longer exists.");
       const badTrn = trnProblem(c.trn);
@@ -826,7 +833,7 @@ export async function updateInvoice(invoiceId: number, input: InvoiceEditInput) 
         .update(schema.tasks)
         .set({ dueDate, notes: `${company.name}: ${money(t.total)} due ${dueDate}. Record the payment in Accounts when it arrives.` })
         .where(and(eq(schema.tasks.status, "open"), eq(schema.tasks.title, collectTitle(inv.number))));
-    await tx.insert(schema.activities).values({ type: "system", body: `Invoice ${inv.number} edited by an admin: ${d.reason}`, dealId: inv.dealId, companyId: d.companyId, userId: me.id });
+    await tx.insert(schema.activities).values({ type: "system", body: `Invoice ${inv.number} edited: ${d.reason}`, dealId: inv.dealId, companyId: d.companyId, userId: me.id });
     const done = await recordRevision(tx, { orgId, userId: me.id, docType: "invoice", docId: inv.id, docNumber: inv.number, reason: d.reason, before, after: invoiceSnapshot(updated, newLines), requestId: d.requestId });
     return { inv, done };
   });

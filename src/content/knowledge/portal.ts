@@ -96,9 +96,9 @@ export const PORTAL: Article[] = [
       {
         ul: [
           "One order per quote, one delivery and one invoice per order.",
-          "Credit terms (cash, 7, 15, 30 days...) set the due date. After the due date the invoice shows as Overdue.",
+          "Payment terms (cash, bank transfer, or 7, 15, 30 days credit...) set the due date. Cash and bank transfer are due on the invoice date. After the due date the invoice shows as Overdue.",
           "When the invoice is issued, the deal owner gets a task to collect the money on the due date. It closes itself when the invoice is fully paid.",
-          "Only an admin edits an issued invoice (Edit on its page, with a reason); others press Request a change. PO number, notes, terms and prices never touch stock. A changed item or quantity corrects the stock and its cost too.",
+          "Anyone with Accounts edits an issued invoice (Edit on its page, with a reason, kept in its History). Only an admin cancels one. The customer's name, TRN or address is wrong: Edit on the customer card corrects it everywhere. PO number, notes, terms and prices never touch stock. A changed item or quantity corrects the stock and its cost too.",
           "A payment entered by mistake is voided, not deleted, so the receipt numbers stay complete.",
           "Bank transfers need the transfer reference so they can be matched on the bank statement.",
           "Customer statement of account: Sales → Customers → the customer → Statement → Print.",

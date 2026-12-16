@@ -173,7 +173,8 @@ export async function QuoteView({ access, base, id, searchParams }: { access: Ac
     edit: {
       id,
       number: q.number,
-      customerLocked: true,
+      // an instant quote still open can go to another customer; with a deal it stays with the deal's
+      customerLocked: closed || !!q.dealId,
       dealLocked: closed,
       note: became ? `This quote became ${became}. Only the quote changes here: ${became} keeps its own lines.` : closed ? `The customer ${q.status} this quote.` : q.status === "sent" ? "This quote was already sent: send it again after saving." : null,
       request: null,
@@ -206,8 +207,8 @@ export async function QuoteView({ access, base, id, searchParams }: { access: Ac
       totals: { subtotal: q.subtotal, vat: q.vatAmount, total: q.total },
       paper: snapshot && pBrand ? <ProposalDocument blocks={snapshot.blocks} cover={{ ...snapshot.cover, validUntil: snapshot.cover.validUntil ?? q.validUntil }} boq={snapshot.boq} brand={pBrand} /> : <QuoteDocument q={doc} brand={brand} />,
       printHref: snapshot ? `/print/quote/${q.id}` : undefined,
-      canEdit: !project && (!closed || isAdmin),
-      locked: project ? "A project's quote is changed from its BOQ" : closed && !isAdmin ? `${became ? `Became ${became}` : q.status === "accepted" ? "Accepted" : "Rejected"}: only an admin can change it` : undefined,
+      canEdit: !project,
+      locked: project ? "A project's quote is changed from its BOQ" : undefined,
       preview: param(searchParams.view) === "preview",
     },
   });
