@@ -112,15 +112,64 @@ describe.skipIf(!live)("editing saved documents and change requests (throwaway o
     await db.update(schema.settings).set({ value: savedTrn ?? "" }).where(D.eq(schema.settings.key, "quote_trn"));
   });
 
-  it("lets a salesperson with Accounts edit an invoice, but not cancel it or carry out a change request", async () => {
+  it("lets a salesperson with Accounts edit an invoice and cancel it; the admins are told", async () => {
     await as(admin, "admin");
     const i = await invoice(1000);
     await as(clerk, "sales");
     await edit(i.id, 1200);
     const [inv] = await db.select().from(schema.invoices).where(D.eq(schema.invoices.id, i.id));
     expect(inv).toMatchObject({ number: i.number, subtotal: 1200, total: 1260 });
-    await expect(A.cancelInvoice(i.id, "Wrong customer")).rejects.toThrow(/Admin access/);
-    await expect(edit(i.id, 1300, { requestId: 1 })).rejects.toThrow(/Only an admin/);
+    await A.cancelInvoice(i.id, "Wrong customer");
+    expect((await AD.getInvoice(i.id))!.status).toBe("cancelled");
+    const told = (id: number) => db.select({ title: schema.notifications.title, body: schema.notifications.body }).from(schema.notifications).where(D.and(D.eq(schema.notifications.userId, id), D.eq(schema.notifications.dedupeKey, `doc_voided:invoice:${i.id}`)));
+    const [n] = await told(admin);
+    expect(n.title).toContain(`cancelled invoice ${i.number} (AED 1,260`);
+    expect(n.body).toBe("Wrong customer");
+    expect(await told(clerk)).toEqual([]);
+  });
+
+  it("cancels a paid invoice in one step: the money stays as an advance, or its receipt goes with it", async () => {
+    await as(clerk, "sales");
+    const paid = async (price: number) => {
+      const i = await invoice(price);
+      const r = await A.recordPayment(i.id, { paidOn: day(4), amount: price * 1.05, method: "cash" });
+      return { i, r };
+    };
+    const a = await paid(1000);
+    await expect(A.cancelInvoice(a.i.id, "Duplicate")).rejects.toThrow(/really paid/);
+    const kept = await moved(["cash", "ar", "customer_advances", "sales_products"], () => A.cancelInvoice(a.i.id, "Duplicate", { payments: "advance" }));
+    expect(kept).toEqual({ cash: 0, ar: 0, customer_advances: -1050, sales_products: 1000 });
+    const b = await paid(2000);
+    const gone = await moved(["cash", "ar", "customer_advances", "sales_products"], () => A.cancelInvoice(b.i.id, "Duplicate", { payments: "void" }));
+    expect(gone).toEqual({ cash: -2100, ar: 0, customer_advances: 0, sales_products: 2000 });
+    const [p] = await db.select().from(schema.payments).where(D.eq(schema.payments.id, b.r.id));
+    expect([!!p.voidedAt, p.voidReason]).toEqual([true, `${b.i.number} cancelled: Duplicate`]);
+    // a receipt that pays two invoices cannot go with one of them, and then nothing is changed
+    const [x, y] = [await invoice(300), await invoice(400)];
+    await A.createReceipt({ companyId, paidOn: day(4), amount: 735, method: "cash", allocations: [{ invoiceId: x.id, amount: 315 }, { invoiceId: y.id, amount: 420 }] });
+    await expect(A.cancelInvoice(x.id, "Duplicate", { payments: "void" })).rejects.toThrow(new RegExp(`also pays ${y.number}`));
+    expect((await AD.getInvoice(x.id))!.state.key).toBe("paid");
+  });
+
+  it("notices the same sale or payment typed twice, also under the firm's longer name", async () => {
+    const { findTwin } = await import("@/lib/doc-twins");
+    await as(clerk, "sales");
+    const phone = () => `+97150${1000000 + Math.floor(Math.random() * 8999999)}`;
+    const short = (await A.createCustomerFromAccounts({ phone: phone(), name: `${tag} Lavisha Computer`, address: "Dubai" })).id;
+    const long = (await A.createCustomerFromAccounts({ phone: phone(), name: `${tag} Lavisha Computers Trading L.L.C`, address: "Dubai" })).id;
+    const other = (await A.createCustomerFromAccounts({ phone: phone(), name: `${tag} Another Firm`, address: "Dubai" })).id;
+    const i = await A.createInvoice({ companyId: short, issueDate: day(5), termsDays: 0, customerAddress: "Dubai", vatPct: 5, lines: line(6100) });
+    const r = await A.recordPayment(i.id, { paidOn: day(5), amount: 6405, method: "cash" });
+    const inv = (companyId: number, amount = 6405, date = day(3)) => findTwin({ kind: "invoice", companyId, amount, date });
+    expect(await inv(long)).toContain(i.number);
+    expect(await inv(short)).toContain(i.number);
+    expect(await inv(other)).toBeNull();
+    expect(await inv(long, 6400)).toBeNull();
+    expect(await inv(long, 6405, day(-5))).toBeNull();
+    expect(await findTwin({ kind: "receipt", companyId: long, amount: 6405, date: day(4) })).toContain(r.number);
+    await A.cancelInvoice(i.id, "Duplicate", { payments: "void" });
+    expect(await inv(long)).toBeNull();
+    expect(await findTwin({ kind: "receipt", companyId: long, amount: 6405, date: day(4) })).toBeNull();
   });
 
   it("corrects the customer's own record; the invoice takes it only when it is edited with it", async () => {
@@ -218,13 +267,11 @@ describe.skipIf(!live)("editing saved documents and change requests (throwaway o
     }
   });
 
-  it("lets only an admin void or cancel; a request to void is closed when the admin does it, other requests no longer apply", async () => {
+  it("closes a request to void when it is done; other requests no longer apply", async () => {
     await as(admin, "admin");
     const i = await invoice(700);
     const p = await A.createReceipt({ companyId, paidOn: day(4), amount: 250, method: "cash", allocations: [] });
     await as(clerk, "sales");
-    await expect(A.cancelInvoice(i.id, "Wrong customer")).rejects.toThrow(/Admin access/);
-    await expect(A.voidPayment(p.id, "Typed twice")).rejects.toThrow(/Admin access/);
     const ask = await C.requestChange({ docType: "invoice", docId: i.id, note: voidNote("invoice", "Wrong customer") });
     const other = await C.requestChange({ docType: "receipt", docId: p.id, note: "The date should be the 3rd" });
     await as(admin, "admin");

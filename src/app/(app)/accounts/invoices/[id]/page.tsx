@@ -1,7 +1,6 @@
 import { inArray } from "drizzle-orm";
 import { FileMinus, Plus, ReceiptText, Truck } from "lucide-react";
-import { AskVoidButton } from "@/components/ask-void";
-import { ChangeRequestStrip, HistoryButton, NoteEditDialog, RequestChangeButton } from "@/components/doc-change-ui";
+import { ChangeRequestStrip, HistoryButton, NoteEditDialog } from "@/components/doc-change-ui";
 import { docChangeState, notesEditState } from "@/lib/doc-edit";
 import Link from "next/link";
 import { DocEditor } from "@/components/doc-editor/editor";
@@ -43,7 +42,7 @@ export async function generateMetadata({ params }: PageProps<"/accounts/invoices
 
 /**
  * One tax invoice on the document editor: to look at, with its payments, costs and files; anyone with
- * Accounts changes it with Edit (updateInvoice). `?request=` lets an admin carry out a change request; cancelling is theirs.
+ * Accounts changes it with Edit (updateInvoice), or cancels it. `?request=` carries out a change request still waiting on it.
  */
 export default async function InvoicePage({ params, searchParams }: PageProps<"/accounts/invoices/[id]">) {
   const access = await requireFinance();
@@ -76,7 +75,7 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
   const noteRequest = Number(sp.request) || 0;
   const s = inv.state;
   const itemIds = inv.items.map((l) => l.itemId).filter((x): x is number => !!x);
-  const [request, skus] = await Promise.all([isAdmin && editable ? requestOf(idParam(sp.request), "invoice", id) : null, itemIds.length ? db.select({ id: schema.items.id, sku: schema.items.sku, oneOff: schema.items.oneOff }).from(schema.items).where(inArray(schema.items.id, itemIds)) : []]);
+  const [request, skus] = await Promise.all([editable ? requestOf(idParam(sp.request), "invoice", id) : null, itemIds.length ? db.select({ id: schema.items.id, sku: schema.items.sku, oneOff: schema.items.oneOff }).from(schema.items).where(inArray(schema.items.id, itemIds)) : []]);
   const sku = new Map(skus.map((x) => [x.id, x.oneOff ? "One-off" : x.sku]));
   const live = inv.payments.filter((p) => !p.voidedAt);
 
@@ -107,7 +106,7 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
       )}
       {inv.credits.length > 0 && advances.length > 0 && <RefundAdvanceDialog party="customer" advances={advances} accounts={accounts} />}
       {advances.length > 0 && inv.status !== "cancelled" && s.balance > 0 && <ApplyAdvanceDialog party="customer" advances={advances} documents={[{ id: inv.id, number: inv.number, issueDate: inv.issueDate, balance: s.balance }]} />}
-      {inv.status !== "cancelled" && s.balance > 0 && <RecordPaymentDialog invoiceId={inv.id} invoiceNumber={inv.number} balance={s.balance} issueDate={inv.issueDate} accounts={accounts} />}
+      {inv.status !== "cancelled" && s.balance > 0 && <RecordPaymentDialog invoiceId={inv.id} companyId={inv.companyId} invoiceNumber={inv.number} balance={s.balance} issueDate={inv.issueDate} accounts={accounts} />}
       {inv.status !== "cancelled" && !opening && (
         <NoteDialog
           party="customer"
@@ -122,7 +121,7 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
           defaultOpen={sp.credit === "1"}
         />
       )}
-      {inv.status !== "cancelled" && (isAdmin ? <CancelInvoiceButton invoiceId={inv.id} number={inv.number} opening={opening} /> : <AskVoidButton docType="invoice" docId={inv.id} number={inv.number} />)}
+      {inv.status !== "cancelled" && <CancelInvoiceButton invoiceId={inv.id} number={inv.number} opening={opening} paid={s.paid} />}
     </>
   );
   const notices = (
@@ -174,7 +173,7 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
                   <ReceiptText />
                 </Button>
                 {!p.voidedAt && <RemoveAllocationButton party="customer" allocationId={p.allocationId} number={p.number} documentNumber={inv.number} />}
-                {!p.paymentVoided && !p.voidedAt && (isAdmin ? <VoidPaymentButton paymentId={p.id} number={p.number} /> : <AskVoidButton docType="receipt" docId={p.id} number={p.number} compact />)}
+                {!p.paymentVoided && !p.voidedAt && <VoidPaymentButton paymentId={p.id} number={p.number} />}
               </li>
             ))}
           </ul>
@@ -199,7 +198,7 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
                   <FileMinus />
                 </Button>
                 {notes[c.id] && <HistoryButton revisions={notes[c.id].revisions} />}
-                {notes[c.id]?.editable && isAdmin && (
+                {notes[c.id]?.editable && (
                   <NoteEditDialog
                     party="customer"
                     note={{ id: c.id, number: c.number, issueDate: c.issueDate, eventDate: notes[c.id].eventDate, reason: c.reason, supplierRef: notes[c.id].supplierRef, total: c.total, lines: notes[c.id].lines }}
@@ -207,7 +206,6 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
                     defaultOpen={noteId === c.id && notes[c.id].requests.some((r) => r.id === noteRequest)}
                   />
                 )}
-                {notes[c.id]?.editable && !isAdmin && <RequestChangeButton compact docType="credit_note" docId={c.id} number={c.number} />}
               </li>
             ))}
           </ul>

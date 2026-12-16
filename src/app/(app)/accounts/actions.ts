@@ -8,13 +8,13 @@ import { z } from "zod";
 import { db, schema } from "@/db";
 import { customerAdvances, openInvoices } from "@/lib/accounts-data";
 import { audit } from "@/lib/audit";
-import { assertFinance, loadAccess, requireAdmin } from "@/lib/auth/session";
+import { assertFinance, loadAccess } from "@/lib/auth/session";
 import { assertEditableDates, notifyDecided, recordRevision } from "@/lib/doc-edit";
-import { closeRequestsOnVoid, notifyClosed } from "@/lib/doc-void";
+import { closeRequestsOnVoid, notifyClosed, notifyVoided } from "@/lib/doc-void";
 import { lineStockOf, stockStartOf } from "@/lib/inventory/data";
 import { dubaiToday } from "@/lib/dates";
 import { takeInvoiceNumber, takeReceiptNumber } from "@/lib/doc-numbers";
-import { BANK_TRANSFER_TERMS, checkPaymentAmount, dueDateFor, invoiceState, methodLabel, termsLabel } from "@/lib/invoicing";
+import { BANK_TRANSFER_TERMS, checkPaymentAmount, dueDateFor, invoiceState, methodLabel, termsLabel, type PaidInvoice } from "@/lib/invoicing";
 import { assertSameVersion, consumeDraft, editorFields } from "@/lib/doc-drafts";
 import { discountFields, lineTotal } from "@/lib/quotation";
 import { collectTitle, writeCreditNote } from "@/lib/ledger/notes";
@@ -213,8 +213,8 @@ export async function issueInvoice(orderId: number, input: IssueInput) {
  * the payments first. The order goes back to Delivered (Confirmed when it had no delivery note), so a corrected invoice can
  * be issued. `goodsBack` says whether the goods are coming back: if so their cost returns to stock, if not it stays a cost.
  */
-export async function cancelInvoice(invoiceId: number, reason: string, opts: { goodsBack?: boolean } = {}) {
-  const me = await requireAdmin();
+export async function cancelInvoice(invoiceId: number, reason: string, opts: { goodsBack?: boolean; /** What happens to money already set against it. */ payments?: PaidInvoice } = {}) {
+  const me = await assertFinance();
   const why = parseInput(z.string().trim().min(3, "Say why the invoice is cancelled").max(300), reason);
   const today = dubaiToday();
   const orgId = await currentOrgId();
@@ -223,18 +223,20 @@ export async function cancelInvoice(invoiceId: number, reason: string, opts: { g
     const [inv] = await tx.select().from(schema.invoices).where(eq(schema.invoices.id, invoiceId)).for("update");
     if (!inv) throw new UserError("That invoice no longer exists.");
     if (inv.status === "cancelled") throw new UserError("This invoice is already cancelled.");
-    const [paid] = await tx
-      .select({ n: sql<number>`count(*)::int` })
-      .from(schema.paymentAllocations)
-      .where(and(eq(schema.paymentAllocations.invoiceId, invoiceId), isNull(schema.paymentAllocations.voidedAt)));
-    if (paid.n > 0) throw new UserError("This invoice has payments. Void them or take them off the invoice first, then cancel it.");
+    const a = schema.paymentAllocations;
+    const paidBy = await tx.selectDistinct({ id: a.paymentId }).from(a).where(and(eq(a.invoiceId, invoiceId), isNull(a.voidedAt))).orderBy(a.paymentId);
+    if (paidBy.length && inv.kind === "opening") throw new UserError("This invoice has payments. Void them or take them off the invoice first, then remove it.");
+    if (paidBy.length && !opts.payments) throw new UserError("This invoice has payments: say whether the customer really paid, or the payment was a mistake too.");
+    // never received: the receipts go with the invoice. Really received: the credit note below leaves the money as an advance
+    const voided = [];
+    if (opts.payments === "void") for (const p of paidBy) voided.push(await voidReceipt(tx, orgId, me.id, p.id, `${inv.number} cancelled: ${why}`.slice(0, 300), invoiceId));
     if (inv.kind === "opening") {
       await assertOpeningOpen(tx, orgId);
       // an opening balance entered by mistake: no credit note, as the tax invoice itself lives in Zoho
       await tx.update(schema.invoices).set({ status: "cancelled" }).where(eq(schema.invoices.id, invoiceId));
       await tx.insert(schema.activities).values({ type: "system", body: `Opening invoice ${inv.number} removed: ${why}`, companyId: inv.companyId, userId: me.id });
       await audit(tx, { userId: me.id, action: "invoice.cancel", entity: "invoice", entityId: invoiceId, summary: `Opening invoice ${inv.number} removed: ${why}`, before: { status: inv.status, total: inv.total } });
-      return { number: null, dealId: null, orderId: null, companyId: inv.companyId, closed: await closeRequestsOnVoid(tx, ["invoice"], invoiceId, me.id) };
+      return { inv, number: null, voided, dealId: null, orderId: null, companyId: inv.companyId, closed: await closeRequestsOnVoid(tx, ["invoice"], invoiceId, me.id) };
     }
     // everything still left on the invoice: the note also takes the order back and removes the collection task
     const { number } = await writeCreditNote(tx, orgId, me.id, inv, { date: today, reason: why, goodsBack: opts.goodsBack ?? true, lines: null });
@@ -254,9 +256,11 @@ export async function cancelInvoice(invoiceId: number, reason: string, opts: { g
       before: { status: inv.status, total: inv.total },
       after: { status: "cancelled", creditNote: number },
     });
-    return { number, dealId: inv.dealId, orderId: inv.orderId, companyId: inv.companyId, closed: await closeRequestsOnVoid(tx, ["invoice"], invoiceId, me.id) };
+    return { inv, number, voided, dealId: inv.dealId, orderId: inv.orderId, companyId: inv.companyId, closed: await closeRequestsOnVoid(tx, ["invoice"], invoiceId, me.id) };
   });
-  await notifyClosed(result.closed);
+  await notifyClosed([...result.closed, ...result.voided.flatMap((v) => v.closed)]);
+  await notifyVoided({ docType: "invoice", docId: invoiceId, number: result.inv.number, amount: result.inv.total, why, me });
+  for (const v of result.voided) await notifyVoided({ docType: "receipt", docId: v.id, number: v.number, amount: v.amount, why, me });
   refresh({ dealId: result.dealId, orderId: result.orderId, companyId: result.companyId, invoiceId });
   revalidatePath("/tasks");
   return { creditNote: result.number };
@@ -467,46 +471,54 @@ export async function removeAllocation(allocationId: number, reason: string) {
 
 /** A payment entered by mistake is voided (kept, crossed out) with a reason; every invoice it paid is owed again. */
 export async function voidPayment(paymentId: number, reason: string) {
-  const me = await requireAdmin();
+  const me = await assertFinance();
   const why = parseInput(z.string().trim().min(3, "Say why the payment is voided").max(300), reason);
   const orgId = await currentOrgId();
-  const a = schema.paymentAllocations;
-  const touched = await db.transaction(async (tx) => {
+  const r = await db.transaction(async (tx) => {
     await setTxOrg(tx, orgId);
-    const [p] = await tx.select().from(schema.payments).where(eq(schema.payments.id, paymentId)).for("update");
-    if (!p) throw new UserError("That payment no longer exists.");
-    if (p.voidedAt) throw new UserError("This payment is already voided.");
-    await assertInLedgerPeriod(tx, orgId, p.paidOn);
-    const live = await tx
-      .select({ amount: a.amount, invoiceId: a.invoiceId, number: schema.invoices.number, dealId: schema.invoices.dealId, orderId: schema.invoices.orderId, companyId: schema.invoices.companyId })
-      .from(a)
-      .innerJoin(schema.invoices, eq(schema.invoices.id, a.invoiceId))
-      .where(and(eq(a.paymentId, paymentId), isNull(a.voidedAt)));
-    // the same moment on both, so the receipt can still show what it had paid
-    const now = new Date();
-    const [refund] = await tx.select({ number: schema.advanceRefunds.number }).from(schema.advanceRefunds).where(and(eq(schema.advanceRefunds.paymentId, paymentId), isNull(schema.advanceRefunds.voidedAt))).limit(1);
-    if (refund) throw new UserError(`Part of this payment was refunded (${refund.number}). Void that refund first.`);
-    await tx.update(schema.payments).set({ voidedAt: now, voidReason: why }).where(eq(schema.payments.id, paymentId));
-    await tx.update(a).set({ voidedAt: now }).where(and(eq(a.paymentId, paymentId), isNull(a.voidedAt)));
-    await reversePayment(tx, orgId, paymentId, `payment ${p.number} voided: ${why}`, me.id);
-    for (const x of live) {
-      await tx.insert(schema.activities).values({ type: "system", body: `Payment ${p.number} (${money(x.amount)}) on invoice ${x.number} voided: ${why}`, dealId: x.dealId, companyId: x.companyId, userId: me.id });
-    }
-    if (!live.length) await tx.insert(schema.activities).values({ type: "system", body: `Advance ${p.number} (${money(p.amount)}) voided: ${why}`, companyId: p.companyId, userId: me.id });
-    await audit(tx, {
-      userId: me.id,
-      action: "payment.void",
-      entity: "payment",
-      entityId: paymentId,
-      summary: `${p.number} (${money(p.amount)}) voided: ${why}`,
-      before: { amount: p.amount, paidOn: p.paidOn, allocations: live.map((x) => ({ invoiceId: x.invoiceId, amount: x.amount })) },
-      after: { voided: true, reason: why },
-    });
-    return { companyId: p.companyId, live, closed: await closeRequestsOnVoid(tx, ["receipt"], paymentId, me.id) };
+    return voidReceipt(tx, orgId, me.id, paymentId, why);
   });
-  await notifyClosed(touched.closed);
-  refresh({ companyId: touched.companyId });
-  for (const x of touched.live) refresh({ dealId: x.dealId, orderId: x.orderId, invoiceId: x.invoiceId });
+  await notifyClosed(r.closed);
+  await notifyVoided({ docType: "receipt", docId: paymentId, number: r.number, amount: r.amount, why, me });
+  refresh({ companyId: r.companyId });
+  for (const x of r.live) refresh({ dealId: x.dealId, orderId: x.orderId, invoiceId: x.invoiceId });
+}
+
+/** Voids a receipt inside the caller's transaction. With `onlyInvoice` (cancelled with it), one that also pays another invoice is refused. */
+async function voidReceipt(tx: Tx, orgId: number, userId: number, paymentId: number, why: string, onlyInvoice?: number) {
+  const a = schema.paymentAllocations;
+  const [p] = await tx.select().from(schema.payments).where(eq(schema.payments.id, paymentId)).for("update");
+  if (!p) throw new UserError("That payment no longer exists.");
+  if (p.voidedAt) throw new UserError("This payment is already voided.");
+  await assertInLedgerPeriod(tx, orgId, p.paidOn);
+  const live = await tx
+    .select({ amount: a.amount, invoiceId: a.invoiceId, number: schema.invoices.number, dealId: schema.invoices.dealId, orderId: schema.invoices.orderId, companyId: schema.invoices.companyId })
+    .from(a)
+    .innerJoin(schema.invoices, eq(schema.invoices.id, a.invoiceId))
+    .where(and(eq(a.paymentId, paymentId), isNull(a.voidedAt)));
+  const other = onlyInvoice ? live.find((x) => x.invoiceId !== onlyInvoice) : undefined;
+  if (other) throw new UserError(`${p.number} also pays ${other.number}. Keep the money as an advance, or correct that receipt first.`);
+  // the same moment on both, so the receipt can still show what it had paid
+  const now = new Date();
+  const [refund] = await tx.select({ number: schema.advanceRefunds.number }).from(schema.advanceRefunds).where(and(eq(schema.advanceRefunds.paymentId, paymentId), isNull(schema.advanceRefunds.voidedAt))).limit(1);
+  if (refund) throw new UserError(`Part of this payment was refunded (${refund.number}). Void that refund first.`);
+  await tx.update(schema.payments).set({ voidedAt: now, voidReason: why }).where(eq(schema.payments.id, paymentId));
+  await tx.update(a).set({ voidedAt: now }).where(and(eq(a.paymentId, paymentId), isNull(a.voidedAt)));
+  await reversePayment(tx, orgId, paymentId, `payment ${p.number} voided: ${why}`, userId);
+  for (const x of live) {
+    await tx.insert(schema.activities).values({ type: "system", body: `Payment ${p.number} (${money(x.amount)}) on invoice ${x.number} voided: ${why}`, dealId: x.dealId, companyId: x.companyId, userId });
+  }
+  if (!live.length) await tx.insert(schema.activities).values({ type: "system", body: `Advance ${p.number} (${money(p.amount)}) voided: ${why}`, companyId: p.companyId, userId });
+  await audit(tx, {
+    userId,
+    action: "payment.void",
+    entity: "payment",
+    entityId: paymentId,
+    summary: `${p.number} (${money(p.amount)}) voided: ${why}`,
+    before: { amount: p.amount, paidOn: p.paidOn, allocations: live.map((x) => ({ invoiceId: x.invoiceId, amount: x.amount })) },
+    after: { voided: true, reason: why },
+  });
+  return { id: p.id, number: p.number, amount: p.amount, companyId: p.companyId, live, closed: await closeRequestsOnVoid(tx, ["receipt"], paymentId, userId) };
 }
 
 const invoiceLineSchema = z.object({
@@ -721,7 +733,7 @@ async function takeOverBills(tx: Tx, inv: { id: number; companyId: number; quote
   return `Supplier ${moved.length === 1 ? "bill" : "bills"} ${moved.map((m) => m.number).join(", ")} moved here from cancelled ${old.number}.`;
 }
 
-/** Why an admin edits a saved document (shown in its History), and the change request it carries out, if any. */
+/** Why a saved document is edited (shown in its History), and the change request it carries out, if any. */
 const editSchema = z.object({
   reason: z.string().trim().min(3, "Say why it is changed").max(300),
   requestId: z.number().int().positive().nullable().optional(),
@@ -754,15 +766,13 @@ function invoiceSnapshot(inv: typeof schema.invoices.$inferSelect, lines: { desc
 }
 
 /**
- * Anyone with Accounts corrects an issued invoice: customer, dates, terms, lines and VAT (cancelling stays with admins). It keeps its number; what it posted is
+ * Anyone with Accounts corrects an issued invoice: customer, dates, terms, lines and VAT. It keeps its number; what it posted is
  * reversed (":edit") and posted again, and its History keeps what it said before. Refused once money or a credit note
  * would no longer fit, later stock movements depend on a changed line, or the period is closed.
  */
 export async function updateInvoice(invoiceId: number, input: InvoiceEditInput) {
   const me = await assertFinance();
   const d = parseInput(invoiceEditSchema, input);
-  // only an admin carries out a colleague's change request
-  if (d.requestId && me.role !== "admin") throw new UserError("Only an admin can carry out a change request.");
   if (d.issueDate > dubaiToday()) throw new UserError("The invoice date cannot be in the future.");
   const coded = d.lines.map((l) => ({ ...l, taxCode: l.taxCode ?? taxCodeForRate(d.vatPct) }));
   const t = docTax(coded.map((l) => ({ net: lineTotal(l), code: l.taxCode })));
@@ -877,12 +887,12 @@ const receiptEditSchema = paymentSchema.extend(editSchema.shape);
 export type ReceiptEditInput = z.input<typeof receiptEditSchema>;
 
 /**
- * An admin corrects a saved receipt: date, amount, cash or bank, account, reference and note. What it paid stays (take
+ * Corrects a saved receipt: date, amount, cash or bank, account, reference and note. What it paid stays (take
  * money off an invoice or apply it with the existing buttons); the amount cannot go below what it already paid or
  * refunded. Refused once part of it was taken off an invoice (that left its own entry) or the period is closed.
  */
 export async function updateReceipt(paymentId: number, input: ReceiptEditInput) {
-  const me = await requireAdmin();
+  const me = await assertFinance();
   const d = parseInput(receiptEditSchema, input);
   if (d.paidOn > dubaiToday()) throw new UserError("The payment date cannot be in the future.");
   if (d.method === "bank" && !d.reference) throw new UserError("Add the bank reference (transfer number) so the payment can be found on the statement.");
@@ -922,7 +932,7 @@ export async function updateReceipt(paymentId: number, input: ReceiptEditInput) 
 
     await reverseDocument(tx, orgId, "receipt", p.id, `receipt ${p.number} edited: ${d.reason}`, me.id, { edit: true });
     await postReceiptDoc(tx, orgId, p.id, me.id);
-    await tx.insert(schema.activities).values({ type: "system", body: `Receipt ${p.number} edited by an admin: ${d.reason}`, companyId: p.companyId, userId: me.id });
+    await tx.insert(schema.activities).values({ type: "system", body: `Receipt ${p.number} edited: ${d.reason}`, companyId: p.companyId, userId: me.id });
     const done = await recordRevision(tx, { orgId, userId: me.id, docType: "receipt", docId: p.id, docNumber: p.number, reason: d.reason, before, after: await snap({ ...d, amount, bankAccountId }), requestId: d.requestId });
     return { p, allocs, done };
   });

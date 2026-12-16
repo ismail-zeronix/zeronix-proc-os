@@ -2,8 +2,9 @@
  * Editing saved Accounts documents: the kinds, where each one lives, and how two versions differ. No database here, so
  * pages, dialogs and server actions share it (lib/doc-edit.ts holds the server side).
  *
- * Only an admin edits a saved document. Anyone else in Accounts sends a change request (a note) that an admin carries
- * out by editing, or rejects.
+ * Anyone with Accounts corrects, cancels or voids a saved document, with a reason: its History and the audit log keep
+ * what it said before, the admins are told when one is cancelled or voided, and closed months stay closed. Only a journal
+ * is left to admins: anyone else sends a change request (a note) that an admin carries out by editing, or rejects.
  */
 import { termsLabel } from "@/lib/invoicing";
 
@@ -44,7 +45,7 @@ export function docHref(type: DocType, id: number, extra?: { invoiceId?: number 
   }
 }
 
-/** Where an admin edits the document, carrying out change request `requestId`. */
+/** Where the document is edited, carrying out change request `requestId`. */
 export function editHref(type: DocType, id: number, requestId: number, extra?: { invoiceId?: number | null; billId?: number | null }): string {
   switch (type) {
     case "invoice":

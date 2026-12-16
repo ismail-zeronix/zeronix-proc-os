@@ -319,8 +319,6 @@ export async function setQuoteStatus(quoteId: number, status: string) {
     if (!q) throw new UserError("That quote no longer exists.");
     if (q.status === next) return { dealId: q.dealId, stage: null as string | null, changed: false };
     await assertNotConverted(tx, quoteId);
-    // or "back to Sent" would be the way around the lock on an accepted quote
-    if (q.status === "accepted" && me.role !== "admin") throw new UserError(`Quote ${q.number} was accepted. Only an admin can take that back.`);
     const note = () =>
       tx.insert(schema.activities).values({ type: "system", body: `Quote ${q.number} marked ${quoteStatusLabel(next).toLowerCase()} (${money(round2(q.total))}).`, dealId: q.dealId, companyId: q.companyId, userId: me.id });
     // accepted: the one rule every entry point uses (lib/quote-accept.ts)
@@ -376,7 +374,7 @@ export async function setQuoteStatus(quoteId: number, status: string) {
   return { dealId: result.dealId, stage: result.stage };
 }
 
-/** A draft can be removed by anyone in Sales or Accounts; a quote that was sent can only be removed by an admin. */
+/** Anyone on the deal removes a quote made by mistake, sent or not, while no order or invoice came from it. */
 export async function deleteQuote(quoteId: number) {
   const me = await assertAnyApp("sales", "accounts");
   await assertDealOf("quotes", quoteId, true);
@@ -385,7 +383,8 @@ export async function deleteQuote(quoteId: number) {
   await assertNotConverted(db, quoteId);
   const [past] = await db.select({ number: schema.salesOrders.number }).from(schema.salesOrders).where(eq(schema.salesOrders.quoteId, quoteId)).limit(1);
   if (past) throw new UserError(`This quote keeps the history of cancelled order ${past.number}. Mark it rejected instead.`);
-  if (q.status !== "draft" && me.role !== "admin") throw new UserError("Only an admin can delete a quote that was sent. Mark it rejected instead.");
+  // deleted as it is, the deal it won would stay Won with nothing behind it
+  if (q.status === "accepted") throw new UserError("This quote is accepted. Set it back to Sent first, so its deal is open again, then delete it.");
   await db.transaction(async (tx) => {
     await audit(tx, { userId: me.id, action: "quote.delete", entity: "quote", entityId: quoteId, summary: `${q.number} (${quoteStatusLabel(q.status)}, ${money(q.total)}) deleted`, before: q });
     await tx.delete(schema.quotes).where(eq(schema.quotes.id, quoteId));

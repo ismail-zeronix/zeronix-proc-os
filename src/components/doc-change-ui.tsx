@@ -22,8 +22,8 @@ import { longDay, money } from "@/lib/quotation";
 import { errorText } from "@/lib/user-error";
 
 /**
- * Editing saved Accounts documents in the browser: the "Request a change" dialog (anyone who may not edit), the strip
- * that shows a pending request, Reject and Withdraw, the History dialog, and the receipt edit dialog (admins).
+ * Editing saved Accounts documents in the browser: the "Request a change" dialog (journals, for who may not edit one), the strip
+ * that shows a pending request, Reject and Withdraw, the History dialog, and the receipt edit dialog.
  */
 
 function useRun() {
@@ -97,8 +97,8 @@ export interface PendingRequest {
   mine: boolean;
 }
 
-/** The yellow strip on a document with requests waiting: the admin edits (or rejects), the requester can withdraw. */
-export function ChangeRequestStrip({ requests, isAdmin, number, editPath }: { requests: PendingRequest[]; isAdmin: boolean; number: string; /** Where the admin edits it; the request id is added (null: it can no longer be edited). */ editPath: string | null }) {
+/** The yellow strip on a document with requests waiting: Edit carries one out, an admin can reject it, the requester can withdraw. */
+export function ChangeRequestStrip({ requests, isAdmin, number, editPath }: { requests: PendingRequest[]; isAdmin: boolean; number: string; /** Where it is edited; the request id is added (null: it can no longer be edited). */ editPath: string | null }) {
   if (!requests.length) return null;
   return (
     <div className="grid gap-1.5">
@@ -111,7 +111,7 @@ export function ChangeRequestStrip({ requests, isAdmin, number, editPath }: { re
             <span className="min-w-0 flex-1">
               <span className="font-medium">Change requested</span> by {r.mine ? "you" : (r.byName ?? "a colleague")}, {longDay(r.requestedAt.slice(0, 10))}: {r.note}
             </span>
-            {isAdmin && href && (
+            {href && (
               <Button size="xs" nativeButton={false} render={<Link href={href} />}>
                 <Pencil /> Edit
               </Button>
@@ -177,7 +177,7 @@ export interface RevisionView {
 }
 
 /** "Edited 2×": who changed the document, when, why, and each field old → new. */
-export function HistoryButton({ revisions, text = "Each edit by an admin, newest first. The ledger keeps the old entries too, reversed." }: { revisions: RevisionView[]; text?: string }) {
+export function HistoryButton({ revisions, text = "Each edit, newest first. The ledger keeps the old entries too, reversed." }: { revisions: RevisionView[]; text?: string }) {
   if (!revisions.length) return null;
   return (
     <Dialog>
@@ -233,7 +233,7 @@ export interface ReceiptForEdit {
 }
 
 /**
- * An admin corrects a saved payment: a customer receipt (updateReceipt) or a payment made to a supplier
+ * Corrects a saved payment: a customer receipt (updateReceipt) or a payment made to a supplier
  * (updateSupplierPayment). What it paid stays; the amount cannot go below that.
  */
 export function ReceiptEditDialog({ receipt, accounts, request = null, defaultOpen = false, compact = true, party = "customer" }: { receipt: ReceiptForEdit; accounts: BankOption[]; request?: { id: number; note: string; byName: string | null } | null; defaultOpen?: boolean; compact?: boolean; party?: "customer" | "supplier" }) {
@@ -255,7 +255,7 @@ export function ReceiptEditDialog({ receipt, accounts, request = null, defaultOp
         setOpen(o);
       }}
     >
-      <DialogTrigger render={compact ? <Button variant="ghost" size="icon-sm" aria-label={`Edit ${receipt.number}`} title="Edit (admin)" /> : <Button variant="outline" size="sm" />}>
+      <DialogTrigger render={compact ? <Button variant="ghost" size="icon-sm" aria-label={`Edit ${receipt.number}`} title="Edit" /> : <Button variant="outline" size="sm" />}>
         <Pencil />
         {!compact && " Edit"}
       </DialogTrigger>
@@ -358,7 +358,7 @@ export function NoteEditDialog({ party, note, request = null, defaultOpen = fals
         setOpen(o);
       }}
     >
-      <DialogTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`Edit ${note.number}`} title="Edit (admin)" />}>
+      <DialogTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`Edit ${note.number}`} title="Edit" />}>
         <Pencil />
       </DialogTrigger>
       <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-lg">

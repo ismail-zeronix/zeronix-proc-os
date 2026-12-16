@@ -28,6 +28,7 @@ import type { WaitingLine } from "@/lib/waiting-lines";
 import { ImportDialog, PasteDialog } from "./dialogs";
 import { ProjectBilling } from "./billing";
 import { Choice, DocDetails } from "./header";
+import { useTwinCheck } from "@/components/twin-check";
 import { putDraft, useLeaveGuard, YesNo } from "./leave-guard";
 import { DocLines } from "./lines";
 import { Dock, Notice, TextBox, useColumns, type DockPart } from "./parts";
@@ -427,6 +428,9 @@ function Editor({ editing, onEdit, onView, ...p }: EditorProps & { editing: bool
   };
   // one thing at a time, from the first click: the greyed-out button comes a moment later
   const busy = useRef(false);
+  // a new invoice: first asks when one just like it is there already
+  const looking = useRef(false);
+  const twin = useTwinCheck("invoice");
   const once = (fn: () => Promise<void>) => {
     if (busy.current) return;
     busy.current = true;
@@ -470,7 +474,14 @@ function Editor({ editing, onEdit, onView, ...p }: EditorProps & { editing: bool
     });
   };
   /** A new document is saved at once; a changed one asks why first. */
-  const save = () => (p.edit ? setAsking(true) : write(""));
+  const save = async () => {
+    if (p.edit) return setAsking(true);
+    if (busy.current || looking.current) return;
+    looking.current = true;
+    const go = !invoice || !s.company || (await twin.clear({ companyId: s.company.id, amount: t.tax.total, date: s.date }));
+    looking.current = false;
+    if (go) write("");
+  };
 
   /* ---------- tabs, duplicate ---------- */
 
@@ -784,6 +795,7 @@ function Editor({ editing, onEdit, onView, ...p }: EditorProps & { editing: bool
         mode={bill ? "purchase" : "sale"}
         multi
       />
+      {twin.dialog}
       <PasteDialog ed={ed} open={win === "paste"} onOpenChange={(o) => !o && setWin(null)} />
       <ImportDialog ed={ed} what={win === "deal" || win === "quotes" ? win : null} onOpenChange={(o) => !o && setWin(null)} />
       {bill && <WaitingLinesDialog open={win === "waiting"} onOpenChange={(o) => !o && setWin(null)} lines={waiting} sale={s.sale} onAdd={addWaiting} />}

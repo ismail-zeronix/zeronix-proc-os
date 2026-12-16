@@ -11,8 +11,7 @@ import { ApplyAdvanceDialog, RefundAdvanceDialog, RemoveAllocationButton } from 
 import { NoteDialog } from "@/components/note-ui";
 import { InvoiceStateBadge } from "@/components/order-bits";
 import { ExpenseDialog, MoveBillDialog, PayBillDialog, VoidBillButton, VoidSupplierPaymentButton } from "@/components/purchases-ui";
-import { AskVoidButton } from "@/components/ask-void";
-import { ChangeRequestStrip, HistoryButton, NoteEditDialog, RequestChangeButton } from "@/components/doc-change-ui";
+import { ChangeRequestStrip, HistoryButton, NoteEditDialog } from "@/components/doc-change-ui";
 import { docChangeState, notesEditState } from "@/lib/doc-edit";
 import { StatStrip } from "@/components/stat-strip";
 import { Button } from "@/components/ui/button";
@@ -62,7 +61,7 @@ export default async function BillPage({ params, searchParams }: PageProps<"/acc
   const editable = b.status !== "void" && b.kind !== "opening" && b.debitNotes.length === 0;
   const voucher = expense ? b.payments.find((p) => !p.voidedAt) : undefined;
   const expenseEdit =
-    expense && editable && isAdmin && b.items[0]
+    expense && editable && b.items[0]
       ? {
           options: await Promise.all([supplierOptions(), orderOptions(), directInvoiceOptions(), projectOptions()]),
           edit: {
@@ -87,7 +86,7 @@ export default async function BillPage({ params, searchParams }: PageProps<"/acc
         }
       : null;
   // a paid bill, or one whose items are in stock, can still be booked to a project or order
-  const moveOptions = isAdmin && b.status !== "void" && b.kind !== "opening" ? await Promise.all([orderOptions(), directInvoiceOptions(), projectOptions()]) : null;
+  const moveOptions = b.status !== "void" && b.kind !== "opening" ? await Promise.all([orderOptions(), directInvoiceOptions(), projectOptions()]) : null;
   const booked = b.orderId ? `o${b.orderId}` : b.invoiceId ? `i${b.invoiceId}` : b.dealId ? `p${b.dealId}` : "";
   const advances = !expense && b.status !== "void" && (b.state.balance > 0 || b.debitNotes.length > 0) && b.supplierId ? await supplierAdvances(b.supplierId) : [];
 
@@ -96,7 +95,6 @@ export default async function BillPage({ params, searchParams }: PageProps<"/acc
       <HistoryButton revisions={changes.revisions} />
       {expenseEdit && <ExpenseDialog suppliers={expenseEdit.options[0]} orders={expenseEdit.options[1]} invoices={expenseEdit.options[2]} projects={expenseEdit.options[3]} accounts={accounts} edit={expenseEdit.edit} defaultOpen={!!expenseEdit.edit.request} />}
       {moveOptions && <MoveBillDialog billId={b.id} number={b.number} current={booked} orders={moveOptions[0]} invoices={moveOptions[1]} projects={moveOptions[2]} />}
-      {editable && !isAdmin && <RequestChangeButton docType={expense ? "expense" : "bill"} docId={b.id} number={b.number} />}
       {b.debitNotes.length > 0 && advances.length > 0 && <RefundAdvanceDialog party="supplier" advances={advances} accounts={accounts} />}
       {advances.length > 0 && b.state.balance > 0 && <ApplyAdvanceDialog party="supplier" advances={advances} documents={[{ id: b.id, number: b.number, issueDate: b.billDate, balance: b.state.balance }]} />}
       {b.status !== "void" && b.state.balance > 0 && !expense && <PayBillDialog billId={b.id} number={b.number} balance={b.state.balance} billDate={b.billDate} accounts={accounts} />}
@@ -113,7 +111,7 @@ export default async function BillPage({ params, searchParams }: PageProps<"/acc
           defaultOpen={sp.debit === "1"}
         />
       )}
-      {b.status !== "void" && (expense || !live.length) && b.creditedTotal === 0 && (isAdmin ? <VoidBillButton billId={b.id} number={b.number} expense={expense} /> : <AskVoidButton docType={expense ? "expense" : "bill"} docId={b.id} number={b.number} />)}
+      {b.status !== "void" && (expense || !live.length) && b.creditedTotal === 0 && <VoidBillButton billId={b.id} number={b.number} expense={expense} />}
     </>
   );
   const notices = (
@@ -148,7 +146,7 @@ export default async function BillPage({ params, searchParams }: PageProps<"/acc
                 <Printer />
               </Button>
               {!p.voidedAt && !expense && <RemoveAllocationButton party="supplier" allocationId={p.allocationId} number={p.number} documentNumber={b.number} />}
-              {!p.voidedAt && !expense && (isAdmin ? <VoidSupplierPaymentButton paymentId={p.id} number={p.number} /> : <AskVoidButton docType="supplier_payment" docId={p.id} number={p.number} compact />)}
+              {!p.voidedAt && !expense && <VoidSupplierPaymentButton paymentId={p.id} number={p.number} />}
             </li>
           ))}
           {!b.payments.length && <li className="px-3 py-4 text-center text-xs text-muted-foreground">Not paid yet.</li>}
@@ -174,7 +172,7 @@ export default async function BillPage({ params, searchParams }: PageProps<"/acc
                   <FileMinus />
                 </Button>
                 {notes[d.id] && <HistoryButton revisions={notes[d.id].revisions} />}
-                {notes[d.id]?.editable && isAdmin && (
+                {notes[d.id]?.editable && (
                   <NoteEditDialog
                     party="supplier"
                     note={{ id: d.id, number: d.number, issueDate: d.issueDate, eventDate: notes[d.id].eventDate, reason: d.reason, supplierRef: notes[d.id].supplierRef, total: d.total, lines: notes[d.id].lines }}
@@ -182,7 +180,6 @@ export default async function BillPage({ params, searchParams }: PageProps<"/acc
                     defaultOpen={noteId === d.id && notes[d.id].requests.some((r) => r.id === noteRequest)}
                   />
                 )}
-                {notes[d.id]?.editable && !isAdmin && <RequestChangeButton compact docType="debit_note" docId={d.id} number={d.number} />}
               </li>
             ))}
           </ul>
@@ -231,8 +228,7 @@ export default async function BillPage({ params, searchParams }: PageProps<"/acc
 
   if (!expense) {
     const itemIds = b.items.map((l) => l.itemId).filter((x): x is number => !!x);
-    const canEdit = editable && isAdmin;
-    const [request, items] = await Promise.all([canEdit ? requestOf(requestId, "bill", id) : null, itemIds.length ? db.select().from(schema.items).where(inArray(schema.items.id, itemIds)) : []]);
+    const [request, items] = await Promise.all([editable ? requestOf(requestId, "bill", id) : null, itemIds.length ? db.select().from(schema.items).where(inArray(schema.items.id, itemIds)) : []]);
     const byId = new Map(items.map((i) => [i.id, i]));
     // the VAT was typed over the worked-out figure when the two differ
     const worked = docTax(b.items.map((l) => ({ net: lineCost(l), code: l.taxCode }))).vat;
@@ -290,8 +286,8 @@ export default async function BillPage({ params, searchParams }: PageProps<"/acc
         more,
         totals: { subtotal: b.subtotal, vat: b.vatAmount, total: b.total },
         paper: null,
-        canEdit,
-        locked: b.status === "void" ? "Voided" : opening ? "Opening balance" : b.debitNotes.length ? "It has a debit note, so it stays as it is" : "Saved: only an admin can change it",
+        canEdit: editable,
+        locked: b.status === "void" ? "Voided" : opening ? "Opening balance" : "It has a debit note, so it stays as it is",
         preview: false,
       },
     });

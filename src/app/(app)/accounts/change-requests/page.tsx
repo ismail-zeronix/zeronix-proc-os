@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { RejectRequestButton } from "@/components/doc-change-ui";
 import { LIST_PAGE } from "@/components/list-page";
-import { CancelInvoiceButton, VoidPaymentButton } from "@/components/order-ui";
+import { VoidPaymentButton } from "@/components/order-ui";
 import { PageToolbar } from "@/components/page-toolbar";
 import { VoidBillButton, VoidSupplierPaymentButton } from "@/components/purchases-ui";
 import { Button } from "@/components/ui/button";
@@ -23,7 +23,12 @@ const STATUS: Record<string, string> = { approved: "Changed", rejected: "Rejecte
 function VoidNow({ docType, docId, number, why }: { docType: DocType; docId: number; number: string; why: string }) {
   switch (docType) {
     case "invoice":
-      return <CancelInvoiceButton invoiceId={docId} number={number} reason={why} />;
+      // cancelled on its own page, which asks what becomes of money already paid on it
+      return (
+        <Button size="xs" variant="outline" nativeButton={false} render={<Link href={docHref("invoice", docId)} />}>
+          Open to cancel
+        </Button>
+      );
     case "receipt":
       return <VoidPaymentButton paymentId={docId} number={number} reason={why} />;
     case "supplier_payment":

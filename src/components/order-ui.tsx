@@ -8,6 +8,7 @@ import { cancelInvoice, issueInvoice, orderStockLines, recordPayment, voidPaymen
 import { cancelOrder, convertQuoteToOrder, markDelivered } from "@/app/(app)/sales/order-actions";
 import { AccountPicker, pickedAccount, type BankOption } from "@/components/account-picker";
 import { ItemChip, ItemPickButton, SerialsField, serialList, type PickedItem } from "@/components/item-picker";
+import { useTwinCheck } from "@/components/twin-check";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -16,7 +17,7 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { dubaiToday } from "@/lib/dates";
-import { dueDateFor, PAYMENT_METHODS, saleTermsChoices, termsLabel } from "@/lib/invoicing";
+import { dueDateFor, PAYMENT_METHODS, saleTermsChoices, termsLabel, type PaidInvoice } from "@/lib/invoicing";
 import { longDay, money } from "@/lib/quotation";
 import { salesBaseOf } from "@/lib/sales-base";
 import { errorText } from "@/lib/user-error";
@@ -348,12 +349,16 @@ export function IssueInvoiceDialog({
 }
 
 /** Accounts: money received, full or part, cash or bank transfer. */
-export function RecordPaymentDialog({ invoiceId, invoiceNumber, balance, issueDate, trigger, accounts = [] }: { invoiceId: number; invoiceNumber: string; balance: number; issueDate: string; trigger?: React.ReactElement; accounts?: BankOption[] }) {
+export function RecordPaymentDialog({ invoiceId, companyId, invoiceNumber, balance, issueDate, trigger, accounts = [] }: { invoiceId: number; companyId: number; invoiceNumber: string; balance: number; issueDate: string; trigger?: React.ReactElement; accounts?: BankOption[] }) {
   const [open, setOpen] = useState(false);
   const [pending, run] = useRun();
   const [f, setF] = useState({ paidOn: dubaiToday(), amount: String(balance), method: "bank" as "cash" | "bank", reference: "", notes: "" });
   const [bankAccountId, setBankAccountId] = useState<number | null>(null);
   const amount = Number(f.amount);
+  const twin = useTwinCheck("receipt");
+  const save = async () => {
+    if (await twin.clear({ companyId, amount, date: f.paidOn })) run(() => recordPayment(invoiceId, { ...f, amount, bankAccountId: pickedAccount(accounts, f.method, bankAccountId) }), "Payment recorded", () => setOpen(false));
+  };
   return (
     <Dialog
       open={open}
@@ -427,11 +432,12 @@ export function RecordPaymentDialog({ invoiceId, invoiceNumber, balance, issueDa
         <DialogFooter>
           <Button
             pending={pending} disabled={!(amount > 0) || amount > balance + 0.001 || (f.method === "bank" && !f.reference.trim())}
-            onClick={() => run(() => recordPayment(invoiceId, { ...f, amount, bankAccountId: pickedAccount(accounts, f.method, bankAccountId) }), "Payment recorded", () => setOpen(false))}
+            onClick={save}
           >
             <Receipt /> Save payment
           </Button>
         </DialogFooter>
+        {twin.dialog}
       </DialogContent>
     </Dialog>
   );
@@ -456,19 +462,27 @@ export function VoidPaymentButton({ paymentId, number, reason }: { paymentId: nu
   );
 }
 
-export function CancelInvoiceButton({ invoiceId, number, opening = false, reason = "" }: { invoiceId: number; number: string; opening?: boolean; /** From a request to cancel it. */ reason?: string }) {
+const PAID_CHOICES: { key: PaidInvoice; label: string; help: string }[] = [
+  { key: "advance", label: "The customer really paid", help: "The money stays as their advance, for another invoice or a refund." },
+  { key: "void", label: "The payment was a mistake too", help: "Its receipt is voided: crossed out, and out of cash and bank." },
+];
+
+export function CancelInvoiceButton({ invoiceId, number, opening = false, paid = 0 }: { invoiceId: number; number: string; opening?: boolean; /** Money set against it: the dialog asks what becomes of it. */ paid?: number }) {
   const [pending, run] = useRun();
   const [open, setOpen] = useState(false);
   const [why, setWhy] = useState("");
   const [goodsBack, setGoodsBack] = useState(true);
+  const [payments, setPayments] = useState<PaidInvoice | null>(null);
+  const asksPaid = paid > 0 && !opening;
   return (
     <Dialog
       open={open}
       onOpenChange={(o) => {
         setOpen(o);
         if (o) {
-          setWhy(reason);
+          setWhy("");
           setGoodsBack(true);
+          setPayments(null);
         }
       }}
     >
@@ -488,8 +502,22 @@ export function CancelInvoiceButton({ invoiceId, number, opening = false, reason
         </DialogHeader>
         <div className="grid gap-1.5">
           <Label htmlFor="ci-why">Why</Label>
-          <Input id="ci-why" value={why} onChange={(e) => setWhy(e.target.value)} maxLength={300} />
+          <Input id="ci-why" value={why} onChange={(e) => setWhy(e.target.value)} maxLength={300} placeholder={opening ? undefined : "e.g. Same sale as another invoice"} />
         </div>
+        {asksPaid && (
+          <fieldset className="grid gap-2 rounded-lg border p-3 text-sm">
+            <legend className="px-1 font-medium">{money(paid)} is recorded as paid on it</legend>
+            {PAID_CHOICES.map((c) => (
+              <label key={c.key} className="flex items-start gap-2">
+                <input type="radio" name="ci-paid" className="mt-1 accent-primary" checked={payments === c.key} onChange={() => setPayments(c.key)} />
+                <span className="grid leading-tight">
+                  {c.label}
+                  <span className="text-xs text-muted-foreground">{c.help}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        )}
         {!opening && (
           <label className="flex items-start gap-2 text-sm">
             <Checkbox className="mt-0.5" checked={goodsBack} onCheckedChange={(v) => setGoodsBack(!!v)} />
@@ -502,9 +530,9 @@ export function CancelInvoiceButton({ invoiceId, number, opening = false, reason
         <DialogFooter>
           <Button
             pending={pending}
-            disabled={why.trim().length < 3}
+            disabled={why.trim().length < 3 || (asksPaid && !payments)}
             onClick={() => {
-              run(() => cancelInvoice(invoiceId, why, { goodsBack }), opening ? "Opening invoice removed" : "Invoice cancelled, credit note made");
+              run(() => cancelInvoice(invoiceId, why, { goodsBack, payments: payments ?? undefined }), opening ? "Opening invoice removed" : "Invoice cancelled, credit note made");
               setOpen(false);
             }}
           >

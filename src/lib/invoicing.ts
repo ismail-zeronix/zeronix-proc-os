@@ -20,6 +20,9 @@ export const TERMS_OPTIONS = [0, 7, 15, 30, 45, 60] as const;
 /** "Bank transfer" as the terms of a quote, order or invoice: no credit days, so due on the invoice date. Kept in the same terms_days column. */
 export const BANK_TRANSFER_TERMS = -1;
 
+/** Money already set against an invoice that is cancelled: really received (kept as an advance), or a mistake too (its receipts are voided). */
+export type PaidInvoice = "advance" | "void";
+
 /** The terms a quote, order or invoice can have, plus the one it already has when that is not in the list. */
 export function saleTermsChoices(current: number): number[] {
   const credit = [...new Set<number>([...TERMS_OPTIONS, current])].filter((d) => d > 0).sort((a, b) => a - b);
