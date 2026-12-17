@@ -12,7 +12,7 @@ import { currentOrgId } from "@/lib/org";
 import { money } from "@/lib/quotation";
 import { param } from "@/lib/sales-base";
 
-export const metadata = { title: "Stock on hand · Zeronix Inventory" };
+export const metadata = { title: "Stock on hand" };
 
 const low = (r: StockRow) => r.reorderLevel != null && r.available < r.reorderLevel;
 

@@ -1,1 +1,0 @@
-ALTER TABLE "brand_profile" ADD COLUMN "style" jsonb DEFAULT '{}'::jsonb NOT NULL;

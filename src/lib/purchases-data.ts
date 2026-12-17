@@ -339,7 +339,6 @@ export async function payables(): Promise<Payables> {
 export interface SupplierBalance {
   id: number;
   name: string;
-  type: string;
   trn: string;
   termsDays: number;
   bills: number;
@@ -354,12 +353,12 @@ export interface SupplierBalance {
 /** Every active supplier (or one we have bills from) with what we owe them. Biggest overdue, then biggest balance first. */
 export async function supplierBalances(): Promise<SupplierBalance[]> {
   const [suppliers, bills, pays] = await Promise.all([
-    db.select({ id: schema.suppliers.id, name: schema.suppliers.name, type: schema.suppliers.type, trn: schema.suppliers.trn, termsDays: schema.suppliers.termsDays, isActive: schema.suppliers.isActive }).from(schema.suppliers),
+    db.select({ id: schema.suppliers.id, name: schema.suppliers.name, trn: schema.suppliers.trn, termsDays: schema.suppliers.termsDays, isActive: schema.suppliers.isActive }).from(schema.suppliers),
     listBills({ withVoid: false }),
     listSupplierPayments({ limit: 20000 }),
   ]);
   const byId = new Map<number, SupplierBalance>();
-  for (const s of suppliers) byId.set(s.id, { id: s.id, name: s.name, type: s.type, trn: s.trn, termsDays: s.termsDays, bills: 0, owed: 0, overdue: 0, lastBill: null, lastPaid: null, advance: 0 });
+  for (const s of suppliers) byId.set(s.id, { id: s.id, name: s.name, trn: s.trn, termsDays: s.termsDays, bills: 0, owed: 0, overdue: 0, lastBill: null, lastPaid: null, advance: 0 });
   for (const b of bills) {
     const s = b.supplierId ? byId.get(b.supplierId) : undefined;
     if (!s) continue;

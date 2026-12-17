@@ -1,7 +1,6 @@
 /** Shapes shared by the chat server code and the widget (no server imports here). */
 
 import type { NotificationView } from "@/lib/notifications/types";
-import type { WebMessage } from "@/lib/webchat/types";
 
 export type ChannelKind = "dm" | "group" | "record" | "system";
 export type MessageKind = "text" | "card" | "system";
@@ -124,11 +123,6 @@ export type ChatEvent =
   | { t: "presence"; userId: number; status: PresenceStatus }
   /** A record changed (e.g. from a card button): cards showing it re-read it. */
   | { t: "card.refresh"; ref: string }
-  /** Website chat: a visitor arrived, left, sent the lead form, or a chat was accepted or closed. Re-read the list. */
-  | { t: "web.update"; chatId: number }
-  | { t: "web.message"; message: WebMessage }
-  /** The visitor is typing; `text` is their message box right now (old widgets send none). */
-  | { t: "web.typing"; chatId: number; text?: string }
   /** A new (or reopened) line in the bell. */
   | { t: "notification"; n: NotificationView }
   /** Lines were read, resolved or snoozed elsewhere: re-read the bell. */

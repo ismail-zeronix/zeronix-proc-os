@@ -13,7 +13,7 @@ import { getQuote, quoteDefaults, quoteLines } from "@/lib/quotes-data";
 import { param } from "@/lib/sales-base";
 import { getSetting } from "@/lib/settings";
 
-export const metadata = { title: "New invoice · Zeronix Accounts" };
+export const metadata = { title: "New invoice" };
 
 /** A tax invoice with no sales order: typed directly, for a customer (`?company=`), or filled in from a quote (`?quote=`). */
 export default async function NewInvoicePage({ searchParams }: PageProps<"/accounts/invoices/new">) {

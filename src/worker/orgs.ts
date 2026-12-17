@@ -28,9 +28,3 @@ export async function eachOrg(fn: () => Promise<unknown>, name = "job"): Promise
     }
   }
 }
-
-/** The public website (zeronixtech.com, its own database) belongs to one organisation: WEBSITE_ORG_ID, default 1. */
-export function websiteOrg<T>(fn: () => Promise<T>): Promise<T> {
-  const id = Number(process.env.WEBSITE_ORG_ID ?? 1);
-  return runAsOrg(Number.isInteger(id) && id > 0 ? id : 1, fn);
-}

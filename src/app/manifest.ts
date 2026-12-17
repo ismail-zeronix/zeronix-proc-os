@@ -1,5 +1,4 @@
 import type { MetadataRoute } from "next";
-import { saasLook } from "@/lib/edition";
 import { PRODUCT } from "@/lib/product";
 import { PWA_BACKGROUND, PWA_ICONS } from "@/lib/pwa";
 
@@ -9,7 +8,7 @@ export default function manifest(): MetadataRoute.Manifest {
     id: "/",
     name: PRODUCT.name,
     short_name: PRODUCT.shortName,
-    description: saasLook() ? PRODUCT.tagline : "Zeronix business operating system: CRM, sales, procurement, accounts and more.",
+    description: PRODUCT.tagline,
     start_url: "/",
     scope: "/",
     display: "standalone",

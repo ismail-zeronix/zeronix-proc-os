@@ -18,7 +18,7 @@ import { categoryLabel } from "@/lib/purchases";
 import { directInvoiceOptions, listBills, orderOptions, supplierOptions } from "@/lib/purchases-data";
 import { longDay, money, round2 } from "@/lib/quotation";
 
-export const metadata = { title: "Expenses · Zeronix Accounts" };
+export const metadata = { title: "Expenses" };
 
 const monthName = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString("en-GB", { month: "short", year: "numeric", timeZone: "UTC" });
 function shift(m: string, by: number) {

@@ -8,7 +8,7 @@ import { inventoryOverview } from "@/lib/inventory/data";
 import { currentOrgId } from "@/lib/org";
 import { longDay, money } from "@/lib/quotation";
 
-export const metadata = { title: "Inventory · Zeronix" };
+export const metadata = { title: "Inventory" };
 
 /** Inventory overview: the item list in numbers, and whether stock has started moving with bills and invoices. */
 export default async function InventoryPage() {

@@ -19,7 +19,7 @@ import { UserAvatar } from "@/components/user-avatar";
 import { allowedApps, GRANTABLE_APPS, type AppDef } from "@/lib/apps";
 import { Textarea } from "@/components/ui/textarea";
 import { QUOTE_EMAIL_FIELDS } from "@/lib/quote-email";
-import { createUser, saveQuoteSettings, saveSettings, saveWorkHours, updateUser } from "./actions";
+import { createUser, saveQuoteSettings, saveWorkHours, updateUser } from "./actions";
 import { errorText } from "@/lib/user-error";
 
 function useAction() {
@@ -34,39 +34,6 @@ function useAction() {
       }
     });
   return [pending, run] as const;
-}
-
-/** Price comparison (Procurement): when an offer counts as old, and the USD rate used to rank USD prices. */
-export function AdminSettings({ settings }: { settings: { stale_days: string; fx_usd: string } }) {
-  const [stale, setStale] = useState(settings.stale_days);
-  const [fx, setFx] = useState(settings.fx_usd);
-  const [pending, run] = useAction();
-
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Price comparison</CardTitle>
-        <CardDescription>How supplier prices are ranked in Procurement and in the quote builder&apos;s Find price.</CardDescription>
-      </CardHeader>
-      <CardContent className="grid gap-4 md:grid-cols-[200px_200px_auto] md:items-start">
-        <div className="grid gap-1.5">
-          <Label>Offer is “old” after (days)</Label>
-          <Input type="number" min={1} max={365} value={stale} onChange={(e) => setStale(e.target.value)} />
-          <p className="text-xs text-muted-foreground">Old offers are greyed and never win “best price”.</p>
-        </div>
-        <div className="grid gap-1.5">
-          <Label>USD to AED rate</Label>
-          <Input type="number" min={1} max={10} step={0.0001} value={fx} onChange={(e) => setFx(e.target.value)} />
-          <p className="text-xs text-muted-foreground">
-            Lets USD distributor prices rank against AED prices. Other currencies are only compared with themselves.
-          </p>
-        </div>
-        <Button className="md:mt-[1.375rem]" pending={pending} onClick={() => run(() => saveSettings({ stale_days: Number(stale), fx_usd: Number(fx) }), "Settings saved")}>
-          Save
-        </Button>
-      </CardContent>
-    </Card>
-  );
 }
 
 export function QuoteSettings({
@@ -229,22 +196,19 @@ export function AdminUsers({
   meId,
   today,
   grantable,
-  payroll,
 }: {
   users: UserRow[];
   meId: number;
   today: Record<number, TodayInfo>;
   /** App keys the organisation's plan has, so the only ones offered per person. */
   grantable: readonly string[];
-  /** Zeronix's own install: the salary field for Accounts › Payroll (lib/edition.ts). */
-  payroll: boolean;
 }) {
   const [pending, run] = useAction();
 
   return (
     <div className="grid gap-3">
       <PageToolbar title="Users" meta={`${users.filter((u) => u.isActive).length} active · ${users.length} in total`}>
-        <AddUserDialog run={run} pending={pending} payroll={payroll} />
+        <AddUserDialog run={run} pending={pending} />
       </PageToolbar>
       <div className="overflow-x-auto rounded-lg border bg-card">
         <Table cards>
@@ -367,9 +331,9 @@ export function AdminUsers({
   );
 }
 
-function AddUserDialog({ run, pending, payroll }: { run: ReturnType<typeof useAction>[1]; pending: boolean; payroll: boolean }) {
+function AddUserDialog({ run, pending }: { run: ReturnType<typeof useAction>[1]; pending: boolean }) {
   const [open, setOpen] = useState(false);
-  const blank = { name: "", email: "", password: "", role: "sales" as "admin" | "sales", salary: "" };
+  const blank = { name: "", email: "", password: "", role: "sales" as "admin" | "sales" };
   const [form, setForm] = useState(blank);
   const valid = !!form.name && !!form.email && form.password.length >= 8;
   return (
@@ -388,7 +352,7 @@ function AddUserDialog({ run, pending, payroll }: { run: ReturnType<typeof useAc
             e.preventDefault();
             if (!valid) return;
             run(async () => {
-              await createUser({ ...form, salary: Number(form.salary) || 0 });
+              await createUser(form);
               setForm(blank);
               setOpen(false);
             }, "User created");
@@ -421,18 +385,6 @@ function AddUserDialog({ run, pending, payroll }: { run: ReturnType<typeof useAc
               </NativeSelect>
             </div>
           </div>
-          {payroll && (
-            <div className="grid gap-1.5">
-              <Label htmlFor="nu-salary">Monthly salary (AED)</Label>
-              <Input
-                id="nu-salary"
-                inputMode="decimal"
-                value={form.salary}
-                onChange={(e) => setForm({ ...form, salary: e.target.value.replace(/[^\d.]/g, "") })}
-                placeholder="Used for payslips in Accounts › Payroll. Leave empty if not paid by the company."
-              />
-            </div>
-          )}
           <DialogFooter>
             <Button type="submit" pending={pending} disabled={!valid}>
               <UserPlus /> Add user

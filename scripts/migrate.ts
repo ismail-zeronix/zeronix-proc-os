@@ -1,28 +1,23 @@
 /**
- * Applies migrations (pg_trgm first). Used by `npm run db:migrate` and the Docker entrypoint. When SITE_DATABASE_URL is
- * set it also migrates the website's own database (src/db/site-migrations), so deploys need no extra step.
+ * Applies the migrations to a ZeronixOS database (an empty one, or one that carries our mark: src/db/guard.ts) and then
+ * makes sure companies are kept apart (src/db/harden.ts). Used by `npm run db:migrate` and the Docker entrypoint.
  */
 import "dotenv/config";
-import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Pool } from "pg";
+import { migrateDatabase } from "../src/db/migrate";
 
 async function main() {
+  if (!process.env.DATABASE_URL) throw new Error("Set DATABASE_URL");
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
-  await pool.query("CREATE EXTENSION IF NOT EXISTS pg_trgm");
-  await migrate(drizzle(pool), { migrationsFolder: "./src/db/migrations" });
-  await pool.end();
-  console.log("migrations applied");
-
-  if (process.env.SITE_DATABASE_URL) {
-    const site = new Pool({ connectionString: process.env.SITE_DATABASE_URL });
-    await migrate(drizzle(site), { migrationsFolder: "./src/db/site-migrations" });
-    await site.end();
-    console.log("website database migrations applied");
+  try {
+    await migrateDatabase(pool, "./src/db/migrations");
+    console.log("migrations applied");
+  } finally {
+    await pool.end();
   }
 }
 
 main().catch((e) => {
-  console.error(e);
+  console.error(e instanceof Error ? e.message : e);
   process.exit(1);
 });

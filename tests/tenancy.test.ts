@@ -88,7 +88,7 @@ describe.skipIf(!live)("two organisations never see each other (needs the test d
   });
 
   it("protects every table, for the table owner too", async () => {
-    expect(tenantTables.length).toBeGreaterThan(80);
+    expect(tenantTables.length).toBeGreaterThan(60);
     const unforced = await adminQuery<{ relname: string }>(
       `SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
        WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relname <> 'login_failures' AND (NOT c.relrowsecurity OR NOT c.relforcerowsecurity)`,
@@ -138,7 +138,15 @@ describe.skipIf(!live)("two organisations never see each other (needs the test d
     expect(up).toEqual([]);
     const del = await db.delete(schema.tasks).where(eq(schema.tasks.id, A.task)).returning({ id: schema.tasks.id });
     expect(del).toEqual([]);
-    // Postgres checks foreign keys without row-level security, so the app checks a link first: even an admin of B
+    // a record of B that points at a record of A is refused by the database itself: links include the company number
+    const mine = (await db.insert(schema.companies).values({ name: `${tag} Link`, nameNorm: `${tag.toLowerCase()} link` }).returning({ id: schema.companies.id }))[0].id;
+    await expect(db.insert(schema.deals).values({ title: "linked", companyId: A.company })).rejects.toThrow();
+    await expect(db.insert(schema.quotes).values({ year: 2099, seq: 9, number: "ZQ-2099-0009", validUntil: "2099-12-31", companyId: mine, dealId: A.deal })).rejects.toThrow();
+    const open = await adminQuery<{ name: string }>(`SELECT k.conrelid::regclass || '.' || k.conname AS name FROM pg_constraint k WHERE k.contype = 'f' AND cardinality(k.conkey) = 1
+      AND EXISTS (SELECT 1 FROM pg_attribute o WHERE o.attrelid = k.conrelid AND o.attname = 'organization_id')
+      AND EXISTS (SELECT 1 FROM pg_attribute o WHERE o.attrelid = k.confrelid AND o.attname = 'organization_id')`);
+    expect(open).toEqual([]);
+    // and the app checks a link first, for a clear message: even an admin of B
     // ("sees everything") is told A's records do not exist, so no action of B links to them
     const V = await import("@/lib/auth/visibility");
     const bAdmin = { id: B.user, seesAll: true };
@@ -174,8 +182,8 @@ describe.skipIf(!live)("two organisations never see each other (needs the test d
 
   it("with no organisation (SaaS, nobody signed in) nothing is visible and nothing can be saved", async () => {
     cookieValue = undefined;
-    const before = process.env.MULTI_TENANT;
-    process.env.MULTI_TENANT = "true";
+    const before = process.env.FALLBACK_ORG_ID;
+    delete process.env.FALLBACK_ORG_ID;
     try {
       const n = await db.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM companies`);
       expect(n.rows[0].n).toBe(0);
@@ -183,8 +191,7 @@ describe.skipIf(!live)("two organisations never see each other (needs the test d
       const { currentOrgId } = await import("@/lib/org");
       await expect(currentOrgId()).rejects.toThrow(/sign in/i);
     } finally {
-      if (before === undefined) delete process.env.MULTI_TENANT;
-      else process.env.MULTI_TENANT = before;
+      if (before !== undefined) process.env.FALLBACK_ORG_ID = before;
     }
   });
 
@@ -215,7 +222,7 @@ describe.skipIf(!live)("two organisations never see each other (needs the test d
     const a = seen.find((s) => s.org === String(A.org));
     const b = seen.find((s) => s.org === String(B.org));
     expect(a?.companies).toBe(1);
-    expect(b?.companies).toBe(1);
+    expect(b?.companies).toBe(2); // "Bee" and "Link"
   });
 
   it("a chat broadcast to everybody reaches one organisation only", async () => {

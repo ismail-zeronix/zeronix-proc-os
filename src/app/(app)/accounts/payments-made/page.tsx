@@ -15,7 +15,7 @@ import { categoryLabel } from "@/lib/purchases";
 import { listSupplierPayments, voucherTotals } from "@/lib/purchases-data";
 import { longDay, money } from "@/lib/quotation";
 
-export const metadata = { title: "Payments made · Zeronix Accounts" };
+export const metadata = { title: "Payments made" };
 
 const PATH = "/accounts/payments-made";
 

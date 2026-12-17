@@ -106,11 +106,13 @@ describe.skipIf(!live)("the platform console (needs the test database)", () => {
     inviteToken = r.inviteUrl.split("/invite/")[1];
     const [org] = await adminQuery<{ enabled_apps: string[]; status: string }>("SELECT enabled_apps, status FROM organizations WHERE id = $1", [orgId]);
     expect(org.status).toBe("active");
-    expect(org.enabled_apps).toEqual(["crm", "sales", "accounts", "projects", "inventory", "tasks", "files", "chat"]);
+    expect(org.enabled_apps).toEqual(["crm", "sales", "projects", "tasks", "chat", "files", "accounts", "inventory"]);
     const [brand] = await adminQuery<{ company: string }>("SELECT company FROM brand_profile WHERE organization_id = $1", [orgId]);
     expect(brand.company).toBe(`${tag} Trading LLC`);
     const [types] = await adminQuery<{ n: number }>("SELECT count(*)::int AS n FROM project_types WHERE organization_id = $1", [orgId]);
-    expect(types.n).toBe(8);
+    expect(types.n).toBe(4); // the general set (lib/project-templates.ts)
+    const [tasks] = await adminQuery<{ n: number }>("SELECT count(*)::int AS n FROM project_task_templates WHERE organization_id = $1", [orgId]);
+    expect(tasks.n).toBeGreaterThan(20);
     // the same name twice is refused
     const again = await createTenantAction({ name: `${tag} Trading LLC`, adminName: "X", adminEmail: `${tag.toLowerCase()}-x@example.test` });
     expect(again).toMatchObject({ ok: false });

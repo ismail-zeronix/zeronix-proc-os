@@ -6,7 +6,7 @@ import { listTaxCodes } from "@/lib/ledger/data";
 import { currentOrgId, orgProfile } from "@/lib/org";
 import { regimeFor } from "@/lib/tax/regime";
 
-export const metadata = { title: "Tax codes · Zeronix Accounts" };
+export const metadata = { title: "Tax codes" };
 
 /** The tax codes of the organisation's regime (UAE VAT), the return boxes they feed and the accounts their tax posts to. */
 export default async function TaxCodesPage() {

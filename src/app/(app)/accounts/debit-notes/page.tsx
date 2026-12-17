@@ -13,7 +13,7 @@ import { requireFinance } from "@/lib/auth/session";
 import { likeOf, readList } from "@/lib/list-params";
 import { longDay, money } from "@/lib/quotation";
 
-export const metadata = { title: "Debit notes · Zeronix Accounts" };
+export const metadata = { title: "Debit notes" };
 
 const PATH = "/accounts/debit-notes";
 

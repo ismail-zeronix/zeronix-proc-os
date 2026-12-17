@@ -23,7 +23,7 @@ import { PhoneCards } from "@/components/phone-cards";
 export async function generateMetadata({ params }: PageProps<"/accounts/bills/[id]">) {
   await requireFinance();
   const b = await getBill(Number((await params).id)).catch(() => null);
-  return { title: `${b?.number ?? "Bill"} · Zeronix Accounts` };
+  return { title: `${b?.number ?? "Bill"}` };
 }
 
 /** One bill or expense: who, what for, the lines, what is paid and what is still to pay. */

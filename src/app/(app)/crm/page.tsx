@@ -12,7 +12,7 @@ import { dayLabel } from "@/lib/dates";
 import { aedShort, OPEN_STAGES, stageLabel } from "@/lib/sales";
 import { type Overview, RANGES, type RangeDays, salesOverview } from "@/lib/sales-overview";
 
-export const metadata = { title: "Overview · Zeronix CRM" };
+export const metadata = { title: "Overview" };
 
 const label = (iso: string, monthly: boolean) =>
   new Date(iso + "T00:00:00Z").toLocaleDateString("en-GB", monthly ? { month: "short", year: "2-digit", timeZone: "UTC" } : { day: "numeric", month: "short", timeZone: "UTC" });

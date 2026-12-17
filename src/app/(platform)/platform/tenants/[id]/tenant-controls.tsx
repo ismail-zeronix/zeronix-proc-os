@@ -272,7 +272,7 @@ export function BillingBox({
     <Card>
       <CardHeader>
         <CardTitle>Billing</CardTitle>
-        <CardDescription>Invoice from Zeronix&apos;s own Accounts, then record the payment here. Reminders go to the company&apos;s admins 7, 3 and 1 days before; unpaid, it pauses 7 days after.</CardDescription>
+        <CardDescription>Send your invoice, then record the payment here. Reminders go to the company&apos;s admins 7, 3 and 1 days before; unpaid, it pauses 7 days after.</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
         <div className={`text-sm font-medium ${color}`}>

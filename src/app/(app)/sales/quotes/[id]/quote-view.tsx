@@ -1,3 +1,4 @@
+import { platformMailReady } from "@/lib/platform-mail";
 import { ClipboardList, Download, ListPlus, Printer, ReceiptText } from "lucide-react";
 import Link from "next/link";
 import { BackButton } from "@/components/back-button";
@@ -49,7 +50,7 @@ export async function QuoteView({ access, base, id }: { access: Access; base: Sa
     preparedBy: q.author?.name ?? "",
     brand: brand.company,
   });
-  const canMail = apps.includes("mail");
+  const canMail = platformMailReady();
   const mailValues = quoteEmailValues({
     quote: { number: q.number, company: q.company.name, contact: q.contact?.name ?? "", validUntil: q.validUntil, total: q.total, items: doc.items },
     deal: q.dealTitle,

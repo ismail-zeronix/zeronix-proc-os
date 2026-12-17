@@ -15,7 +15,7 @@ import { readList } from "@/lib/list-params";
 import { currentOrgId } from "@/lib/org";
 import { longDay } from "@/lib/quotation";
 
-export const metadata = { title: "Journal entries · Zeronix Accounts" };
+export const metadata = { title: "Journal entries" };
 
 const VIEWS = [
   { key: "all", label: "All", title: "Every journal entry" },

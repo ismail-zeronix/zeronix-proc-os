@@ -10,7 +10,7 @@ import { aed, stageLabel, temperature, TEMPERATURE_LABEL } from "@/lib/sales";
 import type { CardTone, CardView } from "./types";
 
 /** Record types a card can show. */
-export const CARD_TYPES = ["deal", "quote", "order", "invoice", "company", "product", "task", "chat"] as const;
+export const CARD_TYPES = ["deal", "quote", "order", "invoice", "company", "task", "chat"] as const;
 export type CardType = (typeof CARD_TYPES)[number];
 export const isCardType = (t: string): t is CardType => (CARD_TYPES as readonly string[]).includes(t);
 
@@ -32,7 +32,7 @@ export function parseRef(ref: string): { type: CardType; id: number } | null {
 
 /**
  * Reads records for cards, as the given person may see them: deals (and their quotes and orders) by the deal rules,
- * companies by the company rules, invoices for Accounts or the deal's team, products for Procurement users, tasks for
+ * companies by the company rules, invoices for Accounts or the deal's team, tasks for
  * their assignee, creator, admins and anyone mentioned in them, chat messages for people in that conversation.
  */
 export async function resolveCards(access: Access, refs: string[]): Promise<CardView[]> {
@@ -179,34 +179,6 @@ export async function resolveCards(access: Access, refs: string[]): Promise<Card
           subtitle: [c.industry, c.emirate].filter(Boolean).join(" · ") || "Company",
           href: `/crm/companies/${id}`,
           facts: c.owner ? [`Owner: ${c.owner}`] : [],
-        };
-      }
-      case "product": {
-        if (!a.apps.includes("procurement")) return restricted(type, id);
-        const [p] = await db
-          .select({ brand: schema.products.brand, modelName: schema.products.modelName, partNumber: schema.products.partNumber, specSummary: schema.products.specSummary })
-          .from(schema.products)
-          .where(eq(schema.products.id, id));
-        if (!p) return missing(type, id);
-        // cheapest price in the last 14 days, USD counted at the usual rate so the two compare
-        const best = await db.execute<{ price: number; currency: string; supplier: string; suppliers: number }>(sql`
-          SELECT o.price::float AS price, o.currency, s.name AS supplier,
-            (SELECT count(DISTINCT o2.supplier_id)::int FROM offers o2 WHERE o2.product_id = ${id} AND o2.price IS NOT NULL AND o2.received_at > now() - interval '14 days') AS suppliers
-          FROM offers o JOIN suppliers s ON s.id = o.supplier_id
-          WHERE o.product_id = ${id} AND o.price IS NOT NULL AND o.received_at > now() - interval '14 days'
-          ORDER BY CASE WHEN o.currency = 'USD' THEN o.price * 3.6725 ELSE o.price END ASC
-          LIMIT 1
-        `);
-        const b = best.rows[0];
-        return {
-          ref,
-          type,
-          id,
-          title: [p.brand, p.modelName].filter(Boolean).join(" ") || p.partNumber,
-          subtitle: [p.partNumber, p.specSummary].filter(Boolean).join(" · "),
-          href: `/procurement/products/${id}`,
-          amount: b ? `${b.currency} ${b.price.toLocaleString("en-US", { maximumFractionDigits: 2 })}` : undefined,
-          facts: b ? [`Best of ${b.suppliers} supplier${b.suppliers === 1 ? "" : "s"}: ${b.supplier}`] : ["No price in the last 14 days"],
         };
       }
       case "task": {

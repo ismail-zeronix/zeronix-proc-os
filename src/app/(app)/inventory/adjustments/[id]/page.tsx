@@ -9,7 +9,7 @@ import { currentOrgId } from "@/lib/org";
 import { longDay, money } from "@/lib/quotation";
 import { VoidAdjustmentButton } from "../../stock-ui";
 
-export const metadata = { title: "Stock adjustment · Zeronix Inventory" };
+export const metadata = { title: "Stock adjustment" };
 
 const KIND_LABEL: Record<string, string> = { opening: "Opening count", count: "Stock count", write_off: "Write-off" };
 const OFFSET_LABEL: Record<string, string> = { stock_adjustments: "Stock adjustments (5150)", opening_equity: "Opening balance equity", inventory: "Inventory (1310), goods bought before the start" };

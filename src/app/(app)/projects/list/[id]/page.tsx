@@ -37,7 +37,7 @@ const LABEL: Record<string, string> = { call: "Call", whatsapp: "WhatsApp", emai
 
 export async function generateMetadata({ params }: PageProps<"/projects/list/[id]">) {
   const p = await getProject(Number((await params).id), viewerOf(await requireApp("projects"))).catch(() => null);
-  return { title: `${p ? `${p.number} ${p.title}` : "Project"} · Zeronix Projects` };
+  return { title: `${p ? `${p.number} ${p.title}` : "Project"}` };
 }
 
 export default async function ProjectPage({ params, searchParams }: PageProps<"/projects/list/[id]">) {
@@ -120,7 +120,6 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                     lines={lines}
                     quotes={quotes}
                     defaults={{ marginPct: defaults.marginPct, vatPct: defaults.vatPct }}
-                    canFindPrice={apps.includes("procurement")}
                     canOpenQuotes={canSales}
                   />
                 ),

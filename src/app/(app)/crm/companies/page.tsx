@@ -11,7 +11,7 @@ import { listCompanies } from "@/lib/sales-data";
 import { CompanyBulkActions } from "../bulk-actions";
 import { CompanyDialog } from "./company-ui";
 
-export const metadata = { title: "Companies · Zeronix CRM" };
+export const metadata = { title: "Companies" };
 
 export default async function CompaniesPage({ searchParams }: PageProps<"/crm/companies">) {
   const access = await requireApp("crm");

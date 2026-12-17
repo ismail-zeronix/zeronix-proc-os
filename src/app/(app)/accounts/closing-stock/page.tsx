@@ -11,7 +11,7 @@ import { amount } from "@/lib/ledger/journal";
 import { currentOrgId } from "@/lib/org";
 import { longDay } from "@/lib/quotation";
 
-export const metadata = { title: "Closing stock · Zeronix Accounts" };
+export const metadata = { title: "Closing stock" };
 
 const isDay = (s: unknown): s is string => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s);
 

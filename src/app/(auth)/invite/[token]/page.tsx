@@ -6,7 +6,7 @@ import { AuthFrame } from "@/components/auth-frame";
 import { PRODUCT } from "@/lib/product";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: `Join · ${PRODUCT.shortName}` };
+export const metadata = { title: "Join" };
 
 /** An invitation link: who it is for and which company, then their name and a password of their own. */
 export default async function InvitePage({ params }: { params: Promise<{ token: string }> }) {

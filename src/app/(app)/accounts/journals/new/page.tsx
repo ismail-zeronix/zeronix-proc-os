@@ -5,7 +5,7 @@ import { dubaiToday } from "@/lib/dates";
 import { partyOptions, postableAccounts } from "@/lib/ledger/data";
 import { currentOrgId } from "@/lib/org";
 
-export const metadata = { title: "New journal · Zeronix Accounts" };
+export const metadata = { title: "New journal" };
 
 /** A journal posted by hand: accruals, corrections, owner money, depreciation. */
 export default async function NewJournalPage() {

@@ -4,7 +4,7 @@ import { splitByPercent } from "@/lib/proposal";
 import { lineTotal, round2 } from "@/lib/quotation";
 
 /**
- * The price of a project as the customer sees it, straight from the BOQ, in Zeronix's quotation style: a bordered grid
+ * The price of a project as the customer sees it, straight from the BOQ, as a bordered grid
  * with SL / Description / Qty / Unit Price (AED) / Total (AED), amounts with two decimals, and Subtotal, VAT and Grand
  * Total inside the table. Optional extras are listed apart and never added to the total. Used by the editor and the
  * print page, so the two always match. Plain markup with no hooks, so it renders on the server too.

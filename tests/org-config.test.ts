@@ -10,7 +10,7 @@ const { getSetting, getSettings, setSetting } = await import("@/lib/settings");
 const { brandChanged, getBrandRow } = await import("@/lib/brand");
 const { orgProfile } = await import("@/lib/org");
 
-const KEY = "stale_days" as const;
+const KEY = "quote_valid_days" as const;
 let saved: string | null = null;
 let savedBrand: string | null = null;
 let madeBrand = false;

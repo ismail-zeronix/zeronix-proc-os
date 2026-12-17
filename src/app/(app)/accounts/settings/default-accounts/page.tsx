@@ -6,7 +6,7 @@ import { MAPPABLE_KEYS } from "@/lib/ledger/settings-rules";
 import { ensureLedger } from "@/lib/ledger/setup";
 import { currentOrgId, withOrg } from "@/lib/org";
 
-export const metadata = { title: "Posting accounts · Zeronix Accounts" };
+export const metadata = { title: "Posting accounts" };
 
 export default async function DefaultAccountsPage() {
   await requireAccountant();

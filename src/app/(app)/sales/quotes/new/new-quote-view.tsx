@@ -77,7 +77,6 @@ export async function NewQuoteView({ access, base, searchParams: sp }: { access:
         initialChoices={choices}
         people={people}
         defaultMargin={defaults.marginPct}
-        canFindPrice={apps.includes("procurement")}
         canAddCustomer={access.finance}
       />
   );

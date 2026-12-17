@@ -4,8 +4,7 @@ export { LATEST_RELEASE } from "@/lib/changelog-version";
 
 /**
  * "What's new" (/changelog): the releases an organisation on the SaaS install can see, newest first, one per ISO week
- * (CalVer "year.week"). Written by hand from the git history in plain words: only what the core apps (TENANT_CORE_APPS)
- * and the account itself gained. Zeronix's own features (lib/edition.ts) never go here.
+ * (CalVer "year.week"). Written by hand from the git history in plain words: what the apps and the account itself gained.
  *
  * To add a release: put a new object first, set LATEST_RELEASE in lib/changelog-version.ts to its version, and list
  * the commits it covers. tests/changelog.test.ts checks the order, the weeks and the app keys.

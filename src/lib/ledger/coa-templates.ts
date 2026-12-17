@@ -48,7 +48,7 @@ export const AE_TRADING: CoaTemplate = {
     g("1200", "Receivables", "asset", "1000"),
     { code: "1210", name: "Accounts receivable", type: "asset", subtype: "receivable", parent: "1200", systemKey: "ar", description: "What customers owe us on invoices" },
     { code: "1220", name: "Cheques in hand", type: "asset", subtype: "receivable", parent: "1200", systemKey: "cheques_in_hand", description: "Customer cheques received, not yet cleared" },
-    { code: "1230", name: "Employee advances", type: "asset", subtype: "receivable", parent: "1200", systemKey: "employee_advances" },
+    { code: "1230", name: "Employee advances", type: "asset", subtype: "receivable", parent: "1200" },
     { code: "1240", name: "Advances to suppliers", type: "asset", subtype: "receivable", parent: "1200", systemKey: "supplier_advances", description: "Paid to suppliers before their bill" },
     g("1300", "Inventory", "asset", "1000"),
     { code: "1310", name: "Inventory", type: "asset", subtype: "inventory", parent: "1300", systemKey: "inventory", description: "Goods bought and not yet sold (moves to cost of goods sold when invoiced)" },

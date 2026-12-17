@@ -1,131 +1,17 @@
-import { AlertTriangle, ArrowRight, Bell, Inbox, ListChecks, Target, TrendingDown, Lightbulb } from "lucide-react";
+import { AlertTriangle, ArrowRight, ListChecks, Target } from "lucide-react";
 import Link from "next/link";
-import { desc, eq } from "drizzle-orm";
 import { Empty, Kpi } from "@/components/stat-tile";
 import { TaskItem } from "@/components/task-ui";
-import { Trend } from "@/components/trend";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { articleBySlug, tipOfTheDay } from "@/content/knowledge";
-import { db, schema } from "@/db";
-import { ago, money } from "@/lib/format";
 import { aed, OPEN_STAGES } from "@/lib/sales";
 import { salesPulse } from "@/lib/sales-data";
-import { procurementPulse } from "@/lib/home";
 import { dueTasksFor } from "@/lib/tasks";
 
 /** Placeholder while a widget's data loads. */
 export function WidgetSkeleton({ className = "h-40" }: { className?: string }) {
   return <Skeleton className={`w-full ${className}`} />;
-}
-
-/** "This week" numbers from Procurement. Sales numbers join this row when the Sales app exists. */
-export async function ThisWeekProcurement() {
-  const { counts, moves, quiet } = await procurementPulse();
-  const drops = moves.filter((m) => m.changePct < 0).length;
-  const rises = moves.length - drops;
-  return (
-    <div className="grid grid-cols-2 gap-2 md:grid-cols-4 md:gap-3">
-      <Kpi label="Supplier stock to check" value={counts.review} hint="in the Procurement inbox" href="/procurement/inbox" />
-      <Kpi label="Price drops" value={drops} hint="in the last 7 days" href="/procurement?sort=recent" />
-      <Kpi label="Price rises" value={rises} hint="in the last 7 days" href="/procurement?sort=recent" />
-      <Kpi
-        label="Suppliers gone quiet"
-        value={quiet.length}
-        hint={quiet.length ? "no recent list" : "all sent recently"}
-        href="/procurement/suppliers"
-      />
-    </div>
-  );
-}
-
-/** The newest emails in my own mailbox (sender, subject, time). Everyone sees only their own. */
-export async function LatestEmailsCard({ userId }: { userId: number }) {
-  const [acc] = await db.select().from(schema.mailAccounts).where(eq(schema.mailAccounts.userId, userId));
-  const messages = acc
-    ? await db
-        .select()
-        .from(schema.mailMessages)
-        .where(eq(schema.mailMessages.userId, userId))
-        .orderBy(desc(schema.mailMessages.receivedAt))
-        .limit(5)
-    : [];
-  const unread = messages.filter((m) => !m.seen).length;
-  const problem = acc && (!acc.enabled || acc.lastStatus === "error");
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-base">
-          <Inbox className="size-4" /> Latest emails
-        </CardTitle>
-        <CardDescription>
-          {!acc
-            ? "Connect your mailbox to see your newest emails here."
-            : problem
-              ? "Your mailbox needs attention."
-              : unread
-                ? `${unread} unread of the latest ${messages.length}`
-                : "No unread emails in the latest few."}
-        </CardDescription>
-        <CardAction>
-          {acc && !problem ? (
-            <Button variant="ghost" size="sm" nativeButton={false} render={<Link href="/mail" />}>
-              Open inbox <ArrowRight />
-            </Button>
-          ) : (
-            <Button variant="ghost" size="sm" nativeButton={false} render={<Link href="/account" />}>
-              {acc ? "Fix" : "Connect"} <ArrowRight />
-            </Button>
-          )}
-        </CardAction>
-      </CardHeader>
-      <CardContent className="grid gap-0.5">
-        {problem && <Empty>{acc.lastError || "Paused."} Open My account to reconnect.</Empty>}
-        {!problem &&
-          messages.map((m) => (
-            <Link
-              key={m.id}
-              href={`/mail/${m.uid}`}
-              className="flex min-w-0 items-center justify-between gap-3 rounded-md px-2 py-2 hover:bg-muted"
-            >
-              <div className="flex min-w-0 items-center gap-2">
-                <span className={`size-2 shrink-0 rounded-full ${m.seen ? "bg-transparent" : "bg-primary-solid"}`} aria-label={m.seen ? "read" : "unread"} />
-                <div className="min-w-0">
-                  <div className={`truncate text-sm ${m.seen ? "" : "font-semibold"}`}>{m.fromName || m.fromEmail || "Unknown sender"}</div>
-                  <div className="truncate text-xs text-muted-foreground">{m.subject || "(no subject)"}</div>
-                </div>
-              </div>
-              <span className="text-xs whitespace-nowrap text-muted-foreground">{ago(m.receivedAt)}</span>
-            </Link>
-          ))}
-        {acc && !problem && !messages.length && <Empty>The inbox is empty, or the first check has not run yet.</Empty>}
-      </CardContent>
-    </Card>
-  );
-}
-
-/** One tip from the Knowledge articles, the same for everybody today. */
-export function TipCard() {
-  const tip = tipOfTheDay();
-  const article = articleBySlug(tip.slug);
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-base">
-          <Lightbulb className="size-4" /> Tip of the day
-        </CardTitle>
-        <CardDescription>{tip.text}</CardDescription>
-        {article && (
-          <CardAction>
-            <Button variant="ghost" size="sm" nativeButton={false} render={<Link href={`/knowledge/${article.slug}`} />}>
-              Read more <ArrowRight />
-            </Button>
-          </CardAction>
-        )}
-      </CardHeader>
-    </Card>
-  );
 }
 
 /** Open tasks assigned to me that are due today or overdue. */
@@ -164,95 +50,6 @@ export async function MyTasksCard({ userId }: { userId: number }) {
             to plan the day.
           </Empty>
         )}
-      </CardContent>
-    </Card>
-  );
-}
-
-export async function PriceMovesCard() {
-  const { moves } = await procurementPulse();
-  const drops = moves.filter((m) => m.changePct < 0);
-  const rises = moves.filter((m) => m.changePct > 0);
-  const best = drops.filter((m) => m.isBest);
-  const list = [...best, ...drops.filter((m) => !m.isBest), ...rises].slice(0, 6);
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-base">
-          <TrendingDown className="size-4" /> Price moves this week
-        </CardTitle>
-        <CardDescription>
-          {best.length ? `${best.length} drop${best.length === 1 ? " is" : "s are"} now the cheapest in the market.` : "Against each supplier's previous quote."}
-        </CardDescription>
-        <CardAction>
-          <Button variant="ghost" size="sm" nativeButton={false} render={<Link href="/procurement?sort=recent" />}>
-            All <ArrowRight />
-          </Button>
-        </CardAction>
-      </CardHeader>
-      <CardContent className="grid gap-1">
-        {list.map((m) => (
-          <Link
-            key={`${m.productId}-${m.supplierId}`}
-            href={`/procurement/products/${m.productId}`}
-            className="flex min-w-0 items-center justify-between gap-3 rounded-md px-2 py-2 hover:bg-muted"
-          >
-            <div className="min-w-0">
-              <div className="truncate text-sm font-medium">{m.label}</div>
-              <div className="truncate text-xs text-muted-foreground">
-                {m.supplierName}
-                {m.isBest && " · now cheapest"}
-              </div>
-            </div>
-            <div className="text-right whitespace-nowrap">
-              <div className="text-sm font-semibold tabular-nums">{money(m.price, m.currency)}</div>
-              <Trend price={m.price} prevPrice={m.prevPrice} />
-            </div>
-          </Link>
-        ))}
-        {!list.length && <Empty>No price changes in the last 7 days.</Empty>}
-      </CardContent>
-    </Card>
-  );
-}
-
-export async function AttentionCard() {
-  const { counts, quiet, staleDays } = await procurementPulse();
-  const waiting = counts.review + counts.failed + counts.reading;
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-base">
-          <AlertTriangle className="size-4" /> Needs your attention
-        </CardTitle>
-        <CardDescription>
-          {waiting === 0
-            ? "No price lists waiting."
-            : `${counts.review} to review · ${counts.reading} being read · ${counts.failed} failed`}
-        </CardDescription>
-        <CardAction>
-          <Button variant="ghost" size="sm" nativeButton={false} render={<Link href="/procurement" />}>
-            Overview <ArrowRight />
-          </Button>
-        </CardAction>
-      </CardHeader>
-      <CardContent className="grid gap-1">
-        {quiet.slice(0, 5).map((s) => (
-          <Link
-            key={s.id}
-            href={`/procurement/suppliers/${s.id}`}
-            className="flex min-w-0 items-center justify-between gap-3 rounded-md px-2 py-2 hover:bg-muted"
-          >
-            <span className="flex min-w-0 items-center gap-2 text-sm font-medium">
-              <Bell className="size-3.5 shrink-0 text-muted-foreground" />
-              <span className="truncate">{s.name}</span>
-            </span>
-            <span className="text-xs whitespace-nowrap text-muted-foreground">
-              {s.lastList ? `last list ${ago(s.lastList)}` : "no list yet"}
-            </span>
-          </Link>
-        ))}
-        {!quiet.length && <Empty>Every active supplier sent a list within {staleDays} days.</Empty>}
       </CardContent>
     </Card>
   );

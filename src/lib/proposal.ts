@@ -1,7 +1,7 @@
 /**
  * Project proposals: a document made of blocks (cover, quotation header, headings, text, tables, the BOQ price,
  * payment schedule, bank details, terms, signatures...). Safe for client components: the editor, the server actions and
- * the print page all use these shapes. The layout follows Zeronix's own project proposals (dark cover, numbered
+ * the print page all use these shapes. The layout is a formal project proposal (dark cover, numbered
  * sections, bordered quotation table, signature and stamp).
  */
 import { z } from "zod";
@@ -80,7 +80,7 @@ export const blocksSchema = z
 
 export const newId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
-/** "ZERONIX TECHNOLOGY LLC" (as typed in the brand) reads better as "Zeronix Technology LLC" in a document. */
+/** "GULF TRADING LLC" (as typed in the brand) reads better as "Gulf Trading LLC" in a document. */
 export function displayCompany(name: string): string {
   if (name !== name.toUpperCase() || !/[A-Z]/.test(name)) return name;
   return name
@@ -151,7 +151,7 @@ export function newBlock(type: BlockType): Block {
     case "terms":
       return { id: i, type, data: { title: "Terms and conditions", doc: richDoc() } };
     case "signature":
-      return { id: i, type, data: { ourLabel: "For Zeronix Technology LLC", customerLabel: "Accepted by the Customer", note: "" } };
+      return { id: i, type, data: { ourLabel: "", customerLabel: "Accepted by the Customer", note: "" } };
     case "divider":
       return { id: i, type, data: {} };
     case "page_break":
@@ -185,7 +185,7 @@ export function blockLabel(b: Block): string {
   }
 }
 
-/** How Zeronix usually asks for project payments: half with the order, half at handover. */
+/** The usual way to ask for project payments: half with the order, half at handover. */
 export const PAYMENT_DEFAULT = [
   { label: "Advance with the purchase order", percent: 50 },
   { label: "On completion and handover", percent: 50 },
@@ -230,7 +230,7 @@ function conditions(company: string, validDays: number, typeKey: string): string
 }
 
 /** Standard texts offered by "Standard text" in a terms block (the library adds the ones people saved). */
-export const STANDARD_TERMS: { key: string; title: string; doc: RichDoc }[] = [
+export const standardTerms = (company: string): { key: string; title: string; doc: RichDoc }[] => [
   {
     key: "warranty",
     title: "Warranty",
@@ -243,7 +243,7 @@ export const STANDARD_TERMS: { key: string; title: string; doc: RichDoc }[] = [
     ),
   },
   { key: "exclusions", title: "Exclusions and customer responsibilities", doc: richDoc(numbered(...EXCLUSIONS)) },
-  { key: "conditions", title: "Terms and conditions", doc: richDoc(numbered(...conditions("Zeronix Technology LLC", PROJECT_VALID_DAYS, ""))) },
+  { key: "conditions", title: "Terms and conditions", doc: richDoc(numbered(...conditions(company || "the seller", PROJECT_VALID_DAYS, ""))) },
   {
     key: "site",
     title: "Site requirements",
@@ -264,7 +264,7 @@ export interface DefaultInput {
   requirement: string;
   customer: string;
   site: string;
-  /** Our legal name, as printed in the terms and the signature ("Zeronix Technology LLC"). */
+  /** Our legal name, as printed in the terms and the signature ("Gulf Trading LLC"). */
   company: string;
   /** The BOQ so far, to fill the proposed solution table: section names and their lines. */
   boq: { section: string; lines: { qty: number; unit: string; description: string; optional: boolean }[] }[];
@@ -272,7 +272,7 @@ export interface DefaultInput {
 }
 
 /**
- * The standard proposal, laid out like Zeronix's own: dark cover, quotation header, then numbered sections
+ * The standard proposal, laid out as a formal offer: dark cover, quotation header, then numbered sections
  * (introduction, scope of work, proposed solution, exclusions, deliverables, quotation), payment schedule, bank details,
  * terms and conditions, signature and stamp.
  */

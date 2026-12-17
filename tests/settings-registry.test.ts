@@ -10,10 +10,7 @@ const page = (href: string) => path.join(process.cwd(), "src/app/(app)", ...href
 
 /** Settings kept elsewhere on purpose: changed where they are used, or written by the system. */
 const IN_PLACE: Partial<Record<SettingKey, string>> = {
-  webchat_ring: "Chat › Website chats (Zeronix)",
-  newsletter_cooloff_days: "Outreach › Newsletters (Zeronix)",
   notify_digest_day: "written by the worker: the day the morning digest last went",
-  notify_team_day: "written by the worker: the day the team email last went",
   bank_name: "old printed bank details, copied into Bank and cash accounts",
   bank_account_name: "old printed bank details",
   bank_account_number: "old printed bank details",
@@ -21,7 +18,7 @@ const IN_PLACE: Partial<Record<SettingKey, string>> = {
   bank_swift: "old printed bank details",
 };
 
-const viewer = (p: Partial<SettingsViewer> & { apps: AppKey[] }): SettingsViewer => ({ admin: true, accountant: true, trader: false, zeronix: false, ...p });
+const viewer = (p: Partial<SettingsViewer> & { apps: AppKey[] }): SettingsViewer => ({ admin: true, accountant: true, trader: false, ...p });
 
 describe("the settings registry", () => {
   it("points every section at a page that exists, under its own app (or Admin)", () => {
@@ -37,12 +34,12 @@ describe("the settings registry", () => {
     for (const key of Object.keys(SETTING_DEFAULTS) as SettingKey[]) expect(shown.has(key) || key in IN_PLACE, `setting ${key} has no screen`).toBe(true);
   });
 
-  it("shows a CRM + Sales service company nothing of Accounts, Inventory or Zeronix, and keeps the shared documents in Admin", () => {
+  it("shows a CRM + Sales service company nothing of Accounts or Inventory, and keeps the shared documents in Admin", () => {
     const v = viewer({ apps: ["crm", "sales", "admin"] });
     const all = sectionsFor(v);
-    expect(all.some((s) => s.href.startsWith("/accounts/") || s.href.startsWith("/inventory/") || s.href.startsWith("/procurement/"))).toBe(false);
+    expect(all.some((s) => s.href.startsWith("/accounts/") || s.href.startsWith("/inventory/"))).toBe(false);
     expect(all.map((s) => s.key)).toEqual(expect.arrayContaining(["company", "templates", "letterhead", "numbering", "quotes", "terms"]));
-    // CRM's only screen is Zeronix's sales routine
+    // CRM has no settings of its own
     expect(sectionsFor(v, "crm")).toEqual([]);
     expect(settingsApps(v)).toEqual(expect.arrayContaining(["admin", "sales"]));
     expect(settingsApps(v)).not.toContain("crm");
@@ -59,10 +56,8 @@ describe("the settings registry", () => {
     expect(keys).toContain("company");
   });
 
-  it("shows Zeronix's own screens only on Zeronix's install, and stock only to traders", () => {
-    const apps: AppKey[] = ["crm", "sales", "accounts", "inventory", "procurement", "admin"];
-    expect(sectionsFor(viewer({ apps, zeronix: false })).some((s) => s.need?.zeronix)).toBe(false);
-    expect(sectionsFor(viewer({ apps, zeronix: true })).map((s) => s.key)).toContain("targets");
+  it("shows stock only to traders", () => {
+    const apps: AppKey[] = ["crm", "sales", "accounts", "inventory", "admin"];
     expect(sectionsFor(viewer({ apps, trader: false }), "inventory")).toEqual([]);
     expect(sectionsFor(viewer({ apps, trader: true }), "inventory").map((s) => s.key)).toEqual(["stock"]);
   });

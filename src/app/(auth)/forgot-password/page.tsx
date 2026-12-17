@@ -6,7 +6,7 @@ import { AuthFrame } from "@/components/auth-frame";
 import { PRODUCT } from "@/lib/product";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: `Forgot password · ${PRODUCT.shortName}` };
+export const metadata = { title: "Forgot password" };
 
 /** Asks for a "choose a new password" link by email (only where the platform mailbox is set up). */
 export default function ForgotPasswordPage() {

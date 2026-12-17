@@ -2,10 +2,9 @@
 
 import { headers } from "next/headers";
 import { z } from "zod";
-import { zeronixFeatures } from "@/lib/edition";
 import { ipFromHeaders } from "@/lib/client-ip";
 import { submitTrialRequest, TEAM_SIZES } from "@/lib/trial-requests";
-import { allow } from "@/lib/webchat/public";
+import { allow } from "@/lib/rate-limit";
 
 const schema = z.object({
   company: z.string().trim().min(2, "Enter your company's name").max(160),
@@ -19,9 +18,8 @@ const schema = z.object({
   website: z.string().max(0).optional(),
 });
 
-/** "Request a free trial" (SaaS sign-in page): saved for the platform console to approve. */
+/** "Request a free trial" (sign-in page): saved for the platform console to approve. */
 export async function requestTrial(_prev: { error?: string; done?: string } | undefined, form: FormData): Promise<{ error?: string; done?: string }> {
-  if (zeronixFeatures()) return { error: "Not available here." };
   const raw = Object.fromEntries(form);
   if (typeof raw.website === "string" && raw.website.length > 0) return { done: String(raw.email ?? "") };
   const parsed = schema.safeParse(raw);

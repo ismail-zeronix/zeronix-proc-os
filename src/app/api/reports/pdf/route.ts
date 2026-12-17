@@ -26,7 +26,7 @@ export async function GET(req: NextRequest) {
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 500 });
   }
-  const name = `zeronix-${p.key}-${def?.asOf ? p.to : `${p.from}-to-${p.to}`}.pdf`;
+  const name = `${p.key}-${def?.asOf ? p.to : `${p.from}-to-${p.to}`}.pdf`;
   return new NextResponse(new Uint8Array(pdf), {
     headers: { "Content-Type": "application/pdf", "Content-Length": String(pdf.length), "Content-Disposition": `attachment; filename="${name}"`, "Cache-Control": "private, no-store" },
   });

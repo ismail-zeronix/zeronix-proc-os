@@ -9,7 +9,7 @@ describe("allowedApps", () => {
 
   it("gives sales the role defaults when no list is saved", () => {
     const keys = allowedApps({ role: "sales", apps: null });
-    expect(keys).toContain("procurement");
+    expect(keys).toContain("projects");
     expect(keys).toContain("crm");
     expect(keys).not.toContain("admin");
     expect(keys).toContain("sales");
@@ -17,17 +17,17 @@ describe("allowedApps", () => {
   });
 
   it("uses the admin's explicit list for a sales user, in registry order (Chat is always there)", () => {
-    expect(allowedApps({ role: "sales", apps: ["tasks", "procurement"] })).toEqual(["procurement", "tasks", "chat"]);
+    expect(allowedApps({ role: "sales", apps: ["tasks", "crm"] })).toEqual(["crm", "tasks", "chat"]);
     expect(allowedApps({ role: "sales", apps: [] })).toEqual(["chat"]);
   });
 
   it("gives everyone Chat and does not offer it as a per-user toggle", () => {
-    expect(allowedApps({ role: "sales", apps: ["mail"] })).toContain("chat");
+    expect(allowedApps({ role: "sales", apps: ["tasks"] })).toContain("chat");
     expect(GRANTABLE_APPS.map((a) => a.key)).not.toContain("chat");
   });
 
   it("never lets a sales user into admin, even if the list says so", () => {
-    expect(allowedApps({ role: "sales", apps: ["admin", "procurement"] })).toEqual(["procurement", "chat"]);
+    expect(allowedApps({ role: "sales", apps: ["admin", "crm"] })).toEqual(["crm", "chat"]);
     expect(canOpen({ role: "sales", apps: ["admin"] }, "admin")).toBe(false);
   });
 

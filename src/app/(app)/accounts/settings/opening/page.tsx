@@ -13,7 +13,7 @@ import { ensureLedger } from "@/lib/ledger/setup";
 import { currentOrgId, withOrg } from "@/lib/org";
 import { addDays, longDay } from "@/lib/quotation";
 
-export const metadata = { title: "Opening balances · Zeronix Accounts" };
+export const metadata = { title: "Opening balances" };
 
 function Step({ n, title, done, children }: { n: number; title: string; done?: boolean; children: React.ReactNode }) {
   return (

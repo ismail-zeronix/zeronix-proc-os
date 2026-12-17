@@ -1,5 +1,6 @@
 import type { AppKey, BusinessType } from "@/lib/apps";
 import { STARTER_CATEGORIES, type StarterCategory } from "@/lib/items";
+import type { ProjectSet } from "@/lib/project-templates";
 
 /**
  * Industries a company picks when it is set up. An industry is only a starting template: it suggests the business
@@ -14,6 +15,8 @@ export interface IndustryTemplate {
   /** Apps suggested at set-up; the plan still decides which the company gets. Admin is always there. */
   apps: AppKey[];
   categories: readonly StarterCategory[];
+  /** Which starter project types it gets (lib/project-templates.ts); the general ones when left out. */
+  projects?: ProjectSet;
 }
 
 const BASE: AppKey[] = ["crm", "sales", "accounts", "tasks", "files", "chat"];
@@ -26,6 +29,7 @@ export const INDUSTRIES = [
     businessType: "trader",
     apps: [...BASE, "inventory"],
     categories: STARTER_CATEGORIES.trader,
+    projects: "it",
   },
   {
     key: "general_trading",

@@ -6,10 +6,8 @@ import { z } from "zod";
 import { assertAnyApp } from "@/lib/auth/session";
 import { currentViewer } from "@/lib/auth/visibility";
 import { SESSION_COOKIE } from "@/lib/auth/token";
-import { mailCreds } from "@/lib/mail/account";
-import { MAX_RECIPIENTS, parseRecipients } from "@/lib/mail/compose";
-import { mailServer } from "@/lib/mail/config";
-import { recipientsToday, sendMail } from "@/lib/mail/send";
+import { sendCompanyMail } from "@/lib/company-mail";
+import { MAX_RECIPIENTS, parseRecipients } from "@/lib/recipients";
 import { printPageToPdf } from "@/lib/pdf";
 import { proposalPdf } from "@/lib/proposal-pdf";
 import { snapshotOfQuote } from "@/lib/proposals-data";
@@ -27,12 +25,12 @@ const input = z.object({
   attachPdf: z.boolean().default(true),
 });
 
-export type EmailQuoteResult = { ok: true; savedToSent: boolean; markedSent: boolean } | { ok: false; error: string };
+export type EmailQuoteResult = { ok: true; markedSent: boolean } | { ok: false; error: string };
 
 /**
- * Emails a quote from the salesperson's own mailbox without leaving the quote: their signature is added, the quote is
- * attached as a PDF made from the print page, a copy goes to Sent, the email is put on the deal's timeline, and a draft
- * quote is marked Sent. Returns the problem as text instead of throwing, so the person sees the real reason.
+ * Emails a quote to the customer without leaving the quote: the sender's signature is added, the quote is attached as a
+ * PDF made from the print page, replies go to the sender, the email is put on the deal's timeline, and a draft quote is
+ * marked Sent. Returns the problem as text instead of throwing, so the person sees the real reason.
  */
 export async function emailQuote(quoteId: number, raw: z.input<typeof input>): Promise<EmailQuoteResult> {
   try {
@@ -45,11 +43,6 @@ export async function emailQuote(quoteId: number, raw: z.input<typeof input>): P
     if (!to.ok.length) return { ok: false, error: "Add the customer's email address in To." };
     const total = to.ok.length + cc.ok.length;
     if (total > MAX_RECIPIENTS) return { ok: false, error: `An email can go to at most ${MAX_RECIPIENTS} people at once.` };
-
-    const creds = await mailCreds();
-    const limit = mailServer().dailyLimit;
-    const used = await recipientsToday(creds.userId);
-    if (used + total > limit) return { ok: false, error: `Daily limit reached: ${used} of ${limit} recipients used in the last 24 hours.` };
 
     const q = await getQuote(quoteId, await currentViewer());
     if (!q) return { ok: false, error: "That quote no longer exists." };
@@ -67,7 +60,7 @@ export async function emailQuote(quoteId: number, raw: z.input<typeof input>): P
       });
     }
 
-    const sent = await sendMail(creds, { to: to.ok, cc: cc.ok, bcc: [], subject: d.subject.trim(), body: d.body, quote: "", files });
+    await sendCompanyMail({ sender: { id: me.id, name: me.name, email: me.email }, to: to.ok, cc: cc.ok, subject: d.subject.trim(), body: d.body, files });
     if (q.dealId) await logEmailOnDeal(q.dealId, me.id, d.subject.trim(), [...to.ok, ...cc.ok].map((r) => r.email).join(", ")).catch(() => {});
 
     let markedSent = false;
@@ -80,7 +73,7 @@ export async function emailQuote(quoteId: number, raw: z.input<typeof input>): P
     }
     revalidatePath(`/sales/quotes/${q.id}`);
     revalidatePath(`/crm/deals/${q.dealId}`);
-    return { ok: true, savedToSent: sent.savedToSent, markedSent };
+    return { ok: true, markedSent };
   } catch (e) {
     if (e instanceof z.ZodError) return { ok: false, error: e.issues[0]?.message ?? "Check the email." };
     return { ok: false, error: (e as Error).message || "Could not send the email." };

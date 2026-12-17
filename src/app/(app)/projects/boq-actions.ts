@@ -7,8 +7,6 @@ import { db, schema } from "@/db";
 import { assertApp } from "@/lib/auth/session";
 import { assertDeal } from "@/lib/auth/visibility";
 import { boqMargin, boqPrice, cleanSection, isLineType, UNITS } from "@/lib/boq";
-import { getFx, toAed } from "@/lib/fx";
-import { quoteDefaults } from "@/lib/quotes-data";
 import { UserError } from "@/lib/user-error";
 
 /**
@@ -145,55 +143,6 @@ export async function moveBoqLine(lineId: number, dir: "up" | "down") {
     for (const [position, id] of order.entries()) await tx.update(schema.dealItems).set({ position }).where(eq(schema.dealItems.id, id));
   });
   refresh(l.projectId);
-}
-
-/**
- * Adds a supplier offer to a section as a material line. The cost and supplier are read from the database here, not taken
- * from the browser. Needs Procurement, because it shows what we pay.
- */
-export async function addBoqLineFromOffer(projectId: number, section: string, offerId: number, qty = 1, marginPct?: number) {
-  const p = await projectFor(projectId);
-  await assertApp("procurement");
-  const q = parse(lineSchema.shape.qty, qty);
-  const [o] = await db
-    .select({
-      id: schema.offers.id,
-      productId: schema.offers.productId,
-      price: schema.offers.price,
-      currency: schema.offers.currency,
-      supplierName: schema.suppliers.name,
-      brand: schema.products.brand,
-      modelName: schema.products.modelName,
-      partNumber: schema.products.partNumber,
-      specSummary: schema.products.specSummary,
-    })
-    .from(schema.offers)
-    .innerJoin(schema.suppliers, eq(schema.suppliers.id, schema.offers.supplierId))
-    .innerJoin(schema.products, eq(schema.products.id, schema.offers.productId))
-    .where(eq(schema.offers.id, offerId));
-  if (!o) throw new UserError("That offer no longer exists.");
-  if (o.price == null) throw new UserError("This offer has no price (price on request). Add the line by hand with the price you are given.");
-  const cost = toAed(o.price, o.currency, await getFx());
-  if (cost == null) throw new UserError(`There is no AED rate for ${o.currency}. Add the line by hand with the cost in AED.`);
-  const margin = marginPct == null ? (await quoteDefaults()).marginPct : parse(marginBox, marginPct);
-  const unit = boqPrice(cost, margin);
-  const label = [o.brand, o.modelName, o.partNumber].filter(Boolean).join(" ");
-  await db.insert(schema.dealItems).values({
-    dealId: p.dealId,
-    position: await nextPosition(p.dealId),
-    section: cleanSection(section),
-    description: (o.specSummary ? `${label}, ${o.specSummary}` : label).slice(0, 400),
-    lineType: "material",
-    unit: "nos",
-    qty: q,
-    productId: o.productId,
-    offerId: o.id,
-    supplierName: o.supplierName,
-    costAed: cost,
-    marginPct: margin,
-    unitPriceAed: unit,
-  });
-  refresh(p.id);
 }
 
 // ---------- sections ----------

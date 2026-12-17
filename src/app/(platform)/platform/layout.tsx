@@ -3,7 +3,7 @@ import { loadPlatformAdmin } from "@/platform/session";
 import { PRODUCT } from "@/lib/product";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: `Platform · ${PRODUCT.name}` };
+export const metadata = { title: "Platform" };
 
 /**
  * The platform console (god mode): the organisations on this install and what the platform team did. Its own sign-in

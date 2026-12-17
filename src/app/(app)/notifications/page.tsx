@@ -8,7 +8,7 @@ import { teamOpen } from "@/lib/notifications/digest";
 import { dueText, PRIORITY_DOT, PRIORITY_LABEL, PRIORITY_RANK, type Priority } from "@/lib/notifications/types";
 import { NotificationList } from "./list";
 
-export const metadata = { title: "Notifications · Zeronix" };
+export const metadata = { title: "Notifications" };
 
 const STATES = [
   { key: "open", label: "Open" },

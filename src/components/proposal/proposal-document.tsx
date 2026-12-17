@@ -43,7 +43,7 @@ const NAVY = "#0f1b26";
 const safeColor = (c: string) => (/^#[0-9a-f]{6}$/i.test(c) ? c : "#1f7a3f");
 const lines = (s: string) => s.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 
-/** "For Zeronix Technology LLC": the company name in bold, as on Zeronix's own proposals. */
+/** "For Gulf Trading LLC": the company name in bold. */
 function ForLabel({ text }: { text: string }) {
   const m = /^(for|accepted by the)\s+(.+)$/i.exec(text.trim());
   if (!m) return <span className="font-semibold">{text}</span>;
@@ -260,7 +260,7 @@ export function SignatureBlock({ ourLabel, customerLabel, note, brand }: { ourLa
       <div className="grid grid-cols-2 gap-16">
         <div>
           <div className="mb-2">
-            <ForLabel text={ourLabel} />
+            <ForLabel text={ourLabel || `For ${brand.company}`} />
           </div>
           <div className="flex h-[28mm] items-end gap-3 border-b border-neutral-800 pb-1">
             {brand.signatureSrc && (
@@ -288,7 +288,7 @@ export function SignatureBlock({ ourLabel, customerLabel, note, brand }: { ourLa
 }
 
 /**
- * The proposal as the customer receives it, laid out like Zeronix's own: a dark full-page cover, then white A4 pages
+ * The proposal as the customer receives it, laid out as: a dark full-page cover, then white A4 pages
  * with numbered sections. The cover and the body are marked (data-pdf-cover / data-pdf-body) so the PDF can print the
  * cover without margins and number the pages from the first inside page. No hooks: it renders on the server.
  */

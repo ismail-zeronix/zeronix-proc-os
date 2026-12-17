@@ -536,7 +536,6 @@ export async function updateSupplierBilling(supplierId: number, input: SupplierB
     // bank details changing is what auditors look for first (payment fraud)
     await audit(tx, { userId: me.id, action: "supplier.billing", entity: "supplier", entityId: supplierId, summary: `Billing details of ${before.name} changed`, before, after: d });
   });
-  revalidatePath(`/procurement/suppliers/${supplierId}`);
   refresh({ supplierId });
 }
 
@@ -570,7 +569,6 @@ export async function createSupplierFromAccounts(input: NewSupplierInput) {
   const [s] = await db.insert(schema.suppliers).values(d).returning({ id: schema.suppliers.id });
   await audit(db, { userId: me.id, action: "supplier.create", entity: "supplier", entityId: s.id, summary: `Supplier ${name} added`, after: d });
   refresh({ supplierId: s.id });
-  revalidatePath("/procurement/suppliers");
   return s.id;
 }
 

@@ -14,7 +14,7 @@ import { parseReportParams, REPORT_GROUPS, reportDef, reportQuery, type ReportPa
 import { canOpenReport, runCentreReport } from "@/lib/report-run";
 import { PERIODS } from "@/lib/reports";
 
-export const metadata = { title: "Reports · Zeronix Accounts" };
+export const metadata = { title: "Reports" };
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 

@@ -1,6 +1,12 @@
 import "server-only";
 import ExcelJS from "exceljs";
-import type { Cell, SheetGrid } from "./excel";
+
+export type Cell = string | number | null;
+export interface SheetGrid {
+  name: string;
+  /** rows[0] is Excel row 1; rows[r][0] is column A. */
+  rows: Cell[][];
+}
 
 const MAX_SHEETS = 40;
 const MAX_ROWS = 5000;

@@ -1,15 +1,9 @@
 import {
-  BookOpen,
   Boxes,
   ChartGantt,
   Folders,
-  Globe,
   Landmark,
-  Mail,
-  Megaphone,
   MessagesSquare,
-  PackageSearch,
-  Radar,
   Settings2,
   ShoppingBag,
   SquareCheckBig,
@@ -38,26 +32,14 @@ export interface AppDef {
   defaultFor: readonly Role[];
   /** "soon" apps have no pages yet: shown greyed, to admins only. */
   status: "live" | "soon";
-  /** The app's colour, `var(--app-<key>)` (globals.css for Zeronix, theme-saas.css for the SaaS look); `--app-<key>-tint` is its tile. */
+  /** The app's colour, `var(--app-<key>)` (theme-saas.css); `--app-<key>-tint` is its tile. */
   color: string;
   /** Every active user has it; not one of the apps an admin switches per user. */
   always?: boolean;
-  /** Lives inside another app (no tile, not in the switcher) but is still switched on per user, e.g. Newsletter in Outreach. */
-  inside?: string;
 }
 
 /** Single source of truth for the portal's apps. Add an app = add a row here + a folder under src/app/(app)/. */
 export const APPS = [
-  {
-    key: "procurement",
-    label: "Procurement",
-    href: "/procurement",
-    icon: PackageSearch,
-    blurb: "Compare supplier prices",
-    defaultFor: ["admin", "sales"],
-    status: "live",
-    color: "var(--app-procurement)",
-  },
   {
     key: "crm",
     label: "CRM",
@@ -100,36 +82,16 @@ export const APPS = [
     color: "var(--app-tasks)",
   },
   {
-    // team chat and website visitors; for everyone (the chat button is on every page too)
+    // team chat; for everyone (the chat button is on every page too)
     key: "chat",
     label: "Chat",
     href: "/chat",
     icon: MessagesSquare,
-    blurb: "Team and website chats",
+    blurb: "Team chats",
     defaultFor: ["admin", "sales"],
     status: "live",
     color: "var(--app-chat)",
     always: true,
-  },
-  {
-    key: "mail",
-    label: "Mail",
-    href: "/mail",
-    icon: Mail,
-    blurb: "Read and write email",
-    defaultFor: ["admin", "sales"],
-    status: "live",
-    color: "var(--app-mail)",
-  },
-  {
-    key: "knowledge",
-    label: "Knowledge",
-    href: "/knowledge",
-    icon: BookOpen,
-    blurb: "Hardware guide and sales playbook",
-    defaultFor: ["admin", "sales"],
-    status: "live",
-    color: "var(--app-knowledge)",
   },
   {
     key: "files",
@@ -164,46 +126,11 @@ export const APPS = [
     color: "var(--app-inventory)",
   },
   {
-    // Outreach (Phase 5 of the sales routine): finding customers, cold calls, cold email and newsletters in one app.
-    // The key stays "prospecting" so saved access lists and links keep working. Salesmen work their own prospects.
-    key: "prospecting",
-    label: "Outreach",
-    href: "/prospecting",
-    icon: Radar,
-    blurb: "Find customers, cold calls, email and newsletters",
-    defaultFor: ["admin", "sales"],
-    status: "live",
-    color: "var(--app-prospecting)",
-  },
-  {
-    // ready-made newsletters to pasted lists, sent from the Prospecting mailboxes with a working unsubscribe link
-    key: "newsletter",
-    label: "Newsletters",
-    href: "/newsletter",
-    icon: Megaphone,
-    blurb: "Send newsletters to your lists (inside Outreach)",
-    defaultFor: ["admin"],
-    status: "live",
-    color: "var(--app-newsletter)",
-    inside: "prospecting",
-  },
-  {
-    // control panel of the public site zeronixtech.com (WEBSITE-PLAN.md): content, catalog, leads, analytics
-    key: "website",
-    label: "Website",
-    href: "/website",
-    icon: Globe,
-    blurb: "zeronixtech.com content and analytics",
-    defaultFor: ["admin"],
-    status: "live",
-    color: "var(--app-website)",
-  },
-  {
     key: "admin",
     label: "Admin",
     href: "/admin",
     icon: Settings2,
-    blurb: "Users, AI and settings",
+    blurb: "Users and settings",
     defaultFor: ["admin"],
     status: "live",
     color: "var(--app-admin)",
@@ -243,7 +170,7 @@ export function appsForBusiness<K extends string>(apps: readonly K[], type: Busi
  */
 export function visibleApps(user: AccessUser): AppDef[] {
   const allowed = new Set<string>(user.apps ?? allowedApps(user));
-  return APPS.filter((a) => allowed.has(a.key) && !("inside" in a) && (a.status === "live" || user.role === "admin"));
+  return APPS.filter((a) => allowed.has(a.key) && (a.status === "live" || user.role === "admin"));
 }
 
 export const canOpen =(user: AccessUser, key: AppKey) => allowedApps(user).includes(key);
@@ -258,21 +185,12 @@ export function appOfPath(path: string): AppDef | undefined {
 }
 
 /**
- * The apps a SaaS organisation gets (demo.zeronixos.online, v1): CRM, Sales, Accounts, Projects, Tasks, Files and Chat
- * (attendance is part of every account). Procurement, Mail, Knowledge, Outreach, Newsletters and Website are Zeronix's
- * own (lib/edition.ts): the platform console cannot switch them on for an organisation.
+ * The apps a company's plan may include (attendance is part of every account). Admin is not in the list: it always stays
+ * for the company's admins.
  */
-export const TENANT_CORE_APPS: AppKey[] = ["crm", "sales", "accounts", "projects", "inventory", "tasks", "files", "chat"];
+export const PLAN_APPS: AppKey[] = APPS.filter((a) => a.key !== "admin").map((a) => a.key);
 
-/** Tile text in the SaaS install, where an app's Zeronix-only parts are off (Chat has no website chats, Admin no Claude). */
-export const TENANT_BLURBS: Partial<Record<string, string>> = { chat: "Team chats", admin: "Users and settings" };
-
-/**
- * Which of a person's apps their organisation's plan allows. `orgApps` is organizations.enabled_apps (null = no list
- * saved). On Zeronix's own install null means every app; in the SaaS install (`zeronix` false) the plan can never go
- * beyond TENANT_CORE_APPS, and null means all of those. Admin always stays for an organisation's admins.
- */
-export function planApps(apps: AppKey[], orgApps: string[] | null, zeronix: boolean): AppKey[] {
-  const plan = zeronix ? orgApps : (orgApps ?? TENANT_CORE_APPS).filter((a) => (TENANT_CORE_APPS as string[]).includes(a));
-  return apps.filter((a) => !plan || a === "admin" || plan.includes(a));
+/** Which of a person's apps their company's plan allows. `orgApps` is organizations.enabled_apps; null = every app. */
+export function planApps(apps: AppKey[], orgApps: string[] | null): AppKey[] {
+  return orgApps ? apps.filter((a) => a === "admin" || orgApps.includes(a)) : apps;
 }

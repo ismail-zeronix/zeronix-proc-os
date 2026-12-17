@@ -2,7 +2,6 @@ import { cookies } from "next/headers";
 import { AppSidebar } from "@/components/app-sidebar";
 import { PortalHeader } from "@/components/portal-header";
 import { getBrand } from "@/lib/brand";
-import { zeronixFeatures } from "@/lib/edition";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import type { NavPerms } from "@/lib/app-nav";
 import type { AppKey } from "@/lib/apps";
@@ -33,7 +32,7 @@ export async function AppShell({
   const [open, brand, settingsApps] = await Promise.all([(async () => (await cookies()).get("sidebar_state")?.value === "true")(), getBrand(), mySettingsApps()]);
   return (
     <SidebarProvider defaultOpen={open}>
-      <AppSidebar app={app} badges={badges} perms={{ ...perms, zeronix: zeronixFeatures(), settingsApps }} orgName={brand.company} activeHref={activeHref} />
+      <AppSidebar app={app} badges={badges} perms={{ ...perms, settingsApps }} orgName={brand.company} activeHref={activeHref} />
       {/* min-w-0: a wide table scrolls inside its own box instead of pushing the page past the screen (sidebar open) */}
       <SidebarInset className={fill ? "h-svh min-w-0 overflow-hidden pb-(--mobile-nav-h)" : "min-w-0"}>
         <PortalHeader withSidebar />

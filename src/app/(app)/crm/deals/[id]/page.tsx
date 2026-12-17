@@ -65,7 +65,7 @@ const LABEL: Record<string, string> = { call: "Call", whatsapp: "WhatsApp", emai
 
 export async function generateMetadata({ params }: PageProps<"/crm/deals/[id]">) {
   const deal = await getDeal(Number((await params).id), viewerOf(await requireApp("crm"))).catch(() => null);
-  return { title: `${deal?.title ?? "Deal"} · Zeronix CRM` };
+  return { title: `${deal?.title ?? "Deal"}` };
 }
 
 const TABS = ["timeline", "chat", "requirement", "quote", "check", "details"];
@@ -95,7 +95,6 @@ export default async function DealPage({ params, searchParams }: PageProps<"/crm
   const lines = quotes[0] ? await quoteLines(quotes[0].id) : [];
   const today = dubaiToday();
   const openTasks = tasks.filter((t) => t.status === "open") as TaskRow[];
-  const canMail = apps.includes("mail");
   // quote and order numbers named in an activity become links to their records in Sales
   const docs = new Map<string, string>([...quotes.map((q) => [q.number, `/sales/quotes/${q.id}`] as const), ...orders.map((o) => [o.number, `/sales/orders/${o.id}`] as const)]);
   const docsIn = (body: string) =>
@@ -103,7 +102,7 @@ export default async function DealPage({ params, searchParams }: PageProps<"/crm
   // tasks come soonest first
   const nextTask = openTasks[0] ?? null;
   const canDelete = user.role === "admin" || deal.assignees.some((a) => a.id === user.id);
-  const mailTo = contact?.email ? `/mail/compose?to=${encodeURIComponent(contact.email)}&deal=${deal.id}&subject=${encodeURIComponent(deal.title)}` : "";
+  const mailTo = contact?.email ? `mailto:${contact.email}?subject=${encodeURIComponent(deal.title)}` : "";
   const meta = "inline-flex items-center gap-1.5 [&_svg]:size-3.5 [&_svg]:shrink-0";
 
   return (
@@ -118,8 +117,8 @@ export default async function DealPage({ params, searchParams }: PageProps<"/crm
           <StageMenu dealId={deal.id} stage={deal.stage} label="Stage" />
         </div>
         <AssignPopover dealId={deal.id} assignees={deal.assignees} users={users} size={28} max={4} readOnly={!seesAll} />
-        {canMail && mailTo && (
-          <Button variant="outline" size="icon-sm" nativeButton={false} render={<Link href={mailTo} />} aria-label="Write an email to the contact" title="Write an email to the contact">
+        {mailTo && (
+          <Button variant="outline" size="icon-sm" nativeButton={false} render={<a href={mailTo} />} aria-label="Write an email to the contact" title="Write an email to the contact">
             <Mail />
           </Button>
         )}
@@ -317,8 +316,8 @@ export default async function DealPage({ params, searchParams }: PageProps<"/crm
                       <MessageCircle /> WhatsApp
                     </Button>
                   )}
-                  {contact.email && canMail && (
-                    <Button variant="outline" size="sm" nativeButton={false} render={<Link href={mailTo} />} title={contact.email}>
+                  {contact.email && (
+                    <Button variant="outline" size="sm" nativeButton={false} render={<a href={mailTo} />} title={contact.email}>
                       <Mail /> Email
                     </Button>
                   )}

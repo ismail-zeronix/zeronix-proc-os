@@ -5,7 +5,7 @@ import { requireApp } from "@/lib/auth/session";
 import { recentErrors } from "@/lib/error-log";
 import { ago } from "@/lib/format";
 
-export const metadata = { title: "Errors · Admin · Zeronix" };
+export const metadata = { title: "Errors · Admin" };
 
 const KIND: Record<string, string> = { render: "Page", route: "API", action: "Button / form", proxy: "Sign-in gate" };
 

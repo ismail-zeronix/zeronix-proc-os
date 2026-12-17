@@ -170,19 +170,16 @@ export function DealBulkActions({ leads, users, canAssign }: { leads: boolean; u
   );
 }
 
-/** Contacts: write one email to the ticked people (Mail app), delete. */
-export function ContactBulkActions({ emails, canMail }: { emails: Record<number, string>; canMail: boolean }) {
-  const router = useRouter();
+/** Contacts: write one email to the ticked people (in your own email program), delete. */
+export function ContactBulkActions({ emails }: { emails: Record<number, string> }) {
   const { sel, pending, run } = useBulk("contact");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const to = sel.ids.map((i) => emails[i]).filter(Boolean);
   return (
     <>
-      {canMail && (
-        <Button size="sm" variant="outline" disabled={pending || !to.length} title={to.length ? `Write to ${to.length} with an email address` : "None of them has an email address"} onClick={() => router.push(`/mail/compose?to=${encodeURIComponent(to.join(", "))}`)}>
-          <Mail /> Email
-        </Button>
-      )}
+      <Button size="sm" variant="outline" disabled={pending || !to.length} title={to.length ? `Write to ${to.length} with an email address` : "None of them has an email address"} onClick={() => window.open(`mailto:${to.map(encodeURIComponent).join(",")}`, "_self")}>
+        <Mail /> Email
+      </Button>
       <Button size="sm" variant="ghost" className="text-destructive" disabled={pending} onClick={() => setConfirmDelete(true)}>
         <Trash2 /> Delete
       </Button>

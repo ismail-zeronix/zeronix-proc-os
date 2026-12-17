@@ -1,6 +1,6 @@
 /**
  * Billing of SaaS organisations by manual invoice (owner's choice, 2026-11-26): each organisation has a plan with a trial
- * end or a "paid until" date, kept in the platform console. Zeronix invoices from its own Accounts and records the
+ * end or a "paid until" date, kept in the platform console. The operator sends the invoices and records the
  * payment in the console. The billing job (worker/billing.ts) reminds the organisation's admins 7, 3 and 1 days
  * before the date, once more after it, and pauses the organisation GRACE_DAYS after an unpaid date; recording a payment
  * reactivates it. Pure functions: dates are "YYYY-MM-DD" UAE days.

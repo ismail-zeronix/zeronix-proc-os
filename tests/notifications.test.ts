@@ -151,9 +151,7 @@ describe.skipIf(!live)("notifications (needs the dev database)", () => {
     expect((await N.bellFor(bina)).unread).toBe(0);
   });
 
-  it("gives admins a team summary of open critical alerts (no emails without a digest mailbox)", async () => {
-    const { getSetting } = await import("@/lib/settings");
-    if (await getSetting("notify_digest_from")) return; // a real mailbox is set: never email from a test
+  it("gives admins a team summary of open critical alerts (no emails while the email switch is off)", async () => {
     await N.notify({ userIds: [ali], kind: "system", rule: "test", priority: "critical", title: `${tag} burning`, link: "/", key: `test-crit:${tag}` });
     const { sendDigests } = await import("@/lib/notifications/digest");
     const day = `test-${tag}`;

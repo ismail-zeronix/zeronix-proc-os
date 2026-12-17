@@ -14,8 +14,6 @@ import { clearFailures } from "@/lib/auth/lockout";
 import { assertAccountant, requireAdmin } from "@/lib/auth/session";
 import { parseLogoDataUrl } from "@/lib/logo";
 import { type BrandStyle, normalizeStyle, safeColor } from "@/lib/signature";
-import { setSalary } from "@/lib/payroll-write";
-import { zeronixFeatures } from "@/lib/edition";
 import { getSettings, setSetting } from "@/lib/settings";
 import { currentOrgId, setTxOrg } from "@/lib/org";
 import { brandChanged } from "@/lib/brand";
@@ -28,8 +26,6 @@ const userSchema = z.object({
   email: z.string().trim().toLowerCase().email(),
   password: z.string().min(8, "Password must be at least 8 characters"),
   role: z.enum(["admin", "sales"]),
-  /** Monthly salary in AED (Accounts › Payroll). Optional: 0 means not set yet. */
-  salary: z.number().min(0, "Salary cannot be below zero").max(1e9).default(0),
 });
 
 export async function createUser(input: z.input<typeof userSchema>) {
@@ -48,8 +44,6 @@ export async function createUser(input: z.input<typeof userSchema>) {
       passwordHash: await bcrypt.hash(d.password, 10),
     })
     .returning({ id: schema.users.id });
-  // payroll is Zeronix's own (lib/edition.ts): a salary sent from elsewhere is ignored
-  if (d.salary > 0 && zeronixFeatures()) await setSalary(created.id, Math.round(d.salary * 100) / 100, me.id);
   await audit(db, { userId: me.id, action: "user.create", entity: "user", entityId: created.id, summary: `${d.email} added as ${d.role}`, after: { name: d.name, email: d.email, role: d.role } });
   revalidatePath("/admin", "layout");
 }
@@ -134,21 +128,6 @@ export async function saveBrand(input: z.input<typeof brandSchema> & { logo?: st
   await brandChanged();
   revalidatePath("/admin", "layout");
   revalidatePath("/account");
-  revalidatePath("/mail", "layout");
-}
-
-const settingsSchema = z.object({
-  stale_days: z.coerce.number().int().min(1).max(365),
-  fx_usd: z.coerce.number().min(1).max(10),
-});
-
-export async function saveSettings(input: z.input<typeof settingsSchema>) {
-  await requireAdmin();
-  const d = parseInput(settingsSchema, input);
-  await setSetting("stale_days", String(d.stale_days));
-  await setSetting("fx_usd", String(d.fx_usd));
-  revalidatePath("/", "layout");
-  revalidatePath("/admin", "layout");
 }
 
 const quoteSettingsSchema = z.object({
@@ -183,7 +162,7 @@ export async function saveQuoteSettings(input: z.input<typeof quoteSettingsSchem
   revalidatePath("/crm", "layout");
 }
 
-const hm = z.string().regex(/^([01]d|2[0-3]):[0-5]d$/, "Use HH:MM, 24-hour (e.g. 09:30)");
+const hm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM, 24-hour (e.g. 09:30)");
 const workHoursSchema = z
   .object({
     work_start: hm,
@@ -208,31 +187,6 @@ export async function saveWorkHours(input: z.input<typeof workHoursSchema>) {
   await setSetting("work_break_end", d.work_break_end);
   await setSetting("work_off_days", [...new Set(d.work_off_days)].sort().join(","));
   revalidatePath("/", "layout");
-}
-
-// ---------- live feeds: interval and pause / resume ----------
-
-export async function setFeedSchedule(supplierId: number, patch: { intervalMinutes?: number; enabled?: boolean }) {
-  await requireAdmin();
-  const set: Partial<typeof schema.supplierFeeds.$inferInsert> = {};
-  if (patch.intervalMinutes !== undefined) set.intervalMinutes = z.coerce.number().int().min(5).max(60 * 24 * 7).parse(patch.intervalMinutes);
-  if (patch.enabled !== undefined) set.enabled = patch.enabled;
-  // resuming (or a new interval) is checked on the next minute tick rather than waiting out the old timer
-  if (patch.enabled === true) set.lastCheckedAt = null;
-  await db.update(schema.supplierFeeds).set(set).where(eq(schema.supplierFeeds.supplierId, supplierId));
-  revalidatePath("/admin", "layout");
-  revalidatePath(`/procurement/suppliers/${supplierId}`);
-}
-
-/** Puts lists back in the queue that are marked "being read" but whose reader died (e.g. the server was restarted mid-read). */
-export async function requeueStuckLists() {
-  await requireAdmin();
-  await db
-    .update(schema.priceLists)
-    .set({ status: "queued", error: null, progressDone: 0 })
-    .where(eq(schema.priceLists.status, "parsing"));
-  revalidatePath("/admin", "layout");
-  revalidatePath("/procurement/price-lists");
 }
 
 /**

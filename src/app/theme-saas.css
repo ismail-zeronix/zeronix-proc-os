@@ -1,7 +1,7 @@
 /*
  * The SaaS look: Royal Indigo, Emerald (jade), Teal (lagoon) and Ocean on white and neutral surfaces. On when
- * <html data-theme="saas"> (MULTI_TENANT, lib/edition.ts saasLook()), or inside any element with data-theme="saas"
- * (the /design-system page). Zeronix's own install keeps the values in globals.css.
+ * <html data-theme="saas"> (app/layout.tsx), or inside any element with data-theme="saas"
+ * (the /design-system page).
  *
  * Selectors: `:root[data-theme]` outranks the plain `:root` block in globals.css, and the dark ones outrank both.
  * Text colours here are checked by tests/theme-contrast.test.ts (WCAG AA): when you change one, run it.

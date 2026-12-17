@@ -16,7 +16,7 @@ import { currentOrgId, orgProfile, withOrg } from "@/lib/org";
 import { longDay, money } from "@/lib/quotation";
 import { emirateKnown, vatDueDate, vatPeriodOf, vatPeriods, type Vat201 } from "@/lib/tax/vat201";
 
-export const metadata = { title: "VAT return · Zeronix Accounts" };
+export const metadata = { title: "VAT return" };
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 

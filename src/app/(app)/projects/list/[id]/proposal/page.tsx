@@ -17,7 +17,7 @@ import { StartProposal } from "./start";
 
 export async function generateMetadata({ params }: PageProps<"/projects/list/[id]/proposal">) {
   const p = await getProject(Number((await params).id), viewerOf(await requireApp("projects"))).catch(() => null);
-  return { title: `Proposal ${p?.number ?? ""} · Zeronix Projects` };
+  return { title: `Proposal ${p?.number ?? ""}` };
 }
 
 export default async function ProposalPage({ params }: PageProps<"/projects/list/[id]/proposal">) {

@@ -41,7 +41,6 @@ export function EmailQuote({
       if (r.ok) {
         toast.success(`${number} emailed to ${f.to.trim()}${r.markedSent ? " and marked Sent" : ""}`, {
           id,
-          description: r.savedToSent ? undefined : "Sent, but no copy could be saved in your Sent folder.",
         });
         setF({ ...initial, cc: "", attachPdf: true });
       } else {
@@ -72,7 +71,7 @@ export function EmailQuote({
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Email {number}</DialogTitle>
-          <DialogDescription>Sent from your mailbox with your signature. You can keep working while it goes.</DialogDescription>
+          <DialogDescription>Sent in your company&apos;s name with your signature; the answer comes to your email. You can keep working while it goes.</DialogDescription>
         </DialogHeader>
         <form
           className="grid gap-3"

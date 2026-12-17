@@ -13,7 +13,7 @@ import { acceptQuote, liveSaleOfDeal } from "@/lib/quote-accept";
 import { audit } from "@/lib/audit";
 import { companyOwners, saveCompanyOwners } from "@/lib/company-owners";
 import { dubaiToday } from "@/lib/dates";
-import { isEmail } from "@/lib/mail/compose";
+import { isEmail } from "@/lib/recipients";
 import { ensureProject } from "@/lib/projects-data";
 import { salesUsers } from "@/lib/sales-data";
 import { duplicateCompany } from "@/lib/sales-data";

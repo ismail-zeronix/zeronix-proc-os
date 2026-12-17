@@ -43,7 +43,7 @@ describe("every table belongs to an organisation", () => {
       if (PLATFORM.has(t.name)) continue;
       for (const c of t.columns) if (c.isUnique && ["number", "name", "dn_number", "match_key", "key", "value", "email", "domain"].includes(c.name)) global.push(`${t.name}.${c.name}`);
     }
-    // users.email stays global: one sign-in per email; prospect_sources.key is a fixed list of sources
-    expect(global.sort()).toEqual(["prospect_sources.key", "users.email"]);
+    // users.email stays global: one sign-in per email
+    expect(global.sort()).toEqual(["users.email"]);
   });
 });

@@ -9,7 +9,7 @@ import { addDays, longDay, money } from "@/lib/quotation";
 import { StartStockForm, UndoStartButton } from "../stock-ui";
 import { StockPolicy } from "./settings-ui";
 
-export const metadata = { title: "Settings · Zeronix Inventory" };
+export const metadata = { title: "Settings" };
 
 export default async function InventorySettingsPage() {
   const access = await requireApp("inventory");

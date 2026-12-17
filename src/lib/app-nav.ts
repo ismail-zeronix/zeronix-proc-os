@@ -1,4 +1,4 @@
-import { LayoutTemplate, Megaphone, Percent, ShoppingCart, BadgeCheck, Boxes, FileMinus, Factory, Newspaper, Tags, Ban, BarChart3, ClipboardCheck, ListOrdered, Send, Database, Target, Upload, Globe, Inbox, MessagesSquare, Landmark, ListTree, NotebookPen, TriangleAlert, FolderKanban, Bot, Building2, ClipboardList, FileText, HandCoins, Banknote, History, Kanban, LayoutDashboard, Receipt, ReceiptText, Search, SlidersHorizontal, Sparkles, Truck, Users, UsersRound, SearchCheck, Wallet, type LucideIcon, PhoneCall, Package, ScanBarcode } from "lucide-react";
+import { BarChart3, Boxes, Building2, ClipboardCheck, ClipboardList, FileMinus, FileText, FolderKanban, HandCoins, Inbox, Kanban, Landmark, LayoutDashboard, ListTree, MessagesSquare, NotebookPen, Package, Percent, Receipt, ReceiptText, ScanBarcode, SlidersHorizontal, TriangleAlert, Truck, Users, UsersRound, Wallet, type LucideIcon } from "lucide-react";
 import type { AppKey } from "./apps";
 
 export interface NavItem {
@@ -9,10 +9,8 @@ export interface NavItem {
   badge?: string;
   /** Match only this exact path (for an app's overview page). */
   exact?: boolean;
-  /** Other paths whose pages (`/procurement/import/3`) belong to this item, so it stays lit there. */
+  /** Other paths whose pages (`/sales/quotes/new`) belong to this item, so it stays lit there. */
   also?: string[];
-  /** One of Zeronix's own features (lib/edition.ts): shown only with NavPerms.zeronix. */
-  zeronixOnly?: true;
 }
 
 export interface NavGroup {
@@ -28,15 +26,6 @@ export interface NavGroup {
 export interface NavPerms {
   /** The Accountant switch (Admin › Users): journals, chart of accounts, tax codes. */
   accountant?: boolean;
-  /** Sees everyone's sales data (admins and "All data" users): the CRM Team page. */
-  seesAll?: boolean;
-  /** Outreach for admins and "All data" users: overview, campaigns, newsletters, setup (lib/prospecting/access.ts). */
-  outreachFull?: boolean;
-  /**
-   * Zeronix's own install, so its own features' pages show (zeronixFeatures() in lib/edition.ts). The menus are drawn in
-   * the browser, which cannot read the server's MULTI_TENANT, so the server passes it here.
-   */
-  zeronix?: boolean;
   /** Apps whose Settings this person may open (lib/settings/registry.ts): their sidebars show the Settings item. */
   settingsApps?: AppKey[];
 }
@@ -51,7 +40,6 @@ export const APP_NAV: Partial<Record<AppKey, NavGroup[]>> = {
       label: "Chat",
       items: [
         { href: "/chat", label: "Team chats", icon: MessagesSquare, exact: true, badge: "chatUnread" },
-        { href: "/chat/website", label: "Website chats", icon: Globe, badge: "webWaiting", zeronixOnly: true },
       ],
     },
   ],
@@ -71,67 +59,6 @@ export const APP_NAV: Partial<Record<AppKey, NavGroup[]>> = {
         { href: "/crm/contacts", label: "Contacts", icon: Users },
       ],
     },
-    {
-      label: "Team",
-      need: "seesAll",
-      items: [{ href: "/crm/team", label: "Team", icon: UsersRound, zeronixOnly: true }],
-    },
-    setup("crm"),
-  ],
-  website: [
-    {
-      label: "Website",
-      items: [
-        { href: "/website", label: "Overview", icon: LayoutDashboard, exact: true },
-        { href: "/website/content", label: "Content", icon: Newspaper },
-        { href: "/website/seo", label: "SEO plan", icon: SearchCheck },
-        { href: "/website/leads", label: "Leads", icon: Inbox, badge: "leads" },
-        { href: "/website/orders", label: "Orders", icon: ShoppingCart, badge: "orders" },
-        { href: "/website/pages", label: "Pages", icon: FileText },
-      ],
-    },
-    {
-      label: "Catalog",
-      items: [
-        { href: "/website/products", label: "Products", icon: Boxes },
-        { href: "/website/industries", label: "Industries", icon: Factory },
-        { href: "/website/categories", label: "Categories", icon: Tags },
-        { href: "/website/brands", label: "Brands", icon: BadgeCheck },
-      ],
-    },
-    {
-      label: "Setup",
-      items: [{ href: "/website/settings", label: "Settings", icon: SlidersHorizontal }],
-    },
-  ],
-  // Outreach (Prospecting with Newsletter inside, Phase 5): salesmen get Work; the rest is for admins and "All data" users
-  prospecting: [
-    {
-      label: "Overview",
-      need: "outreachFull",
-      hideLabel: true,
-      items: [{ href: "/prospecting", label: "Overview", icon: LayoutDashboard, exact: true }],
-    },
-    {
-      label: "Work",
-      items: [
-        { href: "/prospecting/prospects", label: "Prospects", icon: Building2, also: ["/prospecting/import"] },
-        { href: "/prospecting/calls", label: "Call mode", icon: PhoneCall },
-        { href: "/prospecting/replies", label: "Replies", icon: Inbox, badge: "replies" },
-      ],
-    },
-    {
-      label: "Email",
-      need: "outreachFull",
-      items: [{ href: "/prospecting/campaigns", label: "Campaigns", icon: Send, badge: "review", also: ["/prospecting/review", "/prospecting/sequences", "/newsletter"] }],
-    },
-    {
-      label: "Setup",
-      need: "outreachFull",
-      items: [
-        { href: "/prospecting/settings", label: "Settings", icon: SlidersHorizontal, also: ["/prospecting/sources", "/prospecting/segments", "/prospecting/do-not-contact"] },
-      ],
-    },
   ],
   projects: [
     {
@@ -142,19 +69,6 @@ export const APP_NAV: Partial<Record<AppKey, NavGroup[]>> = {
       ],
     },
     setup("projects"),
-  ],
-  procurement: [
-    {
-      label: "Procurement",
-      hideLabel: true,
-      items: [
-        { href: "/procurement", label: "Search", icon: Search, exact: true, also: ["/procurement/products"] },
-        { href: "/procurement/inbox", label: "Inbox", icon: Inbox, badge: "inbox" },
-        { href: "/procurement/suppliers", label: "Suppliers", icon: Truck },
-        { href: "/procurement/price-lists", label: "Received", icon: History, also: ["/procurement/import"] },
-      ],
-    },
-    setup("procurement"),
   ],
   sales: [
     {
@@ -222,11 +136,6 @@ export const APP_NAV: Partial<Record<AppKey, NavGroup[]>> = {
       ],
     },
     {
-      label: "People",
-      need: "accountant",
-      items: [{ href: "/accounts/payroll", label: "Payroll", icon: Banknote, zeronixOnly: true }],
-    },
-    {
       label: "Reports",
       items: [{ href: "/accounts/reports", label: "Reports", icon: BarChart3 }],
     },
@@ -243,9 +152,7 @@ export const APP_NAV: Partial<Record<AppKey, NavGroup[]>> = {
     {
       label: "System",
       items: [
-        { href: "/admin/feeds", label: "Supplier feeds", icon: Bot, zeronixOnly: true },
         { href: "/admin/settings", label: "Settings", icon: SlidersHorizontal },
-        { href: "/admin/claude", label: "Claude", icon: Sparkles, zeronixOnly: true },
         { href: "/admin/errors", label: "Errors", icon: TriangleAlert },
       ],
     },
@@ -253,22 +160,16 @@ export const APP_NAV: Partial<Record<AppKey, NavGroup[]>> = {
 };
 
 /**
- * The sidebar groups of an app, without the groups this user lacks the permission for, and without Zeronix's own pages
- * outside Zeronix's install (a group left empty goes too).
+ * The sidebar groups of an app, without the groups this user lacks the permission for.
  */
 export function navFor(app: AppKey, perms: NavPerms = {}): NavGroup[] {
   return (APP_NAV[app] ?? [])
     .filter((g) => (g.need === "settingsApps" ? !!perms.settingsApps?.includes(app) : !g.need || perms[g.need]))
-    .map((g) => (perms.zeronix ? g : { ...g, items: g.items.filter((i) => !i.zeronixOnly) }))
     .filter((g) => g.items.length > 0);
 }
 
 /** Hover text for a sidebar badge. */
 export const BADGE_LABELS: Record<string, string> = {
-  review: "waiting for review",
-  replies: "replies waiting for someone",
-  alerts: "new this week",
-  inbox: "supplier messages waiting for a check",
   overdue: "invoices overdue",
   toInvoice: "sales orders waiting for an invoice",
   billsDue: "supplier bills due this week or overdue",
@@ -276,7 +177,6 @@ export const BADGE_LABELS: Record<string, string> = {
   projOverdue: "projects with an overdue task",
   // Chat
   chatUnread: "unread messages",
-  webWaiting: "website visitors waiting or unread",
 };
 
 /** Pages offered in the Ctrl K "Go to" list, for the apps the user may open. */

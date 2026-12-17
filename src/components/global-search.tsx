@@ -20,7 +20,6 @@ import { money } from "@/lib/format";
 import { orderStatusLabel } from "@/lib/invoicing";
 import { quoteStatusLabel } from "@/lib/quotation";
 import { stageLabel } from "@/lib/sales";
-import type { ProductHit } from "@/lib/search";
 
 interface SalesHits {
   companies: { id: number; name: string; emirate: string; industry: string }[];
@@ -31,17 +30,16 @@ interface SalesHits {
   invoices?: { id: number; number: string; status: string; total: number; companyName: string; href: string }[];
 }
 
-/** Ctrl/⌘+K (or "/") anywhere: jump to a page, a product (Procurement), or a company, person or deal (Sales). */
+/** Ctrl/⌘+K (or "/") anywhere: jump to a page, company, person, deal or document. */
 export function GlobalSearch({ apps, perms }: { apps: AppKey[]; perms?: NavPerms }) {
   const router = useRouter();
-  const hasProducts = apps.includes("procurement");
   const hasCrm = apps.includes("crm");
   // customers, quotes and orders open in Sales, or in Accounts for someone without Sales
   const salesPath = apps.includes("sales") ? "/sales" : "/accounts";
   const hasSales = hasCrm || apps.includes("sales") || apps.includes("accounts");
   const pages = [
-    { href: "/", label: "Home", icon: LayoutGrid, group: "Zeronix" },
-    { href: "/chat", label: "Chat", icon: MessageCircle, group: "Zeronix" },
+    { href: "/", label: "Home", icon: LayoutGrid, group: "Go to" },
+    { href: "/chat", label: "Chat", icon: MessageCircle, group: "Go to" },
     ...searchPages(apps, perms).map((p) => ({ href: p.href, label: p.label, icon: p.icon, group: appByKey(p.app).label })),
   ];
   const groups = [...new Set(pages.map((p) => p.group))];
@@ -67,21 +65,15 @@ export function GlobalSearch({ apps, perms }: { apps: AppKey[]; perms?: NavPerms
     return () => clearTimeout(t);
   }, [q]);
 
-  const searching = debounced.length >= 2 && (hasProducts || hasSales);
-  const products = useQuery<{ products: ProductHit[]; total: number }>({
-    queryKey: ["quick-search", debounced],
-    queryFn: () => fetch(`/api/search?limit=8&q=${encodeURIComponent(debounced)}`).then((r) => r.json()),
-    enabled: open && hasProducts && debounced.length >= 2,
-    staleTime: 30_000,
-  });
+  const searching = debounced.length >= 2 && hasSales;
   const sales = useQuery<SalesHits>({
     queryKey: ["quick-search-sales", debounced],
     queryFn: () => fetch(`/api/sales/search?kind=all&q=${encodeURIComponent(debounced)}`).then((r) => r.json()),
     enabled: open && hasSales && debounced.length >= 2,
     staleTime: 30_000,
   });
-  const fetching = products.isFetching || sales.isFetching;
-  const nothing = !products.data?.products.length && !sales.data?.companies.length && !sales.data?.contacts.length && !sales.data?.deals.length && !sales.data?.quotes?.length && !sales.data?.orders?.length && !sales.data?.invoices?.length;
+  const fetching = sales.isFetching;
+  const nothing = !sales.data?.companies.length && !sales.data?.contacts.length && !sales.data?.deals.length && !sales.data?.quotes?.length && !sales.data?.orders?.length && !sales.data?.invoices?.length;
   const needle = q.trim().toLowerCase();
   const shownPages = needle ? pages.filter((p) => `${p.group} ${p.label}`.toLowerCase().includes(needle)) : pages;
 
@@ -91,7 +83,7 @@ export function GlobalSearch({ apps, perms }: { apps: AppKey[]; perms?: NavPerms
     router.push(href);
   };
 
-  const what = [hasProducts && "product", hasSales && "company, person, deal or quote"].filter(Boolean).join(", ");
+  const what = hasSales ? "company, person, deal or quote" : "";
   return (
     <>
       <Button
@@ -116,7 +108,7 @@ export function GlobalSearch({ apps, perms }: { apps: AppKey[]; perms?: NavPerms
           <CommandInput
             value={q}
             onValueChange={setQ}
-            placeholder={hasProducts && hasSales ? "Model, company, person, deal…" : hasProducts ? "Model, part number or spec…" : hasSales ? "Company, person or deal…" : "Page name…"}
+            placeholder={hasSales ? "Company, person, deal or number…" : "Page name…"}
           />
           <CommandList>
             {searching ? (
@@ -205,40 +197,13 @@ export function GlobalSearch({ apps, perms }: { apps: AppKey[]; perms?: NavPerms
                     ))}
                   </CommandGroup>
                 ) : null}
-                {products.data?.products.length ? (
-                  <CommandGroup heading={`Products${products.data.total > products.data.products.length ? ` (${products.data.total} found)` : ""}`}>
-                    {products.data.products.map((p) => (
-                      <CommandItem key={p.id} value={`p${p.id}`} onSelect={() => go(`/procurement/products/${p.id}`)}>
-                        <div className="min-w-0 flex-1">
-                          <div className="truncate font-medium">{p.label}</div>
-                          <div className="truncate text-xs text-muted-foreground">{p.specSummary}</div>
-                        </div>
-                        <div className="text-right text-xs whitespace-nowrap">
-                          <div className="font-medium tabular-nums">
-                            {p.bestPrice != null ? money(p.bestPrice, p.bestCurrency ?? "AED") : "On request"}
-                          </div>
-                          <div className="text-muted-foreground">
-                            {new Set(p.offers.map((o) => o.supplierId)).size} supplier(s)
-                          </div>
-                        </div>
-                      </CommandItem>
-                    ))}
-                  </CommandGroup>
-                ) : null}
                 {!fetching && nothing && <CommandEmpty>Nothing matches “{debounced}”.</CommandEmpty>}
-                {hasProducts && (
-                  <CommandGroup heading="Search">
-                    <CommandItem value="all" onSelect={() => go(`/procurement?q=${encodeURIComponent(debounced)}`)}>
-                      <Search /> See all products for “{debounced}” on the Compare page
-                    </CommandItem>
-                  </CommandGroup>
-                )}
               </>
             ) : shownPages.length ? (
               groups.map((g) => {
                 const items = shownPages.filter((p) => p.group === g);
                 return items.length ? (
-                  <CommandGroup key={g} heading={g === "Zeronix" ? "Go to" : g}>
+                  <CommandGroup key={g} heading={g}>
                     {items.map((p) => (
                       <CommandItem key={p.href} value={p.href} onSelect={() => go(p.href)}>
                         <p.icon /> {p.label}

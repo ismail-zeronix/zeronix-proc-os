@@ -6,7 +6,7 @@ import { AuthFrame } from "@/components/auth-frame";
 import { PRODUCT } from "@/lib/product";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: `New password · ${PRODUCT.shortName}` };
+export const metadata = { title: "New password" };
 
 /** A "forgot password" link: choose a new password, or why the link no longer works. */
 export default async function ResetPasswordPage({ params }: { params: Promise<{ token: string }> }) {

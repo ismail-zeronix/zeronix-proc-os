@@ -1,6 +1,6 @@
 "use client";
 
-import { ImageUp, Palette, Phone, Sparkles, Trash2, Type } from "lucide-react";
+import { ImageUp, Palette, Phone, Trash2, Type } from "lucide-react";
 import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { SignaturePreview } from "@/components/signature-preview";
@@ -25,7 +25,6 @@ import {
   STYLE_KEYS,
   TEMPLATE_LABELS,
   type Template,
-  ZERONIX_SAMPLE,
 } from "@/lib/signature";
 import { saveBrand } from "./actions";
 import { errorText } from "@/lib/user-error";
@@ -107,7 +106,7 @@ function RangeField({
 }
 
 /** Company branding for email signatures: template, logo, text lines, divider line and style, with a live preview. */
-export function BrandCard({ brand, version, sample, zeronixPreset = false }: { brand: Brand; version: number; sample: { name: string; email: string }; /** Zeronix's own install only: load its ready-made signature. */ zeronixPreset?: boolean }) {
+export function BrandCard({ brand, version, sample}: { brand: Brand; version: number; sample: { name: string; email: string }; }) {
   const { hasLogo: savedLogo, ...initial } = brand;
   const [f, setF] = useState<Form>(initial);
   // undefined = keep the saved logo, "remove" = delete it, otherwise a data URL picked just now
@@ -186,18 +185,6 @@ export function BrandCard({ brand, version, sample, zeronixPreset = false }: { b
                 ))}
               </NativeSelect>
             </div>
-            {zeronixPreset && (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  setF((p) => ({ ...p, ...ZERONIX_SAMPLE }));
-                  toast.info("Zeronix signature loaded. Check the preview, then Save branding.");
-                }}
-              >
-                <Sparkles /> Load Zeronix signature
-              </Button>
-            )}
           </div>
 
           <Tabs defaultValue="content">
@@ -234,7 +221,7 @@ export function BrandCard({ brand, version, sample, zeronixPreset = false }: { b
                 <p className="text-xs text-muted-foreground">PNG, JPG or WebP, under 400 KB, about 300 px wide.</p>
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
-                {text("company", "Company name", "ZERONIX TECHNOLOGY LLC")}
+                {text("company", "Company name", "Your company name")}
                 {text("tagline", "Tagline", "Your Trusted Partner in IT Products…")}
               </div>
               {corporate && (
@@ -252,9 +239,9 @@ export function BrandCard({ brand, version, sample, zeronixPreset = false }: { b
               <div className="grid gap-3 sm:grid-cols-2">
                 {text("mainPhone", "Company phone(s)", "+971 50 981 1669 | +971 55 824 6066", "Separate several with |")}
                 {corporate
-                  ? text("emails", "Company email(s)", "sales@zeronix.ae | info@zeronix.ae", "Separate several with |")
+                  ? text("emails", "Company email(s)", "sales@company.com | info@company.com", "Separate several with |")
                   : null}
-                {text("website", "Website", "www.zeronix.ae")}
+                {text("website", "Website", "www.company.com")}
               </div>
               {text("slogan", "Slogan", "Empowering Businesses Through Smarter Technology.")}
               {area("disclaimer", "Confidentiality notice", "Confidentiality Notice: This email and any attachments…", "Text before the first “:” is shown in bold.")}

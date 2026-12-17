@@ -7,7 +7,7 @@ import { listInvoices } from "@/lib/accounts-data";
 import { requireFinance } from "@/lib/auth/session";
 import { longDay, money, round2 } from "@/lib/quotation";
 
-export const metadata = { title: "New credit note · Zeronix Accounts" };
+export const metadata = { title: "New credit note" };
 
 /** A credit note always belongs to an invoice, as a UAE tax credit note must refer to the original: pick the customer, then the invoice. */
 export default async function NewCreditNotePage({ searchParams }: PageProps<"/accounts/credit-notes/new">) {

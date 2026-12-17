@@ -6,14 +6,13 @@ import { LIST_PAGE } from "@/components/list-page";
 import { NewSupplierDialog } from "@/components/party-pickers";
 import { ListSearch } from "@/components/list-search";
 import { PageToolbar } from "@/components/page-toolbar";
-import { SupplierTypeBadge } from "@/components/supplier-type-badge";
 import { requireFinance } from "@/lib/auth/session";
 import { termsLabel } from "@/lib/invoicing";
 import { matching, pageOf, readList, sortRows } from "@/lib/list-params";
 import { supplierBalances } from "@/lib/purchases-data";
 import { longDay, money } from "@/lib/quotation";
 
-export const metadata = { title: "Suppliers · Zeronix Accounts" };
+export const metadata = { title: "Suppliers" };
 
 const PATH = "/accounts/suppliers";
 
@@ -57,7 +56,6 @@ export default async function AccountsSuppliersPage({ searchParams }: PageProps<
                 {s.name}
               </Link>
               <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <SupplierTypeBadge type={s.type} />
                 {s.trn ? `TRN ${s.trn}` : "no TRN"}
               </div>
             </div>,

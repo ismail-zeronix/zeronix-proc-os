@@ -15,7 +15,7 @@ export async function GET(req: NextRequest) {
   if (!isExportList(list)) return Response.json({ error: "Unknown list" }, { status: 400 });
   if (!canExportList(list, access)) return Response.json({ error: "Not allowed" }, { status: 403 });
   const report = await listReport(list, parseIds(sp.get("ids")));
-  const name = `zeronix-${list}-${dubaiToday()}`;
+  const name = `${list}-${dubaiToday()}`;
   const headers = { "Cache-Control": "no-store" };
   if (sp.get("format") === "xlsx") {
     const org = await orgProfile();

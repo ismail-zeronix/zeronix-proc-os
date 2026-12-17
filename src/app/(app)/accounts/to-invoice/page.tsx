@@ -15,7 +15,7 @@ import { listOrders } from "@/lib/orders-data";
 import { getSetting } from "@/lib/settings";
 import { longDay, money } from "@/lib/quotation";
 
-export const metadata = { title: "To invoice · Zeronix Accounts" };
+export const metadata = { title: "To invoice" };
 
 const PATH = "/accounts/to-invoice";
 

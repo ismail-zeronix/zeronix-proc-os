@@ -4,7 +4,7 @@ import { PlatformLoginForm } from "./login-form";
 import { PRODUCT } from "@/lib/product";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: `Platform sign-in · ${PRODUCT.name}` };
+export const metadata = { title: "Platform sign-in" };
 
 export default async function PlatformLogin() {
   if (await loadPlatformAdmin()) redirect("/platform");

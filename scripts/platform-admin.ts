@@ -2,15 +2,16 @@
  * Makes a platform admin (the ZeronixOS Platform console, /platform), or gives one a new authenticator secret.
  * Never from the web: run it on the server, where only the operator can.
  *
- *   npm run platform-admin -- add   --email you@zeronix.ae --name "Your Name"
- *   npm run platform-admin -- reset --email you@zeronix.ae          (new password and new authenticator secret)
- *   npm run platform-admin -- off   --email you@zeronix.ae          (can no longer sign in)
+ *   npm run platform-admin -- add   --email you@example.com --name "Your Name"
+ *   npm run platform-admin -- reset --email you@example.com          (new password and new authenticator secret)
+ *   npm run platform-admin -- off   --email you@example.com          (can no longer sign in)
  *   in the production image: node scripts/platform-admin.js add --email ... --name ...
  *
  * Prints the password (random, unless PLATFORM_ADMIN_PASSWORD is set) and the authenticator secret with its otpauth://
  * link: add it to an authenticator app now, it is not shown again. Uses PLATFORM_DATABASE_URL, else DATABASE_URL.
  */
 import "dotenv/config";
+import { assertSaasDatabase } from "../src/db/guard";
 import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { Client } from "pg";
@@ -33,6 +34,10 @@ async function main() {
   if (!url) throw new Error("Set PLATFORM_DATABASE_URL (or DATABASE_URL)");
   const db = new Client({ connectionString: url });
   await db.connect();
+  await assertSaasDatabase(db).catch(async (e) => {
+    await db.end();
+    throw e;
+  });
   try {
     if (cmd === "off") {
       const r = await db.query("UPDATE platform_admins SET is_active = false, session_version = session_version + 1 WHERE email = $1", [email]);

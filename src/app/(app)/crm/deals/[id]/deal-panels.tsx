@@ -1,7 +1,6 @@
 "use client";
 
-import { BookOpen, Trash2 } from "lucide-react";
-import { AppLink } from "@/components/app-link";
+import { Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -66,9 +65,6 @@ export function ChecklistPanel({ dealId, checks }: { dealId: number; checks: Che
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <TempBadge checks={state} />
         <span className="text-xs text-muted-foreground">Tick what you have confirmed; the label updates itself.</span>
-        <AppLink href="/knowledge/genuine-lead" className="ml-auto inline-flex items-center gap-1 text-xs underline">
-          <BookOpen className="size-3" /> How to check
-        </AppLink>
       </div>
       <div className="grid gap-4 sm:grid-cols-3">
         {groups.map((g) => (

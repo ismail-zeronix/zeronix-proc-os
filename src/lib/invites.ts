@@ -95,7 +95,7 @@ export async function assertRoomForUser(): Promise<void> {
   const [org] = await db.select({ limit: schema.organizations.userLimit }).from(schema.organizations).limit(1);
   if (org?.limit == null) return;
   const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.users).where(eq(schema.users.isActive, true));
-  if (n >= org.limit) throw new UserError(`This company's plan allows ${org.limit} active user${org.limit === 1 ? "" : "s"}. Deactivate someone first, or ask Zeronix for more.`);
+  if (n >= org.limit) throw new UserError(`This company's plan allows ${org.limit} active user${org.limit === 1 ? "" : "s"}. Deactivate someone first, or ask us for more (Admin › Plan).`);
 }
 
 /** Joins the organisation: the user is made with the invite's email and role, and the link can never be used again. */

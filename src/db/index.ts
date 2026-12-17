@@ -1,5 +1,6 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool, type PoolClient, type PoolConfig } from "pg";
+import { assertSaasDatabase } from "./guard";
 import { resolveScope } from "./org-context";
 import { queryLogger } from "./query-log";
 import * as schema from "./schema";
@@ -9,15 +10,22 @@ import * as schema from "./schema";
  * (app.org_id), taken from runAsOrg() or the signed-in user's session (db/org-context.ts). The row-level-security
  * policies on every table then show and accept that organisation's rows only; with no organisation the setting is
  * empty and they show nothing. So the hundreds of queries in the app never name the organisation themselves.
- * The setting is only sent again when a connection changes organisation.
+ * The setting is only sent again when a connection changes organisation. The first connection also checks that this is
+ * a ZeronixOS database at all (db/guard.ts); until that is known, no query runs.
  */
 class OrgPool extends Pool {
+  private ours = false;
+
   // pg-pool calls connect(callback) from query(); drizzle calls connect() for transactions. Both go through here.
   connect(): Promise<PoolClient>;
   connect(callback: (err: Error | undefined, client: PoolClient | undefined, done: (release?: unknown) => void) => void): void;
   connect(callback?: (err: Error | undefined, client: PoolClient | undefined, done: (release?: unknown) => void) => void): Promise<PoolClient> | void {
     const scope = resolveScope();
     const scoped = async (client: PoolClient) => {
+      if (!this.ours) {
+        await assertSaasDatabase(client);
+        this.ours = true;
+      }
       const { org, readOnly } = await scope;
       const value = String(org ?? "");
       const ro = readOnly ? "on" : "off";

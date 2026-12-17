@@ -8,7 +8,7 @@ import { currentOrgId } from "@/lib/org";
 import { longDay } from "@/lib/quotation";
 import { param } from "@/lib/sales-base";
 
-export const metadata = { title: "Serial numbers · Zeronix Inventory" };
+export const metadata = { title: "Serial numbers" };
 
 const STATUS: Record<string, { label: string; tone: "default" | "secondary" | "outline" }> = {
   in_stock: { label: "In stock", tone: "default" },

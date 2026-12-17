@@ -2,7 +2,6 @@ import "server-only";
 import { db, schema } from "@/db";
 import { billingState, supportEmail, type BillingState } from "@/lib/billing";
 import { dubaiToday } from "@/lib/dates";
-import { zeronixFeatures } from "@/lib/edition";
 import { PRODUCT } from "@/lib/product";
 
 /** The signed-in organisation's plan (its own row, row-level security) and where it stands today. */
@@ -16,10 +15,10 @@ async function orgBilling(): Promise<{ state: BillingState; priceMonthly: number
 
 /**
  * A slim line across the top for an organisation's admins in the last week of the trial or paid period, and once it is
- * past (SaaS install only). Nothing otherwise.
+ * past. Nothing otherwise.
  */
 export async function BillingBanner({ isAdmin }: { isAdmin: boolean }) {
-  if (!isAdmin || zeronixFeatures()) return null;
+  if (!isAdmin) return null;
   const b = await orgBilling().catch(() => null);
   if (!b || b.state.tone === "ok") return null;
   const bad = b.state.tone === "bad";
@@ -34,9 +33,8 @@ export async function BillingBanner({ isAdmin }: { isAdmin: boolean }) {
   );
 }
 
-/** Admin overview: the organisation's plan, its dates and how to renew (SaaS install only). */
+/** Admin overview: the organisation's plan, its dates and how to renew */
 export async function PlanCard() {
-  if (zeronixFeatures()) return null;
   const b = await orgBilling();
   if (!b) return null;
   const { state } = b;

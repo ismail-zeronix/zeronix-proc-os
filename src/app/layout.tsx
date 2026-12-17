@@ -3,7 +3,6 @@ import localFont from "next/font/local";
 import { preload } from "react-dom";
 import { Providers } from "@/components/providers";
 import { AppSplash } from "@/components/pwa/app-splash";
-import { saasLook } from "@/lib/edition";
 import { PRODUCT } from "@/lib/product";
 import { APPLE_STARTUP_IMAGES, PWA_ICONS } from "@/lib/pwa";
 import "./globals.css";
@@ -15,12 +14,9 @@ const geistMono = localFont({ src: "./fonts/GeistMono-latin-wght.woff2", variabl
 /** Seven-segment digits for the header clock (DSEG7 Classic, SIL Open Font License, see fonts/DSEG-LICENSE.txt). */
 const digital = localFont({ src: "./fonts/DSEG7Classic-Bold.woff2", variable: "--font-dseg", display: "block" });
 
-/** The SaaS install wears its own look (app/theme-saas.css); Zeronix keeps globals.css. */
-const SAAS = saasLook();
-
 export const metadata: Metadata = {
-  title: PRODUCT.name,
-  description: SAAS ? PRODUCT.tagline : "Zeronix portal: procurement, sales and more.",
+  title: { default: PRODUCT.name, template: `%s · ${PRODUCT.name}` },
+  description: PRODUCT.tagline,
   applicationName: PRODUCT.name,
   icons: {
     icon: [
@@ -50,25 +46,23 @@ export const viewport: Viewport = {
   interactiveWidget: "resizes-content",
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: SAAS ? "#11151f" : "#0a0a0a" },
+    { media: "(prefers-color-scheme: dark)", color: "#11151f" },
   ],
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
-  if (SAAS) {
-    // the SaaS typefaces (plain @font-face in globals.css, shared with the documents): fetched with the page, not late
-    preload("/fonts/Inter-latin-wght.woff2", { as: "font", type: "font/woff2", crossOrigin: "anonymous" });
-    preload("/fonts/PlusJakartaSans-latin-wght.woff2", { as: "font", type: "font/woff2", crossOrigin: "anonymous" });
-  }
+  // the typefaces (plain @font-face in globals.css, shared with the documents): fetched with the page, not late
+  preload("/fonts/Inter-latin-wght.woff2", { as: "font", type: "font/woff2", crossOrigin: "anonymous" });
+  preload("/fonts/PlusJakartaSans-latin-wght.woff2", { as: "font", type: "font/woff2", crossOrigin: "anonymous" });
   return (
     <html
       lang="en"
       suppressHydrationWarning
-      data-theme={SAAS ? "saas" : undefined}
+      data-theme="saas"
       className={`${geistSans.variable} ${geistMono.variable} ${digital.variable} h-full antialiased`}
     >
       <body className="min-h-full bg-background text-foreground">
-        <AppSplash name={PRODUCT.name} sub={SAAS ? PRODUCT.tagline : "Business Operating System"} saas={SAAS} />
+        <AppSplash name={PRODUCT.name} sub={PRODUCT.tagline} />
         <Providers appName={PRODUCT.shortName}>{children}</Providers>
       </body>
     </html>

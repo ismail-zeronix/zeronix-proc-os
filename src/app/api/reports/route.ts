@@ -18,7 +18,7 @@ export async function GET(req: NextRequest) {
   if (asked && !isKnownReport(asked)) return Response.json({ error: "Unknown report" }, { status: 400 });
   if (!canOpenReport(p.key, access)) return Response.json({ error: "Not allowed" }, { status: 403 });
   const report = await runCentreReport({ ...p, full: true });
-  const name = `zeronix-${p.key}-${reportDef(p.key)?.asOf ? p.to : `${p.from}-to-${p.to}`}`;
+  const name = `${p.key}-${reportDef(p.key)?.asOf ? p.to : `${p.from}-to-${p.to}`}`;
   const headers = { "Cache-Control": "no-store" };
   if (sp.get("format") === "xlsx") {
     const org = await orgProfile();

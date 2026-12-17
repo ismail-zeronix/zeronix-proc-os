@@ -5,7 +5,7 @@ import { z } from "zod";
 import { requestPasswordReset } from "@/lib/auth/password-reset";
 import { ipFromHeaders } from "@/lib/client-ip";
 import { platformMailReady } from "@/lib/platform-mail";
-import { allow } from "@/lib/webchat/public";
+import { allow } from "@/lib/rate-limit";
 
 /**
  * "Forgot password?": emails a link when the address has an account, and answers the same when it has not, so nobody

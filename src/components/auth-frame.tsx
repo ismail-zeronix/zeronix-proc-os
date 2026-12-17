@@ -2,7 +2,6 @@ import { BarChart3, Layers, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ArcRings, BrandMark, DotPattern } from "@/components/brand/graphics";
-import { saasLook } from "@/lib/edition";
 import { PRODUCT } from "@/lib/product";
 
 const POINTS = [
@@ -12,12 +11,10 @@ const POINTS = [
 ];
 
 /**
- * The frame of the signed-out pages (sign in, trial request, invitation, password reset). The SaaS look: the indigo
- * brand panel with its arcs beside the form on wide screens, the form alone with the mark on phones. Zeronix's install:
- * the form centred on a light page, as before.
+ * The frame of the signed-out pages (sign in, trial request, invitation, password reset). The indigo
+ * brand panel with its arcs beside the form on wide screens, the form alone with the mark on phones.
  */
 export function AuthFrame({ children }: { children: ReactNode }) {
-  if (!saasLook()) return <main className="flex min-h-svh items-center justify-center bg-muted/40 p-4">{children}</main>;
   return (
     <div className="grid min-h-svh lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
       <aside className="relative hidden overflow-hidden bg-sidebar text-white lg:flex lg:flex-col lg:justify-between lg:p-12">

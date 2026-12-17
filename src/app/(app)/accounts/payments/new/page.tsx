@@ -6,7 +6,7 @@ import { bankAccountOptions } from "@/lib/ledger/data";
 import { currentOrgId } from "@/lib/org";
 import { param } from "@/lib/sales-base";
 
-export const metadata = { title: "New receipt · Zeronix Accounts" };
+export const metadata = { title: "New receipt" };
 
 /** Money received from a customer, across any of their open invoices. `?company=` starts with that customer, `?invoice=` ticks one. */
 export default async function NewReceiptPage({ searchParams }: PageProps<"/accounts/payments/new">) {

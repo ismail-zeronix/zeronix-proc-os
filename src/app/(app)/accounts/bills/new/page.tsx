@@ -3,7 +3,7 @@ import { BillForm } from "@/components/purchases-ui";
 import { requireFinance } from "@/lib/auth/session";
 import { directInvoiceOptions, orderOptions, supplierOptions } from "@/lib/purchases-data";
 
-export const metadata = { title: "New bill · Zeronix Accounts" };
+export const metadata = { title: "New bill" };
 
 /** A supplier's invoice to pay later, or (`?kind=opening`) one still unpaid from before the portal. `?order=` or `?invoice=` links it to a sale, `?supplier=` picks who. */
 export default async function NewBillPage({ searchParams }: PageProps<"/accounts/bills/new">) {

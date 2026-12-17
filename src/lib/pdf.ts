@@ -37,7 +37,7 @@ let queue: Promise<unknown> = Promise.resolve();
 export interface CoverLayout {
   /** Right side of the running header, e.g. "Quotation No. ZQ-2026-0006". */
   headerRight: string;
-  /** Left side of the footer, e.g. "Zeronix Technology LLC, Office 19, ... Bur Dubai, UAE". */
+  /** Left side of the footer, e.g. "Gulf Trading LLC, Muscat, Oman". */
   footerLeft: string;
   /** The logo for the running header (it must be inline: the header cannot load files). */
   logo?: { mime: string; b64: string };
@@ -100,7 +100,7 @@ async function render(path: string, session: string, opts: { footer?: string; co
       await page.addStyleTag({ content: "@page{size:A4;margin:22mm 14mm 18mm}@page:first{margin:22mm 14mm 18mm}html[data-pdf=body] [data-pdf-cover]{display:none!important}" });
       const t = coverTemplates(cover);
       const body = { format: "A4" as const, printBackground: true, preferCSSPageSize: true, displayHeaderFooter: true };
-      // the first inside page carries the full quotation header already, so only the footer there (as on Zeronix's own)
+      // the first inside page carries the full quotation header already, so only the footer there
       const opening = await page.pdf({ ...body, pageRanges: "1", headerTemplate: "<span></span>", footerTemplate: t.footerTemplate });
       // the rest: logo and reference at the top; a one-page body has no rest, which Chromium reports as an error
       const rest = await page.pdf({ ...body, pageRanges: "2-", ...t }).catch(() => null);

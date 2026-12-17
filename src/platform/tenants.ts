@@ -1,11 +1,12 @@
 import "server-only";
 import { eq, sql } from "drizzle-orm";
 import { db, runAsOrg, schema as tenantSchema } from "@/db";
-import { TENANT_CORE_APPS, isAppKey, type AppKey } from "@/lib/apps";
+import { PLAN_APPS, isAppKey, type AppKey } from "@/lib/apps";
 import { setSessionCookie } from "@/lib/auth/session-cookie";
 import type { PlatformSession } from "@/lib/auth/platform-token";
 import { addDays, billingState, extendPaidUntil, shouldPause, TRIAL_DAYS, type Plan } from "@/lib/billing";
 import { dubaiToday } from "@/lib/dates";
+import { addProjectTypes } from "@/lib/industry-apply";
 import { createInvite, emailInvite } from "@/lib/invites";
 import { aeVat } from "@/lib/tax/ae-vat";
 import { UserError } from "@/lib/user-error";
@@ -73,18 +74,6 @@ export async function platformHealth() {
   return r.rows[0];
 }
 
-/** The kinds of project work a new organisation starts with (as Zeronix did; their admin edits them in Admin). */
-const DEFAULT_PROJECT_TYPES = [
-  ["cctv", "CCTV"],
-  ["networking", "Networking & cabling"],
-  ["server_room", "Server room"],
-  ["access_control", "Access control"],
-  ["av", "AV & meeting rooms"],
-  ["it_fitout", "Office IT setup"],
-  ["software", "Software & websites"],
-  ["other", "Other"],
-] as const;
-
 export interface NewTenant {
   name: string;
   legalName?: string;
@@ -119,7 +108,7 @@ export async function createTenant(admin: PlatformSession, input: NewTenant): Pr
       baseCurrency: "AED",
       taxRegime: "AE_VAT",
       emirate: input.emirate || "dubai",
-      enabledApps: TENANT_CORE_APPS,
+      enabledApps: PLAN_APPS,
       userLimit: limit,
       // a free trial from today (lib/billing.ts); the console can change it
       plan: "trial",
@@ -131,7 +120,7 @@ export async function createTenant(admin: PlatformSession, input: NewTenant): Pr
   await runAsOrg(org.id, async () => {
     await db.insert(tenantSchema.brandProfile).values({ company: name, tagline: "", address: "", website: "", mainPhone: "", disclaimer: "" });
     if (trn) await db.insert(tenantSchema.settings).values({ key: "quote_trn", value: trn });
-    await db.insert(tenantSchema.projectTypes).values(DEFAULT_PROJECT_TYPES.map(([key, label], i) => ({ key, label, position: i + 1 })));
+    await db.transaction((tx) => addProjectTypes(tx, org.id, "general"));
   });
   const invite = await createInvite(org.id, { email: input.adminEmail, name: input.adminName, role: "admin", createdBy: null });
   const emailed = await emailInvite({ to: input.adminEmail.trim().toLowerCase(), name: input.adminName, orgName: name, url: invite.url, expiresAt: invite.expiresAt });
@@ -218,8 +207,7 @@ export async function recordPayment(admin: PlatformSession, id: number, months: 
 }
 
 export async function setTenantPlan(admin: PlatformSession, id: number, plan: { apps: string[] | null; userLimit: number | null }) {
-  // core apps only (lib/apps.ts TENANT_CORE_APPS): Zeronix's own apps cannot be switched on for an organisation
-  const apps = plan.apps === null ? null : [...new Set(plan.apps)].filter((a): a is AppKey => isAppKey(a) && TENANT_CORE_APPS.includes(a));
+  const apps = plan.apps === null ? null : [...new Set(plan.apps)].filter((a): a is AppKey => isAppKey(a) && PLAN_APPS.includes(a));
   const limit = plan.userLimit == null ? null : Math.floor(plan.userLimit);
   if (limit != null && (limit < 1 || limit > 10_000)) throw new UserError("The user limit must be between 1 and 10,000, or empty for no limit.");
   const [o] = await platformDb.update(schema.organizations).set({ enabledApps: apps, userLimit: limit, updatedAt: new Date() }).where(eq(schema.organizations.id, id)).returning({ name: schema.organizations.name });

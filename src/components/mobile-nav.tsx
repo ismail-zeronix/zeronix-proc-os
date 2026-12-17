@@ -7,8 +7,6 @@ import { usePathname } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
 import { useChannels } from "@/components/chat/chat-data";
 import { useChatStore } from "@/components/chat/chat-store";
-import { webBadge } from "@/components/chat/web-chat";
-import { useWebChats } from "@/components/chat/web-data";
 import { MobileMenu } from "@/components/mobile-menu";
 import { useBell } from "@/components/notifications/data";
 import type { AppKey, Role } from "@/lib/apps";
@@ -212,10 +210,9 @@ function Count({ n, urgent }: { n: number; urgent?: boolean }) {
   );
 }
 
-/** Unread team chats plus website visitors waiting, counted the same way as the chat button on desktop. */
+/** Unread team chats, counted the same way as the chat button on desktop. */
 function ChatBadge() {
   const channels = useChannels();
-  const web = useWebChats();
-  const unread = (channels.data ?? []).reduce((n, c) => n + (c.muted ? 0 : c.unread), 0) + webBadge(web.data?.chats ?? []);
+  const unread = (channels.data ?? []).reduce((n, c) => n + (c.muted ? 0 : c.unread), 0);
   return <Count n={unread} urgent />;
 }

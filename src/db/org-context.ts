@@ -5,9 +5,8 @@ import { SESSION_COOKIE, verifySession } from "@/lib/auth/token";
  * Which organisation (tenant) the current work is for. In order:
  *  1. runAsOrg(id, fn): workers, jobs, scripts, sign-in and the platform console say it explicitly;
  *  2. the signed-in user's session cookie (its `org` claim, signed by us);
- *  3. the fallback organisation: FALLBACK_ORG_ID, or 1 (Zeronix) when MULTI_TENANT is not "true". It serves the
- *     public website and chat-widget endpoints and local scripts of a single-company install. A SaaS install
- *     (MULTI_TENANT=true) has none, so a request with no session sees nothing (fail closed).
+ *  3. FALLBACK_ORG_ID, for scripts and tests only. Never set on a server: a request with no session sees nothing
+ *     (fail closed).
  */
 const als = new AsyncLocalStorage<{ orgId: number }>();
 
@@ -24,8 +23,7 @@ export function explicitOrgId(): number | null {
 
 export function fallbackOrgId(): number | null {
   const v = Number(process.env.FALLBACK_ORG_ID);
-  if (Number.isInteger(v) && v > 0) return v;
-  return process.env.MULTI_TENANT === "true" ? null : 1;
+  return Number.isInteger(v) && v > 0 ? v : null;
 }
 
 interface SessionScope {

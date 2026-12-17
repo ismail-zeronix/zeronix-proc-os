@@ -16,8 +16,7 @@ import { dubaiToday } from "@/lib/dates";
 import { TERMS_OPTIONS } from "@/lib/invoicing";
 import { marginOf, money, sellPrice, totals } from "@/lib/quotation";
 import { salesBaseOf } from "@/lib/sales-base";
-import { customerChoices, offerLine, saveQuote } from "../quote-actions";
-import { FindPrice } from "./new/find-price";
+import { customerChoices, saveQuote } from "../quote-actions";
 import { ItemChip, ItemPickButton, type PickedItem } from "@/components/item-picker";
 import { errorText } from "@/lib/user-error";
 
@@ -59,7 +58,6 @@ export function QuoteForm({
   initialChoices,
   people,
   defaultMargin,
-  canFindPrice,
   canAddCustomer = false,
   backHref,
   subtitle,
@@ -71,7 +69,6 @@ export function QuoteForm({
   initialChoices: Choices | null;
   people: { id: number; name: string }[];
   defaultMargin: number;
-  canFindPrice: boolean;
   /** Accounts adds new customers right here; others add them in CRM. */
   canAddCustomer?: boolean;
 }) {
@@ -393,19 +390,6 @@ export function QuoteForm({
                 <ItemPickButton onPick={addItemLine} label="Add a line from the item list" />
                 <span className="hidden sm:inline">From items</span>
               </span>
-              {canFindPrice && lines.length > 0 && (
-                <FindPrice
-                  defaultMargin={defaultMargin}
-                  initialQuery=""
-                  onAdd={async (offerId, qty, marginPct) => {
-                    const l = await offerLine(offerId, qty, marginPct);
-                    setLines((ls) => [
-                      ...ls.filter((x) => x.description.trim() || x.price.trim()),
-                      { key: nextKey++, description: l.description, qty: String(l.qty), cost: String(l.costAed), margin: show(marginOf(l.costAed, l.unitPriceAed)), price: String(l.unitPriceAed), supplierName: l.supplierName, itemId: null, itemSku: null },
-                    ]);
-                  }}
-                />
-              )}
             </div>
             <div className={`hidden ${cols} gap-x-2 border-b bg-muted/30 px-3 py-1.5 text-xs font-medium text-muted-foreground sm:grid`}>
               <span>#</span>
@@ -453,18 +437,8 @@ export function QuoteForm({
               </button>
             ) : (
               <div className="grid flex-1 content-center justify-items-center gap-3 px-3 py-12 text-center">
-                <p className="text-sm text-muted-foreground">No items yet. {canFindPrice ? "Pick a supplier price, or type a line." : "Type the first line."}</p>
+                <p className="text-sm text-muted-foreground">No items yet. Pick one from the list, or type the first line.</p>
                 <div className="flex gap-2">
-                  {canFindPrice && (
-                    <FindPrice
-                      defaultMargin={defaultMargin}
-                      initialQuery=""
-                      onAdd={async (offerId, qty, marginPct) => {
-                        const l = await offerLine(offerId, qty, marginPct);
-                        setLines((ls) => [...ls, { key: nextKey++, description: l.description, qty: String(l.qty), cost: String(l.costAed), margin: show(marginOf(l.costAed, l.unitPriceAed)), price: String(l.unitPriceAed), supplierName: l.supplierName, itemId: null, itemSku: null }]);
-                      }}
-                    />
-                  )}
                   <Button variant="outline" size="sm" onClick={addBlank}>
                     <Plus /> Add line
                   </Button>

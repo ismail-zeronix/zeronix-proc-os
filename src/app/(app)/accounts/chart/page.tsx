@@ -10,7 +10,7 @@ import { chartOfAccounts } from "@/lib/ledger/data";
 import { amount } from "@/lib/ledger/journal";
 import { currentOrgId } from "@/lib/org";
 
-export const metadata = { title: "Chart of accounts · Zeronix Accounts" };
+export const metadata = { title: "Chart of accounts" };
 
 /**
  * Every account in code order, as a tree: groups add up the accounts under them. Balances are shown on each account's

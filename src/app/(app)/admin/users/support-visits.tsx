@@ -2,7 +2,7 @@ import { desc } from "drizzle-orm";
 import { db, schema } from "@/db";
 
 /**
- * What the platform team (Zeronix support) did in this company: every support visit, read only or with changes, and
+ * What the platform team (support) did in this company: every support visit, read only or with changes, and
  * why. Row-level security shows this company's rows only; nobody in the company can change or remove them.
  */
 export async function SupportVisits() {

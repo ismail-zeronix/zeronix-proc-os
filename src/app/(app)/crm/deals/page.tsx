@@ -1,7 +1,7 @@
 import { requireApp } from "@/lib/auth/session";
 import { PipelineView } from "./pipeline-view";
 
-export const metadata = { title: "Deals · Zeronix CRM" };
+export const metadata = { title: "Deals" };
 
 /** Qualified leads up to Won / Lost. */
 export default async function DealsPage({ searchParams }: PageProps<"/crm/deals">) {

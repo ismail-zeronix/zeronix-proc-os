@@ -6,7 +6,5 @@ export type SalesBase = "/sales" | "/accounts";
 
 export const salesBaseOf = (pathname: string): SalesBase => (pathname.startsWith("/accounts") ? "/accounts" : "/sales");
 
-export const appTitle = (base: SalesBase) => (base === "/accounts" ? "Zeronix Accounts" : "Zeronix Sales");
-
 /** One value from a page's search params. */
 export const param = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);

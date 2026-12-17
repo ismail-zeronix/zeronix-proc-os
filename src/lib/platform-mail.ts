@@ -1,9 +1,9 @@
 import "server-only";
-import nodemailer from "nodemailer";
+import nodemailer, { type SendMailOptions } from "nodemailer";
 import { PRODUCT } from "@/lib/product";
 
 /**
- * The SaaS install's own mailbox (no-reply@zeronixos.online): invitations, "forgot password" links, trial requests and
+ * The platform's own mailbox (no-reply@zeronixos.online): invitations, "forgot password" links, trial requests and
  * payment reminders. Set on the server in .env.saas:
  *   PLATFORM_SMTP_HOST, PLATFORM_SMTP_PORT (465 = TLS from the start, else STARTTLS when offered),
  *   PLATFORM_SMTP_USER, PLATFORM_SMTP_PASS (both empty = no sign-in, e.g. a local test mail catcher),
@@ -60,11 +60,14 @@ export function renderPlatformMail(m: PlatformMail): { text: string; html: strin
   return { text, html };
 }
 
+type Address = string | { name: string; address: string };
+
 /**
- * Sends one platform email. Returns false when the mailbox is not set up or the send failed (logged, never thrown): the
- * caller always has a fallback, such as showing the link to copy.
+ * Sends one email from the platform's mailbox. `fromName` puts a company's name on it (the address stays the platform's),
+ * `replyTo` is who an answer goes to. Returns false when the mailbox is not set up or the send failed (logged, never
+ * thrown): the caller always has a fallback, such as showing the link to copy.
  */
-export async function sendPlatformMail(m: PlatformMail): Promise<boolean> {
+export async function sendMail(m: { to: Address | Address[]; cc?: Address[]; subject: string; html: string; text?: string; fromName?: string; replyTo?: Address; attachments?: SendMailOptions["attachments"] }): Promise<boolean> {
   const c = config();
   if (!c) return false;
   const transport = nodemailer.createTransport({
@@ -76,13 +79,19 @@ export async function sendPlatformMail(m: PlatformMail): Promise<boolean> {
     socketTimeout: 30_000,
   });
   try {
-    const { text, html } = renderPlatformMail(m);
-    await transport.sendMail({ from: c.from, to: m.to, subject: m.subject, text, html });
+    const { fromName, ...mail } = m;
+    const address = /<([^>]+)>/.exec(c.from)?.[1] ?? c.from;
+    await transport.sendMail({ ...mail, from: fromName ? { name: fromName, address } : c.from });
     return true;
   } catch (e) {
-    console.error(`[platform-mail] to ${m.to} failed:`, (e as Error).message);
+    console.error("[platform-mail] send failed:", (e as Error).message);
     return false;
   } finally {
     transport.close();
   }
+}
+
+/** Sends one of the platform's own emails (invitation, password link, trial, reminder) in the product's look. */
+export async function sendPlatformMail(m: PlatformMail): Promise<boolean> {
+  return sendMail({ to: m.to, subject: m.subject, ...renderPlatformMail(m) });
 }

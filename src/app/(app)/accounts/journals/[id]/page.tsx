@@ -14,7 +14,7 @@ import { longDay } from "@/lib/quotation";
 export async function generateMetadata({ params }: PageProps<"/accounts/journals/[id]">) {
   await requireFinance();
   const j = await getJournal(await currentOrgId(), Number((await params).id)).catch(() => null);
-  return { title: `${j?.number ?? "Journal"} · Zeronix Accounts` };
+  return { title: `${j?.number ?? "Journal"}` };
 }
 
 /** One journal entry: its lines, where it came from, and what reversed it. Anyone in Accounts can read it (reports open it); only accountants reverse. */

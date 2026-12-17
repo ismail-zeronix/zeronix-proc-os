@@ -4,7 +4,7 @@ import type { AppDef } from "@/lib/apps";
 
 /**
  * An app's icon on its tile, everywhere an app is shown (home, Apps switcher, phone menu, sidebar header). The look comes
- * from CSS (.app-icon in globals.css and theme-saas.css): Zeronix draws a solid tile with a white glyph, the SaaS look a
+ * from CSS (.app-icon in globals.css and theme-saas.css): a
  * light tint with the glyph in the app's own colour. `off` = an app that is not live yet (greyed).
  */
 export function AppIcon({

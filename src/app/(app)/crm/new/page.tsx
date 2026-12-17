@@ -6,7 +6,7 @@ import { projectTypes } from "@/lib/projects-data";
 import { salesUsers } from "@/lib/sales-data";
 import { DealForm } from "./deal-form";
 
-export const metadata = { title: "New deal · Zeronix CRM" };
+export const metadata = { title: "New deal" };
 
 export default async function NewDealPage({ searchParams }: PageProps<"/crm/new">) {
   const access = await requireApp("crm");

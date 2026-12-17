@@ -8,7 +8,7 @@ volumes, secrets and backups.
 |---|---|---|
 | Branch | `main` | `saas` |
 | Folder | `/srv/docker/zeronix-proc-os` | `/srv/docker/zeronix-saas` |
-| Compose | `docker-compose.prod.yml`, `.env` | `docker-compose.saas.yml`, `.env.saas` |
+| Compose | its own files, on its own branch | `docker-compose.saas.yml`, `.env.saas` |
 | Containers | `zeronix-app`, `zeronix-worker`, `zeronix-postgres`, ... | `zxsaas-app`, `zxsaas-worker`, `zxsaas-postgres` |
 | Image | `zeronix-app` | `zeronix-saas` |
 | Address | zeronixos.online | demo.zeronixos.online |
@@ -21,8 +21,9 @@ volumes, secrets and backups.
 - **Three database roles.** `zx_owner` runs the migrations. `zx_app` is the app. `zx_platform` is the platform
   console, with BYPASSRLS, so it sees every organisation. `zxsaas-migrate` creates and updates the two roles on every
   deploy (`scripts/saas-roles.js`).
-- **`MULTI_TENANT=true`.** There is no fallback organisation and no `/setup` page. A request without a session sees
-  nothing.
+- **No session, no data.** A request without a signed-in user belongs to no organisation and sees nothing.
+- **Database guard.** The database carries a mark (`src/db/guard.ts`). Migrations, the role script, the platform-admin
+  script, the app and the worker stop when it is missing, so a wrong address cannot change another system's data.
 - **Platform console** at `/platform`. Platform admins are not users of any organisation. They sign in with a password
   and a 6-digit authenticator code. They can:
   - create organisations, with an invitation link for the first admin;
@@ -30,7 +31,7 @@ volumes, secrets and backups.
   - set each organisation's apps and user limit;
   - open an organisation read-only through the support view. Changes need a typed reason. Every visit is recorded and
     shown to that organisation's admin.
-- **Apps for organisations (v1):** CRM, Sales, Accounts, Projects, Tasks, Files and Chat.
+- **Apps for organisations:** CRM, Sales, Accounts, Inventory, Projects, Tasks, Files and Chat.
 
 ## First setup (once)
 
@@ -130,6 +131,16 @@ sudo bash production/saas-deploy.sh
 If it goes wrong: `sudo bash production/saas-rollback.sh`, which puts back `zeronix-saas:previous`. Migrations are not
 undone: they only ever add.
 
+## Replacing the first demo database (once)
+
+The demo started with a copy of Zeronix's old table structure. The new structure starts from an empty database, so the first
+deploy of it refuses the old one ("not a ZeronixOS database"). Only while no real company uses the demo:
+
+1. Back up: `sudo bash production/saas-backup.sh`.
+2. Set a new name in `.env.saas`: `POSTGRES_DB=zeronix_saas2`, and create that empty database in `zxsaas-postgres`. The old
+   database stays untouched next to it, so going back is one line.
+3. Deploy, then make the platform admin again (First setup, step 5).
+
 ## Platform admins
 
 | Task | Command |
@@ -137,31 +148,6 @@ undone: they only ever add.
 | Add | `docker exec -it zxsaas-app node scripts/platform-admin.js add --email x --name "Y"` |
 | New password and authenticator secret | `... platform-admin.js reset --email x` |
 | Remove access | `... platform-admin.js off --email x` |
-
-## Bringing dev into saas
-
-Work happens in its own folder, a git worktree of this branch (`E:\ZERONIX PORTAL\zeronix-saas`), so the `dev` folder
-is never switched. Each time `dev` is merged in:
-
-1. **Migrations.** `saas` has its own migrations between dev's, so dev's new ones get the next free numbers here:
-   - rename the `.sql` file and its `meta/NNNN_snapshot.json`;
-   - point the first one's `prevId` at the last snapshot here;
-   - append them to `meta/_journal.json`, keeping each one's `when` (the demo database runs a migration only if its
-     `when` is later than the last one applied).
-   - The 2026-11-26 merge, for example, put dev's 0064-0071 at 0066-0073, after 0064_tenancy and 0065_platform.
-2. **New tables.** A new table from dev must have `orgId()` and `orgPolicy()`; `tests/org-scope.test.ts` fails
-   otherwise.
-   - dev makes them with `DEFAULT 1`: add a catch-up migration that sets the default to the session organisation and
-     forces the policy (as `0074_tenancy_catchup` does).
-   - An `onConflict` target on a per-organisation unique key must include `organizationId`.
-3. **Zeronix's own features.** `src/lib/edition.ts` keeps them off here:
-   - the proxy answers 404 for their addresses;
-   - menu items are marked `zeronixOnly`;
-   - their server actions start with `assertZeronixFeatures()`.
-   - A new Zeronix-only page, menu item or action from dev needs the same.
-   - Organisations only ever get `TENANT_CORE_APPS`.
-4. Test against a throwaway Postgres (never the shared dev one): `npx vitest run` with `DATABASE_URL` pointing at it.
-   Then simulate the demo's upgrade: migrate a database with the old `saas` migrations, then with the new ones.
 
 ## Before taking money from customers
 

@@ -14,7 +14,7 @@ import { teamMonth, todayLine, workHours } from "@/lib/attendance-data";
 import { requireApp } from "@/lib/auth/session";
 import { dubaiToday } from "@/lib/dates";
 
-export const metadata = { title: "Admin · Zeronix" };
+export const metadata = { title: "Admin" };
 
 /** Admin overview: who is in today, with late and early-leave reasons, and the team's month as a heatmap. */
 export default async function AdminOverviewPage({ searchParams }: PageProps<"/admin">) {

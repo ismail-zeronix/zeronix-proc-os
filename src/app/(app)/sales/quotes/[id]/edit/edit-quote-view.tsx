@@ -42,7 +42,6 @@ export async function EditQuoteView({ access, base, id }: { access: Access; base
         initialChoices={choices}
         people={people.some((p) => p.id === owner) ? people : [...people, { id: owner, name: q.createdByName || "Current salesperson" }]}
         defaultMargin={defaults.marginPct}
-        canFindPrice={access.apps.includes("procurement")}
         canAddCustomer={access.finance}
       />
   );

@@ -26,11 +26,11 @@ export function TempBadge({ checks }: { checks: Checks }) {
   );
 }
 
-/** "Website" on leads that came in through the chat on www.zeronix.ae (Save to leads). */
+/** "Website" on leads that came from the company's own website. */
 export function SourceBadge({ source }: { source: string }) {
   if (source !== "Website") return null;
   return (
-    <Badge variant="secondary" className="bg-teal-500/15 text-teal-700 dark:text-teal-400" title="Came in through the website chat">
+    <Badge variant="secondary" className="bg-info-subtle text-info-fg" title="Came in through your website">
       <Globe /> Website
     </Badge>
   );

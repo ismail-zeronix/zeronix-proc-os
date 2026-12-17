@@ -100,7 +100,7 @@ export function DocumentBrandCard({
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="grid gap-1.5">
           <Label htmlFor="db-email">Email on documents</Label>
-          <Input id="db-email" value={f.docEmail} onChange={set("docEmail")} placeholder="sales@zeronix.ae / info@zeronix.ae" />
+          <Input id="db-email" value={f.docEmail} onChange={set("docEmail")} placeholder="sales@yourcompany.com" />
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor="db-phones">Phone numbers</Label>

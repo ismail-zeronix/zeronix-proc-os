@@ -12,7 +12,6 @@ export interface DealItemRow {
   description: string;
   qty: number;
   supplierName: string;
-  productId: number | null;
   costAed: number | null;
   marginPct: number | null;
   unitPriceAed: number;
@@ -30,7 +29,6 @@ export async function dealItemsOf(dealId: number): Promise<DealItemRow[]> {
       description: schema.dealItems.description,
       qty: schema.dealItems.qty,
       supplierName: schema.dealItems.supplierName,
-      productId: schema.dealItems.productId,
       costAed: schema.dealItems.costAed,
       marginPct: schema.dealItems.marginPct,
       unitPriceAed: schema.dealItems.unitPriceAed,

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, CircleCheck, Ellipsis, FilePlus2, FolderPlus, Pencil, Percent, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, CircleCheck, Ellipsis, FilePlus2, FolderPlus, Pencil, Percent, Plus, RefreshCw, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -16,10 +16,8 @@ import type { BoqLineRow } from "@/lib/projects-data";
 import { lineTotal, round2 } from "@/lib/quotation";
 import type { QuoteSummary } from "@/lib/quotes-data";
 import { createQuote, reviseQuote } from "../../../sales/quote-actions";
-import { FindPrice } from "../../../sales/quotes/new/find-price";
 import {
   addBoqLine,
-  addBoqLineFromOffer,
   addBoqSection,
   applySectionMargin,
   type BoqLineInput,
@@ -391,7 +389,6 @@ function SectionHeader({
   first,
   last,
   known,
-  canFindPrice,
   defaultMargin,
 }: {
   projectId: number;
@@ -400,7 +397,6 @@ function SectionHeader({
   first: boolean;
   last: boolean;
   known: boolean;
-  canFindPrice: boolean;
   defaultMargin: number;
 }) {
   const [mode, setMode] = useState<"" | "rename" | "margin">("");
@@ -463,15 +459,6 @@ function SectionHeader({
         {m.marginPct != null && <span title="Profit as a share of our cost (margin on cost, like each line), for lines with a cost">margin {m.marginPct}%</span>}
       </span>
       <span className="flex items-center">
-        {canFindPrice && (
-          <FindPrice
-            defaultMargin={defaultMargin}
-            initialQuery=""
-            title={`Find a supplier price for ${title}`}
-            onAdd={async (offerId, qty, marginPct) => addBoqLineFromOffer(projectId, section, offerId, qty, marginPct)}
-            trigger={<Button variant="ghost" size="icon-sm" aria-label={`Find a supplier price for ${title}`} title="Find a supplier price" />}
-          />
-        )}
         <DropdownMenu>
           <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`More for ${title}`} title="Section" pending={pending} />}>
             <Ellipsis />
@@ -548,7 +535,6 @@ export function BoqEditor({
   lines,
   quotes,
   defaults,
-  canFindPrice,
   canOpenQuotes,
 }: {
   projectId: number;
@@ -557,7 +543,6 @@ export function BoqEditor({
   lines: BoqLineRow[];
   quotes: QuoteSummary[];
   defaults: { marginPct: number; vatPct: number };
-  canFindPrice: boolean;
   /** The quote pages live in Sales. */
   canOpenQuotes: boolean;
 }) {
@@ -583,12 +568,6 @@ export function BoqEditor({
         <AddSection projectId={projectId} />
         <p className="min-w-0 flex-1 text-xs text-muted-foreground">
           Group the work in sections. Prices are in AED before VAT; typed boxes save when you leave them.
-          {canFindPrice && (
-            <>
-              {" "}
-              <Search className="inline size-3" /> on a section finds a supplier price.
-            </>
-          )}
         </p>
         {accepted ? (
           <span className="flex items-center gap-1.5 text-xs text-muted-foreground" title="The customer accepted this quote. Changes here no longer reach the customer.">
@@ -652,7 +631,6 @@ export function BoqEditor({
                 first={realIndex <= 0}
                 last={realIndex === sections.length - 1}
                 known={known.has(g.section) && g.section !== NO_SECTION}
-                canFindPrice={canFindPrice}
                 defaultMargin={defaults.marginPct}
               />
               <div className="px-2">

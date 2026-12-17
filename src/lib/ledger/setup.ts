@@ -73,7 +73,7 @@ export async function ensureLedger(tx: Tx, orgId: number): Promise<void> {
     );
   }
 
-  // where money is kept: cash in hand and the company's bank (from Accounts › Settings › Terms and bank details for Zeronix)
+  // where money is kept: cash in hand and the company's bank
   const [anyBank] = await tx.select({ id: schema.bankAccounts.id }).from(schema.bankAccounts).where(eq(schema.bankAccounts.organizationId, orgId)).limit(1);
   if (!anyBank) {
     const bank = orgId === 1 ? await bankSettings(tx) : { bank_name: "", bank_account_number: "", bank_iban: "" };

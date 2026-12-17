@@ -24,7 +24,7 @@ export function AppSidebar({
   app,
   badges = {},
   perms,
-  orgName = "Zeronix",
+  orgName = "",
   activeHref,
 }: {
   app: AppKey;

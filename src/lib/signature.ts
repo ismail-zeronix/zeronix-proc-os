@@ -81,7 +81,7 @@ export const DEFAULT_STYLE: BrandStyle = {
 export const STYLE_KEYS = Object.keys(DEFAULT_STYLE) as (keyof BrandStyle)[];
 
 export const DEFAULT_BRAND: Brand = {
-  company: "Zeronix",
+  company: "",
   tagline: "",
   address: "",
   website: "",
@@ -91,25 +91,6 @@ export const DEFAULT_BRAND: Brand = {
   disclaimer: "",
   hasLogo: false,
   ...DEFAULT_STYLE,
-};
-
-/** The Zeronix company signature, so an admin can load it with one click and adjust. */
-export const ZERONIX_SAMPLE: Partial<Brand> = {
-  template: "corporate",
-  company: "ZERONIX TECHNOLOGY LLC",
-  tagline: "Your Trusted Partner in IT Products & Technology Solutions",
-  services:
-    "IT Hardware | Networking | Servers & Storage | Cybersecurity | ELV & Security Systems | AV Solutions | Software Development | IT Infrastructure",
-  partners: "Authorized Business Partners: Dell • HP • Lenovo & Other Leading Technology Brands",
-  contactHeading: "Contact Us",
-  address: "Office 19, Khurram Building, Al Fahidi, Bur Dubai, UAE",
-  mainPhone: "+971 50 981 1669 | +971 55 824 6066",
-  emails: "sales@zeronix.ae | info@zeronix.ae",
-  website: "www.zeronix.ae",
-  slogan: "Empowering Businesses Through Smarter Technology.",
-  disclaimer:
-    "Confidentiality Notice: This email and any attachments are intended solely for the designated recipient(s) and may contain confidential information. If you have received this email in error, please notify the sender and delete it. Unauthorized use, disclosure, or distribution is prohibited.",
-  greenNote: "🌱 Think Green — Please consider the environment before printing this email.",
 };
 
 export const LAYOUT_LABELS: Record<Layout, string> = {

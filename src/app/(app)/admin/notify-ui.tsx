@@ -7,12 +7,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { RuleConfig, RuleDef } from "@/lib/notifications/rules";
 import { PRIORITY_DOT, PRIORITY_LABEL } from "@/lib/notifications/types";
-import { runNotifyCheck, saveNotifyRules, setDigestSender } from "./notify-actions";
+import { runNotifyCheck, saveNotifyRules, setDigestEmail } from "./notify-actions";
 import { errorText } from "@/lib/user-error";
 
 function NumberCell({ value, onChange, suffix, disabled }: { value: number; onChange: (v: number) => void; suffix: string; disabled?: boolean }) {
@@ -32,21 +30,22 @@ function NumberCell({ value, onChange, suffix, disabled }: { value: number; onCh
   );
 }
 
-/** Admin › Settings › Notifications: switch each alert rule on or off, set its limits, pick the digest mailbox. */
+/** Admin › Settings › Notifications: switch each alert rule on or off, set its limits, switch the morning email. */
 export function NotifySettings({
   rules,
   configs,
-  mailboxes,
-  digestFrom,
+  digestEmail,
+  mailReady,
 }: {
   rules: RuleDef[];
   configs: Record<string, RuleConfig>;
-  mailboxes: { id: number; address: string; owner: string; enabled: boolean }[];
-  digestFrom: string;
+  digestEmail: boolean;
+  /** The platform mailbox is set up, so emails really go out. */
+  mailReady: boolean;
 }) {
   const [f, setF] = useState(configs);
   const [pending, start] = useTransition();
-  const [from, setFrom] = useState(Number(digestFrom) || 0);
+  const [digest, setDigest] = useState(digestEmail);
   const set = (key: string, patch: Partial<RuleConfig>) => setF({ ...f, [key]: { ...f[key], ...patch } });
   const run = (fn: () => Promise<unknown>, ok: string | ((r: unknown) => string)) =>
     start(async () => {
@@ -108,25 +107,16 @@ export function NotifySettings({
                           <NumberCell value={c.limit} onChange={(v) => set(r.key, { limit: v })} suffix={unit(r)} disabled={off} />
                         ) : (
                           <span className="text-xs text-muted-foreground">
-                            {r.mode === "moment" ? "Time set on the deal" : r.mode === "daily" ? (r.key === "no_eod_report" ? "Checked each morning" : "Checked through the day") : "Date on the record"}
+                            {r.mode === "moment" ? "Time set on the deal" : "Date on the record"}
                           </span>
                         )}
                       </TableCell>
-                      {r.mode === "daily" ? (
-                        <>
-                          <TableCell className="text-xs text-muted-foreground">-</TableCell>
-                          <TableCell className="text-xs text-muted-foreground">-</TableCell>
-                        </>
-                      ) : (
-                        <>
                           <TableCell>
                             <NumberCell value={c.warn} onChange={(v) => set(r.key, { warn: v })} suffix={r.mode === "date" ? "days" : "hours"} disabled={off} />
                           </TableCell>
                           <TableCell>
                             <NumberCell value={c.escalate} onChange={(v) => set(r.key, { escalate: v })} suffix={r.mode === "moment" ? "work h" : unit(r)} disabled={off} />
                           </TableCell>
-                        </>
-                      )}
                       <TableCell className="text-xs text-muted-foreground">{r.to}</TableCell>
                     </TableRow>
                   );
@@ -160,25 +150,22 @@ export function NotifySettings({
           <CardTitle>Morning digest</CardTitle>
           <CardDescription>
             Each working morning everyone with open alerts gets one &quot;Your day&quot; email, and admins get a team summary of open critical and
-            high alerts per person. Pick the mailbox it is sent from; with none, only the admins&apos; bell gets the summary.
+            high alerts per person. Switched off, the alerts stay in the bell only.
           </CardDescription>
         </CardHeader>
-        <CardContent className="flex flex-wrap items-end gap-2">
-          <div className="grid gap-1.5">
-            <Label htmlFor="digest-from">Send from</Label>
-            <NativeSelect id="digest-from" className="w-72" value={from} onChange={(e) => setFrom(Number(e.target.value))}>
-              <NativeSelectOption value={0}>No emails</NativeSelectOption>
-              {mailboxes.map((m) => (
-                <NativeSelectOption key={m.id} value={m.id} disabled={!m.enabled}>
-                  {m.address} ({m.owner}){m.enabled ? "" : ", paused"}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-          </div>
-          <Button variant="outline" pending={pending} onClick={() => run(() => setDigestSender(from), "Digest mailbox saved")}>
-            Save
-          </Button>
-          {!mailboxes.length && <p className="w-full text-xs text-muted-foreground">No mailbox is connected yet: connect one under My account › Mailbox.</p>}
+        <CardContent className="grid gap-2">
+          <label className="flex items-center gap-2 text-sm">
+            <Checkbox
+              checked={digest}
+              disabled={pending}
+              onCheckedChange={(v) => {
+                setDigest(!!v);
+                run(() => setDigestEmail(!!v), v ? "Morning email switched on" : "Morning email switched off");
+              }}
+            />
+            Send the morning email
+          </label>
+          {!mailReady && <p className="text-xs text-muted-foreground">Emails are not being sent yet: the platform&apos;s mailbox is not set up.</p>}
         </CardContent>
       </Card>
     </div>

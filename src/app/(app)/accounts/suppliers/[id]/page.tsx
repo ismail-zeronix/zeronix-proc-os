@@ -6,7 +6,6 @@ import { ApplyAdvanceDialog, RefundAdvanceDialog, RefundList } from "@/component
 import { bankAccountOptions } from "@/lib/ledger/data";
 import { currentOrgId } from "@/lib/org";
 import { listRefunds } from "@/lib/refunds-data";
-import { AppLink } from "@/components/app-link";
 import { BackButton } from "@/components/back-button";
 import { InvoiceStateBadge } from "@/components/order-bits";
 import { SupplierBillingDialog } from "@/components/purchases-ui";
@@ -21,11 +20,11 @@ import { categoryLabel } from "@/lib/purchases";
 import { listBills, listSupplierPayments, openBills, supplierAdvances } from "@/lib/purchases-data";
 import { longDay, money, round2 } from "@/lib/quotation";
 
-export const metadata = { title: "Supplier · Zeronix Accounts" };
+export const metadata = { title: "Supplier" };
 
-/** One supplier from the money side: billing details, what we owe, their bills and our payments. Prices stay in Procurement. */
+/** One supplier from the money side: billing details, what we owe, their bills and our payments. */
 export default async function AccountsSupplierPage({ params, searchParams }: PageProps<"/accounts/suppliers/[id]">) {
-  const { apps } = await requireFinance();
+  await requireFinance();
   const id = Number((await params).id);
   if (!Number.isInteger(id) || id < 1) notFound();
   const [accounts, refunds] = await Promise.all([currentOrgId().then(bankAccountOptions), listRefunds({ supplierId: id })]);
@@ -47,14 +46,6 @@ export default async function AccountsSupplierPage({ params, searchParams }: Pag
           <h1 className="truncate text-base font-semibold">{s.name}</h1>
           <span className="truncate text-xs text-muted-foreground">
             {[s.trn ? `TRN ${s.trn}` : "No TRN saved", termsLabel(s.termsDays), s.iban && `IBAN ${s.iban}`].filter(Boolean).join(" · ")}
-            {apps.includes("procurement") && (
-              <>
-                {" · "}
-                <AppLink href={`/procurement/suppliers/${id}`} className="hover:underline">
-                  price lists
-                </AppLink>
-              </>
-            )}
           </span>
         </div>
         <SupplierBillingDialog supplier={{ id: s.id, name: s.name, trn: s.trn, email: s.email, address: s.address, termsDays: s.termsDays, bankName: s.bankName, iban: s.iban }} />

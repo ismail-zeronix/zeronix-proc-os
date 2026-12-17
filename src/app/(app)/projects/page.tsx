@@ -11,7 +11,7 @@ import { phaseLabel } from "@/lib/projects";
 import { projectsOverview } from "@/lib/projects-data";
 import { aedShort } from "@/lib/sales";
 
-export const metadata = { title: "Overview · Zeronix Projects" };
+export const metadata = { title: "Overview" };
 
 const monthLabel = (iso: string) => new Date(iso + "T00:00:00Z").toLocaleDateString("en-GB", { month: "short", year: "2-digit", timeZone: "UTC" });
 

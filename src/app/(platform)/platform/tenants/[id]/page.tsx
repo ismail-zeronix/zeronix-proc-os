@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { APPS, TENANT_CORE_APPS } from "@/lib/apps";
+import { APPS, PLAN_APPS } from "@/lib/apps";
 import { billingState } from "@/lib/billing";
 import { dubaiToday } from "@/lib/dates";
 import { requirePlatform } from "@/platform/session";
@@ -18,8 +18,7 @@ export default async function TenantPage({ params }: { params: Promise<{ id: str
   const t = await getTenant(id);
   if (!t) notFound();
   const { org } = t;
-  // only the core apps can be switched on: Zeronix's own apps are not offered to organisations (lib/edition.ts)
-  const apps = APPS.filter((a) => TENANT_CORE_APPS.includes(a.key)).map((a) => ({ key: a.key, label: a.label }));
+  const apps = APPS.filter((a) => (PLAN_APPS as string[]).includes(a.key)).map((a) => ({ key: a.key, label: a.label }));
   const billing = billingState(org, dubaiToday());
   return (
     <div className="grid gap-4">

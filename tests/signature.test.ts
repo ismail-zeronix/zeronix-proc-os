@@ -7,7 +7,6 @@ import {
   safeUrl,
   signatureHtml,
   signatureText,
-  ZERONIX_SAMPLE,
   type Brand,
   type Person,
 } from "@/lib/signature";
@@ -15,24 +14,24 @@ import {
 const brand: Brand = {
   ...DEFAULT_BRAND,
   template: "classic",
-  company: "Zeronix",
-  website: "www.zeronix.ae",
+  company: "Gulf Office",
+  website: "www.example.com",
   address: "Office 101\nDubai, UAE",
   mainPhone: "+971 4 111 1111",
   hasLogo: true,
   disclaimer: "Confidential.",
 };
-const person: Person = { name: "Ismail K", jobTitle: "Sales Manager", phone: "", mobile: "+971 50 123 4567", email: "ismail@zeronix.ae" };
+const person: Person = { name: "Salim H", jobTitle: "Sales Manager", phone: "", mobile: "+971 50 123 4567", email: "salim@example.com" };
 
 describe("signatureHtml", () => {
   it("includes the person, company details and the logo image", () => {
-    const html = signatureHtml(brand, person, "cid:zeronix-logo");
-    expect(html).toContain("Ismail K");
+    const html = signatureHtml(brand, person, "cid:company-logo");
+    expect(html).toContain("Salim H");
     expect(html).toContain("Sales Manager");
-    expect(html).toContain('src="cid:zeronix-logo"');
-    expect(html).toContain("mailto:ismail@zeronix.ae");
+    expect(html).toContain('src="cid:company-logo"');
+    expect(html).toContain("mailto:salim@example.com");
     expect(html).toContain("tel:+971501234567");
-    expect(html).toContain('href="https://www.zeronix.ae"');
+    expect(html).toContain('href="https://www.example.com"');
     expect(html).toContain("Office 101<br>Dubai, UAE");
     expect(html).toContain("Confidential.");
   });
@@ -40,7 +39,7 @@ describe("signatureHtml", () => {
   it("puts the logo where the layout says", () => {
     const at = (layout: Brand["layout"]) => {
       const html = signatureHtml({ ...brand, layout }, person, "cid:x");
-      return { logo: html.indexOf("<img"), name: html.indexOf("Ismail K") };
+      return { logo: html.indexOf("<img"), name: html.indexOf("Salim H") };
     };
     expect(at("left").logo).toBeLessThan(at("left").name);
     expect(at("top").logo).toBeLessThan(at("top").name);
@@ -51,7 +50,7 @@ describe("signatureHtml", () => {
   it("falls back to a text mark without a logo, and to the main phone without personal numbers", () => {
     const html = signatureHtml({ ...brand, hasLogo: false }, { ...person, mobile: "" }, "cid:x");
     expect(html).not.toContain("<img");
-    expect(html).toContain("ZERONIX");
+    expect(html).toContain("GULF OFFICE");
     expect(html).toContain("tel:+97141111111");
   });
 
@@ -71,27 +70,43 @@ describe("signatureHtml", () => {
   });
 });
 
+const SAMPLE: Partial<Brand> = {
+  template: "corporate",
+  company: "GULF OFFICE SUPPLIES LLC",
+  tagline: "Your Trusted Partner for the Office",
+  services: "Furniture | Stationery | Printing",
+  partners: "Authorized Business Partners: Acme • Globex",
+  contactHeading: "Contact Us",
+  address: "Office 12, Al Khuwair, Muscat, Oman",
+  mainPhone: "+968 2400 0000 | +968 9000 0000",
+  emails: "sales@example.com | info@example.com",
+  website: "www.example.com",
+  slogan: "Everything your office needs.",
+  disclaimer: "Confidentiality Notice: This email is intended solely for the designated recipient(s).",
+  greenNote: "🌱 Think Green — Please consider the environment before printing this email.",
+};
+
 describe("corporate template", () => {
-  const corp: Brand = { ...DEFAULT_BRAND, ...ZERONIX_SAMPLE, hasLogo: false };
+  const corp: Brand = { ...DEFAULT_BRAND, ...SAMPLE, hasLogo: false };
 
   it("follows the company structure: header, line, Contact Us, slogan, notice, green note", () => {
     const html = signatureHtml(corp, person, "");
     const order = [
-      "Ismail K",
-      "ZERONIX TECHNOLOGY LLC",
+      "Salim H",
+      "GULF OFFICE SUPPLIES LLC",
       "Your Trusted Partner",
-      "IT Hardware | Networking",
+      "Furniture | Stationery",
       "<b>Authorized Business Partners:</b>",
       "border-top:2px solid #2a78d6",
       "text-decoration:underline",
       "Contact Us",
-      "Office 19, Khurram Building",
-      "tel:+971509811669",
-      "tel:+971558246066",
-      "mailto:sales@zeronix.ae",
-      "mailto:info@zeronix.ae",
-      "https://www.zeronix.ae",
-      "Empowering Businesses",
+      "Office 12, Al Khuwair",
+      "tel:+96824000000",
+      "tel:+96890000000",
+      "mailto:sales@example.com",
+      "mailto:info@example.com",
+      "https://www.example.com",
+      "Everything your office",
       "<b>Confidentiality Notice:</b>",
       "Think Green",
     ].map((x) => html.indexOf(x));
@@ -108,15 +123,15 @@ describe("corporate template", () => {
   });
 
   it("can hide the sender block", () => {
-    expect(signatureHtml({ ...corp, showPerson: false }, person, "")).not.toContain("Ismail K");
+    expect(signatureHtml({ ...corp, showPerson: false }, person, "")).not.toContain("Salim H");
   });
 
   it("builds a matching plain-text version", () => {
     const t = signatureText(corp, person);
     expect(t).toContain("Contact Us");
-    expect(t).toContain("T: +971 50 981 1669 | +971 55 824 6066");
-    expect(t).toContain("E: sales@zeronix.ae | info@zeronix.ae");
-    expect(t).toContain("W: www.zeronix.ae");
+    expect(t).toContain("T: +968 2400 0000 | +968 9000 0000");
+    expect(t).toContain("E: sales@example.com | info@example.com");
+    expect(t).toContain("W: www.example.com");
   });
 
   it("cleans bad style values before they reach inline styles", () => {
@@ -135,8 +150,8 @@ describe("corporate template", () => {
 
 describe("helpers", () => {
   it("safeUrl adds https and rejects other schemes", () => {
-    expect(safeUrl("zeronix.ae")).toBe("https://zeronix.ae");
-    expect(safeUrl("http://zeronix.ae")).toBe("http://zeronix.ae");
+    expect(safeUrl("example.com")).toBe("https://example.com");
+    expect(safeUrl("http://example.com")).toBe("http://example.com");
     expect(safeUrl("javascript:alert(1)")).toBe("");
     expect(safeUrl("ftp://x")).toBe("");
     expect(safeUrl("  ")).toBe("");
@@ -150,9 +165,9 @@ describe("helpers", () => {
 
   it("builds a plain-text signature", () => {
     const t = signatureText(brand, person);
-    expect(t).toContain("Ismail K");
+    expect(t).toContain("Salim H");
     expect(t).toContain("M +971 50 123 4567");
-    expect(t).toContain("zeronix.ae");
+    expect(t).toContain("example.com");
   });
 });
 

@@ -13,7 +13,7 @@ import { methodLabel } from "@/lib/invoicing";
 import { readList } from "@/lib/list-params";
 import { longDay, money } from "@/lib/quotation";
 
-export const metadata = { title: "Payments received · Zeronix Accounts" };
+export const metadata = { title: "Payments received" };
 
 const PATH = "/accounts/payments";
 

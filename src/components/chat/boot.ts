@@ -2,20 +2,18 @@
 
 import type { ChannelSummary, ChatPrefsView } from "@/lib/chat/types";
 import type { Presence, Teammate } from "./chat-data";
-import type { WebList } from "./web-data";
 
 interface Boot {
   channels: ChannelSummary[];
   users: { users: Teammate[]; presence: Presence };
   me: ChatPrefsView;
-  web: WebList;
 }
 
 let boot: Promise<Boot> | null = null;
-const unused = new Set<keyof Boot>(["channels", "users", "me", "web"]);
+const unused = new Set<keyof Boot>(["channels", "users", "me"]);
 
 /**
- * The widget's first load of each part comes from one request (/api/chat/boot) instead of four. Every later load (a
+ * The widget's first load of each part comes from one request (/api/chat/boot) instead of three. Every later load (a
  * reconnect, a refetch) uses the part's own address, through `own`. If the shared request fails, `own` is used too.
  */
 export function firstFromBoot<K extends keyof Boot>(part: K, own: () => Promise<Boot[K]>): Promise<Boot[K]> {

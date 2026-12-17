@@ -11,8 +11,7 @@ import { allowedApps } from "@/lib/apps";
 import { dubaiToday } from "@/lib/dates";
 import { orderedBoq } from "@/lib/boq";
 import { PROJECT_VALID_DAYS } from "@/lib/proposal";
-import { getFx, toAed } from "@/lib/fx";
-import { addDays, costFields, isQuoteStatus, marginOf, money, quoteNumber, quoteStatusLabel, round2, sellPrice, totals, type QuoteStatus } from "@/lib/quotation";
+import { addDays, costFields, isQuoteStatus, marginOf, money, quoteNumber, quoteStatusLabel, round2, totals, type QuoteStatus } from "@/lib/quotation";
 import { quoteDecided } from "@/lib/notifications/events";
 import { acceptQuote, unwinDeal } from "@/lib/quote-accept";
 import { audit } from "@/lib/audit";
@@ -75,55 +74,6 @@ export async function addItem(dealId: number, input: ItemInput) {
     costAed: d.costAed ?? null,
     marginPct: marginOf(d.costAed, d.unitPriceAed),
     unitPriceAed: d.unitPriceAed,
-  });
-  refresh(dealId);
-}
-
-/**
- * Adds a line from a supplier's offer. The cost and supplier are read from the database here, not taken from the browser,
- * and the price is cost plus the default margin. Needs the Procurement app, because it shows what we pay.
- */
-export async function addItemFromOffer(dealId: number, offerId: number, qty = 1, marginPct?: number) {
-  await assertApp("sales");
-  await assertApp("procurement");
-  await assertDeal(dealId, true);
-  const q = parseInput(z.number().int().min(1).max(100000), qty);
-  await dealExists(dealId);
-  const [o] = await db
-    .select({
-      id: schema.offers.id,
-      productId: schema.offers.productId,
-      price: schema.offers.price,
-      currency: schema.offers.currency,
-      supplierName: schema.suppliers.name,
-      brand: schema.products.brand,
-      modelName: schema.products.modelName,
-      partNumber: schema.products.partNumber,
-      specSummary: schema.products.specSummary,
-    })
-    .from(schema.offers)
-    .innerJoin(schema.suppliers, eq(schema.suppliers.id, schema.offers.supplierId))
-    .innerJoin(schema.products, eq(schema.products.id, schema.offers.productId))
-    .where(eq(schema.offers.id, offerId));
-  if (!o) throw new UserError("That offer no longer exists.");
-  if (o.price == null) throw new UserError("This offer has no price (price on request). Add the line by hand with the price you are given.");
-  const cost = toAed(o.price, o.currency, await getFx());
-  if (cost == null) throw new UserError(`There is no AED rate for ${o.currency}. Add the line by hand with the cost in AED.`);
-  const defaults = await quoteDefaults();
-  const margin = marginPct == null ? defaults.marginPct : parseInput(z.number().min(0).max(300), marginPct);
-  const unit = sellPrice(cost, margin);
-  const label = [o.brand, o.modelName, o.partNumber].filter(Boolean).join(" ");
-  await db.insert(schema.dealItems).values({
-    dealId,
-    position: await nextPosition(dealId),
-    description: (o.specSummary ? `${label}, ${o.specSummary}` : label).slice(0, 400),
-    qty: q,
-    productId: o.productId,
-    offerId: o.id,
-    supplierName: o.supplierName,
-    costAed: cost,
-    marginPct: marginOf(cost, unit),
-    unitPriceAed: unit,
   });
   refresh(dealId);
 }
@@ -544,37 +494,6 @@ export async function saveQuote(quoteId: number | null, input: SaveQuoteInput) {
   revalidatePath("/sales", "layout");
   revalidatePath("/accounts", "layout");
   return { id: result.id, number: result.number };
-}
-
-/**
- * A supplier price from Procurement as a quote line (cost in AED at today's rate, price = cost + margin), for the quote
- * page to add to its lines. Nothing is saved until the quote is.
- */
-export async function offerLine(offerId: number, qty = 1, marginPct?: number) {
-  await assertAnyApp("sales", "accounts");
-  await assertApp("procurement");
-  const n = parseInput(z.number().int().min(1).max(100000), qty);
-  const [o] = await db
-    .select({
-      price: schema.offers.price,
-      currency: schema.offers.currency,
-      supplierName: schema.suppliers.name,
-      brand: schema.products.brand,
-      modelName: schema.products.modelName,
-      partNumber: schema.products.partNumber,
-      specSummary: schema.products.specSummary,
-    })
-    .from(schema.offers)
-    .innerJoin(schema.suppliers, eq(schema.suppliers.id, schema.offers.supplierId))
-    .innerJoin(schema.products, eq(schema.products.id, schema.offers.productId))
-    .where(eq(schema.offers.id, offerId));
-  if (!o) throw new UserError("That offer no longer exists.");
-  if (o.price == null) throw new UserError("This offer has no price (price on request). Type the line by hand with the price you are given.");
-  const cost = toAed(o.price, o.currency, await getFx());
-  if (cost == null) throw new UserError(`There is no AED rate for ${o.currency}. Type the line by hand with the cost in AED.`);
-  const margin = marginPct == null ? (await quoteDefaults()).marginPct : z.number().min(0).max(300).parse(marginPct);
-  const label = [o.brand, o.modelName, o.partNumber].filter(Boolean).join(" ");
-  return { description: (o.specSummary ? `${label}, ${o.specSummary}` : label).slice(0, 400), qty: n, costAed: cost, unitPriceAed: sellPrice(cost, margin), supplierName: o.supplierName };
 }
 
 /**

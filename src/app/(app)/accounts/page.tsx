@@ -9,7 +9,7 @@ import { currentOrgId } from "@/lib/org";
 import { periodRange } from "@/lib/reports";
 import { param } from "@/lib/sales-base";
 
-export const metadata = { title: "Accounts · Zeronix" };
+export const metadata = { title: "Accounts" };
 
 const PERIODS = [
   { key: "this-month", label: "This month" },

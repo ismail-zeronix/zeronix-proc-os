@@ -8,7 +8,7 @@ import { itemStockCard } from "@/lib/inventory/data";
 import { currentOrgId } from "@/lib/org";
 import { longDay, money } from "@/lib/quotation";
 
-export const metadata = { title: "Stock card · Zeronix Inventory" };
+export const metadata = { title: "Stock card" };
 
 const KIND: Record<string, string> = {
   opening: "Opening count",

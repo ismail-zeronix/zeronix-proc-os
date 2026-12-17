@@ -1,4 +1,5 @@
 import "server-only";
+import { supportEmail } from "@/lib/billing";
 import { createHash, randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
@@ -82,7 +83,7 @@ export async function lookupReset(token: string): Promise<ResetInfo | null> {
       : !x.user_active
         ? "This account is switched off. Ask your company's admin."
         : !x.org_active
-          ? "Your company's account is paused. Please contact Zeronix support."
+          ? `Your company's account is paused. Please write to ${supportEmail()}.`
           : null;
   return { id: x.id, orgId: x.organization_id, userId: x.user_id, email: x.email, problem };
 }

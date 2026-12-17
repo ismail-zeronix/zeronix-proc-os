@@ -3,11 +3,10 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import type { AppKey } from "@/lib/apps";
 import { loadAccess, requireAccess, type Access } from "@/lib/auth/session";
-import { zeronixFeatures } from "@/lib/edition";
 import { canSeeSection, sectionByKey, sectionsFor, settingsApps, type SettingsSection, type SettingsViewer } from "./registry";
 
 export function viewerOfAccess(a: Access): SettingsViewer {
-  return { apps: a.apps, admin: a.user.role === "admin", accountant: a.accountant, trader: a.trader, zeronix: zeronixFeatures() };
+  return { apps: a.apps, admin: a.user.role === "admin", accountant: a.accountant, trader: a.trader };
 }
 
 /** The signed-in person as a settings viewer, once per request. Null = not signed in. */

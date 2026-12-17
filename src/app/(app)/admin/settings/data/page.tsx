@@ -1,15 +1,12 @@
 import { Download } from "lucide-react";
-import { notFound } from "next/navigation";
 import { ExportButton } from "@/components/export-button";
 import { supportEmail } from "@/lib/billing";
-import { zeronixFeatures } from "@/lib/edition";
 import { requireSettings } from "@/lib/settings/access";
 
 export const metadata = { title: "Your data · Settings" };
 
 /** The SaaS install: an organisation's own copy of everything, and how to close the account. */
 export default async function DataSettingsPage() {
-  if (zeronixFeatures()) notFound();
   await requireSettings("data");
   return (
     <section className="grid max-w-2xl gap-3 rounded-xl border bg-card p-4 text-sm">

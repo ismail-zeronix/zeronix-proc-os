@@ -1,8 +1,5 @@
 import type { NextConfig } from "next";
 
-/** Procurement used to live at the site root; keep old bookmarks and shared links working. */
-const MOVED_TO_PROCUREMENT = ["compare", "import", "alerts", "price-lists", "suppliers", "products"];
-
 /**
  * October 2026: deals, companies and contacts moved from Sales to CRM; Sales keeps customers, quotes and orders.
  * Old links in chat messages, emails and bookmarks still land on the right page.
@@ -45,7 +42,7 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: ["192.168.*.*"],
   serverExternalPackages: ["pg", "bcryptjs"],
   // The login gate (proxy.ts) buffers request bodies, 10 MB by default and silently cut off beyond that.
-  // Email attachments (15 MB) and Excel price lists (15 MB) need more room.
+  // Uploaded files and Excel imports (15 MB) need more room.
   experimental: {
     proxyClientMaxBodySize: "20mb",
     // A page visited in the last 30 s opens from the browser's copy instead of asking the server again (back to a list
@@ -55,7 +52,7 @@ const nextConfig: NextConfig = {
   },
   /**
    * Security headers on every response. Other websites may not show the portal in a frame (clickjacking); the portal's
-   * own frames (mail preview, visitor pages) still work. HSTS is ignored by browsers on plain http, so local development
+   * own frames still work. HSTS is ignored by browsers on plain http, so local development
    * is unaffected. A full Content-Security-Policy comes later, report-only first.
    */
   async headers() {
@@ -75,10 +72,6 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
-      ...MOVED_TO_PROCUREMENT.flatMap((p) => [
-        { source: `/${p}`, destination: `/procurement/${p}`, permanent: false },
-        { source: `/${p}/:path*`, destination: `/procurement/${p}/:path*`, permanent: false },
-      ]),
       ...MOVED_FROM_SALES.map((r) => ({ ...r, permanent: false })),
       ...MOVED_IN_ACCOUNTS.map((r) => ({ ...r, permanent: false })),
       ...MOVED_SETTINGS.map((r) => ({ ...r, permanent: false })),

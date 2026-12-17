@@ -11,12 +11,12 @@ function testDatabaseUrl(): Record<string, string> {
   const url = process.env.DATABASE_URL;
   if (!url) return {};
   const admin = new URL(url);
-  admin.pathname = "/procurement_test";
+  admin.pathname = "/zeronix_saas_test";
   const app = new URL(admin.toString());
   app.username = "zx_app";
   app.password = "zx_app_test_only";
   // the platform console role (BYPASSRLS in production) is the owner here
-  return { DATABASE_URL: app.toString(), TEST_ADMIN_DATABASE_URL: admin.toString(), PLATFORM_DATABASE_URL: admin.toString() };
+  return { DATABASE_URL: app.toString(), TEST_ADMIN_DATABASE_URL: admin.toString(), PLATFORM_DATABASE_URL: admin.toString(), FALLBACK_ORG_ID: "1" };
 }
 
 export default defineConfig({

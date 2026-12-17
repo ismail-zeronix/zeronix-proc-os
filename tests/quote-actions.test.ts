@@ -31,8 +31,6 @@ describe.skipIf(!live)("quote actions (needs the dev database)", () => {
   let seller: number, salesOnly: number, boss: number;
   let userIds: number[] = [];
   let supplierId = 0;
-  let priceListId = 0;
-  let productId = 0;
   const tag = `ZZQUOTE${Date.now()}`;
 
   const sign = (id: number, name: string, role: "admin" | "sales") =>
@@ -50,13 +48,6 @@ describe.skipIf(!live)("quote actions (needs the dev database)", () => {
     const r = await S.createDeal({ companyName: `${tag} ${label} Trading LLC`, contactName: "Ahmed", requirement: "laptops" });
     return r.id;
   };
-  const offer = async (price: number | null, currency: string) =>
-    (
-      await db
-        .insert(schema.offers)
-        .values({ priceListId, supplierId, productId, category: "laptop", brand: "Dell", modelName: `${tag} Latitude`, price, currency })
-        .returning({ id: schema.offers.id })
-    )[0].id;
 
   beforeAll(async () => {
     ({ db, schema, pool } = await import("@/db"));
@@ -65,7 +56,7 @@ describe.skipIf(!live)("quote actions (needs the dev database)", () => {
     Q = await import("@/app/(app)/sales/quote-actions");
     const mk = async (name: string, role: "admin" | "sales", apps: string[] | null) =>
       (await db.insert(schema.users).values({ name: `${tag}-${name}`, email: `${tag}-${name}@example.test`, passwordHash: "x", role, apps }).returning({ id: schema.users.id }))[0].id;
-    seller = await mk("seller", "sales", ["crm", "sales", "procurement"]);
+    seller = await mk("seller", "sales", ["crm", "sales"]);
     salesOnly = await mk("salesonly", "sales", ["crm", "sales"]);
     boss = await mk("boss", "admin", null);
     userIds = [seller, salesOnly, boss];
@@ -73,8 +64,6 @@ describe.skipIf(!live)("quote actions (needs the dev database)", () => {
     const { dubaiToday } = await import("@/lib/dates");
     await db.insert(schema.attendancePunches).values(userIds.map((userId) => ({ userId, day: dubaiToday() })));
     supplierId = (await db.insert(schema.suppliers).values({ name: `${tag} Supplier` }).returning({ id: schema.suppliers.id }))[0].id;
-    priceListId = (await db.insert(schema.priceLists).values({ supplierId, rawText: "x", status: "saved" }).returning({ id: schema.priceLists.id }))[0].id;
-    productId = (await db.insert(schema.products).values({ category: "laptop", brand: "Dell", modelName: `${tag} Latitude`, matchKey: `${tag}-key`, specSummary: "i5 16GB 512GB" }).returning({ id: schema.products.id }))[0].id;
   });
 
   afterAll(async () => {
@@ -86,9 +75,6 @@ describe.skipIf(!live)("quote actions (needs the dev database)", () => {
       await db.delete(schema.companies).where(inArray(schema.companies.id, ids)); // deals, items, quotes go with it
     }
     await db.delete(schema.tasks).where(inArray(schema.tasks.createdBy, userIds));
-    await db.delete(schema.offers).where(eq(schema.offers.productId, productId));
-    await db.delete(schema.products).where(eq(schema.products.id, productId));
-    await db.delete(schema.priceLists).where(eq(schema.priceLists.id, priceListId));
     await db.delete(schema.suppliers).where(eq(schema.suppliers.id, supplierId));
     await db.delete(schema.attendancePunches).where(inArray(schema.attendancePunches.userId, userIds));
     await db.delete(schema.users).where(inArray(schema.users.id, userIds));
@@ -228,39 +214,5 @@ describe.skipIf(!live)("quote actions (needs the dev database)", () => {
     await expect(Q.setQuoteStatus(old.id, "sent")).rejects.toThrow(/already open/i);
     await Q.setQuoteStatus(fresh.id, "accepted");
     await expect(Q.setQuoteStatus(old.id, "accepted")).rejects.toThrow(/already accepted/i);
-  });
-
-  it("adds a line from a supplier offer using the cost on the server, plus the default margin", async () => {
-    const dealId = await newDeal("Offer");
-    const usd = await offer(1000, "USD");
-    await as(seller, "seller");
-    await Q.addItemFromOffer(dealId, usd, 3);
-    const [item] = await db.select().from(schema.dealItems).where(eq(schema.dealItems.dealId, dealId));
-    expect(item.qty).toBe(3);
-    expect(item.supplierName).toBe(`${tag} Supplier`);
-    expect(item.offerId).toBe(usd);
-    expect(item.costAed).toBeCloseTo(3672.5, 2);
-    expect(item.unitPriceAed).toBe(4040); // 3672.5 + 10%, whole dirham
-    expect(item.marginPct).toBeCloseTo(10, 0);
-    expect(item.description).toContain("Latitude");
-    expect(item.description).toContain("i5 16GB 512GB");
-  });
-
-  it("refuses offers with no price or no AED rate, and people without Procurement", async () => {
-    const dealId = await newDeal("OfferBad");
-    const none = await offer(null, "AED");
-    const eur = await offer(500, "EUR");
-    const ok = await offer(100, "AED");
-    await as(seller, "seller");
-    await expect(Q.addItemFromOffer(dealId, none)).rejects.toThrow(/no price/i);
-    await expect(Q.addItemFromOffer(dealId, eur)).rejects.toThrow(/rate for EUR/i);
-    await expect(Q.addItemFromOffer(dealId, 999999999)).rejects.toThrow(/no longer exists/i);
-    // they work on this deal too (a deal you are not on is hidden from you)
-    await db.insert(schema.dealAssignees).values({ dealId, userId: salesOnly, position: 1 });
-    await as(salesOnly, "salesonly");
-    await expect(Q.addItemFromOffer(dealId, ok)).rejects.toThrow(/do not have access/i);
-    // but they can still type a line and make a quote
-    await Q.addItem(dealId, { description: "By hand", qty: 1, unitPriceAed: 50 });
-    expect((await Q.createQuote(dealId)).number).toMatch(/^ZQ-/);
   });
 });

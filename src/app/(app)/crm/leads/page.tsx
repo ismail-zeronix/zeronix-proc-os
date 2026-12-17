@@ -1,7 +1,7 @@
 import { requireApp } from "@/lib/auth/session";
 import { PipelineView } from "../deals/pipeline-view";
 
-export const metadata = { title: "Leads · Zeronix CRM" };
+export const metadata = { title: "Leads" };
 
 /** New and contacted leads, not qualified yet. Qualify moves one to Deals. */
 export default async function LeadsPage({ searchParams }: PageProps<"/crm/leads">) {

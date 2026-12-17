@@ -42,7 +42,7 @@ describe("applying an industry to a company", async () => {
 
   afterAll(async () => {
     if (!orgIds.length) return;
-    await adminQuery("DELETE FROM item_categories WHERE organization_id = ANY($1)", [orgIds]);
+    for (const t of ["item_categories", "project_task_templates", "project_types"]) await adminQuery(`DELETE FROM ${t} WHERE organization_id = ANY($1)`, [orgIds]);
     await adminQuery("DELETE FROM organizations WHERE id = ANY($1)", [orgIds]);
   });
 

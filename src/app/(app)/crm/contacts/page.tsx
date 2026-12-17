@@ -9,16 +9,14 @@ import { viewerOf } from "@/lib/auth/visibility";
 import { listContacts } from "@/lib/sales-data";
 import { ContactBulkActions } from "../bulk-actions";
 
-export const metadata = { title: "Contacts · Zeronix CRM" };
+export const metadata = { title: "Contacts" };
 
 export default async function ContactsPage({ searchParams }: PageProps<"/crm/contacts">) {
   const access = await requireApp("crm");
-  const { apps } = access;
   const sp = await searchParams;
   const q = String((Array.isArray(sp.q) ? sp.q[0] : sp.q) ?? "").trim();
   const page = pageParam(sp.page);
   const { rows, total } = await listContacts(viewerOf(access), q, page, PAGE_SIZE);
-  const canMail = apps.includes("mail");
   const icon = "inline-flex size-7 items-center justify-center rounded-md border text-muted-foreground hover:bg-muted hover:text-foreground [&_svg]:size-3.5";
   const emails = Object.fromEntries(rows.filter((p) => p.email).map((p) => [p.id, p.email]));
   return (
@@ -38,7 +36,7 @@ export default async function ContactsPage({ searchParams }: PageProps<"/crm/con
         total={total}
         acrossPages={false}
         empty={q ? "Nobody matches." : "No contacts yet."}
-        actions={<ContactBulkActions emails={emails} canMail={canMail} />}
+        actions={<ContactBulkActions emails={emails} />}
         pager={<Pager path="/crm/contacts" params={sp} page={page} total={total} showSingle />}
         columns={[
           { label: "Name", className: "py-1.5 font-medium" },
@@ -72,10 +70,10 @@ export default async function ContactsPage({ searchParams }: PageProps<"/crm/con
                   <MessageCircle />
                 </a>
               )}
-              {p.email && canMail && (
-                <Link href={`/mail/compose?to=${encodeURIComponent(p.email)}`} className={icon} title={`Write to ${p.email}`} aria-label={`Email ${p.name}`}>
+              {p.email && (
+                <a href={`mailto:${p.email}`} className={icon} title={`Write to ${p.email}`} aria-label={`Email ${p.name}`}>
                   <Mail />
-                </Link>
+                </a>
               )}
             </span>,
           ],

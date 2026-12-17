@@ -13,9 +13,9 @@ import { PWA_ICONS, PWA_MARK } from "@/lib/pwa";
 
 const VERSION = process.env.APP_VERSION ?? "dev";
 
-const source = `// Zeronix OS service worker, build ${VERSION}
+const source = `// ZeronixOS service worker, build ${VERSION}
 const VERSION = ${JSON.stringify(VERSION)};
-const STATIC_CACHE = "zeronix-static-" + VERSION;
+const STATIC_CACHE = "zeronixos-static-" + VERSION;
 const OFFLINE_URL = "/offline.html";
 const PRECACHE = [OFFLINE_URL, ${JSON.stringify(`${PWA_ICONS}/icon-192.png`)}, ${JSON.stringify(PWA_MARK)}];
 
@@ -27,7 +27,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith("zeronix-") && k !== STATIC_CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith("zeronix") && k !== STATIC_CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });

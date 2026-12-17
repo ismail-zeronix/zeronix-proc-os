@@ -3,3 +3,4 @@ export { appRoleSql } from "../../src/db/roles";
 
 export const TEST_APP_ROLE = "zx_app";
 export const TEST_APP_PASSWORD = "zx_app_test_only";
+export const TEST_DB = "zeronix_saas_test";

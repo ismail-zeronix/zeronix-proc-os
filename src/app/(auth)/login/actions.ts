@@ -1,6 +1,7 @@
 "use server";
 
 import bcrypt from "bcryptjs";
+import { supportEmail } from "@/lib/billing";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -42,7 +43,7 @@ export async function login(_prev: { error?: string } | undefined, form: FormDat
     return { error: "Wrong email or password." };
   }
   await clearFailures(email);
-  if (!user.orgActive) return { error: "Your company's account is paused. Please contact Zeronix support." };
+  if (!user.orgActive) return { error: `Your company's account is paused. Please write to ${supportEmail()}.` };
   await runAsOrg(user.organizationId, () => audit(db, { userId: user.id, action: "auth.login", entity: "user", entityId: user.id, summary: `${user.email} signed in` }));
 
   await setSessionCookie({ id: user.id, name: user.name, email: user.email, role: user.role, sv: user.sessionVersion, org: user.organizationId });

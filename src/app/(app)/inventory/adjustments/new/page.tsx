@@ -7,7 +7,7 @@ import { currentOrgId } from "@/lib/org";
 import { addDays } from "@/lib/quotation";
 import { AdjustmentForm } from "../../stock-ui";
 
-export const metadata = { title: "New stock adjustment · Zeronix Inventory" };
+export const metadata = { title: "New stock adjustment" };
 
 export default async function NewAdjustmentPage() {
   await requireAccountant();

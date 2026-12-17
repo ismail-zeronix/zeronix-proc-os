@@ -1,5 +1,5 @@
-# ZeronixOS SaaS (demo.zeronixos.online): its own stack, beside Zeronix's own (docker-compose.prod.yml), sharing nothing
-# with it but the server and the Caddy network. Built from the `saas` branch. See production/SAAS.md.
+# ZeronixOS (demo.zeronixos.online): its own stack, sharing nothing with other stacks on the server but the Caddy network.
+# Built from the `saas` branch. See production/SAAS.md.
 #
 #   docker compose -f docker-compose.saas.yml --env-file .env.saas up -d
 #   locally, with ports: add -f docker-compose.saas.local.yml
@@ -20,7 +20,6 @@ x-app-env: &app-env
   NODE_ENV: production
   PORT: "3000"
   HOSTNAME: 0.0.0.0
-  MULTI_TENANT: "true"
   DATABASE_URL: postgres://zx_app:${ZX_APP_PASSWORD:?set ZX_APP_PASSWORD}@zxsaas-postgres:5432/${POSTGRES_DB:-zeronix_saas}
   PLATFORM_DATABASE_URL: postgres://zx_platform:${ZX_PLATFORM_PASSWORD:?set ZX_PLATFORM_PASSWORD}@zxsaas-postgres:5432/${POSTGRES_DB:-zeronix_saas}
   DB_POOL_MAX: ${DB_POOL_MAX:-10}
@@ -29,12 +28,11 @@ x-app-env: &app-env
   COOKIE_SECURE: ${COOKIE_SECURE:-true}
   APP_PUBLIC_URL: ${APP_PUBLIC_URL:-https://demo.zeronixos.online}
   FILES_DIR: /app/data/files
-  # the Website and Prospecting apps are off for tenants: no website database, no chat-widget sites
-  WEBCHAT_ORIGINS: ""
+  # most recipients one company can email per 24 hours
   MAIL_DAILY_LIMIT: ${MAIL_DAILY_LIMIT:-200}
   MIGRATE_ON_START: "false"
   # the platform's own mailbox (lib/platform-mail.ts): invitations, "forgot password", trial requests, payment
-  # reminders. Empty = nothing is emailed (links are shown to copy) and "Forgot password?" stays hidden.
+  # reminders, and the quotes companies email (under the company's name, replies to the sender). Empty = nothing is emailed (links are shown to copy) and "Forgot password?" stays hidden.
   PLATFORM_SMTP_HOST: ${PLATFORM_SMTP_HOST:-}
   PLATFORM_SMTP_PORT: ${PLATFORM_SMTP_PORT:-465}
   PLATFORM_SMTP_USER: ${PLATFORM_SMTP_USER:-}
@@ -84,11 +82,7 @@ services:
     logging: *logging
 
   zxsaas-app:
-    build:
-      context: .
-      # the SaaS look and product name are also built into the pages made ahead of time (see Dockerfile)
-      args:
-        MULTI_TENANT: "true"
+    build: .
     image: zeronix-saas:${APP_IMAGE_TAG:-latest}
     container_name: zxsaas-app
     restart: unless-stopped

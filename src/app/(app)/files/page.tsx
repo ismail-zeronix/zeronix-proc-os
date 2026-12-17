@@ -8,7 +8,7 @@ import { financeViewerOf } from "@/lib/auth/visibility";
 import { FOLDERS, isFolder, type FolderKey } from "@/lib/file-folders";
 import { listFiles } from "@/lib/files-data";
 
-export const metadata = { title: "Files · Zeronix" };
+export const metadata = { title: "Files" };
 
 /** The company's shared documents: one list, folder chips, search, + to upload. */
 export default async function FilesPage({ searchParams }: PageProps<"/files">) {

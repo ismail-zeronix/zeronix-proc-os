@@ -1,7 +1,7 @@
 import { SettingsShell } from "@/components/settings-shell";
 import { requireAccountant } from "@/lib/auth/session";
 
-export const metadata = { title: "Settings · Zeronix Accounts" };
+export const metadata = { title: "Settings" };
 
 /** Accounts settings: a tree of pages on the left, for accountants. */
 export default async function AccountsSettingsLayout({ children }: LayoutProps<"/accounts/settings">) {

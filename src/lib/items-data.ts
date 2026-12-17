@@ -33,7 +33,6 @@ export async function listItems() {
       onHand: I.onHand,
       stockValue: I.stockValue,
       avgCost: I.avgCost,
-      productId: I.productId,
       isActive: I.isActive,
       notes: I.notes,
       updatedAt: I.updatedAt,

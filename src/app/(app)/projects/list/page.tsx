@@ -15,7 +15,7 @@ import { salesUsers } from "@/lib/sales-data";
 import { DealDialog } from "../../crm/new/deal-dialog";
 import { ProjectStatusMenu, TaskProgress, TypeFilter } from "../project-ui";
 
-export const metadata = { title: "Projects · Zeronix Projects" };
+export const metadata = { title: "Projects" };
 
 // phases that are still being worked on; completed and lost ones have their own tabs
 const OPEN: Phase[] = ["lead", "quoted", "won", "active"];

@@ -4,7 +4,7 @@ import { printPageToPdf } from "@/lib/pdf";
 import { displayCompany } from "@/lib/proposal";
 
 /**
- * A proposal page as a PDF in Zeronix's layout: the cover edge to edge, then pages with the logo and the reference at
+ * A proposal page as a PDF in our layout: the cover edge to edge, then pages with the logo and the reference at
  * the top and the company address and page number at the bottom.
  */
 export async function proposalPdf(path: string, session: string, reference: string): Promise<Buffer> {

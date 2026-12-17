@@ -3,7 +3,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-/* the SaaS install's look (data-theme="saas", lib/edition.ts saasLook()); Zeronix keeps the values in this file */
+/* the product's look (data-theme="saas") over the plain values in this file */
 @import "./theme-saas.css";
 
 @custom-variant dark (&:is(.dark *));
@@ -269,7 +269,7 @@
   --analytics-fg: var(--color-cyan-700);
   --neutral-subtle: color-mix(in oklab, var(--color-slate-500) 15%, transparent);
   --neutral-fg: var(--color-slate-600);
-  /* app colours (lib/apps.ts): the tile, the switcher and the sidebar header. Zeronix keeps its chart-series tiles. */
+  /* app colours (lib/apps.ts): the tile, the switcher and the sidebar header. */
   --app-procurement: var(--series-1);
   --app-crm: var(--series-3);
   --app-sales: var(--series-6);

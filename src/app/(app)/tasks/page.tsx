@@ -11,7 +11,7 @@ import { db, schema } from "@/db";
 import { requireApp } from "@/lib/auth/session";
 import { groupOpen, listTasks, type TaskRow } from "@/lib/tasks";
 
-export const metadata = { title: "Tasks · Zeronix" };
+export const metadata = { title: "Tasks" };
 
 /** One list grouped by when things are due. Admins can switch to everyone's tasks, or one person's (avatars). */
 export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {

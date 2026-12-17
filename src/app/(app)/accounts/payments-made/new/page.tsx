@@ -5,7 +5,7 @@ import { currentOrgId } from "@/lib/org";
 import { supplierOptions } from "@/lib/purchases-data";
 import { param } from "@/lib/sales-base";
 
-export const metadata = { title: "New voucher · Zeronix Accounts" };
+export const metadata = { title: "New voucher" };
 
 /** Money paid to a supplier, across any of their unpaid bills. `?supplier=` starts with that supplier, `?bill=` ticks one. */
 export default async function NewVoucherPage({ searchParams }: PageProps<"/accounts/payments-made/new">) {

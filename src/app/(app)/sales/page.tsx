@@ -13,7 +13,7 @@ import { type SalesDashboard, salesDashboard } from "@/lib/sales-dashboard";
 import { aedShort } from "@/lib/sales";
 import { RANGES, type RangeDays } from "@/lib/sales-overview";
 
-export const metadata = { title: "Overview · Zeronix Sales" };
+export const metadata = { title: "Overview" };
 
 const label = (iso: string, monthly: boolean) =>
   new Date(iso + "T00:00:00Z").toLocaleDateString("en-GB", monthly ? { month: "short", year: "2-digit", timeZone: "UTC" } : { day: "numeric", month: "short", timeZone: "UTC" });

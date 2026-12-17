@@ -3,7 +3,6 @@ import { audit } from "@/lib/audit";
 import { loadAccess } from "@/lib/auth/session";
 import { getBrand } from "@/lib/brand";
 import { dubaiToday } from "@/lib/dates";
-import { zeronixFeatures } from "@/lib/edition";
 import { buildOrgExport } from "@/lib/org-export";
 
 /**
@@ -12,7 +11,6 @@ import { buildOrgExport } from "@/lib/org-export";
  * row-level security keeps it to their organisation.
  */
 export async function GET() {
-  if (zeronixFeatures()) return new Response("Not found", { status: 404 });
   const access = await loadAccess();
   if (!access || access.user.role !== "admin") return Response.json({ error: "Unauthorized" }, { status: 401 });
   if (access.support) return Response.json({ error: "Not in a support visit" }, { status: 403 });

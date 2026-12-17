@@ -6,7 +6,7 @@ import { ensureLedger } from "@/lib/ledger/setup";
 import { currentOrgId, orgProfile, withOrg } from "@/lib/org";
 import { EMIRATES } from "@/lib/sales";
 
-export const metadata = { title: "VAT period · Zeronix Accounts" };
+export const metadata = { title: "VAT period" };
 
 const emirateLabel = (key: string) => EMIRATES.find((e) => e.toLowerCase().replace(/ /g, "_") === key) ?? key;
 

@@ -1,7 +1,6 @@
 import { BrandCard } from "@/app/(app)/admin/brand-ui";
 import { BusinessTypeCard, TaxRegistrationCard } from "@/app/(app)/admin/business-ui";
 import { getBrand } from "@/lib/brand";
-import { zeronixFeatures } from "@/lib/edition";
 import { currentOrgId, orgProfile } from "@/lib/org";
 import { EMIRATES } from "@/lib/sales";
 import { requireSettings } from "@/lib/settings/access";
@@ -18,7 +17,7 @@ export default async function CompanySettingsPage() {
     <div className="grid gap-3">
       <BusinessTypeCard value={access.businessType} />
       <TaxRegistrationCard key={`${org.taxRegNo}|${org.emirate}`} initial={{ trn: org.taxRegNo, emirate: org.emirate }} emirates={emirates} />
-      <BrandCard brand={brand} version={version} sample={{ name: access.user.name, email: access.user.email }} zeronixPreset={zeronixFeatures()} />
+      <BrandCard brand={brand} version={version} sample={{ name: access.user.name, email: access.user.email }} />
     </div>
   );
 }

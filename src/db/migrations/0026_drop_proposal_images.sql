@@ -1,1 +1,0 @@
-DROP TABLE "proposal_images" CASCADE;

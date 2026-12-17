@@ -27,20 +27,10 @@ export function LoginForm({
   const [state, action, pending] = useActionState(login, undefined);
   return (
     <Card className="w-full max-w-sm">
-      {showLegal ? (
-        // the SaaS install: the brand panel beside it carries the mark and the name (components/auth-frame.tsx)
-        <CardHeader>
-          <CardTitle className="brand-heading text-2xl">Sign in</CardTitle>
-          <CardDescription>to your company&apos;s workspace</CardDescription>
-        </CardHeader>
-      ) : (
-        <CardHeader>
-          {/* eslint-disable-next-line @next/next/no-img-element -- a tiny static SVG, nothing to optimise */}
-          <img src="/icons/zeronix-mark.svg" alt="" width={40} height={40} className="mb-2 size-10 rounded-lg" />
-          <CardTitle className="text-xl">{productName}</CardTitle>
-          <CardDescription>Sign in to continue.</CardDescription>
-        </CardHeader>
-      )}
+      <CardHeader>
+        <CardTitle className="brand-heading text-2xl">Sign in</CardTitle>
+        <CardDescription>to your company&apos;s workspace</CardDescription>
+      </CardHeader>
       <CardContent>
         <form action={action} className="grid gap-4">
           <input type="hidden" name="next" value={next ?? ""} />

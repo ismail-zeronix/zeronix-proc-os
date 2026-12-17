@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { PaymentTable, PriceTable, type PriceLine, priceTotals } from "@/components/proposal/price-tables";
 import { BankTable, type CoverInfo, onDarkAccent, type ProposalBrand, QuoteHeader, SignatureBlock } from "@/components/proposal/proposal-document";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { type Block, type BlockOf, docText, type RichDoc, splitByPercent, STANDARD_TERMS } from "@/lib/proposal";
+import { type Block, type BlockOf, docText, type RichDoc, splitByPercent, standardTerms } from "@/lib/proposal";
 import { longDay, money } from "@/lib/quotation";
 import { deleteTermsText, saveTermsText } from "../../../proposal-actions";
 import { RichText } from "./rich-text";
@@ -386,7 +386,7 @@ function Terms({ b, onChange, ctx }: { b: BlockOf<"terms">; onChange: Change<"te
           <DropdownMenuContent align="end" className="w-64">
             <DropdownMenuGroup>
               <DropdownMenuLabel>Insert</DropdownMenuLabel>
-              {STANDARD_TERMS.map((t) => (
+              {standardTerms(ctx.brand.company).map((t) => (
                 <DropdownMenuItem key={t.key} onClick={() => insert(t)}>
                   {t.title}
                 </DropdownMenuItem>
@@ -440,7 +440,7 @@ function Signature({ b, onChange, ctx }: { b: BlockOf<"signature">; onChange: Ch
   return (
     <div className="grid gap-2">
       <div className="grid grid-cols-2 gap-16 print:hidden">
-        <input aria-label="Our label" className={`${bare} text-[12.5px]`} value={b.data.ourLabel} onChange={(e) => onChange({ ...b.data, ourLabel: e.target.value })} />
+        <input aria-label="Our label" placeholder={`For ${ctx.brand.company}`} className={`${bare} text-[12.5px]`} value={b.data.ourLabel} onChange={(e) => onChange({ ...b.data, ourLabel: e.target.value })} />
         <input aria-label="Customer label" className={`${bare} text-[12.5px]`} value={b.data.customerLabel} onChange={(e) => onChange({ ...b.data, customerLabel: e.target.value })} />
       </div>
       <div className="-mt-8">

@@ -19,7 +19,7 @@ import { CompanyDialog, CompanyNoteForm, ContactDialog, DeleteCompanyButton, Del
 
 export async function generateMetadata({ params }: PageProps<"/crm/companies/[id]">) {
   const c = await getCompany(Number((await params).id), viewerOf(await requireApp("crm"))).catch(() => null);
-  return { title: `${c?.name ?? "Company"} · Zeronix CRM` };
+  return { title: `${c?.name ?? "Company"}` };
 }
 
 export default async function CompanyPage({ params }: PageProps<"/crm/companies/[id]">) {
@@ -29,7 +29,6 @@ export default async function CompanyPage({ params }: PageProps<"/crm/companies/
   if (!Number.isInteger(id) || id < 1) notFound();
   const [c, bal] = await Promise.all([getCompany(id, viewerOf(access)), companyBalance(id)]);
   if (!c) notFound();
-  const canMail = apps.includes("mail");
   const meta = "inline-flex items-center gap-1.5 [&_svg]:size-3.5 [&_svg]:shrink-0";
   const icon = "inline-flex size-7 items-center justify-center rounded-md border text-muted-foreground hover:bg-muted hover:text-foreground [&_svg]:size-3.5";
 
@@ -120,10 +119,10 @@ export default async function CompanyPage({ params }: PageProps<"/crm/companies/
                       <MessageCircle />
                     </a>
                   )}
-                  {p.email && canMail && (
-                    <Link href={`/mail/compose?to=${encodeURIComponent(p.email)}`} className={icon} title={`Write to ${p.email}`} aria-label={`Email ${p.name}`}>
+                  {p.email && (
+                    <a href={`mailto:${p.email}`} className={icon} title={`Write to ${p.email}`} aria-label={`Email ${p.name}`}>
                       <Mail />
-                    </Link>
+                    </a>
                   )}
                   <ContactDialog
                     companyId={c.id}

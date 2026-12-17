@@ -5,7 +5,7 @@ import { requireFinance } from "@/lib/auth/session";
 import { listBills, supplierOptions } from "@/lib/purchases-data";
 import { longDay, money, round2 } from "@/lib/quotation";
 
-export const metadata = { title: "New debit note · Zeronix Accounts" };
+export const metadata = { title: "New debit note" };
 
 /** A debit note always belongs to a bill: pick the supplier, then the bill. */
 export default async function NewDebitNotePage({ searchParams }: PageProps<"/accounts/debit-notes/new">) {

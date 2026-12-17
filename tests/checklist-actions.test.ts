@@ -106,14 +106,14 @@ describe.skipIf(!live)("project checklist (needs the dev database)", () => {
     const list = await D.checklistOf(projectId);
     const install = list.find((t) => t.title.startsWith("Install readers"))!;
     const fireTest = list.find((t) => t.title === "Fire alarm release test")!;
-    await C.updateChecklistTask(fireTest.id, { dueDate: "2027-01-15" });
-    await P.updateProjectDetails(projectId, { siteAddress: "", siteMapUrl: "", startDate: "2026-12-01", targetDate: "", notes: "", managerId: seller });
+    await C.updateChecklistTask(fireTest.id, { dueDate: "2099-01-15" });
+    await P.updateProjectDetails(projectId, { siteAddress: "", siteMapUrl: "", startDate: "2098-12-01", targetDate: "", notes: "", managerId: seller });
     let after = await D.checklistOf(projectId);
-    expect(after.find((t) => t.id === install.id)?.dueDate).toBe("2026-12-05");
-    expect(after.find((t) => t.id === fireTest.id)?.dueDate).toBe("2027-01-15");
-    await P.updateProjectDetails(projectId, { siteAddress: "", siteMapUrl: "", startDate: "2026-12-10", targetDate: "", notes: "", managerId: seller });
+    expect(after.find((t) => t.id === install.id)?.dueDate).toBe("2098-12-05");
+    expect(after.find((t) => t.id === fireTest.id)?.dueDate).toBe("2099-01-15");
+    await P.updateProjectDetails(projectId, { siteAddress: "", siteMapUrl: "", startDate: "2098-12-10", targetDate: "", notes: "", managerId: seller });
     after = await D.checklistOf(projectId);
-    expect(after.find((t) => t.id === install.id)?.dueDate).toBe("2026-12-14");
+    expect(after.find((t) => t.id === install.id)?.dueDate).toBe("2098-12-14");
   });
 
   it("the sidebar badge counts projects with an overdue checklist task", async () => {

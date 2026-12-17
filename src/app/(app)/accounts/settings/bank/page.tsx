@@ -5,7 +5,7 @@ import { requireAccountant } from "@/lib/auth/session";
 import { ensureLedger } from "@/lib/ledger/setup";
 import { currentOrgId, withOrg } from "@/lib/org";
 
-export const metadata = { title: "Bank and cash accounts · Zeronix Accounts" };
+export const metadata = { title: "Bank and cash accounts" };
 
 export default async function BankSettingsPage() {
   await requireAccountant();

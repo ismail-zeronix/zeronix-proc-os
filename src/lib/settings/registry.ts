@@ -6,10 +6,9 @@ import type { SettingKey } from "@/lib/settings";
  * - Admin › Settings: the company itself (identity, tax number, business type, work hours, notifications) and what
  *   every app that prints for customers shares (templates, letterhead, numbering).
  * - ‹App› › Settings: how that one app works. A company that does not use the app never sees its settings.
- * - The platform console (SaaS only): plan, apps and limits.
+ * - The platform console: plan, apps and limits.
  * A section shows only when the company has its app (and any app in `need.apps`), the person may change it, and it fits
- * the business type and the install (Zeronix's own features are off in the SaaS). Setting keys never move with their
- * screens; old addresses redirect (next.config.ts).
+ * the business type. Setting keys never move with their screens; old addresses redirect (next.config.ts).
  */
 export interface SettingsSection {
   key: string;
@@ -29,10 +28,6 @@ export interface SettingsSection {
     apps?: AppKey[];
     /** Only for traders (stock). */
     trader?: boolean;
-    /** Zeronix's own features (off in the SaaS install, lib/edition.ts). */
-    zeronix?: boolean;
-    /** The SaaS install only (a tenant's own data and account). */
-    saas?: boolean;
   };
 }
 
@@ -42,25 +37,19 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   // Admin › Settings: the company
   { key: "company", home: "admin", group: "Company", label: "Company & branding", hint: "Business type, tax number, logo and colours", href: "/admin/settings/company", editBy: "admin", keys: ["quote_trn"] },
   { key: "hours", home: "admin", group: "Company", label: "Work hours", hint: "Punch-in window, break and days off", href: "/admin/settings/hours", editBy: "admin", keys: ["work_start", "work_end", "work_break_start", "work_break_end", "work_off_days"] },
-  { key: "notifications", home: "admin", group: "Company", label: "Notifications", hint: "Alerts, their priorities and the morning email", href: "/admin/settings/notifications", editBy: "admin", keys: ["notify_rules", "notify_digest_from"] },
+  { key: "notifications", home: "admin", group: "Company", label: "Notifications", hint: "Alerts, their priorities and the morning email", href: "/admin/settings/notifications", editBy: "admin", keys: ["notify_rules", "notify_digest_email"] },
   { key: "templates", home: "admin", group: "Documents", label: "Templates", hint: "How quotes, invoices and notes look", href: "/admin/settings/templates", editBy: "admin", need: { apps: PRINTING_APPS }, keys: ["doc_style"] },
   { key: "letterhead", home: "admin", group: "Documents", label: "Letterhead", hint: "Contact lines, white logo, signature and stamp", href: "/admin/settings/letterhead", editBy: "admin", need: { apps: PRINTING_APPS } },
   { key: "numbering", home: "admin", group: "Documents", label: "Document numbers", hint: "Invoice series and the other documents", href: "/admin/settings/numbering", editBy: "admin", need: { apps: ["sales", "accounts"] }, keys: ["invoice_prefix", "invoice_next_number", "invoice_digits"] },
-  { key: "data", home: "admin", group: "Company", label: "Your data", hint: "Download everything, or close the account", href: "/admin/settings/data", editBy: "admin", need: { saas: true } },
+  { key: "data", home: "admin", group: "Company", label: "Your data", hint: "Download everything, or close the account", href: "/admin/settings/data", editBy: "admin" },
   { key: "apps", home: "admin", group: "Apps", label: "App settings", hint: "The settings of each app you use", href: "/admin/settings/apps", editBy: "admin" },
 
   // Sales
   { key: "quotes", home: "sales", group: "Quotes", label: "Quote defaults", hint: "Margin, validity, VAT, terms and the quote email", href: "/sales/settings/quotes", editBy: "admin", keys: ["quote_margin_pct", "quote_valid_days", "quote_vat_pct", "quote_terms", "quote_email_subject", "quote_email_body"] },
   { key: "terms", home: "sales", group: "Orders", label: "Credit terms", hint: "The credit terms a new sale starts with", href: "/sales/settings/terms", editBy: "admin", keys: ["default_terms_days"] },
 
-  // CRM
-  { key: "targets", home: "crm", group: "Sales team", label: "Targets and check-ins", hint: "Daily and weekly targets, and how often to ask what was done", href: "/crm/settings/targets", editBy: "admin", need: { zeronix: true }, keys: ["sales_targets", "checkin_minutes"] },
-
   // Projects
   { key: "project-types", home: "projects", group: "Projects", label: "Project types", hint: "Kinds of work, their BOQ sections and task lists", href: "/projects/settings/types", editBy: "admin" },
-
-  // Procurement (Zeronix's own app)
-  { key: "comparison", home: "procurement", group: "Prices", label: "Price comparison", hint: "When a supplier price counts as old, and the dollar rate", href: "/procurement/settings/comparison", editBy: "admin", keys: ["stale_days", "fx_usd"] },
 
   // Accounts (accountants)
   { key: "vat", home: "accounts", group: "Company and tax", label: "VAT period", hint: "How often VAT is filed, and the TRN it is filed under", href: "/accounts/settings/vat", editBy: "accountant" },
@@ -72,10 +61,6 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
 
   // Inventory (traders)
   { key: "stock", home: "inventory", group: "Stock", label: "Stock policy", hint: "Selling more than you have, and when stock starts", href: "/inventory/settings", editBy: "accountant", need: { trader: true } },
-
-  // Zeronix's own apps that keep their settings on one page
-  { key: "prospecting", home: "prospecting", group: "Prospecting", label: "Prospecting settings", hint: "Sources, segments and the do-not-contact list", href: "/prospecting/settings", editBy: "admin" },
-  { key: "website", home: "website", group: "Website", label: "Website settings", hint: "zeronixtech.com: shop, contact details and search", href: "/website/settings", editBy: "admin" },
 ];
 
 /** Who is looking: the company's apps as this person has them, and what they may do. */
@@ -84,8 +69,6 @@ export interface SettingsViewer {
   admin: boolean;
   accountant: boolean;
   trader: boolean;
-  /** Zeronix's own install (lib/edition.ts zeronixFeatures()). */
-  zeronix: boolean;
 }
 
 export function canSeeSection(s: SettingsSection, v: SettingsViewer): boolean {
@@ -94,8 +77,6 @@ export function canSeeSection(s: SettingsSection, v: SettingsViewer): boolean {
   if (s.editBy === "admin" ? !v.admin : !v.accountant) return false;
   if (s.need?.apps && !s.need.apps.some((a) => v.apps.includes(a))) return false;
   if (s.need?.trader && !v.trader) return false;
-  if (s.need?.zeronix && !v.zeronix) return false;
-  if (s.need?.saas && v.zeronix) return false;
   return true;
 }
 

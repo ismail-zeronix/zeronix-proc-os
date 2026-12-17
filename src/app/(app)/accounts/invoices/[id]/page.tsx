@@ -29,7 +29,7 @@ import { FitWidth } from "@/components/fit-width";
 
 export async function generateMetadata({ params }: PageProps<"/accounts/invoices/[id]">) {
   const inv = await getInvoice(Number((await params).id)).catch(() => null);
-  return { title: `${inv?.number ?? "Invoice"} · Zeronix Accounts` };
+  return { title: `${inv?.number ?? "Invoice"}` };
 }
 
 /** One tax invoice: what is owed and by when, the payments with their receipts, and the document as the customer sees it. */

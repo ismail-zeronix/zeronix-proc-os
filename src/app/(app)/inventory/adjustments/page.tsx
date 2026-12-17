@@ -10,7 +10,7 @@ import { listAdjustments } from "@/lib/inventory/data";
 import { currentOrgId } from "@/lib/org";
 import { longDay, money } from "@/lib/quotation";
 
-export const metadata = { title: "Stock adjustments · Zeronix Inventory" };
+export const metadata = { title: "Stock adjustments" };
 
 const KIND_LABEL: Record<string, string> = { opening: "Opening count", count: "Stock count", write_off: "Write-off" };
 

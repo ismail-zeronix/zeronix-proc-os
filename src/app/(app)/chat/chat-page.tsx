@@ -13,7 +13,6 @@ import type { SearchHit } from "@/lib/chat/search";
 
 /**
  * Team chats on a full page. It shares the widget's state, so the conversation open here is the one open there.
- * Website visitors are on their own page (/chat/website).
  */
 export function ChatPage({ me }: { me: Me }) {
   const view = useChatStore((s) => s.view);
@@ -33,8 +32,7 @@ export function ChatPage({ me }: { me: Me }) {
     staleTime: 10_000,
   });
   const searching = debounced.length >= 2;
-  // a website chat opened in the widget lives on the Website chats page, not here
-  const detailOpen = view.kind !== "list" && view.kind !== "web";
+  const detailOpen = view.kind !== "list";
 
   return (
     <ChatSurface.Provider value="page">
@@ -47,7 +45,6 @@ export function ChatPage({ me }: { me: Me }) {
             error={channels.error as Error | null}
             presence={teammates.data?.presence ?? {}}
             inlineActivity={false}
-            website={false}
             belowHeader={
               <div className="relative border-b p-2">
                 <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground" />

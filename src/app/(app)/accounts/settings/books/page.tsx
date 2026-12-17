@@ -6,7 +6,7 @@ import { ledgerInUse } from "@/lib/ledger/documents";
 import { ensureLedger } from "@/lib/ledger/setup";
 import { currentOrgId, orgProfile, withOrg } from "@/lib/org";
 
-export const metadata = { title: "Financial year and lock date · Zeronix Accounts" };
+export const metadata = { title: "Financial year and lock date" };
 
 export default async function BooksSettingsPage() {
   await requireAccountant();

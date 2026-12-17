@@ -10,15 +10,14 @@ import { getSetting } from "@/lib/settings";
 import type { Tx } from "@/lib/tx";
 
 /**
- * Organisations (tenants). Zeronix is 1. Every table carries organization_id with the org_isolation row-level-security
+ * Organisations (tenants). Every table carries organization_id with the org_isolation row-level-security
  * policy, and the connection pool sets app.org_id for every query (db/index.ts, db/org-context.ts), so a query only ever
  * sees the current organisation's rows. withOrg() also sets it inside one transaction, as the ledger has always done.
  */
-export const DEFAULT_ORG_ID = 1;
 
 /**
- * The organisation the current work is for: runAsOrg(), else the signed-in user's, else the fallback of a single-company
- * install. A SaaS request with none of these has no organisation, and that is an error, never organisation 1.
+ * The organisation the current work is for: runAsOrg(), else the signed-in user's. A request with neither has
+ * no organisation, and that is an error.
  */
 export async function currentOrgId(): Promise<number> {
   const org = await resolveOrgId();

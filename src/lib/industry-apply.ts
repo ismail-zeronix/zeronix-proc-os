@@ -5,6 +5,7 @@ import type { AppKey, BusinessType } from "@/lib/apps";
 import { industryByKey } from "@/lib/industries";
 import { itemFlags, type StarterCategory } from "@/lib/items";
 import { configChanged } from "@/lib/org-config";
+import { projectTemplates, type ProjectSet } from "@/lib/project-templates";
 import type { Tx } from "@/lib/tx";
 import { UserError } from "@/lib/user-error";
 
@@ -27,9 +28,33 @@ export async function addCategories(tx: Tx, orgId: number, list: readonly Starte
   return fresh.length;
 }
 
+/** Adds the starter project types the company does not have yet, with their BOQ sections and checklists. */
+export async function addProjectTypes(tx: Tx, orgId: number, set: ProjectSet): Promise<number> {
+  const T = schema.projectTypes;
+  const have = await tx.select({ key: T.key }).from(T).where(eq(T.organizationId, orgId));
+  const keys = new Set(have.map((t) => t.key));
+  const fresh = projectTemplates(set).filter((t) => !keys.has(t.key));
+  if (!fresh.length) return 0;
+  await tx.insert(T).values(fresh.map((t, i) => ({ organizationId: orgId, key: t.key, label: t.label, defaultSections: t.sections, position: have.length + i + 1 })));
+  await tx.insert(schema.projectTaskTemplates).values(
+    fresh.flatMap((t) =>
+      t.tasks.map(([group, title, offsetDays, required], i) => ({
+        organizationId: orgId,
+        typeKey: t.key,
+        checklistGroup: group,
+        title,
+        offsetDays,
+        required,
+        position: t.tasks.slice(0, i).filter((x) => x[0] === group).length,
+      })),
+    ),
+  );
+  return fresh.length;
+}
+
 /**
  * Starts a company from an industry template (once, when it is set up): records the industry, sets the business type
- * if none was chosen yet, and adds the industry's first item categories. Returns the apps the industry suggests, for the
+ * if none was chosen yet, and adds the industry's first item categories and project types. Returns the apps the industry suggests, for the
  * caller to grant within the plan. The company can change all of it afterwards.
  */
 export async function applyIndustry(tx: Tx, orgId: number, key: string): Promise<{ businessType: BusinessType; apps: AppKey[]; added: number }> {
@@ -40,6 +65,7 @@ export async function applyIndustry(tx: Tx, orgId: number, key: string): Promise
   const businessType = org.businessType ?? t.businessType;
   await tx.update(schema.organizations).set({ industry: t.key, businessType, updatedAt: new Date() }).where(eq(schema.organizations.id, orgId));
   const added = await addCategories(tx, orgId, t.categories, businessType);
+  await addProjectTypes(tx, orgId, t.projects ?? "general");
   await configChanged(orgId, "org", tx);
   return { businessType, apps: [...t.apps], added };
 }

@@ -1,17 +1,14 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { zeronixFeatures } from "@/lib/edition";
 import { TrialForm } from "./trial-form";
 import { AuthFrame } from "@/components/auth-frame";
 import { PRODUCT } from "@/lib/product";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: `Request a free trial · ${PRODUCT.shortName}` };
+export const metadata = { title: "Request a free trial" };
 
 /** The SaaS install's "Request a free trial": the platform console approves it into a company with its invitation. */
 export default function RequestTrialPage() {
-  if (zeronixFeatures()) notFound();
   return (
     <AuthFrame>
       <Card className="relative w-full max-w-md">
