@@ -7,8 +7,7 @@ import { LIST_PAGE } from "@/components/list-page";
 import { ListSearch } from "@/components/list-search";
 import { PageToolbar } from "@/components/page-toolbar";
 import { VoidSupplierPaymentButton } from "@/components/purchases-ui";
-import { AskVoidButton } from "@/components/ask-void";
-import { ChangeRequestStrip, ReceiptEditDialog, RequestChangeButton, type ReceiptForEdit } from "@/components/doc-change-ui";
+import { ChangeRequestStrip, ReceiptEditDialog, type ReceiptForEdit } from "@/components/doc-change-ui";
 import { Button } from "@/components/ui/button";
 import { db, schema } from "@/db";
 import { and, eq } from "drizzle-orm";
@@ -30,7 +29,7 @@ const PATH = "/accounts/payments-made";
 const forEdit = (p: { id: number; number: string; paidOn: string; amount: number; method: string; bankAccountId: number | null; reference: string; notes: string }): ReceiptForEdit => ({ id: p.id, number: p.number, paidOn: p.paidOn, amount: p.amount, method: p.method === "cash" ? "cash" : "bank", bankAccountId: p.bankAccountId, reference: p.reference, notes: p.notes });
 
 /**
- * Every payment voucher: supplier bills and expenses paid, newest first. An admin edits a payment from its row
+ * Every payment voucher: supplier bills and expenses paid, newest first. Anyone with Accounts edits a payment from its row
  * (`?edit=` opens one, `&request=` with the change request it carries out); an expense's payment is edited with the expense.
  */
 export default async function PaymentsMadePage({ searchParams }: PageProps<"/accounts/payments-made">) {
@@ -39,7 +38,7 @@ export default async function PaymentsMadePage({ searchParams }: PageProps<"/acc
   const sp = await searchParams;
   const list = readList(sp, ["date", "amount", "number"], { sort: "date", dir: "desc" });
   const orgId = await currentOrgId();
-  const editId = isAdmin ? Number(param(sp.edit)) || 0 : 0;
+  const editId = Number(param(sp.edit)) || 0;
   const requestId = Number(param(sp.request)) || 0;
   const c = schema.changeRequests;
   const [rows, t, accounts, requests, [editing], [request]] = await Promise.all([
@@ -122,8 +121,8 @@ export default async function PaymentsMadePage({ searchParams }: PageProps<"/acc
               <Button variant="ghost" size="icon-sm" nativeButton={false} render={<Link href={`/print/payment-voucher/${p.id}`} target="_blank" />} aria-label="Print the payment voucher" title="Payment voucher">
                 <Printer />
               </Button>
-              {!p.voidedAt && !p.isExpense && (isAdmin ? <ReceiptEditDialog party="supplier" receipt={forEdit(p)} accounts={accounts} /> : <RequestChangeButton docType="supplier_payment" docId={p.id} number={p.number} compact />)}
-              {!p.voidedAt && !p.isExpense && (isAdmin ? <VoidSupplierPaymentButton paymentId={p.id} number={p.number} /> : <AskVoidButton docType="supplier_payment" docId={p.id} number={p.number} compact />)}
+              {!p.voidedAt && !p.isExpense && <ReceiptEditDialog party="supplier" receipt={forEdit(p)} accounts={accounts} />}
+              {!p.voidedAt && !p.isExpense && <VoidSupplierPaymentButton paymentId={p.id} number={p.number} />}
             </span>,
           ],
         }))}

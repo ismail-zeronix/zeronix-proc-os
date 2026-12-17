@@ -1,14 +1,15 @@
 import "server-only";
 import { and, eq, inArray } from "drizzle-orm";
 import { schema } from "@/db";
-import { notifyDecided } from "@/lib/doc-edit";
-import { isVoidRequest, type DocType } from "@/lib/doc-edit-rules";
+import { adminIds, notifyDecided } from "@/lib/doc-edit";
+import { DOC_LABEL, docHref, isVoidRequest, type DocType } from "@/lib/doc-edit-rules";
+import { notify } from "@/lib/notifications";
+import { money } from "@/lib/quotation";
 import type { Tx } from "@/lib/tx";
 
 /**
- * Cancelling or voiding a saved document is for admins, like editing it: anyone else in Accounts asks through a change
- * request (AskVoidButton). Voiding answers what was waiting on the document: the requests to void it are carried out,
- * a request to change something else on it no longer applies.
+ * Anyone with Accounts cancels or voids a saved document, with a reason. It answers the change requests still waiting on
+ * the document: one to void it is carried out, one to change something else on it no longer applies.
  */
 export async function closeRequestsOnVoid(tx: Tx, types: readonly DocType[], docId: number, userId: number) {
   const c = schema.changeRequests;
@@ -26,4 +27,21 @@ export async function closeRequestsOnVoid(tx: Tx, types: readonly DocType[], doc
 /** Tells the people who asked, once the transaction is saved. */
 export async function notifyClosed(closed: Awaited<ReturnType<typeof closeRequestsOnVoid>>) {
   for (const c of closed) await notifyDecided(c);
+}
+
+/** A salesperson cancelled or voided something: the admins are told, with the reason. Nobody has to approve it. */
+export async function notifyVoided(p: { docType: DocType; docId: number; number: string; amount: number; why: string; me: { id: number; name: string; role: string } }) {
+  if (p.me.role === "admin") return;
+  await notify({
+    userIds: await adminIds(),
+    kind: "system",
+    rule: "doc_voided",
+    priority: "normal",
+    title: `${p.me.name} ${p.docType === "invoice" ? "cancelled" : "voided"} ${DOC_LABEL[p.docType].toLowerCase()} ${p.number} (${money(p.amount)})`,
+    body: p.why,
+    link: docHref(p.docType, p.docId),
+    record: { type: p.docType, id: p.docId },
+    actorId: p.me.id,
+    key: `doc_voided:${p.docType}:${p.docId}`,
+  });
 }

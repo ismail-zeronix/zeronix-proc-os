@@ -201,8 +201,8 @@ export const SALES_GUIDE: Article[] = [
       {
         ul: [
           "Press Edit at the bottom. The same screen can now be typed in: customer, lines, valid until, terms or salesperson. Edit on the customer card corrects the customer's name, TRN, address or phone everywhere. Save changes keeps the number; Cancel puts everything back. If the quote was already sent, send it again.",
-          "Once the customer has answered (Accepted or Rejected), or the quote became an order or invoice, Edit still corrects it, but its customer and deal stay and the order or invoice keeps its own lines. Only an admin can take back Accepted.",
-          "The bin deletes a quote that should never have existed. Prefer Rejected for a real quote the customer turned down.",
+          "Once the customer has answered (Accepted or Rejected), or the quote became an order or invoice, Edit still corrects it, but its customer and deal stay and the order or invoice keeps its own lines. Marked Accepted by mistake: pick Sent again, and the deal is open again.",
+          "The bin deletes a quote that should never have existed (not once an order or invoice came from it). Prefer Rejected for a real quote the customer turned down.",
         ],
       },
       { h: "The quotes list" },

@@ -185,7 +185,7 @@ describe.skipIf(!live)("quote actions (needs the dev database)", () => {
     await expect(Q.setQuoteStatus(id, "nonsense")).rejects.toThrow();
   });
 
-  it("only lets an admin delete a quote that was sent", async () => {
+  it("lets the salesperson delete a quote made by mistake, sent or not, but not an accepted one", async () => {
     const [dealA, dealB] = [await newDeal("Delete"), await newDeal("Delete2")];
     for (const d of [dealA, dealB]) await Q.addItem(d, { description: "PC", qty: 1, unitPriceAed: 2000 });
     const draft = await Q.createQuote(dealA);
@@ -194,8 +194,9 @@ describe.skipIf(!live)("quote actions (needs the dev database)", () => {
     await as(seller, "seller");
     await Q.deleteQuote(draft.id);
     expect(await db.select().from(schema.quotes).where(eq(schema.quotes.id, draft.id))).toHaveLength(0);
-    await expect(Q.deleteQuote(sent.id)).rejects.toThrow(/admin/i);
-    await as(boss, "boss", "admin");
+    await Q.setQuoteStatus(sent.id, "accepted");
+    await expect(Q.deleteQuote(sent.id)).rejects.toThrow(/back to Sent first/);
+    await Q.setQuoteStatus(sent.id, "sent");
     await Q.deleteQuote(sent.id);
     expect(await db.select().from(schema.quotes).where(eq(schema.quotes.id, sent.id))).toHaveLength(0);
   });

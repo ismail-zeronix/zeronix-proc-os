@@ -27,10 +27,11 @@ function useRun() {
 }
 
 /** Where the quote is in its life. Choosing Sent or Accepted also moves the deal (the page says so before it happens). */
-export function StatusSelect({ quoteId, status, dealStage, locked }: { quoteId: number; status: string; dealStage: string; /** Accepted: only an admin takes that back. */ locked: boolean }) {
+export function StatusSelect({ quoteId, status, dealStage }: { quoteId: number; status: string; dealStage: string }) {
   const [pending, run] = useRun();
   const choose = (to: string) => {
     if (to === "accepted" && dealStage !== "won" && !confirm("The customer accepted this quote. This marks the deal as Won at the quoted amount. Continue?")) return;
+    if (status === "accepted" && !confirm("Take back Accepted? The deal it won is open again.")) return;
     run(async () => {
       const r = await setQuoteStatus(quoteId, to);
       if (r.stage === "won") toast.success("Deal marked as won");
@@ -39,7 +40,7 @@ export function StatusSelect({ quoteId, status, dealStage, locked }: { quoteId: 
     });
   };
   return (
-    <NativeSelect size="sm" aria-label="Quote status" value={status === "expired" ? "sent" : status} disabled={pending || locked} title={locked ? "Accepted: only an admin can take that back" : undefined} onChange={(e) => choose(e.target.value)}>
+    <NativeSelect size="sm" aria-label="Quote status" value={status === "expired" ? "sent" : status} disabled={pending} onChange={(e) => choose(e.target.value)}>
       {QUOTE_STATUSES.filter((s) => s.key !== "expired").map((s) => (
         <NativeSelectOption key={s.key} value={s.key}>
           {s.label}

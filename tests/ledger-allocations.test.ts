@@ -269,7 +269,7 @@ describe.skipIf(!live)("working directly in Accounts, as a user with only the Ac
   it("takes money that came with the receipt off an invoice, so the invoice can be cancelled", async () => {
     const i = await invoice(800);
     const r = await receipt(800, [{ invoiceId: i.id, amount: 800 }]);
-    await expect(asAdmin(cookieValue, () => A.cancelInvoice(i.id, "Wrong customer"))).rejects.toThrow(/take them off/);
+    await expect(asAdmin(cookieValue, () => A.cancelInvoice(i.id, "Wrong customer"))).rejects.toThrow(/has payments/);
     const [alloc] = (await AD.getInvoice(i.id))!.payments;
     const m = await moved(["ar", "customer_advances"], () => A.removeAllocation(alloc.allocationId, "Wrong customer"));
     expect(m).toEqual({ ar: 800, customer_advances: -800 });

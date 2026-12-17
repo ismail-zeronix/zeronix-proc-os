@@ -65,12 +65,11 @@ export async function QuoteView({ access, base, id, searchParams }: { access: Ac
     myName: user.name,
     ourCompany: brand.company,
   });
-  const isAdmin = user.role === "admin";
   const became = order?.number ?? invoice?.number ?? null;
   const closed = !!became || q.status === "accepted" || q.status === "rejected";
   // keep the current salesperson even if they no longer use Sales, so saving does not silently change it
   const owner = q.ownerId ?? q.createdBy ?? user.id;
-  const canDelete = !order && !invoice && (q.status === "draft" || user.role === "admin");
+  const canDelete = !order && !invoice && q.status !== "accepted";
 
 
   const initial = blankDoc("quote", {
@@ -99,7 +98,7 @@ export async function QuoteView({ access, base, id, searchParams }: { access: Ac
       ) : (
         <>
           <div className="w-36">
-            <StatusSelect quoteId={q.id} status={q.shownStatus} dealStage={q.dealStage ?? ""} locked={q.status === "accepted" && !isAdmin} />
+            <StatusSelect quoteId={q.id} status={q.shownStatus} dealStage={q.dealStage ?? ""} />
           </div>
           {q.status !== "rejected" && <ConvertToOrderDialog quoteId={q.id} quoteNumber={q.number} defaultTerms={defaultTerms} accepted={q.status === "accepted"} />}
           {q.status !== "rejected" && access.finance && (

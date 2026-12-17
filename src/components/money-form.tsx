@@ -9,6 +9,7 @@ import { createVoucher, supplierOpenItems } from "@/app/(app)/accounts/purchase-
 import { AccountPicker, pickedAccount, type BankOption } from "@/components/account-picker";
 import { BackButton } from "@/components/back-button";
 import { CustomerPicker, NewSupplierDialog, type PickedCustomer } from "@/components/party-pickers";
+import { useTwinCheck } from "@/components/twin-check";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -121,7 +122,9 @@ export function MoneyForm({ party, initial, suppliers, preselect, accounts }: { 
     if (!(total > 0)) setAmount(String(fromMinor(toMinor(used) + toMinor(it.balance))));
   };
 
-  const save = () =>
+  const twin = useTwinCheck("receipt");
+  const save = async () => {
+    if (customer && !(await twin.clear({ companyId: who!.id, amount: total, date: paidOn }))) return;
     start(async () => {
       try {
         const base = { paidOn, amount: total, method, reference, notes, bankAccountId: pickedAccount(accounts, method, bankAccountId) };
@@ -135,9 +138,11 @@ export function MoneyForm({ party, initial, suppliers, preselect, accounts }: { 
         toast.error(errorText(e));
       }
     });
+  };
 
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
+      {twin.dialog}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <BackButton fallback={customer ? "/accounts/payments" : "/accounts/payments-made"} />
         <div className="grid min-w-0 flex-1 leading-tight">

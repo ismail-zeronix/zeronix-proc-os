@@ -6,7 +6,7 @@ import { ListPager, SortHead } from "@/components/list-controls";
 import { LIST_PAGE } from "@/components/list-page";
 import { ListSearch } from "@/components/list-search";
 import { PageToolbar } from "@/components/page-toolbar";
-import { ChangeRequestStrip, ReceiptEditDialog, RequestChangeButton, type ReceiptForEdit } from "@/components/doc-change-ui";
+import { ChangeRequestStrip, ReceiptEditDialog, type ReceiptForEdit } from "@/components/doc-change-ui";
 import { Button } from "@/components/ui/button";
 import { db, schema } from "@/db";
 import { and, eq } from "drizzle-orm";
@@ -27,8 +27,8 @@ const PATH = "/accounts/payments";
 const forEdit = (p: { id: number; number: string; paidOn: string; amount: number; method: string; bankAccountId: number | null; reference: string; notes: string }): ReceiptForEdit => ({ id: p.id, number: p.number, paidOn: p.paidOn, amount: p.amount, method: p.method === "cash" ? "cash" : "bank", bankAccountId: p.bankAccountId, reference: p.reference, notes: p.notes });
 
 /**
- * Every receipt, newest first. Voided ones stay on the list, crossed out. An admin edits a receipt from its row
- * (`?edit=` opens one, with `&request=` the change request it carries out); anyone else asks for a change.
+ * Every receipt, newest first. Voided ones stay on the list, crossed out. Anyone with Accounts edits a receipt from its row
+ * (`?edit=` opens one, with `&request=` the change request it carries out).
  */
 export default async function PaymentsPage({ searchParams }: PageProps<"/accounts/payments">) {
   const { user } = await requireFinance();
@@ -36,7 +36,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/account
   const sp = await searchParams;
   const list = readList(sp, ["date", "amount", "number", "customer"], { sort: "date", dir: "desc" });
   const orgId = await currentOrgId();
-  const editId = isAdmin ? Number(param(sp.edit)) || 0 : 0;
+  const editId = Number(param(sp.edit)) || 0;
   const requestId = Number(param(sp.request)) || 0;
   const c = schema.changeRequests;
   const [rows, t, accounts, requests, [editing], [request]] = await Promise.all([
@@ -114,7 +114,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/account
               {money(p.amount)}
             </span>,
             <span key="r" className="flex justify-end">
-              {!p.voidedAt && (isAdmin ? <ReceiptEditDialog receipt={forEdit(p)} accounts={accounts} /> : <RequestChangeButton docType="receipt" docId={p.id} number={p.number} compact />)}
+              {!p.voidedAt && <ReceiptEditDialog receipt={forEdit(p)} accounts={accounts} />}
               <Button variant="ghost" size="icon-sm" nativeButton={false} render={<Link href={`/print/receipt/${p.id}`} target="_blank" />} aria-label={`Receipt ${p.number}`} title="Receipt voucher">
                 <ReceiptText />
               </Button>

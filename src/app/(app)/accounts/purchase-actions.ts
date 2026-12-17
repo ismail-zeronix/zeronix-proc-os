@@ -7,9 +7,9 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db, schema } from "@/db";
 import { audit } from "@/lib/audit";
-import { assertFinance, requireAdmin } from "@/lib/auth/session";
+import { assertFinance } from "@/lib/auth/session";
 import { assertEditableDates, notifyDecided, recordRevision } from "@/lib/doc-edit";
-import { closeRequestsOnVoid, notifyClosed } from "@/lib/doc-void";
+import { closeRequestsOnVoid, notifyClosed, notifyVoided } from "@/lib/doc-void";
 import { assertSameVersion, consumeDraft, editorFields, scansToBill } from "@/lib/doc-drafts";
 import { dubaiToday } from "@/lib/dates";
 import { nextSeq } from "@/lib/doc-numbers";
@@ -515,7 +515,7 @@ export async function removeSupplierAllocation(allocationId: number, reason: str
 
 /** A payment entered by mistake is voided (kept, crossed out) with a reason; every bill it paid is owed again. */
 export async function voidSupplierPayment(paymentId: number, reason: string) {
-  const me = await requireAdmin();
+  const me = await assertFinance();
   const why = parseInput(z.string().trim().min(3, "Say why the payment is voided").max(300), reason);
   const orgId = await currentOrgId();
   const a = schema.supplierPaymentAllocations;
@@ -542,9 +542,10 @@ export async function voidSupplierPayment(paymentId: number, reason: string) {
       before: { amount: p.amount, paidOn: p.paidOn, allocations: docs.filter((d) => !d.voidedAt).map((d) => ({ billId: d.billId, amount: d.amount })) },
       after: { voided: true, reason: why },
     });
-    return { supplierId: p.supplierId, bills: docs.map((d) => d.billId), closed: await closeRequestsOnVoid(tx, ["supplier_payment"], paymentId, me.id) };
+    return { p, supplierId: p.supplierId, bills: docs.map((d) => d.billId), closed: await closeRequestsOnVoid(tx, ["supplier_payment"], paymentId, me.id) };
   });
   await notifyClosed(r.closed);
+  await notifyVoided({ docType: "supplier_payment", docId: paymentId, number: r.p.number, amount: r.p.amount, why, me });
   refresh({ supplierId: r.supplierId });
   for (const billId of r.bills) refresh({ billId });
 }
@@ -554,7 +555,7 @@ export async function voidSupplierPayment(paymentId: number, reason: string) {
  * voided first; an expense takes its own payment with it.
  */
 export async function voidBill(billId: number, reason: string) {
-  const me = await requireAdmin();
+  const me = await assertFinance();
   const why = parseInput(z.string().trim().min(3, "Say why it is voided").max(300), reason);
   const orgId = await currentOrgId();
   const r = await db.transaction(async (tx) => {
@@ -592,13 +593,14 @@ export async function voidBill(billId: number, reason: string) {
       const [o] = b.orderId ? await tx.select({ companyId: schema.salesOrders.companyId }).from(schema.salesOrders).where(eq(schema.salesOrders.id, b.orderId)) : [];
       await tx.insert(schema.activities).values({ type: "system", body: `Supplier bill ${b.number} (${categoryLabel(b.category)}, ${money(b.subtotal)}) voided: ${why}`, dealId: b.dealId, companyId: o?.companyId ?? null, userId: me.id });
     }
-    return { touched: { billId, supplierId: b.supplierId, orderId: b.orderId, dealId: b.dealId }, closed: await closeRequestsOnVoid(tx, ["bill", "expense"], billId, me.id) };
+    return { b, touched: { billId, supplierId: b.supplierId, orderId: b.orderId, dealId: b.dealId }, closed: await closeRequestsOnVoid(tx, ["bill", "expense"], billId, me.id) };
   });
   await notifyClosed(r.closed);
+  await notifyVoided({ docType: r.b.kind === "expense" ? "expense" : "bill", docId: billId, number: r.b.number, amount: r.b.total, why, me });
   refresh(r.touched);
 }
 
-/* ---------- edits by an admin (lib/doc-edit.ts): same number, reversed as an edit and posted again ---------- */
+/* ---------- edits (lib/doc-edit.ts): same number, reversed as an edit and posted again ---------- */
 
 const editSchema = z.object({
   reason: z.string().trim().min(3, "Say why it is changed").max(300),
@@ -630,11 +632,11 @@ const billEditSchema = billSchema.omit({ kind: true }).extend(editSchema.shape);
 export type BillEditInput = z.input<typeof billEditSchema>;
 
 /**
- * An admin corrects a saved supplier bill: supplier, their number, dates, category, the sale it was for, lines and VAT.
+ * Corrects a saved supplier bill: supplier, their number, dates, category, the sale it was for, lines and VAT.
  * What it posted (and any cost already moved to cost of goods sold) is reversed as an edit and posted again.
  */
 export async function updateBill(billId: number, input: BillEditInput) {
-  const me = await requireAdmin();
+  const me = await assertFinance();
   const d = parseInput(billEditSchema, input);
   checkFreeLines(d);
   if (d.billDate > dubaiToday()) throw new UserError("The bill date cannot be in the future.");
@@ -744,14 +746,14 @@ async function saleLabel(tx: Tx, b: { orderId: number | null; invoiceId: number 
 }
 
 /**
- * An admin moves a saved bill or expense to another project, order or invoice (or off one), and nothing else. Unlike a
+ * Moves a saved bill or expense to another project, order or invoice (or off one), and nothing else. Unlike a
  * full edit this is allowed once it is paid or its items came into stock: amounts and payments stay as they are, only
  * what the costs are booked against changes. Moved to a project its items leave general stock, moved off one they come in.
  * Its entries are reversed as an edit and posted again with the new
  * project/order on them; the stock entry is re-tagged the same way so the cost sitting in stock does not count twice.
  */
 export async function moveBillSale(billId: number, input: MoveBillInput) {
-  const me = await requireAdmin();
+  const me = await assertFinance();
   const d = parseInput(moveSchema, input);
   const sale = await saleLink(d.orderId, d.invoiceId, d.projectDealId);
   const orgId = await currentOrgId();
@@ -811,9 +813,9 @@ export async function moveBillSale(billId: number, input: MoveBillInput) {
 const expenseEditSchema = expenseSchema.extend(editSchema.shape);
 export type ExpenseEditInput = z.input<typeof expenseEditSchema>;
 
-/** An admin corrects an expense and its own payment together: date, who, what for, amount, VAT, cash or bank. */
+/** Corrects an expense and its own payment together: date, who, what for, amount, VAT, cash or bank. */
 export async function updateExpense(billId: number, input: ExpenseEditInput) {
-  const me = await requireAdmin();
+  const me = await assertFinance();
   const d = parseInput(expenseEditSchema, input);
   if (d.paidOn > dubaiToday()) throw new UserError("The date cannot be in the future.");
   if (!d.supplierId && !d.paidTo) throw new UserError("Say who was paid: pick a supplier or type a name.");
@@ -878,11 +880,11 @@ const voucherEditSchema = paySchema.extend(editSchema.shape);
 export type VoucherEditInput = z.input<typeof voucherEditSchema>;
 
 /**
- * An admin corrects a saved payment to a supplier: date, amount, cash or bank, account, reference, note. What it paid
+ * Corrects a saved payment to a supplier: date, amount, cash or bank, account, reference, note. What it paid
  * stays; the amount cannot go below that. An expense's own payment is edited with the expense.
  */
 export async function updateSupplierPayment(paymentId: number, input: VoucherEditInput) {
-  const me = await requireAdmin();
+  const me = await assertFinance();
   const d = parseInput(voucherEditSchema, input);
   if (d.paidOn > dubaiToday()) throw new UserError("The payment date cannot be in the future.");
   if (d.method === "bank" && !d.reference) throw new UserError("Add the bank reference (transfer number) so the payment can be found on the statement.");

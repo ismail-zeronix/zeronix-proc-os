@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db, schema } from "@/db";
 import { audit } from "@/lib/audit";
-import { assertFinance, requireAdmin } from "@/lib/auth/session";
+import { assertFinance } from "@/lib/auth/session";
 import { assertEditableDates, notifyDecided, recordRevision } from "@/lib/doc-edit";
 import { dubaiToday } from "@/lib/dates";
 import { assertInLedgerPeriod, paymentAccount, pickPaymentAccount, postRefundDoc, reverseDocument } from "@/lib/ledger/documents";
@@ -178,7 +178,7 @@ export async function voidAdvanceRefund(refundId: number, reason: string) {
   revalidatePath("/accounts", "layout");
 }
 
-/* ---------- edits by an admin (lib/doc-edit.ts): same number, reversed as an edit and posted again ---------- */
+/* ---------- edits (lib/doc-edit.ts): same number, reversed as an edit and posted again ---------- */
 
 const noteEditSchema = z.object({
   issueDate: dayString("Pick a valid date"),
@@ -207,9 +207,9 @@ async function noteGuards(tx: Parameters<Parameters<typeof db.transaction>[0]>[0
 /** The edit keeps the units of every line (the same lines, the same quantities). */
 const sameUnits = (was: readonly { lineId: number | null; qty: number }[], now: readonly { itemId: number; qty: number }[]) => was.length === now.length && was.every((w) => now.some((n) => n.itemId === w.lineId && n.qty === w.qty));
 
-/** An admin corrects a saved credit note: its date, reason and how much each line gives back. */
+/** Corrects a saved credit note: its date, reason and how much each line gives back. */
 export async function updateCreditNote(noteId: number, input: NoteEditInput) {
-  const me = await requireAdmin();
+  const me = await assertFinance();
   const d = parseInput(noteEditSchema, input);
   if (d.issueDate > dubaiToday()) throw new UserError("The credit note date cannot be in the future.");
   const orgId = await currentOrgId();
@@ -245,9 +245,9 @@ export async function updateCreditNote(noteId: number, input: NoteEditInput) {
   return { number: r.cn.number, total: r.out.total };
 }
 
-/** An admin corrects a saved debit note: its date, reason, the supplier's reference and how much each line takes back. */
+/** Corrects a saved debit note: its date, reason, the supplier's reference and how much each line takes back. */
 export async function updateDebitNote(noteId: number, input: NoteEditInput) {
-  const me = await requireAdmin();
+  const me = await assertFinance();
   const d = parseInput(noteEditSchema, input);
   if (d.issueDate > dubaiToday()) throw new UserError("The debit note date cannot be in the future.");
   const orgId = await currentOrgId();

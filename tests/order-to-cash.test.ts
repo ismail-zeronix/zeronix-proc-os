@@ -261,7 +261,7 @@ describe.skipIf(!live)("order to cash (needs the dev database)", () => {
     await as(accountant);
     const inv = await A.issueInvoice(orderId, { issueDate: today, termsDays: 0 });
     const pay = await A.recordPayment(inv.id, { paidOn: today, amount: 100, method: "cash" });
-    await expect(asAdmin(cookieValue, () => A.cancelInvoice(inv.id, "Wrong customer TRN"))).rejects.toThrow(/Void them or take them off/);
+    await expect(asAdmin(cookieValue, () => A.cancelInvoice(inv.id, "Wrong customer TRN"))).rejects.toThrow(/has payments/);
     await asAdmin(cookieValue, () => A.voidPayment(pay.id, "Refunded in cash"));
     const cn = await asAdmin(cookieValue, () => A.cancelInvoice(inv.id, "Wrong customer TRN"));
     expect(cn.creditNote).toMatch(/^ZCN-\d{4}-\d{4,}$/);
@@ -356,11 +356,8 @@ describe.skipIf(!live)("order to cash (needs the dev database)", () => {
     const deals = await db.select({ id: schema.deals.id, stage: schema.deals.stage, valueAed: schema.deals.valueAed, closedAt: schema.deals.closedAt }).from(schema.deals).where(inArray(schema.deals.id, [a.dealId, b.dealId]));
     for (const d of deals) expect(d).toMatchObject({ stage: "won", valueAed: 2500 });
     for (const d of deals) expect(d.closedAt).not.toBeNull();
-    // taking the acceptance back opens the deal again: an admin's decision
-    await expect(Q.setQuoteStatus(a.quoteId, "sent")).rejects.toThrow(/Only an admin/);
-    await as(boss, "admin");
+    // accepted by mistake: the salesperson takes it back, and the deal is open again
     await Q.setQuoteStatus(a.quoteId, "sent");
-    await as(seller);
     const [da] = await db.select({ stage: schema.deals.stage }).from(schema.deals).where(eq(schema.deals.id, a.dealId));
     expect(da.stage).toBe("negotiation");
     // a deal with a live order cannot be marked lost

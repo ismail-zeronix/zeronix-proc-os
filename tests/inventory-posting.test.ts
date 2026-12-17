@@ -266,7 +266,6 @@ describe.skipIf(!live)("item stock moves with bills, invoices and notes (throwaw
     /** The project's profit in the ledger: its income less its costs. */
     const projectProfit = async () =>
       Number((await db.execute<{ p: number }>(D.sql`SELECT coalesce(sum(l.credit - l.debit), 0)::float p FROM journal_lines l JOIN accounts a ON a.id = l.account_id WHERE l.organization_id = ${orgId} AND l.deal_id = ${deal.id} AND a.type IN ('income', 'expense')`)).rows[0].p);
-    await expect(P.moveBillSale(b.id, { projectDealId: deal.id, reason: "for the project" })).rejects.toThrow(/Admin/);
     await db.update(schema.users).set({ role: "admin" }).where(D.eq(schema.users.id, accountant));
     try {
       const items0 = await balance("inventory_items");
