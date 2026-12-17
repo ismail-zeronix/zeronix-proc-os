@@ -19,6 +19,8 @@ import { listFiles } from "@/lib/files-data";
 import { termsLabel } from "@/lib/invoicing";
 import { getOrder } from "@/lib/orders-data";
 import { orderCosts } from "@/lib/purchases-data";
+import { posOfOrder } from "@/lib/purchase-orders";
+import { PoStatusBadge } from "@/components/po-ui";
 import { CostStateChip, SaleCostLines } from "@/components/sale-cost-ui";
 import { saleCostOf } from "@/lib/sale-cost";
 import { getSetting } from "@/lib/settings";
@@ -44,12 +46,13 @@ export async function OrderView({ access, base, id, searchParams }: { access: Ac
   const canFiles = apps.includes("files");
   // the delivery note is optional: an order is ready to invoice as soon as it is confirmed
   const toInvoice = o.status === "open" || o.status === "delivered";
-  const [files, nextNumber, ourTrn, costs] = await Promise.all([
+  const [files, nextNumber, ourTrn, costs, pos] = await Promise.all([
     canFiles ? listFiles(financeViewerOf(access), { relatedType: "order", relatedId: o.id, finance: access.finance }) : Promise.resolve([]),
     canAccounts && toInvoice ? nextInvoiceNumber() : Promise.resolve(""),
     getSetting("quote_trn"),
     // what it really cost, from the supplier bills bought for it (the accounts team only)
     canAccounts ? orderCosts(o.id) : Promise.resolve(null),
+    posOfOrder(access, o.id),
   ]);
   const active = o.invoices.find((i) => i.status !== "cancelled");
   // the real profit exists once the order is invoiced
@@ -134,6 +137,28 @@ export async function OrderView({ access, base, id, searchParams }: { access: Ac
               </Link>
             </dd>
           </div>
+          {(o.status !== "cancelled" || pos.length > 0) && (
+            <div className="mt-1 grid gap-1 border-t pt-1.5">
+              <div className="flex items-center justify-between">
+                <dt className="text-muted-foreground">Purchase orders</dt>
+                {o.status !== "cancelled" && (
+                  <dd>
+                    <Link href={`${base}/purchase-orders/new?order=${o.id}`} className="text-xs font-medium hover:underline" title="Order the goods of this sale from a supplier">
+                      + Buy for this order
+                    </Link>
+                  </dd>
+                )}
+              </div>
+              {pos.map((x) => (
+                <div key={x.id} className="flex items-center justify-between gap-2 text-xs">
+                  <Link href={`${base}/purchase-orders/${x.id}`} className="truncate hover:underline">
+                    <span className="font-mono">{x.number}</span> · {x.supplier}
+                  </Link>
+                  <PoStatusBadge status={x.status} />
+                </div>
+              ))}
+            </div>
+          )}
           {costs && (
             <div className="mt-1 grid gap-1 border-t pt-1.5">
               <div className="flex items-center justify-between">

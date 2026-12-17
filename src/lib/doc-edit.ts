@@ -30,8 +30,8 @@ export async function assertEditableDates(tx: Tx, orgId: number, days: readonly 
   }
 }
 
-/** Documents with a History: the Accounts ones, and quotes and sales orders (no change requests). */
-export type RevisedDoc = DocType | "quote" | "order";
+/** Documents with a History: the Accounts ones, and quotes, sales orders and purchase orders (no change requests). */
+export type RevisedDoc = DocType | "quote" | "order" | "purchase_order";
 
 export interface RevisionInput {
   orgId: number;

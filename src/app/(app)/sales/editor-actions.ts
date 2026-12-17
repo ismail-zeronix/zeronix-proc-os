@@ -15,7 +15,7 @@ import { dealItemsOf, getQuote, quoteLines } from "@/lib/quotes-data";
 import { parseInput, UserError } from "@/lib/user-error";
 import { customerChoices } from "./quote-actions";
 
-/** Quotes and orders are typed in Sales and Accounts; invoices and bills by the accounts team only. */
+/** Quotes, orders and purchase orders are typed in Sales and Accounts; invoices and bills by the accounts team only. */
 const assertType = (type: DocType) => (type === "invoice" || type === "bill" ? assertFinance() : assertAnyApp("sales", "accounts"));
 
 const draftSchema = z.object({

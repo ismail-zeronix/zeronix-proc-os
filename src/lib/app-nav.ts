@@ -192,6 +192,7 @@ export const APP_NAV: Partial<Record<AppKey, NavGroup[]>> = {
         { href: "/sales/customers", label: "Customers", icon: UsersRound },
         { href: "/sales/quotes", label: "Quotes", icon: FileText, also: ["/sales/quotes/new"] },
         { href: "/sales/orders", label: "Sales orders", icon: ClipboardList },
+        { href: "/sales/purchase-orders", label: "Purchase orders", icon: ShoppingBasket },
         { href: "/sales/items", label: "Items", icon: Package },
       ],
     },
@@ -221,6 +222,7 @@ export const APP_NAV: Partial<Record<AppKey, NavGroup[]>> = {
       label: "Purchases",
       items: [
         { href: "/accounts/suppliers", label: "Suppliers", icon: Truck },
+        { href: "/accounts/purchase-orders", label: "Purchase orders", icon: ShoppingBasket },
         { href: "/accounts/bills", label: "Bills", icon: ReceiptText, badge: "billsDue" },
         { href: "/accounts/no-cost", label: "Sold without a cost", icon: ListChecks, badge: "noCost" },
         { href: "/accounts/debit-notes", label: "Debit notes", icon: FileMinus },

@@ -1366,6 +1366,78 @@ export const billItems = pgTable(
 );
 
 /**
+ * A purchase order to a supplier (ZPO-2026-0001): what we ask them to deliver, at what cost. It posts nothing and moves no
+ * stock. When the goods come, Convert to bill makes the supplier bill from it (that posts and takes the stock in), and one
+ * bill closes the order. Voiding that bill opens the order again.
+ */
+export const purchaseOrders = pgTable(
+  "purchase_orders",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: orgId(),
+    year: integer("year").notNull(),
+    seq: integer("seq").notNull(),
+    number: text("number").notNull().unique(),
+    supplierId: integer("supplier_id")
+      .notNull()
+      .references(() => suppliers.id),
+    poDate: date("po_date").notNull(),
+    /** When the supplier said they would deliver. */
+    expectedOn: date("expected_on"),
+    termsDays: integer("terms_days").notNull().default(0),
+    /** Bought for a sale, as on a bill: a customer order, a direct invoice or a project (its deal). The bill keeps it. */
+    orderId: integer("order_id").references(() => salesOrders.id),
+    invoiceId: integer("invoice_id").references(() => invoices.id),
+    dealId: integer("deal_id").references(() => deals.id),
+    subtotal: numeric("subtotal", { precision: 14, scale: 2, mode: "number" }).notNull(),
+    vatAmount: numeric("vat_amount", { precision: 14, scale: 2, mode: "number" }).notNull().default(0),
+    total: numeric("total", { precision: 14, scale: 2, mode: "number" }).notNull(),
+    /** Printed: where the goods go. */
+    deliveryAddress: text("delivery_address").notNull().default(""),
+    /** Printed under the lines, for the supplier. */
+    supplierNote: text("supplier_note").notNull().default(""),
+    /** Inside the company only. */
+    notes: text("notes").notNull().default(""),
+    /** open, received (its bill is saved), cancelled */
+    status: text("status", { enum: ["open", "received", "cancelled"] }).notNull().default("open"),
+    /** The bill that received it. */
+    billId: integer("bill_id").references(() => bills.id),
+    cancelReason: text("cancel_reason").notNull().default(""),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("purchase_orders_year_seq_idx").on(t.year, t.seq),
+    index("purchase_orders_supplier_idx").on(t.supplierId),
+    index("purchase_orders_status_idx").on(t.status, t.poDate),
+    index("purchase_orders_order_idx").on(t.orderId),
+    index("purchase_orders_bill_idx").on(t.billId),
+    orgPolicy(),
+  ],
+);
+
+export const purchaseOrderItems = pgTable(
+  "purchase_order_items",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: orgId(),
+    poId: integer("po_id")
+      .notNull()
+      .references(() => purchaseOrders.id, { onDelete: "cascade" }),
+    position: integer("position").notNull().default(0),
+    description: text("description").notNull(),
+    qty: numeric("qty", { precision: 12, scale: 2, mode: "number" }).notNull().default(1),
+    unitCost: numeric("unit_cost", { precision: 14, scale: 2, mode: "number" }).notNull(),
+    taxCode: text("tax_code").notNull().default("SR"),
+    itemId: integer("item_id").references(() => items.id, { onDelete: "restrict" }),
+    /** The sales order line these goods are for, so its bill covers that line. */
+    orderLineId: integer("order_line_id").references(() => salesOrderItems.id, { onDelete: "set null" }),
+  },
+  (t) => [index("purchase_order_items_po_idx").on(t.poId, t.position), orgPolicy()],
+);
+
+/**
  * A filed VAT return: the boxes as they were filed, so later changes cannot alter it. A period not filed yet has no row:
  * its return is worked out live from the ledger. Undone, it stays here with the reason.
  */
@@ -2552,7 +2624,7 @@ export const docDrafts = pgTable(
     userId: integer("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    docType: text("doc_type", { enum: ["quote", "order", "invoice", "bill"] }).notNull(),
+    docType: text("doc_type", { enum: ["quote", "order", "invoice", "bill", "po"] }).notNull(),
     /** The saved document it changes; empty for a new one. */
     docId: integer("doc_id"),
     /** The document's version when the draft was started, to tell when someone else changed it. */

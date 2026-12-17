@@ -31,7 +31,7 @@ const offDisk = async (names: readonly string[]) => void (await Promise.all(name
 /** The draft became this bill: its scans go with it. In the transaction that saves the bill. */
 export const scansToBill = (tx: Tx, draftId: number, billId: number) => tx.update(schema.files).set({ relatedType: "bill", relatedId: billId }).where(and(eq(schema.files.relatedType, "bill_draft"), eq(schema.files.relatedId, draftId)));
 
-const LINES = { quote: ["quote_items", "quote_id"], order: ["sales_order_items", "order_id"], invoice: ["invoice_items", "invoice_id"], bill: ["bill_items", "bill_id"] } as const;
+const LINES = { quote: ["quote_items", "quote_id"], order: ["sales_order_items", "order_id"], invoice: ["invoice_items", "invoice_id"], bill: ["bill_items", "bill_id"], po: ["purchase_order_items", "po_id"] } as const;
 
 /** A saved document's version: its newest line. Saving a document writes its lines again, so any save gives a new one. */
 export async function docVersion(tx: Tx | typeof db, type: DocType, id: number): Promise<number> {

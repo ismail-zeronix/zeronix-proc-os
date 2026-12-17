@@ -59,6 +59,10 @@ export interface SupplierOption {
   id: number;
   name: string;
   termsDays: number;
+  /** For a purchase order's paper. */
+  address?: string;
+  trn?: string;
+  phone?: string;
 }
 export interface OrderOption {
   id: number;
@@ -134,7 +138,8 @@ export function SaleSelect({ id, value, onChange, orders, invoices, projects = [
 }
 
 /** Supplier picker with "add a new one" (a bill from someone Procurement never had). */
-export function SupplierSelect({ id, value, onChange, suppliers, allowNone }: { id: string; value: string; onChange: (v: string, s?: SupplierOption) => void; suppliers: SupplierOption[]; allowNone?: string }) {
+/** `canAdd`: false for people without Accounts, who cannot make a supplier here. */
+export function SupplierSelect({ id, value, onChange, suppliers, allowNone, canAdd = true }: { id: string; value: string; onChange: (v: string, s?: SupplierOption) => void; suppliers: SupplierOption[]; allowNone?: string; canAdd?: boolean }) {
   const [list, setList] = useState(suppliers);
   return (
     <div className="flex gap-1.5">
@@ -146,7 +151,7 @@ export function SupplierSelect({ id, value, onChange, suppliers, allowNone }: { 
           </NativeSelectOption>
         ))}
       </NativeSelect>
-      <NewSupplierDialog
+      {canAdd && <NewSupplierDialog
         onAdded={(s) => {
           setList([...list, s].sort((a, b) => a.name.localeCompare(b.name)));
           onChange(String(s.id), s);
@@ -156,7 +161,7 @@ export function SupplierSelect({ id, value, onChange, suppliers, allowNone }: { 
             <Plus />
           </Button>
         }
-      />
+      />}
     </div>
   );
 }

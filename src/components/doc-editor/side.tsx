@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { longDay, round2 } from "@/lib/quotation";
 import { MAX_ROUND_OFF } from "@/lib/purchases";
 import { taxCodeLabel } from "@/lib/tax/doc-tax";
-import { roundOffOf, type DocCheck } from "./state";
+import { isPurchase, roundOffOf, type DocCheck } from "./state";
 import type { Ed } from "./types";
 
 const ICON = { ok: CircleCheck, stop: CircleAlert, warn: TriangleAlert, info: Info } as const;
@@ -90,12 +90,13 @@ function Balance({ ed }: { ed: Ed }) {
 /** The right column: totals, the customer's balance, our profit and what still needs doing. Under the lines on a narrow screen. */
 export function DocSide({ ed }: { ed: Ed }) {
   const { p, s, t, set, info } = ed;
-  const bill = s.type === "bill";
+  // a purchase order shows the totals and checks, like a bill; only a bill types the supplier's VAT and round-off
+  const bill = isPurchase(s.type);
   const tax = t.tax;
   const held = s.type === "invoice" && !p.edit && info ? round2(info.advances.reduce((n, a) => n + a.left, 0)) : 0;
   const advance = s.useAdvance ? Math.min(held, tax.total) : 0;
   const view = ed.viewing ? p.view : null;
-  const charged = bill && !view && !s.opening && tax.parts.some((x) => x.code === "SR");
+  const charged = s.type === "bill" && !view && !s.opening && tax.parts.some((x) => x.code === "SR");
   return (
     <div className="grid min-w-0 content-start gap-2 @min-[34rem]/side:grid-cols-2">
       <Card icon={Calculator} title="Summary" aside={<span className="text-xs text-muted-foreground">AED</span>}>
@@ -124,7 +125,7 @@ export function DocSide({ ed }: { ed: Ed }) {
             {amount(tax.selfAssessed)}
           </Row>
         )}
-        {bill && !s.opening && (view ? roundOffOf(s) !== 0 : true) && (
+        {s.type === "bill" && !s.opening && (view ? roundOffOf(s) !== 0 : true) && (
           <Row label="Round-off">
             {view ? amount(roundOffOf(s)) : <Input aria-label="Round-off" title={`Only when their total is rounded, by AED ${MAX_ROUND_OFF} at most. Use a minus to round down.`} inputMode="text" className="h-7 w-28 text-right" value={s.roundOff} onChange={(e) => set({ roundOff: e.target.value })} placeholder="0" />}
           </Row>

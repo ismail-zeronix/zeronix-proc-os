@@ -24,6 +24,7 @@ import { bankAccountOptions } from "@/lib/ledger/data";
 import { currentOrgId } from "@/lib/org";
 import { billKindLabel, categoryLabel, lineCost } from "@/lib/purchases";
 import { directInvoiceOptions, getBill, orderOptions, projectOptions, supplierAdvances, supplierOptions } from "@/lib/purchases-data";
+import { poOfBill } from "@/lib/purchase-orders";
 import { param } from "@/lib/sales-base";
 import { longDay, money, round2 } from "@/lib/quotation";
 import { docTax, taxCodeLabel } from "@/lib/tax/doc-tax";
@@ -48,7 +49,7 @@ export default async function BillPage({ params, searchParams }: PageProps<"/acc
   const expense = b.kind === "expense";
   const live = b.payments.filter((p) => !p.voidedAt);
   const orgId = await currentOrgId();
-  const [accounts, noteStock] = await Promise.all([bankAccountOptions(orgId), access.trader && b.kind === "bill" ? noteStockLines(orgId, "bill", b.id) : Promise.resolve({} as Record<number, NoteStock>)]);
+  const [accounts, noteStock, po] = await Promise.all([bankAccountOptions(orgId), access.trader && b.kind === "bill" ? noteStockLines(orgId, "bill", b.id) : Promise.resolve({} as Record<number, NoteStock>), poOfBill(b.id)]);
   const selfAssessed = docTax(b.items.map((l) => ({ net: lineCost(l), code: l.taxCode }))).selfAssessed;
   const user = access.user;
   const isAdmin = user.role === "admin";
@@ -208,6 +209,14 @@ export default async function BillPage({ params, searchParams }: PageProps<"/acc
             <span className="text-muted-foreground">For invoice</span>
             <Link href={`/accounts/invoices/${b.invoice.id}`} className="truncate font-mono hover:underline">
               {b.invoice.number} · {b.invoice.customerName}
+            </Link>
+          </div>
+        )}
+        {po && (
+          <div className="flex justify-between gap-2">
+            <span className="text-muted-foreground">Receives</span>
+            <Link href={`/accounts/purchase-orders/${po.id}`} className="truncate font-mono hover:underline">
+              {po.number}
             </Link>
           </div>
         )}

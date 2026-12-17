@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, FileMinus, FilePlus2, HandCoins, Plus, ReceiptText, Truck, Wallet } from "lucide-react";
+import { Building2, FileMinus, FilePlus2, HandCoins, Plus, ReceiptText, ShoppingBasket, Truck, Wallet } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -13,6 +13,7 @@ const SALES = [
   { href: "/accounts/customers?new=1", label: "Customer", icon: Building2 },
 ];
 const PURCHASES = [
+  { href: "/accounts/purchase-orders/new", label: "Purchase order", icon: ShoppingBasket },
   { href: "/accounts/bills/new", label: "Bill", icon: ReceiptText },
   { href: "/accounts/expenses?new=1", label: "Expense", icon: HandCoins },
   { href: "/accounts/debit-notes/new", label: "Debit note (return to supplier)", icon: FileMinus },

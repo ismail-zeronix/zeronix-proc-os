@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { startTransition, useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { applyAdvance, createInvoice, updateInvoice } from "@/app/(app)/accounts/actions";
+import { createPurchaseOrder, updatePurchaseOrder } from "@/app/(app)/accounts/po-actions";
 import { createBill, updateBill } from "@/app/(app)/accounts/purchase-actions";
 import { billingOf, customerInfo, deleteDraft, saveDraft, type CustomerInfo } from "@/app/(app)/sales/editor-actions";
 import { createOrder, saveOrder } from "@/app/(app)/sales/order-actions";
@@ -118,6 +119,9 @@ function Editor({ editing, onEdit, onView, ...p }: EditorProps & { editing: bool
   const type = s.type;
   const def = TYPES[type];
   const bill = type === "bill";
+  const po = type === "po";
+  // the supplier side: a bill or a purchase order
+  const purchase = bill || po;
   const invoice = type === "invoice";
   const [cols, setCols] = useColumns(type, { disc: p.settings.discount, cost: !invoice && p.settings.costs });
 
@@ -184,7 +188,7 @@ function Editor({ editing, onEdit, onView, ...p }: EditorProps & { editing: bool
   const fromItem = (it: PickedItem): Partial<DocLine> => {
     const base: Partial<DocLine> = {
       name: it.name,
-      text: bill ? null : it.description.trim() || null,
+      text: purchase ? null : it.description.trim() || null,
       itemId: it.id,
       itemSku: it.sku,
       lineKind: it.kind === "service" ? "service" : "product",
@@ -199,7 +203,7 @@ function Editor({ editing, onEdit, onView, ...p }: EditorProps & { editing: bool
       cost: "",
       margin: "",
     };
-    if (bill) return { ...base, taxCode: it.taxCode, price: it.purchasePrice != null ? String(it.purchasePrice) : "" };
+    if (purchase) return { ...base, taxCode: it.taxCode, price: it.purchasePrice != null ? String(it.purchasePrice) : "" };
     const price = it.salePrice != null ? String(it.salePrice) : "";
     if (invoice) return { ...base, price, ...((SALES_TAX_CODES as readonly string[]).includes(it.taxCode) ? { taxCode: it.taxCode } : {}) };
     const l = withCost(blankLine(0, { price }), it.purchasePrice != null ? String(it.purchasePrice) : "", p.defaults.marginPct);
@@ -210,7 +214,7 @@ function Editor({ editing, onEdit, onView, ...p }: EditorProps & { editing: bool
     const patch = fromItem(it);
     change((d) => ({
       ...d,
-      ...(bill && it.kind === "goods" ? { category: "cogs" } : {}),
+      ...(purchase && it.kind === "goods" ? { category: "cogs" } : {}),
       lines: d.lines.some((l) => l.key === key) ? d.lines.map((l) => (l.key === key ? { ...l, ...patch } : l)) : [...d.lines, blankLine(key, { taxCode: codeOf(d), ...patch })],
     }));
     return key;
@@ -218,7 +222,7 @@ function Editor({ editing, onEdit, onView, ...p }: EditorProps & { editing: bool
   const pickFor = (key: number | null) => {
     if (s.opening) return;
     const l = key != null ? s.lines.find((x) => x.key === key && !x.heading) : null;
-    setPicking({ key: l?.key ?? null, query: bill && l && !l.itemId ? l.name.trim() : "" });
+    setPicking({ key: l?.key ?? null, query: purchase && l && !l.itemId ? l.name.trim() : "" });
   };
   const addItem: Ed["addItem"] = (it, scan) => {
     const same = scan ? s.lines.find((l) => l.itemId === it.id && !l.waits) : null;
@@ -297,7 +301,7 @@ function Editor({ editing, onEdit, onView, ...p }: EditorProps & { editing: bool
   /* ---------- bill: sold goods that wait for their bill ---------- */
 
   const used = new Set(s.lines.map((l) => l.waits?.key));
-  const waiting = bill && !s.opening ? (p.purchase?.waiting ?? []).filter((w) => !used.has(w.key)) : [];
+  const waiting = purchase && !s.opening ? (p.purchase?.waiting ?? []).filter((w) => !used.has(w.key)) : [];
   const saleWaits = s.sale ? waiting.filter((w) => w.sale === s.sale && !w.linkOnly) : [];
   const addWaiting = (ticked: WaitingLine[]) => {
     const all = [...s.lines.flatMap((l) => (l.waits ? [l.waits] : [])), ...ticked];
@@ -326,7 +330,8 @@ function Editor({ editing, onEdit, onView, ...p }: EditorProps & { editing: bool
   const check = checks(s, { itemsOnly: p.rules.itemsOnly, ourTrn: p.rules.ourTrn, stockStart: p.rules.stockStart, targetMargin: p.settings.targetMargin, edit: !!p.edit, owed: info?.owed, creditLimit: info?.creditLimit, billing: billing && billing.dealId === s.deal?.id ? billing : null });
   // item lines move stock: its date is on or after the stock start, and it is not for a project
   const forProject = !p.edit && (invoice ? s.kind === "project" : bill && s.sale.startsWith("p"));
-  const moves = !s.opening && !forProject && !!p.rules.stockStart && !!s.date && s.date >= p.rules.stockStart;
+  // a purchase order moves nothing: its bill takes the goods in
+  const moves = !po && !s.opening && !forProject && !!p.rules.stockStart && !!s.date && s.date >= p.rules.stockStart;
   // the kind, customer and deal are chosen only on a new document that is not made from a quote (a project picks its quote here)
   const fixed = (!!s.quote && s.kind !== "project") || !!p.edit;
   const pickKind = (kind: typeof s.kind) => kind !== s.kind && change((d) => ({ ...d, ...noBilling(d), kind, deal: d.deal && d.deal.kind !== kind ? null : d.deal }));
@@ -353,11 +358,29 @@ function Editor({ editing, onEdit, onView, ...p }: EditorProps & { editing: bool
       draftId,
       version: p.edit ? version : null,
     };
-    const r = p.edit ? await updateBill(p.edit.id, { ...d, reason, requestId: p.edit.request?.id ?? null }) : await createBill({ ...d, kind: s.opening ? "opening" : "bill" });
-    toast.success(p.edit ? `${p.edit.number} changed` : "Bill saved");
+    const r = p.edit ? await updateBill(p.edit.id, { ...d, reason, requestId: p.edit.request?.id ?? null }) : await createBill({ ...d, kind: s.opening ? "opening" : "bill", purchaseOrderId: s.opening ? null : (s.po?.id ?? null) });
+    toast.success(p.edit ? `${p.edit.number} changed` : s.po && !s.opening ? `Bill saved, ${s.po.number} received` : "Bill saved");
     warn(r);
     const id = p.edit?.id ?? (r as { id: number }).id;
     return { id, number: p.edit?.number ?? "", href: `/accounts/bills/${id}` };
+  };
+  const writePo = async (draftId: number | null, reason: string) => {
+    const d = {
+      supplierId: Number(s.supplierId),
+      poDate: s.date,
+      expectedOn: s.expectedOn || null,
+      termsDays: s.termsDays,
+      ...saleOf(s.sale),
+      lines: billLines(s).map((l) => ({ description: l.description, qty: l.qty, unitCost: l.unitCost, taxCode: l.taxCode as (typeof PURCHASE_TAX_CODES)[number], itemId: l.itemId, orderLineId: l.orderLineId })),
+      deliveryAddress: s.deliveryAddress,
+      supplierNote: s.supplierNote,
+      notes: s.notes,
+      draftId,
+      version: p.edit ? version : null,
+    };
+    const r = p.edit ? await updatePurchaseOrder(p.edit.id, { ...d, reason }) : await createPurchaseOrder(d);
+    toast.success(p.edit ? `${p.edit.number} saved` : `Purchase order ${r.number} saved`);
+    return { id: r.id, number: r.number, href: `${p.base}/${def.list}/${r.id}` };
   };
   const writeInvoice = async (draftId: number | null, reason: string) => {
     const d = {
@@ -456,7 +479,7 @@ function Editor({ editing, onEdit, onView, ...p }: EditorProps & { editing: bool
       if (!p.edit) window.history.replaceState(null, "", window.location.pathname);
       let doc: { id: number; number: string; href: string };
       try {
-        doc = await (bill ? writeBill : invoice ? writeInvoice : writeQuote)(draftId, why);
+        doc = await (bill ? writeBill : po ? writePo : invoice ? writeInvoice : writeQuote)(draftId, why);
       } catch (e) {
         if (!p.edit) putDraft(draftId);
         auto.resume();
@@ -621,7 +644,13 @@ function Editor({ editing, onEdit, onView, ...p }: EditorProps & { editing: bool
   );
 
   const parts: DockPart[] = [
-    ...(bill
+    ...(po
+      ? [
+          { icon: Truck, title: "Deliver to", summary: s.deliveryAddress || "Our office", body: <TextBox id="doc-delivery" label="Where the supplier delivers, printed" max={500} value={s.deliveryAddress} onChange={(deliveryAddress) => set({ deliveryAddress })} placeholder="Left empty: our office address" /> },
+          { icon: FileText, title: "Note to the supplier", summary: s.supplierNote || "None", body: <TextBox id="doc-supnote" label="Printed under the lines" max={2000} value={s.supplierNote} onChange={(supplierNote) => set({ supplierNote })} placeholder="Delivery times, packing, quote reference..." /> },
+        ]
+      : []),
+    ...(purchase
       ? []
       : [
           {
@@ -641,7 +670,7 @@ function Editor({ editing, onEdit, onView, ...p }: EditorProps & { editing: bool
         ]),
     ...(type === "order" ? [{ icon: Truck, title: "Delivery", summary: s.deliveryAddress || "To the customer's address", body: <TextBox id="doc-delivery" label="Delivery address" max={500} value={s.deliveryAddress} onChange={(deliveryAddress) => set({ deliveryAddress })} placeholder={info?.address || "Left empty: the customer's address"} /> }] : []),
     ...(type === "order" && p.edit ? [{ icon: StickyNote, title: "Note on the proforma", summary: s.notes || "None", body: <TextBox id="doc-notes" label="Printed on the proforma invoice" max={2000} value={s.notes} onChange={(notes) => set({ notes })} /> }] : []),
-    ...(invoice || (type === "order" && p.edit) ? [] : [{ icon: StickyNote, title: "Internal notes", summary: s.notes || "Never printed", body: <TextBox id="doc-notes" label="Only for the team" max={bill ? 1000 : 2000} value={s.notes} onChange={(notes) => set({ notes })} placeholder={bill ? "Optional" : "Delivery promise, supplier stock, anything the team should know"} /> }]),
+    ...(invoice || (type === "order" && p.edit) ? [] : [{ icon: StickyNote, title: "Internal notes", summary: s.notes || "Never printed", body: <TextBox id="doc-notes" label="Only for the team" max={bill ? 1000 : 2000} value={s.notes} onChange={(notes) => set({ notes })} placeholder={purchase ? "Optional" : "Delivery promise, supplier stock, anything the team should know"} /> }]),
   ].filter((x: DockPart) => !x.hide);
 
   return (
@@ -651,7 +680,7 @@ function Editor({ editing, onEdit, onView, ...p }: EditorProps & { editing: bool
       <div className="flex min-w-0 flex-col gap-2 md:-mb-16 md:min-h-[calc(100svh-var(--header-h)-2rem)]">
         <div className="flex min-h-8 min-w-0 flex-wrap items-center gap-2">
           <BackButton fallback={`${home}/${def.list}`} />
-          {!bill && !fixed && <Choice label="Document" value={type} icons={TAB_ICONS} options={tabs.map((x) => [x, TYPES[x].tab] as const)} onChange={toTab} />}
+          {!purchase && !fixed && <Choice label="Document" value={type} icons={TAB_ICONS} options={tabs.map((x) => [x, TYPES[x].tab] as const)} onChange={toTab} />}
           {bill && !p.edit && (
             <Choice
               label="What is it"
@@ -672,7 +701,7 @@ function Editor({ editing, onEdit, onView, ...p }: EditorProps & { editing: bool
               <span className="min-w-0 flex-1 basis-40 truncate text-sm text-muted-foreground">{p.view.about}</span>
             </>
           ) : (
-            <h1 className={`min-w-0 truncate text-sm font-semibold ${!bill && !fixed ? "sr-only" : ""}`}>{title}</h1>
+            <h1 className={`min-w-0 truncate text-sm font-semibold ${!purchase && !fixed ? "sr-only" : ""}`}>{title}</h1>
           )}
           <span className="text-xs text-muted-foreground" role="status">
             {status}
@@ -680,7 +709,7 @@ function Editor({ editing, onEdit, onView, ...p }: EditorProps & { editing: bool
           {/* a phone: one row to swipe, not four rows of buttons */}
           <div className={viewing ? "-mx-1 flex min-w-0 items-center gap-1.5 px-1 max-md:basis-full max-md:overflow-x-auto max-md:py-1 md:ml-auto md:flex-wrap md:justify-end max-md:[&>*]:shrink-0" : "ml-auto flex items-center gap-1.5"}>
             {viewing && p.view?.actions}
-            {!bill && editing && others > 0 && (
+            {!purchase && editing && others > 0 && (
               <Button type="button" variant="ghost" size="sm" onClick={() => setWin("quotes")} title="This customer's other quotes">
                 <Files /> <span className="hidden sm:inline">Other quotes</span> ({others})
               </Button>
@@ -735,12 +764,12 @@ function Editor({ editing, onEdit, onView, ...p }: EditorProps & { editing: bool
 
         <div className={`grid min-w-0 flex-1 gap-2 @max-[75rem]/doc:content-start ${bill ? "@min-[75rem]/doc:grid-cols-[minmax(0,1fr)_22rem] @min-[84rem]/doc:grid-cols-[minmax(0,1fr)_25rem]" : "@min-[75rem]/doc:grid-cols-[minmax(0,1fr)_22rem] @min-[84rem]/doc:grid-cols-[minmax(0,1fr)_29rem] @min-[104rem]/doc:grid-cols-[minmax(0,1fr)_42rem]"}`}>
           <fieldset disabled={viewing} className={`flex min-w-0 flex-col gap-2 ${viewing ? VIEW : ""}`}>
-            <section className="@container grid min-w-0 gap-2 rounded-xl border bg-card p-2.5 md:p-3" aria-label={bill ? "Supplier and details" : "Customer and details"}>
+            <section className="@container grid min-w-0 gap-2 rounded-xl border bg-card p-2.5 md:p-3" aria-label={purchase ? "Supplier and details" : "Customer and details"}>
               <div className="flex min-h-7 min-w-0 items-center gap-2">
                 <h2 className="flex shrink-0 items-center gap-2 text-sm font-semibold">
-                  <UserRound className="size-4 text-muted-foreground" aria-hidden /> {bill ? "Supplier and details" : "Customer and details"}
+                  <UserRound className="size-4 text-muted-foreground" aria-hidden /> {purchase ? "Supplier and details" : "Customer and details"}
                 </h2>
-                {!details && <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{[s.company?.name || supplier || (bill ? "No supplier yet" : "No customer yet"), (bill ? s.supplierRef : s.customerRef) || null, s.deal?.title].filter(Boolean).join(" · ")}</span>}
+                {!details && <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{[s.company?.name || supplier || (purchase ? "No supplier yet" : "No customer yet"), (purchase ? s.supplierRef : s.customerRef) || null, s.deal?.title].filter(Boolean).join(" · ")}</span>}
                 <span className="ml-auto flex items-center gap-1" hidden={viewing}>
                   <Button type="button" variant="ghost" size="icon-sm" tabIndex={-1} aria-expanded={details} aria-label={details ? "Close the details" : "Open the details"} title={details ? "Close to one line" : "Open"} onClick={() => setDetails(!details)}>
                     <ChevronDown className={details ? "rotate-180" : ""} />
@@ -794,19 +823,19 @@ function Editor({ editing, onEdit, onView, ...p }: EditorProps & { editing: bool
           else focusField(key, "Quantity");
         }}
         allowNew={!invoice || p.rules.allowNew}
-        mode={bill ? "purchase" : "sale"}
+        mode={purchase ? "purchase" : "sale"}
         multi
       />
       {twin.dialog}
       <PasteDialog ed={ed} open={win === "paste"} onOpenChange={(o) => !o && setWin(null)} />
       <ImportDialog ed={ed} what={win === "deal" || win === "quotes" ? win : null} onOpenChange={(o) => !o && setWin(null)} />
-      {bill && <WaitingLinesDialog open={win === "waiting"} onOpenChange={(o) => !o && setWin(null)} lines={waiting} sale={s.sale} onAdd={addWaiting} />}
+      {purchase && <WaitingLinesDialog open={win === "waiting"} onOpenChange={(o) => !o && setWin(null)} lines={waiting} sale={s.sale} onAdd={addWaiting} />}
       {p.edit && (
         <WhyDialog
           open={asking}
           onOpenChange={setAsking}
           title={`Save the changes to ${p.edit.number}?`}
-          text={type === "quote" || type === "order" ? "It keeps its number. History keeps what it said before." : "It keeps its number. The ledger entry is posted again, and History keeps what it said before."}
+          text={type === "quote" || type === "order" || po ? "It keeps its number. History keeps what it said before." : "It keeps its number. The ledger entry is posted again, and History keeps what it said before."}
           first={reason}
           quick={["Customer asked", "Price changed", "Quantity changed", "Typing mistake"]}
           pending={pending}

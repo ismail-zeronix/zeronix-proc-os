@@ -8,7 +8,7 @@ import { DOC_NAME, sums, type DocState } from "./state";
 const WAIT = 2000;
 
 /** What a draft is called in the Drafts list. */
-const titleOf = (s: DocState, supplier: string) => ((s.type === "bill" ? [supplier, s.supplierRef].filter(Boolean).join(" · ") : s.company?.name) || s.lines.find((l) => l.name.trim())?.name.trim() || `New ${DOC_NAME[s.type]}`).slice(0, 200);
+const titleOf = (s: DocState, supplier: string) => ((s.type === "bill" || s.type === "po" ? [supplier, s.supplierRef].filter(Boolean).join(" · ") : s.company?.name) || s.lines.find((l) => l.name.trim())?.name.trim() || `New ${DOC_NAME[s.type]}`).slice(0, 200);
 
 /**
  * Keeps what is typed as a draft on the server, 2 seconds after typing stops. One save at a time, always the newest text.

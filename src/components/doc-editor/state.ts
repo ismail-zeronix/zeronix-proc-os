@@ -11,10 +11,12 @@ import type { WaitingLine } from "@/lib/waiting-lines";
  * the tests share it. Everything typed stays text until it is saved, so a draft brings back exactly what was typed.
  */
 
-export const DOC_TYPES = ["quote", "order", "invoice", "bill"] as const;
+export const DOC_TYPES = ["quote", "order", "invoice", "bill", "po"] as const;
 export type DocType = (typeof DOC_TYPES)[number];
 export const isDocType = (v: unknown): v is DocType => DOC_TYPES.includes(v as DocType);
-export const DOC_NAME: Record<DocType, string> = { quote: "quote", order: "sales order", invoice: "invoice", bill: "bill" };
+export const DOC_NAME: Record<DocType, string> = { quote: "quote", order: "sales order", invoice: "invoice", bill: "bill", po: "purchase order" };
+/** A supplier bill or a purchase order: the supplier side, with unit costs. */
+export const isPurchase = (type: DocType) => type === "bill" || type === "po";
 export type LineKind = "product" | "service";
 
 /** What the editor knows of a picked item's stock and cost (shown, never saved). */
@@ -107,6 +109,11 @@ export interface DocState {
   /** Not a tax invoice yet: it stays a draft until the real one comes. */
   proforma: boolean;
   freeLines: boolean;
+  /** Purchase order: when the supplier delivers, and the note printed for them. */
+  expectedOn: string;
+  supplierNote: string;
+  /** Bill: the purchase order it receives. */
+  po: { id: number; number: string } | null;
 }
 
 export const num = (s: string): number => {
@@ -182,6 +189,9 @@ export const blankDoc = (type: DocType, over: Partial<DocState> = {}): DocState 
   roundOff: "",
   proforma: false,
   freeLines: false,
+  expectedOn: "",
+  supplierNote: "",
+  po: null,
   ...over,
 });
 
@@ -289,7 +299,7 @@ export function costOf(type: DocType, l: DocLine): number | null {
 
 /** Everything on a project invoice is sold as a service. */
 export const kindOf = (s: Pick<DocState, "type" | "kind">, l: DocLine): LineKind => (s.type === "invoice" && s.kind === "project" ? "service" : l.lineKind);
-const codeOf = (s: DocState, l: DocLine) => (s.type === "invoice" ? l.taxCode : s.type === "bill" ? (s.opening ? "OS" : l.taxCode) : s.vatPct > 0 ? "SR" : "ZR");
+const codeOf = (s: DocState, l: DocLine) => (s.type === "invoice" || s.type === "po" ? l.taxCode : s.type === "bill" ? (s.opening ? "OS" : l.taxCode) : s.vatPct > 0 ? "SR" : "ZR");
 /** Bill: what a line is booked as. */
 export const categoryOf = (s: Pick<DocState, "category">, l: Pick<DocLine, "itemId" | "category" | "waits">) => (l.itemId ? s.category : l.waits ? "cogs" : l.category || s.category);
 
@@ -354,7 +364,7 @@ export function billLines(s: DocState) {
   }));
 }
 
-export const lineAmount = (s: DocState, l: DocLine) => (s.type === "bill" ? lineCost({ qty: num(l.qty), unitCost: num(l.price) }) : lineTotal({ qty: num(l.qty), unitPrice: net(l) }));
+export const lineAmount = (s: DocState, l: DocLine) => (isPurchase(s.type) ? lineCost({ qty: num(l.qty), unitCost: num(l.price) }) : lineTotal({ qty: num(l.qty), unitPrice: net(l) }));
 
 /** Bill: the supplier's rounding, part of the total. An opening balance has none. */
 export const roundOffOf = (s: Pick<DocState, "type" | "opening" | "roundOff">) => (s.type === "bill" && !s.opening ? round2(num(s.roundOff)) : 0);
@@ -376,9 +386,9 @@ export interface DocSums {
 
 export function sums(s: DocState): DocSums {
   const rows = real(s);
-  const bill = s.type === "bill";
+  const bill = isPurchase(s.type);
   const lines = saleLines(s);
-  const billed = bill ? billTax(billLines(s), !s.opening && s.vatOverride.trim() ? num(s.vatOverride) : null) : null;
+  const billed = bill ? billTax(billLines(s), s.type === "bill" && !s.opening && s.vatOverride.trim() ? num(s.vatOverride) : null) : null;
   const tax = billed ? { ...billed, total: round2(billed.total + roundOffOf(s)) } : s.type === "invoice" ? docTax(lines.map((l) => ({ net: lineTotal(l), code: l.taxCode }))) : quoteTax(s, lines);
   const gross = bill ? tax.subtotal : round2(rows.reduce((n, l) => n + lineTotal({ qty: num(l.qty), unitPrice: num(l.price) }), 0));
   const costed = bill ? [] : rows.filter((l) => costOf(s.type, l) != null);
@@ -438,10 +448,15 @@ export function checks(s: DocState, r: DocRules): { list: DocCheck[]; why: strin
   const warn = (bad: boolean, text: string) => bad && list.push({ tone: "warn", text });
   const project = s.type === "invoice" && s.kind === "project";
 
-  if (s.type === "bill") {
+  const purchase = isPurchase(s.type);
+  if (purchase) {
     need(!!s.supplierId, "Supplier selected", "Pick the supplier");
-    if (!s.opening) need(!!s.supplierRef.trim(), "Their invoice number is in", "Type their invoice number");
+    if (s.type === "bill" && !s.opening) need(!!s.supplierRef.trim(), "Their invoice number is in", "Type their invoice number");
   } else need(!!s.company, "Customer selected", "Pick the customer");
+  if (s.type === "po") {
+    stop(!s.date, "Pick the order date");
+    stop(!!s.expectedOn && !!s.date && s.expectedOn < s.date, "Delivery is expected before the order date");
+  }
   if (s.type === "invoice") {
     stop(!r.ourTrn, "Our TRN is not set (Admin › Settings)");
     stop(project && !s.deal, "Pick the project");
@@ -450,7 +465,7 @@ export function checks(s: DocState, r: DocRules): { list: DocCheck[]; why: strin
   }
   if (s.type === "quote" || s.type === "order") stop(!s.ownerId, "Pick the salesperson");
   if (s.type === "quote") stop(!s.validUntil, "Pick the valid-until date");
-  need(rows.length > 0 && t.tax.total > 0, `${rows.length} line${rows.length === 1 ? "" : "s"}`, rows.length ? "Add a price" : s.type === "bill" ? "Add at least one priced line" : "Add at least one item");
+  need(rows.length > 0 && t.tax.total > 0, `${rows.length} line${rows.length === 1 ? "" : "s"}`, rows.length ? "Add a price" : purchase ? "Add at least one priced line" : "Add at least one item");
   if (s.type === "quote" || s.type === "order") stop(rows.length > 0 && t.tax.total > 0 && rows.some((l) => !(net(l) > 0)), "Every line needs a price");
   stop(rows.some((l) => description(l).length > 500), "A line's text is longer than 500 letters");
   stop(s.lines.some((l) => num(l.disc) < 0 || num(l.disc) >= 100), "A discount must be from 0 to 99%");
@@ -463,7 +478,7 @@ export function checks(s: DocState, r: DocRules): { list: DocCheck[]; why: strin
     stop(Math.abs(roundOffOf(s)) > MAX_ROUND_OFF, `Round-off is AED ${MAX_ROUND_OFF} at most`);
   }
 
-  if (s.type !== "bill" && rows.length) {
+  if (!purchase && rows.length) {
     if (s.type === "invoice") list.push({ tone: "ok", text: "VAT code on every line" });
     const below = rows.filter((l) => (costOf(s.type, l) ?? 0) > 0 && net(l) > 0 && net(l) < (costOf(s.type, l) as number)).length;
     warn(below > 0, `${below} line${below === 1 ? " is" : "s are"} priced below cost`);
@@ -549,7 +564,7 @@ export function startBilling(s: DocState, b: Billing | null): DocState {
 }
 
 /** A copy to start a new document from: nothing that belongs to the old one alone. */
-export const duplicate = (s: DocState): DocState => ({ ...s, quote: null, stage: null, date: "", validUntil: null, supplyDate: "", customerRef: "", supplierRef: "", sale: "", autoSale: false, vatOverride: "", roundOff: "", proforma: false, useAdvance: false, lines: s.lines.map((l) => ({ ...l, serials: "", showSerials: false, waits: null, itemId: l.waits ? null : l.itemId, itemSku: l.waits ? null : l.itemSku })) });
+export const duplicate = (s: DocState): DocState => ({ ...s, quote: null, stage: null, date: "", validUntil: null, supplyDate: "", customerRef: "", supplierRef: "", sale: "", autoSale: false, vatOverride: "", roundOff: "", proforma: false, expectedOn: "", po: null, useAdvance: false, lines: s.lines.map((l) => ({ ...l, serials: "", showSerials: false, waits: null, itemId: l.waits ? null : l.itemId, itemSku: l.waits ? null : l.itemSku })) });
 
 /** Empty in a draft because the person cleared it, not because another type has no such field. */
 const CLEARED = new Set<keyof DocState>(["company", "deal", "quote", "contactId", "stage"]);

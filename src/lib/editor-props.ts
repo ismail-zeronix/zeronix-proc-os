@@ -16,6 +16,7 @@ import { invoiceLineRules } from "@/lib/invoice-deal";
 import { currentOrgId } from "@/lib/org";
 import { directInvoiceOptions, orderOptions, projectOptions, supplierOptions } from "@/lib/purchases-data";
 import { projectBilling } from "@/lib/project-money";
+import { orderedLineIds, poSaleOptions } from "@/lib/purchase-orders";
 import { addDays } from "@/lib/quotation";
 import { quoteBrand } from "@/lib/quote-view";
 import { quoteDefaults } from "@/lib/quotes-data";
@@ -114,7 +115,8 @@ export async function editorProps(access: Access, o: { base: SalesBase; initial:
   const shown = drafted ? kept : startBilling(kept, billing);
 
   const bill = type === "bill";
-  const [settings, defaults, people, rules, stockStart, nextNumber, info, purchase] = await Promise.all([
+  const po = type === "po";
+  const [settings, defaults, people, rules, stockStart, nextNumber, info, purchase, poLists] = await Promise.all([
     getSettings(),
     quoteDefaults(),
     o.people ?? salesPeople(),
@@ -124,7 +126,16 @@ export async function editorProps(access: Access, o: { base: SalesBase; initial:
     // a customer the person can no longer open: the form says so when it is saved
     shown.company ? customerInfo(shown.company.id, type === "quote" ? edit?.id : undefined).catch(() => null) : null,
     bill ? Promise.all([supplierOptions(), orderOptions(), directInvoiceOptions(), projectOptions(), waitingLines(orgId)]).then(([suppliers, orders, invoices, projects, waiting]) => ({ suppliers: withOwn(suppliers, o.own?.supplier), orders: withOwn(orders, o.own?.order), invoices: withOwn(invoices, o.own?.invoice), projects: withOwn(projects, o.own?.project), waiting })) : null,
+    po ? Promise.all([supplierOptions(), poSaleOptions(access), waitingLines(orgId), orderedLineIds(edit?.id)]) : null,
   ]);
+  // a purchase order: the sales the person sees, and their goods not ordered yet on another open purchase order
+  const poPurchase = poLists && {
+    suppliers: withOwn(poLists[0], o.own?.supplier),
+    orders: withOwn(poLists[1].orders, o.own?.order),
+    invoices: withOwn(poLists[1].invoices, o.own?.invoice),
+    projects: withOwn(poLists[1].projects, o.own?.project),
+    waiting: poLists[2].filter((w) => !(w.orderLineId && poLists[3].has(w.orderLineId)) && [...poLists[1].orders.map((x) => `o${x.id}`), ...poLists[1].invoices.map((x) => `i${x.id}`), ...poLists[1].projects.map((x) => `p${x.id}`)].includes(w.sale)),
+  };
   return {
     initial: shown,
     base: o.base,
@@ -142,6 +153,6 @@ export async function editorProps(access: Access, o: { base: SalesBase; initial:
     askedDraft,
     draft: draft ? { id: draft.id, savedAt: draft.savedAt, late: draft.stale, shared: draft.shared, mine: edit ? mine : null } : null,
     edit: edit ? { ...edit, version } : null,
-    purchase,
+    purchase: purchase ?? poPurchase,
   };
 }

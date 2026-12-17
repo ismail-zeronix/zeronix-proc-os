@@ -26,7 +26,7 @@ export function PasteDialog({ ed, open, onOpenChange }: { ed: Ed; open: boolean;
 function PasteBody({ ed, onDone }: { ed: Ed; onDone: () => void }) {
   const [text, setText] = useState("");
   const rows = pastedLines(text).slice(0, 200);
-  const bill = ed.s.type === "bill";
+  const bill = ed.s.type === "bill" || ed.s.type === "po";
   return (
     <>
       <DialogHeader>

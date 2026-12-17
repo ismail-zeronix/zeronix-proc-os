@@ -10,15 +10,16 @@ import { PrintButton } from "@/components/print-button";
 import { QuoteDocument } from "@/components/quote-document";
 import { SalesDocument } from "@/components/sales-document";
 import { Button } from "@/components/ui/button";
-import { draftQuoteDoc, draftSaleDoc } from "@/lib/draft-doc";
+import { draftPoDoc, draftQuoteDoc, draftSaleDoc, type PoSupplier } from "@/lib/draft-doc";
 import { Choice } from "./header";
 import { DocSide } from "./side";
 import { DOC_NAME, type DocState } from "./state";
 import type { Ed, EditorProps } from "./types";
 
 /** The document being typed, drawn by the same code as the saved one. */
-const Typed = memo(function Typed({ s, info, print, stamp }: { s: DocState; info: CustomerInfo | null; print: NonNullable<EditorProps["print"]>; stamp?: string }) {
+const Typed = memo(function Typed({ s, info, print, stamp, supplier }: { s: DocState; info: CustomerInfo | null; print: NonNullable<EditorProps["print"]>; stamp?: string; supplier: PoSupplier | null }) {
   const o = { phone: info?.phone, stamp };
+  if (s.type === "po") return <SalesDocument brand={print.brand} d={draftPoDoc(s, print.facts, { supplier, ourAddress: print.brand.address, stamp })} />;
   return s.type === "quote" ? <QuoteDocument brand={print.brand} q={draftQuoteDoc(s, print.facts, { ...o, contact: info?.contacts.find((c) => c.id === s.contactId) })} /> : <SalesDocument brand={print.brand} d={draftSaleDoc(s, print.facts, o)} />;
 });
 
@@ -41,7 +42,8 @@ export function DocRight({ ed, ready, draft }: { ed: Ed; /** Something is typed,
   const type = ed.s.type;
   const doc = draft ? null : edit;
   const name = doc?.number ?? `Draft ${DOC_NAME[type]}`;
-  const paper = (stamp?: string) => (doc && page ? page.paper : <Typed s={s} info={info} print={print} stamp={stamp} />);
+  const supplier = ed.p.purchase?.suppliers.find((x) => String(x.id) === s.supplierId) ?? null;
+  const paper = (stamp?: string) => (doc && page ? page.paper : <Typed s={s} info={info} print={print} stamp={stamp} supplier={supplier} />);
   return (
     // the preview is as tall as the room between the top row and the pinned card, and stays in view on a long document
     <div className={`flex min-w-0 flex-col gap-2 ${view === "preview" ? "@min-[75rem]/doc:sticky @min-[75rem]/doc:top-[calc(var(--header-h)+0.5rem)] @min-[75rem]/doc:h-[calc(100svh-var(--header-h)-8rem)]" : ""}`}>
@@ -56,7 +58,7 @@ export function DocRight({ ed, ready, draft }: { ed: Ed; /** Something is typed,
             <Printer /> <span className="hidden @min-[22rem]/side:inline">Print</span>
           </PrintButton>
         )}
-        <ExportButton variant="outline" size="sm" disabled={!doc} url={doc ? (type === "quote" ? `/api/quotes/${doc.id}/pdf` : `/api/documents/${type}/${doc.id}/pdf`) : ""} label={`${name} (PDF)`} title={doc ? "Download the PDF" : "Ready once it is saved"}>
+        <ExportButton variant="outline" size="sm" disabled={!doc} url={doc ? (type === "quote" ? `/api/quotes/${doc.id}/pdf` : `/api/documents/${type === "po" ? "purchase-order" : type}/${doc.id}/pdf`) : ""} label={`${name} (PDF)`} title={doc ? "Download the PDF" : "Ready once it is saved"}>
           <Download /> PDF
         </ExportButton>
       </div>

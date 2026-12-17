@@ -38,6 +38,8 @@ const id = z.number().int().positive();
 
 function refresh(ids: { billId?: number | null; supplierId?: number | null; orderId?: number | null; dealId?: number | null }) {
   revalidatePath("/accounts", "layout");
+  // a bill can receive a purchase order, or void the one that did
+  revalidatePath("/sales/purchase-orders", "layout");
   if (ids.billId) revalidatePath(`/accounts/bills/${ids.billId}`);
   if (ids.supplierId) revalidatePath(`/accounts/suppliers/${ids.supplierId}`);
   if (ids.orderId) revalidatePath(`/sales/orders/${ids.orderId}`);
@@ -83,6 +85,8 @@ const billSchema = z.object({
   notes: z.string().trim().max(1000).default(""),
   /** Ticked when goods lines at cost 0 really were free: a forgotten cost would make their sale look like pure profit. */
   freeLines: z.boolean().optional(),
+  /** A new bill: the purchase order whose goods it receives. Saving it marks that order received. */
+  purchaseOrderId: id.nullable().optional(),
   ...editorFields,
 });
 export type BillInput = z.input<typeof billSchema>;
@@ -202,6 +206,14 @@ export async function createBill(input: BillInput) {
   const r = await db.transaction(async (tx) => {
     await setTxOrg(tx, orgId);
     await consumeDraft(tx, me.id, d.draftId, true);
+    // the purchase order it receives: still open, from the same supplier, and received once
+    const P = schema.purchaseOrders;
+    const [po] = d.purchaseOrderId && d.kind === "bill" ? await tx.select({ id: P.id, number: P.number, status: P.status, supplierId: P.supplierId }).from(P).where(eq(P.id, d.purchaseOrderId)).for("update") : [];
+    if (d.purchaseOrderId && d.kind === "bill") {
+      if (!po) throw new UserError("That purchase order no longer exists.");
+      if (po.status !== "open") throw new UserError(`${po.number} is already ${po.status}. Remove the link to it, or open its own bill.`);
+      if (po.supplierId !== d.supplierId) throw new UserError(`${po.number} is to another supplier. Pick that supplier, or start a bill of its own.`);
+    }
     if (d.kind === "opening") {
       await assertOpeningDate(tx, orgId, d.billDate);
       await assertOpeningOpen(tx, orgId);
@@ -231,6 +243,7 @@ export async function createBill(input: BillInput) {
       lines,
     );
     if (d.draftId) await scansToBill(tx, d.draftId, b.id);
+    if (po) await tx.update(P).set({ status: "received", billId: b.id }).where(eq(P.id, po.id));
     if (sale) {
       await tx.insert(schema.activities).values({
         type: "system",
@@ -246,8 +259,8 @@ export async function createBill(input: BillInput) {
       action: d.kind === "opening" ? "bill.opening" : "bill.create",
       entity: "bill",
       entityId: b.id,
-      summary: `${b.number} from ${supplier.name}${d.supplierRef ? ` (${d.supplierRef})` : ""}: ${money(t.total)}`,
-      after: { number: b.number, kind: d.kind, supplierRef: d.supplierRef, billDate: d.billDate, category: d.category, orderId: sale?.orderId ?? null, invoiceId: sale?.invoiceId ?? null, subtotal: t.subtotal, vatAmount: t.vat, selfAssessed: t.selfAssessed, roundOff: t.roundOff, total: t.total },
+      summary: `${b.number} from ${supplier.name}${d.supplierRef ? ` (${d.supplierRef})` : ""}${po ? `, receives ${po.number}` : ""}: ${money(t.total)}`,
+      after: { number: b.number, kind: d.kind, supplierRef: d.supplierRef, billDate: d.billDate, category: d.category, orderId: sale?.orderId ?? null, invoiceId: sale?.invoiceId ?? null, purchaseOrderId: po?.id ?? null, subtotal: t.subtotal, vatAmount: t.vat, selfAssessed: t.selfAssessed, roundOff: t.roundOff, total: t.total },
     });
     return b;
   });
@@ -579,6 +592,8 @@ export async function voidBill(billId: number, reason: string) {
     if (moved.length) await assertEditableDates(tx, orgId, [b.billDate]);
     await voidBillStock(tx, orgId, b, `${b.number} voided: ${why}`, me.id);
     await tx.update(schema.bills).set({ status: "void", voidedAt: new Date(), voidReason: why }).where(eq(schema.bills.id, billId));
+    // the purchase order it received waits for its goods again
+    await tx.update(schema.purchaseOrders).set({ status: "open", billId: null }).where(and(eq(schema.purchaseOrders.billId, billId), eq(schema.purchaseOrders.status, "received")));
     await reverseDocument(tx, orgId, b.kind === "expense" ? "expense" : "bill", billId, `${b.number} voided: ${why}`, me.id);
     await audit(tx, {
       userId: me.id,

@@ -10,6 +10,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { dubaiToday } from "@/lib/dates";
 import { dueDateFor, saleTermsChoices, termsLabel, TERMS_OPTIONS } from "@/lib/invoicing";
 import { longDay } from "@/lib/quotation";
+import { isPurchase } from "./state";
 import type { Ed } from "./types";
 
 /** Two or more choices in one small box: one stop for Tab, the arrow keys switch. `icons`: the document tabs, the open one in blue. */
@@ -50,7 +51,7 @@ export function Choice<T extends string | number>({ label, value, options, onCha
 function Terms({ ed, id, label }: { ed: Ed; id: string; label: string }) {
   const { s, set } = ed;
   const billDays: number[] = TERMS_OPTIONS.includes(s.termsDays as (typeof TERMS_OPTIONS)[number]) ? [...TERMS_OPTIONS] : [...TERMS_OPTIONS, s.termsDays].sort((a, b) => a - b);
-  const days = s.type === "bill" ? billDays : saleTermsChoices(s.termsDays);
+  const days = isPurchase(s.type) ? billDays : saleTermsChoices(s.termsDays);
   const dated = s.type === "invoice" || s.type === "bill";
   return (
     <Field label={label} htmlFor={id} aside={dated && s.date ? `Due ${longDay(dueDateFor(s.date, s.termsDays)).replace(/ \d{4}$/, "")}` : undefined}>
@@ -225,6 +226,29 @@ function BillHeader({ ed }: { ed: Ed }) {
   );
 }
 
+/** A purchase order: who supplies it, when, and the sale it is bought for. Its bill gets all of it. */
+function PoHeader({ ed }: { ed: Ed }) {
+  const { p, s, set } = ed;
+  const { suppliers, orders, invoices, projects } = p.purchase!;
+  return (
+    <div className="grid min-w-0 gap-x-3 gap-y-2 @min-[30rem]:grid-cols-2 @min-[54rem]:grid-cols-4">
+      <Field label="Supplier" htmlFor="b-sup" className="@min-[54rem]:col-span-2">
+        <SupplierSelect id="b-sup" value={s.supplierId} suppliers={suppliers} canAdd={p.can.finance} onChange={(v, x) => set({ supplierId: v, ...(x ? { termsDays: x.termsDays } : {}) })} />
+      </Field>
+      <Field label="Order date" htmlFor="po-date">
+        <Input id="po-date" type="date" value={s.date} onChange={(e) => set({ date: e.target.value })} />
+      </Field>
+      <Field label="Delivery expected" htmlFor="po-expected" aside={s.expectedOn || ed.viewing ? undefined : "Optional"}>
+        <Input id="po-expected" type="date" min={s.date || undefined} value={s.expectedOn} onChange={(e) => set({ expectedOn: e.target.value })} />
+      </Field>
+      <Terms ed={ed} id="b-terms" label="Pay within" />
+      <Field label="Bought for a project or sale" htmlFor="b-order" className="@min-[30rem]:col-span-2 @min-[54rem]:col-span-3">
+        <SaleSelect id="b-order" value={s.sale} orders={orders} invoices={invoices} projects={projects} onChange={ed.pickSale} />
+      </Field>
+    </div>
+  );
+}
+
 export function DocDetails({ ed }: { ed: Ed }) {
-  return ed.s.type === "bill" ? <BillHeader ed={ed} /> : <SaleHeader ed={ed} />;
+  return ed.s.type === "bill" ? <BillHeader ed={ed} /> : ed.s.type === "po" ? <PoHeader ed={ed} /> : <SaleHeader ed={ed} />;
 }

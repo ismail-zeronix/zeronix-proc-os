@@ -53,6 +53,38 @@ export function draftSaleDoc(s: DocState, f: PrintFacts, o: { phone?: string; st
   };
 }
 
+/** The supplier as a purchase order addresses them. */
+export interface PoSupplier {
+  name: string;
+  address?: string;
+  trn?: string;
+  phone?: string;
+}
+
+/** A purchase order as it prints, typed or saved: to the supplier, delivered to us. No customer, cost or margin on it. */
+export function draftPoDoc(s: DocState, f: PrintFacts, o: { supplier: PoSupplier | null; ourAddress: string; stamp?: string }): SalesDocData {
+  const tax = sums(s).tax;
+  return {
+    title: "PURCHASE ORDER",
+    partyLabel: "Supplier",
+    number: f.number ?? "DRAFT",
+    meta: [["Order date", s.date ? longDay(s.date) : "-"], ...((s.expectedOn ? [["Delivery by", longDay(s.expectedOn)]] : []) as [string, string][]), ["Payment terms", termsLabel(s.termsDays)]],
+    to: { name: o.supplier?.name ?? "(no supplier yet)", lines: [o.supplier?.address ?? "", o.supplier?.phone ?? ""], trn: o.supplier?.trn },
+    shipTo: { label: "Deliver to", lines: [s.deliveryAddress.trim() || o.ourAddress] },
+    items: linesOf(s),
+    showPrices: true,
+    vatPerLine: true,
+    vatPct: tax.parts.length ? tax.vatPct : 5,
+    subtotal: tax.subtotal,
+    vatAmount: tax.vat,
+    total: tax.total,
+    amountInWords: true,
+    notes: [...termLines(s.supplierNote), `Please quote ${f.number ?? "this order number"} on your delivery note and tax invoice.`],
+    stamp: o.stamp,
+    preparedBy: f.preparedBy || undefined,
+  };
+}
+
 export function draftQuoteDoc(s: DocState, f: PrintFacts, o: { phone?: string; contact?: QuoteDocData["contact"]; stamp?: string } = {}): QuoteDocData {
   const tax = sums(s).tax;
   const author = f.authors.find((a) => a.id === s.ownerId);

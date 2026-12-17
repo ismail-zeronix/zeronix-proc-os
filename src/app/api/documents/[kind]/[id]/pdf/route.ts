@@ -37,10 +37,11 @@ async function fileName(kind: string, id: number, credit: boolean, creditId: num
   if (kind === "receipt") return (await db.select({ number: schema.payments.number }).from(schema.payments).where(eq(schema.payments.id, id)))[0]?.number ?? `Receipt ${id}`;
   if (kind === "payment-voucher") return (await db.select({ number: schema.supplierPayments.number }).from(schema.supplierPayments).where(eq(schema.supplierPayments.id, id)))[0]?.number ?? `Voucher ${id}`;
   if (kind === "payslip") return (await db.select({ number: schema.payslips.number, name: schema.payslips.employeeName }).from(schema.payslips).where(eq(schema.payslips.id, id)))[0]?.number ?? `Payslip ${id}`;
+  if (kind === "purchase-order") return `Purchase order ${(await db.select({ number: schema.purchaseOrders.number }).from(schema.purchaseOrders).where(eq(schema.purchaseOrders.id, id)))[0]?.number ?? id}`;
   return `Statement ${(await db.select({ name: schema.companies.name }).from(schema.companies).where(eq(schema.companies.id, id)))[0]?.name ?? id}`;
 }
 
-const KINDS = new Set(["invoice", "order", "receipt", "payment-voucher", "statement", "debit-note", "refund", "payslip"]);
+const KINDS = new Set(["invoice", "order", "receipt", "payment-voucher", "statement", "debit-note", "refund", "payslip", "purchase-order"]);
 
 /**
  * A money document as a PDF, the file the print page gives. The print page opens with the user's own session, so who may

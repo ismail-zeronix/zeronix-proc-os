@@ -17,6 +17,7 @@ export const TYPES: Record<DocType, { tab: string; save: string; list: string; a
   order: { tab: "Sales order", save: "Confirm order", list: "orders", add: "Custom item", cols: { disc: true, cost: true, margin: true, sections: true } },
   invoice: { tab: "Invoice", save: "Issue invoice", list: "invoices", add: "Custom item", cols: { disc: true, cost: true, vat: true, sections: true } },
   bill: { tab: "Bill", save: "Save bill", list: "bills", add: "Typed line", cols: { vat: true } },
+  po: { tab: "Purchase order", save: "Save purchase order", list: "purchase-orders", add: "Typed line", cols: { vat: true } },
 };
 
 export interface EditorProps {

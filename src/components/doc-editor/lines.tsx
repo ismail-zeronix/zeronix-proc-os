@@ -14,7 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { goodsName } from "@/lib/goods-name";
 import { CATEGORIES } from "@/lib/purchases";
 import { PURCHASE_TAX_CODES, SALES_TAX_CODES, taxCodeOptions } from "@/lib/tax/doc-tax";
-import { categoryOf, costOf, description, kindOf, lineAmount, marginOfPrice, net, num, withCost, withMargin, withPrice, type DocLine } from "./state";
+import { categoryOf, costOf, description, isPurchase, kindOf, lineAmount, marginOfPrice, net, num, withCost, withMargin, withPrice, type DocLine } from "./state";
 import { focusField, TYPES, type Ed } from "./types";
 
 const SALE_TAX = taxCodeOptions(SALES_TAX_CODES);
@@ -61,7 +61,7 @@ function BillHints({ ed, l }: { ed: Ed; l: DocLine }) {
           Avg cost {amount(avg)}
         </span>
       )}
-      {!l.itemId && !l.waits && (
+      {s.type === "bill" && !l.itemId && !l.waits && (
         <select aria-label="Category of this line" title="What this line is. A delivery or bank charge on a goods bill gets its own category." className="h-5 max-w-44 rounded border bg-transparent px-1 text-xs" value={l.category || s.category} onChange={(e) => line(l.key, { category: e.target.value === s.category ? "" : e.target.value })}>
           {CATEGORIES.map((c) => (
             <option key={c.key} value={c.key}>
@@ -117,7 +117,7 @@ function ViewHints({ ed, l, sku }: { ed: Ed; l: DocLine; sku: string | null }) {
   const { s } = ed;
   return (
     <>
-      {sku && sku !== "One-off" ? <span className="font-mono">{sku}</span> : s.type !== "bill" && <span>{kindOf(s, l) === "service" ? "Service" : "Typed product"}</span>}
+      {sku && sku !== "One-off" ? <span className="font-mono">{sku}</span> : !isPurchase(s.type) && <span>{kindOf(s, l) === "service" ? "Service" : "Typed product"}</span>}
       {s.type === "bill" && l.category && <span>{CATEGORIES.find((c) => c.key === l.category)?.label}</span>}
       {l.supplierName && <span className="truncate">Price from {l.supplierName}</span>}
     </>
@@ -127,7 +127,7 @@ function ViewHints({ ed, l, sku }: { ed: Ed; l: DocLine; sku: string | null }) {
 function Row({ ed, l, n }: { ed: Ed; l: DocLine; n: number }) {
   const { s, p, line, set } = ed;
   const cols = shown(ed);
-  const bill = s.type === "bill";
+  const bill = isPurchase(s.type);
   const kind = kindOf(s, l);
   const project = s.type === "invoice" && s.kind === "project";
   const itemsOnly = s.type === "invoice" && p.rules.itemsOnly;
@@ -136,7 +136,8 @@ function Row({ ed, l, n }: { ed: Ed; l: DocLine; n: number }) {
   // an invoice line whose cost comes from stock shows it; a cost can be typed only where none is known
   const knownCost = s.type === "invoice" && !!l.stock && c != null && (!!l.stock.avgCost || l.stock.purchasePrice != null);
   const under = !ed.viewing && !bill && c != null && c > 0 && net(l) > 0 && net(l) < c;
-  const keepsSerials = bill ? !s.opening && !!l.itemId && !!l.stock && (l.stock.trackStock || l.stock.trackSerials) : s.type === "invoice" && ed.moves && !!l.itemId && !!l.stock?.trackStock;
+  // serial numbers are typed when the goods come: on the bill, not on the purchase order
+  const keepsSerials = s.type === "po" ? false : bill ? !s.opening && !!l.itemId && !!l.stock && (l.stock.trackStock || l.stock.trackSerials) : s.type === "invoice" && ed.moves && !!l.itemId && !!l.stock?.trackStock;
   const serialsShown = keepsSerials && (!!l.stock?.trackSerials || !!l.serials.trim() || !!l.showSerials);
   const sku = l.itemSku ?? (l.waits ? "Sold line" : l.itemId ? "One-off" : null);
   return (
@@ -243,7 +244,7 @@ function Row({ ed, l, n }: { ed: Ed; l: DocLine; n: number }) {
           <SerialsField qty={num(l.qty)} value={l.serials} onChange={(serials) => line(l.key, { serials })} label={bill ? "Serial numbers received" : "Serial numbers sold"} open />
         </div>
       )}
-      {bill && !ed.viewing && !s.opening && categoryOf(s, l) === "cogs" && l.name.trim() && num(l.qty) > 0 && !(num(l.price) > 0) && ed.t.tax.total > 0 && (
+      {s.type === "bill" && !ed.viewing && !s.opening && categoryOf(s, l) === "cogs" && l.name.trim() && num(l.qty) > 0 && !(num(l.price) > 0) && ed.t.tax.total > 0 && (
         <label className={`${cell.note} flex items-center gap-2 pb-1 text-xs text-amber-700 @min-[48rem]:col-start-3 dark:text-amber-400`}>
           <input type="checkbox" checked={s.freeLines} onChange={(e) => set({ freeLines: e.target.checked })} /> Free of charge: goods lines without a cost were not paid for
         </label>
@@ -305,7 +306,7 @@ function AddRow({ ed, style }: { ed: Ed; /** The line table's columns: the box s
               <span className="block truncate text-xs text-muted-foreground">{[i.sku, i.brand, i.partNumber].filter(Boolean).join(" · ")}</span>
             </span>
             <StockBadge item={i} />
-            {(s.type === "bill" ? i.purchasePrice : i.salePrice) != null && <span className="text-xs tabular-nums">{amount(s.type === "bill" ? i.purchasePrice : i.salePrice)}</span>}
+            {(isPurchase(s.type) ? i.purchasePrice : i.salePrice) != null && <span className="text-xs tabular-nums">{amount(isPurchase(s.type) ? i.purchasePrice : i.salePrice)}</span>}
           </span>
         )}
         onPick={(i) => add(i, !!exact([i], q.trim()))}
@@ -338,7 +339,7 @@ export function DocLines({ ed, extra }: { ed: Ed; extra?: ReactNode }) {
   const cols = shown(ed);
   const itemsOnly = s.type === "invoice" && p.rules.itemsOnly;
   const project = s.type === "invoice" && s.kind === "project";
-  const canImport = s.type !== "bill" && (!!s.deal || !!ed.info?.deals.length);
+  const canImport = !isPurchase(s.type) && (!!s.deal || !!ed.info?.deals.length);
   const template = ["1.25rem", "2rem", "minmax(8rem,1fr)", "3.75rem", cols.cost && "5rem", cols.margin && "3.75rem", "5.75rem", cols.disc && "3.5rem", cols.vat && "5.25rem", "6rem", "3.5rem"].filter(Boolean).join(" ");
   const style = { "--cols": template } as React.CSSProperties;
   return (
@@ -355,7 +356,7 @@ export function DocLines({ ed, extra }: { ed: Ed; extra?: ReactNode }) {
             <HeadCell end className="pr-2.5">Qty</HeadCell>
             {cols.cost && <HeadCell end className="pr-2.5">Unit cost</HeadCell>}
             {cols.margin && <HeadCell end className="pr-1">Margin %</HeadCell>}
-            <HeadCell end className="pr-2.5">{s.type === "bill" ? "Unit cost" : "Unit price"}</HeadCell>
+            <HeadCell end className="pr-2.5">{isPurchase(s.type) ? "Unit cost" : "Unit price"}</HeadCell>
             {cols.disc && <HeadCell end className="pr-2.5">Disc %</HeadCell>}
             {cols.vat && <HeadCell className="pl-2.5">VAT</HeadCell>}
             <HeadCell end>Amount</HeadCell>
@@ -390,7 +391,7 @@ export function DocLines({ ed, extra }: { ed: Ed; extra?: ReactNode }) {
         {!ed.viewing && (
           <>
         {!s.opening && <Tool icon={<PackageSearch />} label="Item list" onClick={() => ed.pickFor(null)} title="Pick from the item list (Alt+N)" />}
-        {s.type === "bill" && ed.waiting.length > 0 && <Tool icon={<ListChecks />} label={`Waiting for a bill (${ed.waiting.length})`} onClick={() => ed.open("waiting")} title="Sold goods with no supplier bill yet" />}
+        {isPurchase(s.type) && ed.waiting.length > 0 && <Tool icon={<ListChecks />} label={`${s.type === "po" ? "To buy" : "Waiting for a bill"} (${ed.waiting.length})`} onClick={() => ed.open("waiting")} title="Sold goods with no supplier bill yet" />}
         {!s.opening && <Tool icon={<ClipboardPaste />} label="Paste from Excel" onClick={() => ed.open("paste")} />}
         {canImport && <Tool icon={<FolderInput />} label="Import from deal" onClick={() => ed.open("deal")} />}
         {extra}

@@ -406,7 +406,7 @@ export async function invoiceCosts(invoiceId: number) {
 /** Suppliers to pick from on a bill or expense (active ones, A to Z). */
 export async function supplierOptions() {
   return db
-    .select({ id: schema.suppliers.id, name: schema.suppliers.name, termsDays: schema.suppliers.termsDays })
+    .select({ id: schema.suppliers.id, name: schema.suppliers.name, termsDays: schema.suppliers.termsDays, address: schema.suppliers.address, trn: schema.suppliers.trn, phone: schema.suppliers.phone })
     .from(schema.suppliers)
     .where(eq(schema.suppliers.isActive, true))
     .orderBy(asc(schema.suppliers.name));
