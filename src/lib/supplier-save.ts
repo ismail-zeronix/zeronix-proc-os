@@ -12,7 +12,8 @@ import { parseInput, UserError } from "@/lib/user-error";
 
 /**
  * Saving a supplier, the same from Accounts and Procurement (one record, one form: components/supplier-form.tsx).
- * The phone is required, checked for its country and unique among suppliers.
+ * The phone is required, checked for its country and unique among suppliers. Only a bill Claude enters may add one without
+ * (`phoneRequired` false): not every bill prints a phone.
  */
 
 export const supplierSchema = z.object({
@@ -53,7 +54,7 @@ export async function supplierRecord(id: number) {
 export type SupplierRecord = Awaited<ReturnType<typeof supplierRecord>>;
 
 /** Adds (`id` null) or changes a supplier; returns its id. */
-export async function saveSupplierRecord(userId: number, id: number | null, input: SupplierInput): Promise<number> {
+export async function saveSupplierRecord(userId: number, id: number | null, input: SupplierInput, opts: { phoneRequired?: boolean } = {}): Promise<number> {
   const d = parseInput(supplierSchema, input);
   const badTrn = d.country === "AE" && trnProblem(d.trn);
   if (badTrn) throw new UserError(badTrn);
@@ -63,7 +64,7 @@ export async function saveSupplierRecord(userId: number, id: number | null, inpu
     .from(s)
     .where(and(sql`lower(${s.name}) = lower(${d.name})`, id ? ne(s.id, id) : undefined));
   if (dup) throw new UserError(`"${d.name}" is already a supplier. Pick it from the list.`);
-  const ph = await checkPartyPhone("supplier", d.phone, d.country, { exceptId: id });
+  const ph = await checkPartyPhone("supplier", d.phone, d.country, { exceptId: id, required: opts.phoneRequired });
   const values = { ...d, ...ph };
   if (!id) {
     const [row] = await db.insert(s).values(values).returning({ id: s.id }).catch((e) => phoneTakenError(e, "supplier", ph.phoneE164));

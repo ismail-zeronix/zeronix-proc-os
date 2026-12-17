@@ -1316,6 +1316,8 @@ export const bills = pgTable(
     vatPct: numeric("vat_pct", { precision: 5, scale: 2, mode: "number" }).notNull().default(0),
     subtotal: numeric("subtotal", { precision: 14, scale: 2, mode: "number" }).notNull(),
     vatAmount: numeric("vat_amount", { precision: 14, scale: 2, mode: "number" }).notNull().default(0),
+    /** What the supplier rounded their total by (at most AED 1 either way), part of `total`. It carries no VAT. */
+    roundOff: numeric("round_off", { precision: 14, scale: 2, mode: "number" }).notNull().default(0),
     total: numeric("total", { precision: 14, scale: 2, mode: "number" }).notNull(),
     /** What its debit notes have taken off so far, before VAT and with VAT. */
     creditedNet: numeric("credited_net", { precision: 14, scale: 2, mode: "number" }).notNull().default(0),
@@ -1541,7 +1543,7 @@ export const files = pgTable(
     size: integer("size").notNull(),
     folder: text("folder").notNull().default("other"),
     notes: text("notes").notNull().default(""),
-    /** company, deal, order, invoice */
+    /** company, deal, order, invoice, bill, bill_draft (the scan of a bill still in doc_drafts) */
     relatedType: text("related_type"),
     relatedId: integer("related_id"),
     uploadedBy: integer("uploaded_by").references(() => users.id, { onDelete: "set null" }),
@@ -2540,7 +2542,7 @@ export const changeRequests = pgTable(
 /**
  * What someone typed in the document editor and has not saved yet (auto save). Not a document: it takes no number, posts
  * nothing, moves no stock and is in no report. Only its own user sees it; it goes when the document is saved, or after
- * 30 days.
+ * 30 days. `shared`: a supplier bill Claude entered (lib/mcp/bill-tools.ts): everyone with Accounts sees it, and it stays.
  */
 export const docDrafts = pgTable(
   "doc_drafts",
@@ -2560,6 +2562,10 @@ export const docDrafts = pgTable(
     total: numeric("total", { precision: 14, scale: 2, mode: "number" }).notNull().default(0),
     /** The editor's contents (components/doc-editor/state.ts). */
     data: jsonb("data").notNull(),
+    shared: boolean("shared").notNull().default(false),
+    /** The one-time link its scan can be sent to (api/mcp/bill-scan): the token's hash, empty once used, and until when. */
+    uploadKey: text("upload_key").notNull().default(""),
+    uploadUntil: timestamp("upload_until", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     savedAt: timestamp("saved_at", { withTimezone: true }).notNull().defaultNow(),
   },

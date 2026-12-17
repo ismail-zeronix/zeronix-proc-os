@@ -11,10 +11,13 @@ export type FolderKey = (typeof FOLDERS)[number]["key"];
 export const isFolder = (k: string): k is FolderKey => FOLDERS.some((f) => f.key === k);
 export const folderLabel = (k: string) => FOLDERS.find((f) => f.key === k)?.label ?? "Other";
 
-/** What a file can be linked to, so it also shows on that page. */
-export const RELATED_TYPES = ["company", "deal", "order", "invoice"] as const;
+/** What a file can be linked to, so it also shows on that page. "bill_draft": the scan of a bill that is still a draft (lib/doc-drafts.ts). */
+export const RELATED_TYPES = ["company", "deal", "order", "invoice", "bill", "bill_draft"] as const;
 export type RelatedType = (typeof RELATED_TYPES)[number];
 export const isRelatedType = (k: string): k is RelatedType => (RELATED_TYPES as readonly string[]).includes(k);
+
+/** Scans of supplier bills: only for people with Accounts, also in Files. */
+export const isBillFile = (relatedType: string | null | undefined) => relatedType === "bill" || relatedType === "bill_draft";
 
 export const MAX_FILE_BYTES = 20 * 1024 * 1024;
 

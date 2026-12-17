@@ -6,8 +6,9 @@ import type { ReactNode } from "react";
 import { amount } from "@/components/item-picker";
 import { Input } from "@/components/ui/input";
 import { longDay, round2 } from "@/lib/quotation";
+import { MAX_ROUND_OFF } from "@/lib/purchases";
 import { taxCodeLabel } from "@/lib/tax/doc-tax";
-import type { DocCheck } from "./state";
+import { roundOffOf, type DocCheck } from "./state";
 import type { Ed } from "./types";
 
 const ICON = { ok: CircleCheck, stop: CircleAlert, warn: TriangleAlert, info: Info } as const;
@@ -123,6 +124,11 @@ export function DocSide({ ed }: { ed: Ed }) {
             {amount(tax.selfAssessed)}
           </Row>
         )}
+        {bill && !s.opening && (view ? roundOffOf(s) !== 0 : true) && (
+          <Row label="Round-off">
+            {view ? amount(roundOffOf(s)) : <Input aria-label="Round-off" title={`Only when their total is rounded, by AED ${MAX_ROUND_OFF} at most. Use a minus to round down.`} inputMode="text" className="h-7 w-28 text-right" value={s.roundOff} onChange={(e) => set({ roundOff: e.target.value })} placeholder="0" />}
+          </Row>
+        )}
         <div className="-mx-1 mt-1 flex items-baseline justify-between rounded-md bg-primary/10 px-2 py-1">
           <span className="font-semibold">Total</span>
           <span className="text-lg font-semibold tabular-nums">{amount(tax.total)}</span>
@@ -178,15 +184,18 @@ export function DocSide({ ed }: { ed: Ed }) {
       {view ? (
         view.more && <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-2 @min-[34rem]/side:col-span-2">{view.more}</div>
       ) : (
-        p.settings.checks && (
-        <Card icon={ShieldCheck} title="Document checks">
-          <ul className="grid gap-1">
-            {ed.check.list.map((c) => (
-              <Check key={c.text} c={c} />
-            ))}
-          </ul>
-        </Card>
-        )
+        <>
+          {p.settings.checks && (
+            <Card icon={ShieldCheck} title="Document checks">
+              <ul className="grid gap-1">
+                {ed.check.list.map((c) => (
+                  <Check key={c.text} c={c} />
+                ))}
+              </ul>
+            </Card>
+          )}
+          {p.scans}
+        </>
       )}
     </div>
   );

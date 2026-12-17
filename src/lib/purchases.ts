@@ -60,6 +60,9 @@ export const billTax = (lines: readonly { qty: number; unitCost: number; taxCode
 /** How far the VAT on a supplier's invoice may be from 5% of its lines (rounding), in AED. */
 export const MAX_VAT_DIFFERENCE = 1;
 
+/** The most a supplier's total may be rounded by, in AED. More than that is a mistake in a line. */
+export const MAX_ROUND_OFF = 1;
+
 /** Why a typed VAT amount cannot be right ("1,750 instead of 175"), or null. Lines that carry no VAT ignore it anyway. */
 export function typedVatProblem(lines: Parameters<typeof billTax>[0], vatAmount: number | null | undefined): string | null {
   if (vatAmount == null) return null;

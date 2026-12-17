@@ -32,7 +32,7 @@ export const link = {
   bill: (c: McpCtx, id: number) => `${c.base}/accounts/bills/${id}`,
 };
 
-const limit = (dflt = 25) => z.number().int().min(1).max(100).default(dflt).describe(`How many rows at most (default ${dflt}, max 100)`);
+export const limit = (dflt = 25) => z.number().int().min(1).max(100).default(dflt).describe(`How many rows at most (default ${dflt}, max 100)`);
 const STAGE_KEYS = STAGES.map((s) => s.key) as [string, ...string[]];
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86400_000);
 

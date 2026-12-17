@@ -5,7 +5,7 @@ import { z } from "zod";
 import { DOC_TYPES, type DocType, type SavedLine } from "@/components/doc-editor/state";
 import { db, schema } from "@/db";
 import { companyBalance, customerAdvances } from "@/lib/accounts-data";
-import { assertAnyApp, assertFinance } from "@/lib/auth/session";
+import { assertAnyApp, assertFinance, loadAccess } from "@/lib/auth/session";
 import { assertDeal, currentViewer, quoteVisible } from "@/lib/auth/visibility";
 import { deleteDraftRow, saveDraftRow } from "@/lib/doc-drafts";
 import { currentOrgId } from "@/lib/org";
@@ -33,12 +33,12 @@ export async function saveDraft(input: z.input<typeof draftSchema>) {
   const d = parseInput(draftSchema, input);
   const me = await assertType(d.type);
   if (JSON.stringify(d.data).length > 600_000) throw new UserError("This document is too long to keep as a draft. Save it.");
-  return saveDraftRow(await currentOrgId(), me.id, d);
+  return saveDraftRow(await currentOrgId(), me.id, d, d.type === "bill");
 }
 
 export async function deleteDraft(id: number) {
   const me = await assertAnyApp("sales", "accounts");
-  await deleteDraftRow(await currentOrgId(), me.id, parseInput(z.number().int().positive(), id));
+  await deleteDraftRow(await currentOrgId(), me.id, parseInput(z.number().int().positive(), id), !!(await loadAccess())?.finance);
 }
 
 /**

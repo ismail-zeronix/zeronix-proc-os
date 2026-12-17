@@ -3,6 +3,7 @@ import { FileMinus, Printer } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BackButton } from "@/components/back-button";
+import { BillScans } from "@/components/bill-scans";
 import { DocEditor } from "@/components/doc-editor/editor";
 import { blankDoc, linesFrom } from "@/components/doc-editor/state";
 import { db, schema } from "@/db";
@@ -221,6 +222,7 @@ export default async function BillPage({ params, searchParams }: PageProps<"/acc
         )}
         {b.notes && <p className="border-t pt-1.5 whitespace-pre-line">{b.notes}</p>}
       </section>
+      {!expense && <BillScans access={access} type="bill" id={b.id} label={b.number} />}
       {access.accountant && (
         <LedgerEntries
           refs={[{ sourceType: expense ? "expense" : "bill", sourceId: b.id }, ...b.payments.map((p) => ({ sourceType: "supplier_payment", sourceId: p.id })), ...b.payments.map((p) => ({ sourceType: "supplier_allocation", sourceId: p.allocationId }))]}
@@ -246,6 +248,7 @@ export default async function BillPage({ params, searchParams }: PageProps<"/acc
       category: b.category,
       sale: booked,
       vatOverride: !opening && Math.abs(worked - b.vatAmount) > 0.001 ? String(b.vatAmount) : "",
+      roundOff: b.roundOff ? String(b.roundOff) : "",
       notes: b.notes,
       freeLines: b.items.some((l) => !(l.unitCost > 0)),
       lines: linesFrom(

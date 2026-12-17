@@ -200,7 +200,8 @@ export async function writeDebitNote(tx: Tx, orgId: number, userId: number, b: B
   const remainingStandard = fromMinor(sumMinor(items.filter((i) => i.taxCode === "SR").map((i) => toMinor(i.net))) - sumMinor(credited.filter((c) => c.code === "SR").map((c) => toMinor(c.net))));
   const vat = cleared ? vatLeft : noteVat(lines.map((l) => ({ net: l.net, code: l.item.taxCode })), { standardNet: remainingStandard, vat: vatLeft });
   const subtotal = cleared ? round2(b.subtotal - b.creditedNet) : fromMinor(sumMinor(lines.map((l) => toMinor(l.net))));
-  const total = round2(subtotal + vat);
+  // the note that clears the bill takes the supplier's round-off back too, so no fils stay owed
+  const total = round2(subtotal + vat + (cleared ? b.roundOff : 0));
 
   const year = Number(d.date.slice(0, 4));
   const seq = await nextSeq(tx, "debit", n, n.year, n.seq, year);

@@ -3,7 +3,7 @@ import { and, asc, eq, gte, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { schema } from "@/db";
 import { fromMinor, sumMinor, toMinor } from "@/lib/money";
-import { lineTotal, longDay } from "@/lib/quotation";
+import { lineTotal, longDay, round2 } from "@/lib/quotation";
 import { lineCost } from "@/lib/purchases";
 import { docTax } from "@/lib/tax/doc-tax";
 import type { Tx } from "@/lib/tx";
@@ -396,6 +396,7 @@ export async function postDebitNoteDoc(tx: Tx, orgId: number, debitNoteId: numbe
       dealId: b.dealId,
       parts: billParts(items, d.subtotal),
       vatAmount: d.vatAmount,
+      roundOff: round2(d.total - d.subtotal - d.vatAmount),
       total: d.total,
       inStock: Math.min(await inStockOf(tx, orgId, "bill", b.id), handTyped),
     }),
@@ -422,6 +423,7 @@ export async function postBillDoc(tx: Tx, orgId: number, billId: number, userId:
     dealId: b.dealId,
     parts: billParts(await tx.select().from(schema.billItems).where(eq(schema.billItems.billId, b.id)), b.subtotal),
     vatAmount: b.vatAmount,
+    roundOff: b.roundOff,
     total: b.total,
   };
   const who = b.supplierId ? ((await tx.select({ name: schema.suppliers.name }).from(schema.suppliers).where(eq(schema.suppliers.id, b.supplierId)))[0]?.name ?? "") : b.paidTo;

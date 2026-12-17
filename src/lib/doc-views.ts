@@ -180,6 +180,8 @@ export function debitDoc(b: NonNullable<Awaited<ReturnType<typeof getBill>>>, de
   const d = b.debitNotes.find((x) => x.id === debitId);
   if (!d) return null;
   const after = round2(b.total - b.debitNotes.filter((x) => x.id <= d.id).reduce((s, x) => s + x.total, 0));
+  // the note that clears a bill takes its round-off back too
+  const roundOff = round2(d.total - d.subtotal - d.vatAmount);
   return {
     title: "DEBIT NOTE",
     partyLabel: "Supplier",
@@ -200,6 +202,6 @@ export function debitDoc(b: NonNullable<Awaited<ReturnType<typeof getBill>>>, de
     vatAmount: d.vatAmount,
     total: d.total,
     amountInWords: true,
-    notes: [`Reason: ${d.reason}`],
+    notes: [`Reason: ${d.reason}`, ...(roundOff ? [`The total includes your invoice's round-off of ${money(roundOff)}.`] : [])],
   };
 }

@@ -79,7 +79,8 @@ services:
       MAIL_SMTP_PORT: ${MAIL_SMTP_PORT:-465}
       MAIL_DAILY_LIMIT: ${MAIL_DAILY_LIMIT:-200}
       MAIL_WEBMAIL_URL: ${MAIL_WEBMAIL_URL:-https://mail.hostinger.com}
-      RUN_WORKER: "true"
+      # background jobs (mail, reminders, feeds). RUN_WORKER=false in .env while the local database is a copy of production
+      RUN_WORKER: ${RUN_WORKER:-true}
       # apply migrations and seed the first admin on every start (production runs them from production/deploy.sh)
       MIGRATE_ON_START: "true"
       # Files app uploads, kept on a volume so they survive rebuilds

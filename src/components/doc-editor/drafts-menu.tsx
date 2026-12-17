@@ -17,9 +17,10 @@ const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "nume
 export function DraftsMenu({ rows, path }: { rows: DraftRow[]; path: string }) {
   const router = useRouter();
   const [pending, start] = useTransition();
+  const shared = rows.some((d) => d.shared);
   return (
     <Popover>
-      <PopoverTrigger render={<Button type="button" variant="outline" size="sm" title="What you typed and did not save yet. Only you see these." />}>
+      <PopoverTrigger render={<Button type="button" variant="outline" size="sm" title={shared ? "Bills Claude entered, to check and save, and what you typed and did not save yet." : "What you typed and did not save yet. Only you see these."} />}>
         <FilePen /> Drafts ({rows.length})
       </PopoverTrigger>
       <PopoverContent align="end" className="max-h-96 w-80 gap-0 overflow-y-auto p-1">
@@ -29,7 +30,7 @@ export function DraftsMenu({ rows, path }: { rows: DraftRow[]; path: string }) {
               <span className="truncate font-medium">{d.title}</span>
               <span className="text-xs text-muted-foreground tabular-nums">
                 {money(d.total)} · {when(d.savedAt)}
-                {d.docId ? " · unsaved changes" : ""}
+                {d.docId ? " · unsaved changes" : d.shared ? " · from Claude" : ""}
               </span>
             </Link>
             <Button
@@ -41,6 +42,7 @@ export function DraftsMenu({ rows, path }: { rows: DraftRow[]; path: string }) {
               title="Delete this draft"
               className="text-muted-foreground hover:text-destructive"
               onClick={() =>
+                (!d.shared || confirm(`Delete the draft bill "${d.title}" and its scans? The whole accounts team loses it.`)) &&
                 start(async () => {
                   try {
                     await deleteDraft(d.id);
@@ -55,7 +57,7 @@ export function DraftsMenu({ rows, path }: { rows: DraftRow[]; path: string }) {
             </Button>
           </div>
         ))}
-        <p className="px-2.5 py-1.5 text-xs text-muted-foreground">Only you see these. Kept for 30 days.</p>
+        <p className="px-2.5 py-1.5 text-xs text-muted-foreground">{shared ? "Bills from Claude are seen by everyone with Accounts and stay until saved or deleted. Your own drafts: only you, 30 days." : "Only you see these. Kept for 30 days."}</p>
       </PopoverContent>
     </Popover>
   );

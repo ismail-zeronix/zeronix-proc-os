@@ -1,7 +1,7 @@
 import type { PickedDeal } from "@/components/deal-picker";
 import type { PickedCustomer } from "@/components/party-pickers";
 import { lineTotal, netPrice, round2, totals } from "@/lib/quotation";
-import { billTax, lineCost } from "@/lib/purchases";
+import { billTax, lineCost, MAX_ROUND_OFF } from "@/lib/purchases";
 import { docTax, type DocTax } from "@/lib/tax/doc-tax";
 import type { WaitingLine } from "@/lib/waiting-lines";
 
@@ -102,6 +102,10 @@ export interface DocState {
   sale: string;
   autoSale: boolean;
   vatOverride: string;
+  /** What the supplier rounded their total by, "-0.25"; "" = nothing. */
+  roundOff: string;
+  /** Not a tax invoice yet: it stays a draft until the real one comes. */
+  proforma: boolean;
   freeLines: boolean;
 }
 
@@ -175,6 +179,8 @@ export const blankDoc = (type: DocType, over: Partial<DocState> = {}): DocState 
   sale: "",
   autoSale: false,
   vatOverride: "",
+  roundOff: "",
+  proforma: false,
   freeLines: false,
   ...over,
 });
@@ -350,6 +356,9 @@ export function billLines(s: DocState) {
 
 export const lineAmount = (s: DocState, l: DocLine) => (s.type === "bill" ? lineCost({ qty: num(l.qty), unitCost: num(l.price) }) : lineTotal({ qty: num(l.qty), unitPrice: net(l) }));
 
+/** Bill: the supplier's rounding, part of the total. An opening balance has none. */
+export const roundOffOf = (s: Pick<DocState, "type" | "opening" | "roundOff">) => (s.type === "bill" && !s.opening ? round2(num(s.roundOff)) : 0);
+
 export interface DocSums {
   tax: Pick<DocTax, "parts" | "subtotal" | "vat" | "total" | "vatPct" | "selfAssessed">;
   lines: number;
@@ -369,7 +378,8 @@ export function sums(s: DocState): DocSums {
   const rows = real(s);
   const bill = s.type === "bill";
   const lines = saleLines(s);
-  const tax = bill ? billTax(billLines(s), !s.opening && s.vatOverride.trim() ? num(s.vatOverride) : null) : s.type === "invoice" ? docTax(lines.map((l) => ({ net: lineTotal(l), code: l.taxCode }))) : quoteTax(s, lines);
+  const billed = bill ? billTax(billLines(s), !s.opening && s.vatOverride.trim() ? num(s.vatOverride) : null) : null;
+  const tax = billed ? { ...billed, total: round2(billed.total + roundOffOf(s)) } : s.type === "invoice" ? docTax(lines.map((l) => ({ net: lineTotal(l), code: l.taxCode }))) : quoteTax(s, lines);
   const gross = bill ? tax.subtotal : round2(rows.reduce((n, l) => n + lineTotal({ qty: num(l.qty), unitPrice: num(l.price) }), 0));
   const costed = bill ? [] : rows.filter((l) => costOf(s.type, l) != null);
   const cost = costed.length ? round2(costed.reduce((n, l) => n + num(l.qty) * (costOf(s.type, l) as number), 0)) : null;
@@ -449,6 +459,8 @@ export function checks(s: DocState, r: DocRules): { list: DocCheck[]; why: strin
   if (s.type === "bill" && !s.opening) {
     const free = rows.some((l) => categoryOf(s, l) === "cogs" && !(num(l.price) > 0));
     stop(free && !s.freeLines && t.tax.total > 0, "A goods line has no cost");
+    stop(s.proforma, "This is a proforma: wait for the tax invoice");
+    stop(Math.abs(roundOffOf(s)) > MAX_ROUND_OFF, `Round-off is AED ${MAX_ROUND_OFF} at most`);
   }
 
   if (s.type !== "bill" && rows.length) {
@@ -537,7 +549,7 @@ export function startBilling(s: DocState, b: Billing | null): DocState {
 }
 
 /** A copy to start a new document from: nothing that belongs to the old one alone. */
-export const duplicate = (s: DocState): DocState => ({ ...s, quote: null, stage: null, date: "", validUntil: null, supplyDate: "", customerRef: "", supplierRef: "", sale: "", autoSale: false, vatOverride: "", useAdvance: false, lines: s.lines.map((l) => ({ ...l, serials: "", showSerials: false, waits: null, itemId: l.waits ? null : l.itemId, itemSku: l.waits ? null : l.itemSku })) });
+export const duplicate = (s: DocState): DocState => ({ ...s, quote: null, stage: null, date: "", validUntil: null, supplyDate: "", customerRef: "", supplierRef: "", sale: "", autoSale: false, vatOverride: "", roundOff: "", proforma: false, useAdvance: false, lines: s.lines.map((l) => ({ ...l, serials: "", showSerials: false, waits: null, itemId: l.waits ? null : l.itemId, itemSku: l.waits ? null : l.itemSku })) });
 
 /** Empty in a draft because the person cleared it, not because another type has no such field. */
 const CLEARED = new Set<keyof DocState>(["company", "deal", "quote", "contactId", "stage"]);

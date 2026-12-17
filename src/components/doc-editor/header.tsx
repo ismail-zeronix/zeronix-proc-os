@@ -198,7 +198,17 @@ function BillHeader({ ed }: { ed: Ed }) {
       <Field label="Supplier" htmlFor="b-sup" className="@min-[54rem]:col-span-2">
         <SupplierSelect id="b-sup" value={s.supplierId} suppliers={suppliers} onChange={(v, x) => set({ supplierId: v, ...(x ? { termsDays: x.termsDays } : {}) })} />
       </Field>
-      <Field label={`Their invoice no.${s.opening || ed.viewing ? "" : " (required)"}`} htmlFor="b-ref">
+      <Field
+        label={s.proforma ? "Their proforma no." : "Their invoice no."}
+        htmlFor="b-ref"
+        aside={
+          p.edit || s.opening ? undefined : (
+            <label className="inline-flex h-4 items-center gap-1 align-top" title="A proforma stays a draft. When the tax invoice comes, untick this and type its number and date.">
+              <input type="checkbox" tabIndex={-1} className="size-3" checked={s.proforma} onChange={(e) => set({ proforma: e.target.checked })} /> Proforma
+            </label>
+          )
+        }
+      >
         <Input id="b-ref" value={s.supplierRef} onChange={(e) => set({ supplierRef: e.target.value })} maxLength={60} placeholder="As printed on the bill" />
       </Field>
       <Field label="Bill date" htmlFor="b-date" aside={!s.opening && !ed.viewing && p.rules.stockStart ? (ed.moves ? "Items come into stock" : s.sale.startsWith("p") ? "Cost of the project, not stock" : "Before the stock start") : undefined}>

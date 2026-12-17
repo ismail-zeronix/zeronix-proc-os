@@ -40,12 +40,14 @@ export interface EditorProps {
    * person's unsaved changes in `mine` until they press Edit; `late`: it was saved since, so they are only offered.
    */
   askedDraft: number;
-  draft: { id: number; savedAt: string; late: boolean; mine: DocState | null } | null;
+  draft: { id: number; savedAt: string; late: boolean; /** A bill Claude entered. */ shared: boolean; mine: DocState | null } | null;
   /** A saved document being changed. */
   edit: { id: number; number: string; version: number; customerLocked: boolean; /** The deal and the salesperson stay too (answered quote, order). */ dealLocked?: boolean; note: string | null; /** Invoice and bill: a reason is needed. */ request: { id: number; note: string; byName: string | null } | null } | null;
   view: DocView | null;
   /** Our details and template, for the Preview. A bill is the supplier's own paper: none. */
   print: { brand: QuoteBrand; facts: PrintFacts } | null;
+  /** A new bill opened from a draft: its scans, under the checks. */
+  scans?: ReactNode;
   /** Only for a bill. */
   purchase: { suppliers: SupplierOption[]; orders: OrderOption[]; invoices: OrderOption[]; projects: OrderOption[]; waiting: WaitingLine[] } | null;
 }
@@ -117,10 +119,10 @@ export interface Ed {
   /** An item as a line; `scan`: scanned, so the same item again only counts one up. */
   addItem: (it: PickedItem, scan: boolean) => void;
   pickCompany: (c: PickedCustomer | null) => void;
-  open: (w: "paste" | "deal" | "waiting") => void;
-  /** Bill: sold goods no bill covers yet, and those of the linked sale a typed line must match. */
   /** The customer's own record was corrected: the document shows it at once. */
   customerEdited: (c: PickedCustomer) => void;
+  open: (w: "paste" | "deal" | "waiting") => void;
+  /** Bill: sold goods no bill covers yet, and those of the linked sale a typed line must match. */
   waiting: WaitingLine[];
   saleWaits: WaitingLine[];
   pickSale: (v: string) => void;

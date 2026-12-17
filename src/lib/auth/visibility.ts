@@ -143,6 +143,11 @@ export async function canSeeRelated(v: Viewer, relatedType: string, relatedId: n
       return (await exists("sales_orders")) && canSeeOrder(v, relatedId);
     case "invoice":
       return (await exists("invoices")) && canSeeInvoice(v, relatedId);
+    // supplier bills are for the accounts team, who see every record; the callers check Accounts itself (isBillFile)
+    case "bill":
+      return v.seesAll && (await exists("bills"));
+    case "bill_draft":
+      return v.seesAll && (await db.execute(sql`SELECT 1 FROM doc_drafts WHERE id = ${relatedId} AND doc_type = 'bill' AND doc_id IS NULL AND (shared OR user_id = ${v.id})`)).rows.length > 0;
     default:
       return false;
   }

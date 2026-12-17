@@ -89,6 +89,19 @@ Error codes (the text starts with the code; `structuredContent.error.code` too):
 
 No tool returns procurement data (supplier, cost, margin, the procurement product link), deletes, publishes, changes a web address or canonical, sets a sale price, or touches orders, quotes, invoices, payments or shipping. Every write is one audit_log row per field (who, which connection and tool, old, new, reason, sources) and refreshes the site, so the page, its JSON-LD and the Google / ChatGPT feeds change together. Sale prices and price locks are set in Website › Products; tests: `tests/website-agent-core.test.ts`, `tests/mcp-website.test.ts`.
 
+## Claude connector: supplier bills
+
+`src/lib/mcp/bill-tools.ts` (rules in `bill-draft.ts`, upload link in `bill-scan.ts`). Every tool needs the **Accounts** app; the two create tools also need a **Write** connection. Nothing here posts: a bill is saved as a draft of the portal's bill form, shared with everyone who has Accounts, and a person presses Save bill.
+
+| Tool | Kind | What it does |
+|---|---|---|
+| `find_supplier` | read | Any supplier by name, TRN, their bill number or our ZBL number, with the open bill count |
+| `list_bills` | read | Bills by date, supplier, VAT type (`vat`, `zero`, `rcm`) and status (`draft`, `posted`, `paid`) |
+| `create_supplier` | write | A new supplier; `DUPLICATE` with the existing id when the name, TRN or phone is in use |
+| `create_draft_bill` | write | The draft, its totals, warnings, a portal link and a one-time upload link for the scan |
+
+Error codes: `DUPLICATE`, `TOTAL_MISMATCH` (lines + VAT more than AED 1 off the printed total; up to AED 1 is kept as round-off), `INVALID_VAT`, `INVALID_DATE`, `SUPPLIER_INACTIVE`, `NOT_FOUND`. The upload link takes `POST` multipart `file` (up to 5 PDF, PNG, JPG or WEBP, 20 MB together), once, for an hour. Tests: `tests/mcp-bills.test.ts`.
+
 ## Stack
 
 Next.js 16 (App Router), React 19, shadcn/ui (Base UI) + Tailwind CSS 4, Zustand, TanStack Query + Table 9, PostgreSQL 16 + `pg_trgm`, Drizzle ORM, Ollama, Docker Compose.

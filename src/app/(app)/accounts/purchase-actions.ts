@@ -10,11 +10,11 @@ import { audit } from "@/lib/audit";
 import { assertFinance, requireAdmin } from "@/lib/auth/session";
 import { assertEditableDates, notifyDecided, recordRevision } from "@/lib/doc-edit";
 import { closeRequestsOnVoid, notifyClosed } from "@/lib/doc-void";
-import { assertSameVersion, consumeDraft, editorFields } from "@/lib/doc-drafts";
+import { assertSameVersion, consumeDraft, editorFields, scansToBill } from "@/lib/doc-drafts";
 import { dubaiToday } from "@/lib/dates";
 import { nextSeq } from "@/lib/doc-numbers";
 import { checkPaymentAmount, dueDateFor, yearNumber } from "@/lib/invoicing";
-import { billState, billTax, categoryLabel, isCategory, typedVatProblem } from "@/lib/purchases";
+import { billState, billTax, categoryLabel, isCategory, MAX_ROUND_OFF, typedVatProblem } from "@/lib/purchases";
 import { purchaseTaxCode } from "@/lib/ledger/rules";
 import { PURCHASE_TAX_CODES } from "@/lib/tax/doc-tax";
 import { openBills, supplierAdvances } from "@/lib/purchases-data";
@@ -76,6 +76,10 @@ const billSchema = z.object({
   vatPct: z.number().min(0).max(100).default(5),
   /** Only when the supplier's invoice shows a different VAT amount (rounding). */
   vatAmount: z.number().min(0).max(1e10).nullable().optional(),
+  /** What the supplier rounded their total by; it posts to Rounding differences. */
+  roundOff: z.number().min(-MAX_ROUND_OFF, `The round-off is AED ${MAX_ROUND_OFF} at most`).max(MAX_ROUND_OFF, `The round-off is AED ${MAX_ROUND_OFF} at most`).default(0).transform(round2),
+  /** A proforma is no tax invoice: it stays a draft. */
+  proforma: z.boolean().optional(),
   notes: z.string().trim().max(1000).default(""),
   /** Ticked when goods lines at cost 0 really were free: a forgotten cost would make their sale look like pure profit. */
   freeLines: z.boolean().optional(),
@@ -156,6 +160,11 @@ async function orderOrInvoice(orderId: number | null | undefined, invoiceId: num
   return null;
 }
 
+/** A bill's figures: its lines and VAT, with the supplier's rounding in the total. */
+function withRoundOff<T extends { total: number }>(t: T, roundOff: number): T & { roundOff: number } {
+  return { ...t, roundOff, total: round2(t.total + roundOff) };
+}
+
 /** A VAT amount typed over ours may only differ by rounding. */
 function checkTypedVat(lines: Parameters<typeof typedVatProblem>[0], vatAmount: number | null | undefined) {
   const bad = typedVatProblem(lines, vatAmount);
@@ -170,6 +179,7 @@ export async function createBill(input: BillInput) {
   const me = await assertFinance();
   const d = parseInput(billSchema, input);
   if (d.billDate > dubaiToday()) throw new UserError("The bill date cannot be in the future.");
+  if (d.proforma) throw new UserError("This is a proforma, not a tax invoice: it stays a draft. When the tax invoice comes, untick Proforma and type its number and date.");
   if (d.kind === "bill" && !d.supplierRef) throw new UserError("Enter the supplier's invoice number, so the same bill is never entered twice.");
   checkFreeLines(d);
   const [supplier] = await db.select({ id: schema.suppliers.id, name: schema.suppliers.name }).from(schema.suppliers).where(eq(schema.suppliers.id, d.supplierId));
@@ -184,14 +194,14 @@ export async function createBill(input: BillInput) {
   const sale = await saleLink(d.orderId, d.invoiceId, d.projectDealId);
   // an opening balance was reported in Zoho's VAT returns already
   const coded = d.lines.map((l) => ({ ...l, taxCode: d.kind === "opening" ? "OS" : (l.taxCode ?? purchaseTaxCode(d.vatPct)) }));
-  const t = billTax(coded, d.kind === "opening" ? null : d.vatAmount);
+  const t = withRoundOff(billTax(coded, d.kind === "opening" ? null : d.vatAmount), d.kind === "opening" ? 0 : d.roundOff);
   if (d.kind === "bill") checkTypedVat(coded, d.vatAmount);
   if (t.total <= 0) throw new UserError("The bill total must be above zero.");
   const orgId = await currentOrgId();
 
   const r = await db.transaction(async (tx) => {
     await setTxOrg(tx, orgId);
-    await consumeDraft(tx, me.id, d.draftId);
+    await consumeDraft(tx, me.id, d.draftId, true);
     if (d.kind === "opening") {
       await assertOpeningDate(tx, orgId, d.billDate);
       await assertOpeningOpen(tx, orgId);
@@ -213,12 +223,14 @@ export async function createBill(input: BillInput) {
         vatPct: t.vatPct,
         subtotal: t.subtotal,
         vatAmount: t.vat,
+        roundOff: t.roundOff,
         total: t.total,
         notes: d.notes,
         createdBy: me.id,
       },
       lines,
     );
+    if (d.draftId) await scansToBill(tx, d.draftId, b.id);
     if (sale) {
       await tx.insert(schema.activities).values({
         type: "system",
@@ -235,7 +247,7 @@ export async function createBill(input: BillInput) {
       entity: "bill",
       entityId: b.id,
       summary: `${b.number} from ${supplier.name}${d.supplierRef ? ` (${d.supplierRef})` : ""}: ${money(t.total)}`,
-      after: { number: b.number, kind: d.kind, supplierRef: d.supplierRef, billDate: d.billDate, category: d.category, orderId: sale?.orderId ?? null, invoiceId: sale?.invoiceId ?? null, subtotal: t.subtotal, vatAmount: t.vat, selfAssessed: t.selfAssessed, total: t.total },
+      after: { number: b.number, kind: d.kind, supplierRef: d.supplierRef, billDate: d.billDate, category: d.category, orderId: sale?.orderId ?? null, invoiceId: sale?.invoiceId ?? null, subtotal: t.subtotal, vatAmount: t.vat, selfAssessed: t.selfAssessed, roundOff: t.roundOff, total: t.total },
     });
     return b;
   });
@@ -599,7 +611,7 @@ const lineText = (l: { description: string; qty: number; unitCost: number; taxCo
 async function billSnapshot(tx: Tx, b: typeof schema.bills.$inferSelect) {
   const lines = await tx.select().from(schema.billItems).where(eq(schema.billItems.billId, b.id)).orderBy(asc(schema.billItems.position), asc(schema.billItems.id));
   const [s] = b.supplierId ? await tx.select({ name: schema.suppliers.name }).from(schema.suppliers).where(eq(schema.suppliers.id, b.supplierId)) : [];
-  return { supplier: s?.name ?? b.paidTo, supplierRef: b.supplierRef, billDate: b.billDate, termsDays: b.termsDays, dueDate: b.dueDate, category: categoryLabel(b.category), lines: lines.map(lineText), subtotal: b.subtotal, vatAmount: b.vatAmount, total: b.total, notes: b.notes };
+  return { supplier: s?.name ?? b.paidTo, supplierRef: b.supplierRef, billDate: b.billDate, termsDays: b.termsDays, dueDate: b.dueDate, category: categoryLabel(b.category), lines: lines.map(lineText), subtotal: b.subtotal, vatAmount: b.vatAmount, ...(b.roundOff ? { roundOff: b.roundOff } : {}), total: b.total, notes: b.notes };
 }
 
 /** A bill or expense: refused once it is void or has a debit note, or its days are closed. */
@@ -629,7 +641,7 @@ export async function updateBill(billId: number, input: BillEditInput) {
   if (!d.supplierRef) throw new UserError("Enter the supplier's invoice number, so the same bill is never entered twice.");
   const sale = await saleLink(d.orderId, d.invoiceId, d.projectDealId);
   const coded = d.lines.map((l) => ({ ...l, taxCode: l.taxCode ?? purchaseTaxCode(d.vatPct) }));
-  const t = billTax(coded, d.vatAmount);
+  const t = withRoundOff(billTax(coded, d.vatAmount), d.roundOff);
   checkTypedVat(coded, d.vatAmount);
   if (t.total <= 0) throw new UserError("The bill total must be above zero.");
   const orgId = await currentOrgId();
@@ -658,7 +670,7 @@ export async function updateBill(billId: number, input: BillEditInput) {
     const before = await billSnapshot(tx, b);
     const [updated] = await tx
       .update(schema.bills)
-      .set({ supplierId: d.supplierId, supplierRef: d.supplierRef, billDate: d.billDate, termsDays: d.termsDays, dueDate: dueDateFor(d.billDate, d.termsDays), category: d.category, orderId: sale?.orderId ?? null, invoiceId: sale?.invoiceId ?? null, dealId: sale?.dealId ?? null, vatPct: t.vatPct, subtotal: t.subtotal, vatAmount: t.vat, total: t.total, notes: d.notes })
+      .set({ supplierId: d.supplierId, supplierRef: d.supplierRef, billDate: d.billDate, termsDays: d.termsDays, dueDate: dueDateFor(d.billDate, d.termsDays), category: d.category, orderId: sale?.orderId ?? null, invoiceId: sale?.invoiceId ?? null, dealId: sale?.dealId ?? null, vatPct: t.vatPct, subtotal: t.subtotal, vatAmount: t.vat, roundOff: t.roundOff, total: t.total, notes: d.notes })
       .where(eq(schema.bills.id, b.id))
       .returning();
     const old = (await tx.delete(schema.billItems).where(eq(schema.billItems.billId, b.id)).returning()).map((l) => ({ ...l, category: l.category ?? b.category }));

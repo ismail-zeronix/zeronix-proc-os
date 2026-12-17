@@ -93,7 +93,7 @@ export async function editorProps(access: Access, o: { base: SalesBase; initial:
   const orgId = await currentOrgId();
   const askedDraft = edit ? 0 : idParam(o.searchParams?.draft);
   const version = edit ? await docVersion(db, type, edit.id) : 0;
-  const draft = edit ? (!o.view?.canEdit ? null : await editDraft(orgId, access.user.id, type, edit.id, version)) : await newDocDraft(orgId, access.user.id, type, askedDraft);
+  const draft = edit ? (!o.view?.canEdit ? null : await editDraft(orgId, access.user.id, type, edit.id, version)) : await newDocDraft(orgId, access.user.id, type, askedDraft, access.finance);
 
   // stock and costs as they are now, not as they were when the line was picked or the draft was saved
   const withStock = async (s: DocState): Promise<DocState> => {
@@ -140,7 +140,7 @@ export async function editorProps(access: Access, o: { base: SalesBase; initial:
     nextNumber,
     print: bill ? null : await printProps(type, people.map((x) => x.id), access.user.name, o.printed),
     askedDraft,
-    draft: draft ? { id: draft.id, savedAt: draft.savedAt, late: draft.stale, mine: edit ? mine : null } : null,
+    draft: draft ? { id: draft.id, savedAt: draft.savedAt, late: draft.stale, shared: draft.shared, mine: edit ? mine : null } : null,
     edit: edit ? { ...edit, version } : null,
     purchase,
   };

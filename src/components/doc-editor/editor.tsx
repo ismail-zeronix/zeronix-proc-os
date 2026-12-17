@@ -32,7 +32,7 @@ import { putDraft, useLeaveGuard, YesNo } from "./leave-guard";
 import { DocLines } from "./lines";
 import { Dock, Notice, TextBox, useColumns, type DockPart } from "./parts";
 import { DocRight } from "./preview";
-import { billLines, billStage, billWhole, blankLine, checks, convert, DOC_NAME, duplicate, isEmpty, lineOfWaiting, marginOfPrice, net, num, restStage, saleLines, startBilling, sums, withCost, type DocLine, type DocState, type DocType } from "./state";
+import { billLines, billStage, billWhole, blankLine, checks, convert, DOC_NAME, duplicate, isEmpty, lineOfWaiting, marginOfPrice, net, num, restStage, roundOffOf, saleLines, startBilling, sums, withCost, type DocLine, type DocState, type DocType } from "./state";
 import { focusField, TYPES, type Ed, type EditorProps } from "./types";
 import { useAutosave } from "./use-autosave";
 
@@ -345,6 +345,8 @@ function Editor({ editing, onEdit, onView, ...p }: EditorProps & { editing: bool
       lines: billLines(s).map((l) => ({ ...l, taxCode: l.taxCode as (typeof PURCHASE_TAX_CODES)[number] })),
       vatPct: t.tax.vatPct,
       vatAmount: charged && s.vatOverride.trim() ? num(s.vatOverride) : null,
+      roundOff: roundOffOf(s),
+      proforma: s.proforma,
       notes: s.notes,
       freeLines: s.freeLines,
       draftId,
@@ -688,9 +690,9 @@ function Editor({ editing, onEdit, onView, ...p }: EditorProps & { editing: bool
           </Notice>
         )}
         {viewing && p.view?.notices}
-        {draftNote && editing && p.draft?.mine && (
+        {draftNote && editing && (p.draft?.mine || p.draft?.shared) && (
           <Notice>
-            {p.draft.late ? `You have unsaved changes from ${longDay(p.draft.savedAt.slice(0, 10))}, but this ${DOC_NAME[type]} was saved since. They may undo newer changes.` : "Your unsaved changes are back. They count once you save."}
+            {p.draft.late ? `You have unsaved changes from ${longDay(p.draft.savedAt.slice(0, 10))}, but this ${DOC_NAME[type]} was saved since. They may undo newer changes.` : p.draft.shared ? "Claude entered this draft. Check it against the supplier's bill, then press Save bill: until then it counts nowhere." : "Your unsaved changes are back. They count once you save."}
             {p.draft.late && (
               <Button
                 type="button"
@@ -705,8 +707,8 @@ function Editor({ editing, onEdit, onView, ...p }: EditorProps & { editing: bool
                 Use my changes
               </Button>
             )}
-            <Button type="button" size="xs" variant="outline" disabled={pending} onClick={dropDraft}>
-              Discard them
+            <Button type="button" size="xs" variant="outline" disabled={pending} onClick={() => (!p.draft?.shared || confirm("Delete this draft bill and its scans? The whole accounts team loses it.")) && dropDraft()}>
+              {p.draft.shared ? "Delete this draft" : "Discard them"}
             </Button>
           </Notice>
         )}

@@ -119,6 +119,7 @@ export const FIELD_LABELS: Record<string, string> = {
   notes: "Note",
   subtotal: "Subtotal",
   vatAmount: "VAT",
+  roundOff: "Round-off",
   total: "Total",
   lines: "Lines",
   reason: "Reason",

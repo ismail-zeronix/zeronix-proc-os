@@ -157,8 +157,13 @@ export interface BillFacts {
   /** Net per VAT code (and per category, for "Other cost" lines), with VAT we account for ourselves on reverse charge and imports. */
   parts: CostPart[];
   vatAmount: number;
+  /** What the supplier rounded their total by (part of `total`). */
+  roundOff?: number;
   total: number;
 }
+
+/** A supplier's rounding: a cost when they rounded up, a gain when down. No VAT on it. */
+const roundOffLines = (amount: number, rest: Omit<PostLine, "account" | "debit" | "credit">): PostLine[] => (amount > 0 ? [{ account: "rounding", debit: amount, ...rest }] : amount < 0 ? [{ account: "rounding", credit: fromMinor(-toMinor(amount)), ...rest }] : []);
 
 /**
  * Where a bill's cost goes. Goods are stock until sold: Inventory, moved to cost of goods sold when their order is
@@ -184,7 +189,7 @@ function costAndVatLines(b: BillFacts): PostLine[] {
 
 /** A supplier bill: the cost (and the VAT we reclaim) against what we owe the supplier. */
 export function billLines(b: BillFacts): PostLine[] {
-  return [...costAndVatLines(b), { account: "ap", credit: b.total, partyType: "supplier", partyId: b.supplierId, description: b.number, orderId: b.orderId, dealId: b.dealId }];
+  return [...costAndVatLines(b), ...roundOffLines(b.roundOff ?? 0, { description: b.number, orderId: b.orderId, dealId: b.dealId }), { account: "ap", credit: b.total, partyType: "supplier", partyId: b.supplierId, description: b.number, orderId: b.orderId, dealId: b.dealId }];
 }
 
 /** An expense paid on the spot: the cost and VAT, straight out of the bank or cash. */
@@ -201,6 +206,8 @@ export interface DebitNoteFacts {
   dealId: number | null;
   parts: CostPart[];
   vatAmount: number;
+  /** The bill's round-off, on the note that clears the bill: it goes back too. */
+  roundOff?: number;
   total: number;
   /** What the bill still has in Inventory: goods sent back come out of stock first, the rest out of cost of goods sold. */
   inStock: number;
@@ -227,6 +234,7 @@ export function debitNoteLines(d: DebitNoteFacts): PostLine[] {
     lines.push({ account: "vat_output_rc", debit: p.selfAssessed, taxCode: p.code, description, ...dims });
     lines.push({ account: "vat_input_rc", credit: p.selfAssessed, taxCode: p.code, description, ...dims });
   }
+  lines.push(...roundOffLines(fromMinor(-toMinor(d.roundOff ?? 0)), { description, ...dims }));
   return lines;
 }
 

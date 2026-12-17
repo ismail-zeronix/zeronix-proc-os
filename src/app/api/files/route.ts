@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { db, schema } from "@/db";
 import { isPunchedIn, loadAccess, NOT_PUNCHED_IN } from "@/lib/auth/session";
 import { canSeeRelated, financeViewerOf } from "@/lib/auth/visibility";
-import { ALLOWED_TYPES, extOf, isFolder, isRelatedType, MAX_FILE_BYTES, sizeLabel } from "@/lib/file-folders";
+import { ALLOWED_TYPES, extOf, isBillFile, isFolder, isRelatedType, MAX_FILE_BYTES, sizeLabel } from "@/lib/file-folders";
 import { saveFile } from "@/lib/files-store";
 
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status });
@@ -32,6 +32,7 @@ export async function POST(req: NextRequest) {
   const relId = Number(form.get("relatedId") ?? 0);
   const related = relType && isRelatedType(relType) && Number.isInteger(relId) && relId > 0 ? { relatedType: relType, relatedId: relId } : {};
   // a file may only be put on a record the uploader can open (Accounts sees every order and invoice)
+  if (isBillFile(related.relatedType) && !access.finance) return fail("Only the accounts team can do this.", 403);
   if (related.relatedType && !(await canSeeRelated(financeViewerOf(access), related.relatedType, related.relatedId))) return fail("That record does not exist or is not assigned to you.", 404);
 
   for (const f of files) {

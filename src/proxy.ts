@@ -13,8 +13,9 @@ export async function proxy(req: NextRequest) {
   if (pathname.startsWith("/api/site/")) return NextResponse.next();
   // newsletter unsubscribe: the signed token in the address says whom it is for
   if (pathname.startsWith("/unsubscribe/") || pathname.startsWith("/api/newsletter/unsubscribe/")) return NextResponse.next();
-  // the Claude connector: its sign-in metadata, registration and token endpoints, and /api/mcp, which checks its own bearer token
-  if (pathname.startsWith("/.well-known/oauth-") || pathname.startsWith("/api/oauth/") || pathname === "/api/mcp") return NextResponse.next();
+  // the Claude connector: its sign-in metadata, registration and token endpoints, and /api/mcp, which checks its own bearer token;
+  // the scan of a bill has a one-time token in its address (api/mcp/bill-scan)
+  if (pathname.startsWith("/.well-known/oauth-") || pathname.startsWith("/api/oauth/") || pathname === "/api/mcp" || pathname === "/api/mcp/bill-scan") return NextResponse.next();
   // the browser picture helper: checks its own helper key (api/website/picture-drop)
   if (pathname === "/api/website/picture-drop") return NextResponse.next();
 

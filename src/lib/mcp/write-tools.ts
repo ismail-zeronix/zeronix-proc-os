@@ -20,11 +20,11 @@ import { app, defineTool, type McpCtx, type McpTool } from "./tool";
  * audit trail as "claude.<tool>" (Admin › Claude shows these). No tool deletes, posts money or emails anyone.
  */
 
-const VIA = " (via Claude)";
+export const VIA = " (via Claude)";
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
 
 /** Runs `fn` as the connected person, then records it in the audit trail. */
-async function asUser<T>(c: McpCtx, entry: { action: string; entity: string; summary: string }, fn: () => Promise<T>, entityId?: (r: T) => number | null | undefined): Promise<T> {
+export async function asUser<T>(c: McpCtx, entry: { action: string; entity: string; summary: string }, fn: () => Promise<T>, entityId?: (r: T) => number | null | undefined): Promise<T> {
   const user = { id: c.auth.userId, name: c.auth.name, email: c.auth.email, role: c.auth.role, sv: c.auth.sv };
   const result = await runAsClaude(user, fn);
   await audit(db, { userId: c.auth.userId, action: `claude.${entry.action}`, entity: entry.entity, entityId: entityId?.(result) ?? null, summary: `via Claude: ${entry.summary}`, after: result ?? null, orgId: c.auth.orgId });

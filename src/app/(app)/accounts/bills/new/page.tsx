@@ -1,3 +1,4 @@
+import { BillScans } from "@/components/bill-scans";
 import { DocEditor } from "@/components/doc-editor/editor";
 import { blankDoc, blankLine, lineOfWaiting } from "@/components/doc-editor/state";
 import { requireFinance } from "@/lib/auth/session";
@@ -27,5 +28,5 @@ export default async function NewBillPage({ searchParams }: PageProps<"/accounts
     const its = sale && !sale.startsWith("p") ? waiting.filter((w) => w.sale === sale) : [];
     if (its.length) props.initial.lines = its.map((w, i) => blankLine(i + 1, lineOfWaiting(w)));
   }
-  return <DocEditor {...props} />;
+  return <DocEditor {...props} scans={props.draft && <BillScans access={access} type="bill_draft" id={props.draft.id} label="this draft" />} />;
 }
