@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_QUOTE_EMAIL_BODY, DEFAULT_QUOTE_EMAIL_SUBJECT, fillTemplate, quoteEmailValues, quotePdfName } from "@/lib/quote-email";
 
 const values = quoteEmailValues({
+  currency: { code: "AED", decimals: 2 },
   quote: {
     number: "ZQ-2026-0003",
     company: "ZAMAN ALHULOL TRADING L.L.C",
@@ -33,7 +34,7 @@ describe("quote email templates", () => {
   });
 
   it("greets Sir/Madam when there is no contact, and leaves unknown placeholders visible", () => {
-    const v = quoteEmailValues({ quote: { number: "ZQ-1", company: "X", contact: " ", validUntil: "2026-01-01", total: 1, items: [] }, deal: "", myName: "", ourCompany: "" });
+    const v = quoteEmailValues({ currency: { code: "AED", decimals: 2 }, quote: { number: "ZQ-1", company: "X", contact: " ", validUntil: "2026-01-01", total: 1, items: [] }, deal: "", myName: "", ourCompany: "" });
     expect(fillTemplate("Dear {contact} / {first_name} {typo}", v)).toBe("Dear Sir/Madam / Sir/Madam {typo}");
   });
 

@@ -1,0 +1,17 @@
+import { MoneyForm } from "@/components/money-form";
+import { requirePage } from "@/lib/access/guard";
+import { bankAccountOptions } from "@/lib/ledger/data";
+import { currentOrgId } from "@/lib/org";
+import { supplierOptions } from "@/lib/purchases-data";
+import { param } from "@/lib/list-params";
+
+export const metadata = { title: "New voucher" };
+
+/** Money paid to a supplier, across any of their unpaid bills. `?supplier=` starts with that supplier, `?bill=` ticks one. */
+export default async function NewVoucherPage({ searchParams }: PageProps<"/payments-out/new">) {
+  await requirePage("payouts.make");
+  const sp = await searchParams;
+  const [suppliers, accounts] = await Promise.all([supplierOptions(), currentOrgId().then(bankAccountOptions)]);
+  const picked = suppliers.find((s) => s.id === Number(param(sp.supplier))) ?? null;
+  return <MoneyForm party="supplier" accounts={accounts} initial={picked} suppliers={suppliers} preselect={Number(param(sp.bill)) || undefined} />;
+}

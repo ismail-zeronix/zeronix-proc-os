@@ -134,7 +134,36 @@ export const AE_TRADING: CoaTemplate = {
   },
 };
 
-const TEMPLATES: Record<string, CoaTemplate> = { [AE_TRADING.key]: AE_TRADING };
+/** What differs in Oman: the tax authority and its return boxes, and local words. The accounts and codes are the same. */
+const OM_CHANGES: Record<string, Partial<TemplateAccount>> = {
+  vat_input: { description: "VAT on purchases we reclaim (return box 6)" },
+  vat_input_rc: { description: "VAT we self-assess on imports and foreign services and reclaim (boxes 6a and 6b)" },
+  vat_output: { description: "VAT charged on our sales (return box 1a)" },
+  vat_output_rc: { description: "VAT we self-assess on imports and foreign services (boxes 2b and 4a)" },
+  vat_payable: { name: "VAT payable to the Tax Authority" },
+  exp_visa: { name: "Visas and labour cards" },
+};
+
+/** Oman trading company: the same layout, Oman VAT codes (lib/tax/om-vat.ts). */
+export const OM_TRADING: CoaTemplate = {
+  key: "om-trading",
+  label: "Oman trading company",
+  version: 1,
+  accounts: AE_TRADING.accounts.map((a) => (a.systemKey && OM_CHANGES[a.systemKey] ? { ...a, ...OM_CHANGES[a.systemKey] } : a)),
+  taxAccounts: {
+    SR: { sales: "vat_output", purchase: "vat_input" },
+    ZR: { sales: "vat_output", purchase: "vat_input" },
+    XP: { sales: "vat_output" },
+    EX: {},
+    RC: { sales: "vat_output_rc", purchase: "vat_input_rc" },
+    IP: { sales: "vat_output_rc", purchase: "vat_input_rc" },
+    IC: { purchase: "vat_input" },
+    FA: { purchase: "vat_input" },
+    OS: {},
+  },
+};
+
+const TEMPLATES: Record<string, CoaTemplate> = { [AE_TRADING.key]: AE_TRADING, [OM_TRADING.key]: OM_TRADING };
 
 export function coaTemplate(key: string): CoaTemplate {
   const t = TEMPLATES[key];

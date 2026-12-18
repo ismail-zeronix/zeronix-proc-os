@@ -49,7 +49,11 @@ export async function getDocBrand() {
   const v = row?.updatedAt.getTime() ?? 0;
   return {
     email: row?.docEmail ?? "",
-    phones: row?.docPhones ?? "",
+    // the company's phone numbers as typed in Settings › Company, one line on the paper
+    phones: (row?.mainPhone ?? "")
+      .split(/\s*[|,;]\s*/)
+      .filter(Boolean)
+      .join(" / "),
     tradeLicense: row?.tradeLicense ?? "",
     logoDarkSrc: row?.logoDarkB64 ? `/api/brand/asset/logo-dark?v=${v}` : null,
     signatureSrc: row?.signatureB64 ? `/api/brand/asset/signature?v=${v}` : null,

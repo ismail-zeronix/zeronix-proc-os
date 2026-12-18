@@ -52,8 +52,9 @@ export const fetchMessages = (channelId: number, before?: number) =>
   getJson<MessagePage>(`/api/chat/channels/${channelId}/messages${before ? `?before=${before}` : ""}`);
 export const fetchThread = (rootId: number) => getJson<ThreadData>(`/api/chat/messages/${rootId}/thread`);
 
-export function useChannels() {
+export function useChannels(on = true) {
   return useQuery({
+    enabled: on,
     queryKey: chatKeys.channels,
     queryFn: () => firstFromBoot("channels", () => getJson<{ channels: ChannelSummary[] }>("/api/chat/channels").then((r) => r.channels)),
     staleTime: Infinity, // the live stream keeps it current

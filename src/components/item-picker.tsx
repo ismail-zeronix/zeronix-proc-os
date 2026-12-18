@@ -4,13 +4,13 @@ import { useQuery } from "@tanstack/react-query";
 import { Package, Plus, X } from "lucide-react";
 import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { saveItem } from "@/app/(app)/sales/items/item-actions";
+import { saveItem } from "@/app/(app)/items/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { PickedItem } from "@/lib/items-data";
-import { money } from "@/lib/quotation";
 import { errorText } from "@/lib/user-error";
+import { useMoney } from "@/components/app/company-context";
 
 export type { PickedItem };
 
@@ -20,6 +20,7 @@ export type { PickedItem };
  * `kind` is what a quick "add as new item" makes.
  */
 export function ItemPickButton({ onPick, kind = "goods", label = "Pick an item" }: { onPick: (item: PickedItem) => void; kind?: "goods" | "service"; label?: string }) {
+  const { money } = useMoney();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [debounced, setDebounced] = useState("");

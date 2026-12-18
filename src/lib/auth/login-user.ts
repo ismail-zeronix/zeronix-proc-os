@@ -1,13 +1,14 @@
 import "server-only";
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
+import type { RoleKey } from "@/modules/role-keys";
 
 export interface LoginUser {
   id: number;
   organizationId: number;
   name: string;
   email: string;
-  role: "admin" | "sales";
+  role: RoleKey;
   passwordHash: string;
   isActive: boolean;
   sessionVersion: number;
@@ -30,7 +31,7 @@ export async function loginUser(email: string): Promise<LoginUser | null> {
     organizationId: u.organization_id,
     name: u.name,
     email: u.email,
-    role: u.role === "admin" ? "admin" : "sales",
+    role: u.role as RoleKey,
     passwordHash: u.password_hash,
     isActive: u.is_active,
     sessionVersion: u.session_version,

@@ -11,8 +11,6 @@ import "./globals.css";
 // Geist and Geist Mono are variable fonts (latin), SIL Open Font License, see fonts/OFL-LICENSE.txt.
 const geistSans = localFont({ src: "./fonts/Geist-latin-wght.woff2", variable: "--font-sans", weight: "100 900" });
 const geistMono = localFont({ src: "./fonts/GeistMono-latin-wght.woff2", variable: "--font-geist-mono", weight: "100 900" });
-/** Seven-segment digits for the header clock (DSEG7 Classic, SIL Open Font License, see fonts/DSEG-LICENSE.txt). */
-const digital = localFont({ src: "./fonts/DSEG7Classic-Bold.woff2", variable: "--font-dseg", display: "block" });
 
 export const metadata: Metadata = {
   title: { default: PRODUCT.name, template: `%s · ${PRODUCT.name}` },
@@ -59,7 +57,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       suppressHydrationWarning
       data-theme="saas"
-      className={`${geistSans.variable} ${geistMono.variable} ${digital.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full bg-background text-foreground">
         <AppSplash name={PRODUCT.name} sub={PRODUCT.tagline} />

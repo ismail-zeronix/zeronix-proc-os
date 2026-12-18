@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { statement } from "@/lib/accounts-data";
 import { buildStatement, methodLabel } from "@/lib/invoicing";
-import { fromMinor, sumMinor, toMinor } from "@/lib/money";
+import { fromMilli, sumMinor, toMilli } from "@/lib/money";
 import { currentOrgId } from "@/lib/org";
 import { categoryLabel } from "@/lib/purchases";
 import { longDay } from "@/lib/quotation";
@@ -17,7 +17,7 @@ import { vatCheckReport, vatReturnReport } from "@/lib/ledger/vat";
 
 type Row = Record<string, unknown>;
 const rows = async <T extends Row>(q: ReturnType<typeof sql>) => (await db.execute<T>(q)).rows;
-const total = (xs: readonly (number | null | undefined)[]) => fromMinor(sumMinor(xs.map((x) => toMinor(Number(x ?? 0)))));
+const total = (xs: readonly (number | null | undefined)[]) => fromMilli(sumMinor(xs.map((x) => toMilli(Number(x ?? 0)))));
 
 export const REGISTER_LIMIT = 5000;
 /** How many rows a file for download may carry. */
@@ -36,12 +36,12 @@ async function agedReceivables(p: ReportParams): Promise<Report> {
   return buildAgeing({
     title: "Customers owe",
     partyLabel: "Customer",
-    docs: docs.map((d) => ({ ...d, href: `/accounts/invoices/${d.id}` })),
+    docs: docs.map((d) => ({ ...d, href: `/invoices/${d.id}` })),
     asOf: p.to,
     period: p.label,
     ledger: await ledgerBalanceOf("ar", 1, p.to),
     ledgerName: "Accounts receivable",
-    partyHref: (id) => `/accounts/reports?r=customer-statement&party=${id}&period=this-year`,
+    partyHref: (id) => `/reports?r=customer-statement&party=${id}&period=this-year`,
   });
 }
 
@@ -56,12 +56,12 @@ async function agedPayables(p: ReportParams): Promise<Report> {
   return buildAgeing({
     title: "We owe suppliers",
     partyLabel: "Supplier",
-    docs: docs.map((d) => ({ ...d, href: `/accounts/bills/${d.id}` })),
+    docs: docs.map((d) => ({ ...d, href: `/bills/${d.id}` })),
     asOf: p.to,
     period: p.label,
     ledger: await ledgerBalanceOf("ap", -1, p.to),
     ledgerName: "Accounts payable",
-    partyHref: (id) => `/accounts/reports?r=supplier-statement&party=${id}&period=this-year`,
+    partyHref: (id) => `/reports?r=supplier-statement&party=${id}&period=this-year`,
   });
 }
 
@@ -148,7 +148,7 @@ async function invoiceRegister(p: ReportParams): Promise<Report> {
     SELECT id, number, issue_date::text AS date, customer_name AS name, customer_trn AS trn, subtotal::float AS net, vat_amount::float AS vat, total::float AS gross, status, kind
     FROM invoices WHERE issue_date BETWEEN ${p.from} AND ${p.to} ORDER BY issue_date, id LIMIT ${cap(p)}`);
   const links: Record<number, string> = {};
-  list.forEach((r, i) => (links[i] = `/accounts/invoices/${r.id}`));
+  list.forEach((r, i) => (links[i] = `/invoices/${r.id}`));
   return {
     title: "Invoice register",
     period: p.label,
@@ -162,8 +162,8 @@ async function invoiceRegister(p: ReportParams): Promise<Report> {
     tables: [
       {
         title: "Invoices issued",
-        columns: [{ label: "Invoice" }, { label: "Date", kind: "date" }, { label: "Customer" }, { label: "TRN" }, { label: "Before VAT", kind: "money" }, { label: "VAT", kind: "money" }, { label: "Total", kind: "money" }, { label: "Status" }],
-        rows: list.map((r) => [r.number, r.date, r.name, r.trn, r.net, r.vat, r.gross, r.kind === "opening" ? "Opening from Zoho" : r.status === "cancelled" ? "Cancelled" : "Issued"]),
+        columns: [{ label: "Invoice" }, { label: "Date", kind: "date" }, { label: "Customer" }, { label: "Tax no." }, { label: "Before VAT", kind: "money" }, { label: "VAT", kind: "money" }, { label: "Total", kind: "money" }, { label: "Status" }],
+        rows: list.map((r) => [r.number, r.date, r.name, r.trn, r.net, r.vat, r.gross, r.kind === "opening" ? "Opening balance" : r.status === "cancelled" ? "Cancelled" : "Issued"]),
         links,
         total: ["Total", null, null, null, total(list.map((r) => r.net)), total(list.map((r) => r.vat)), total(list.map((r) => r.gross)), null],
         note: cutNote(list.length, p) ?? "Includes cancelled invoices: their credit notes take them back out.",
@@ -178,7 +178,7 @@ async function creditRegister(p: ReportParams): Promise<Report> {
     FROM credit_notes c JOIN invoices i ON i.id = c.invoice_id
     WHERE c.issue_date BETWEEN ${p.from} AND ${p.to} ORDER BY c.issue_date, c.id LIMIT ${cap(p)}`);
   const links: Record<number, string> = {};
-  list.forEach((r, i) => (links[i] = `/accounts/invoices/${r.invoiceId}`));
+  list.forEach((r, i) => (links[i] = `/invoices/${r.invoiceId}`));
   return {
     title: "Credit note register",
     period: p.label,
@@ -236,7 +236,7 @@ async function debitRegister(p: ReportParams): Promise<Report> {
     FROM debit_notes d JOIN bills b ON b.id = d.bill_id LEFT JOIN suppliers s ON s.id = b.supplier_id
     WHERE d.issue_date BETWEEN ${p.from} AND ${p.to} ORDER BY d.issue_date, d.id LIMIT ${cap(p)}`);
   const links: Record<number, string> = {};
-  list.forEach((r, i) => (links[i] = `/accounts/bills/${r.billId}`));
+  list.forEach((r, i) => (links[i] = `/bills/${r.billId}`));
   return {
     title: "Debit note register",
     period: p.label,
@@ -299,8 +299,8 @@ async function billRegister(p: ReportParams): Promise<Report> {
     WHERE b.bill_date BETWEEN ${p.from} AND ${p.to} ORDER BY b.bill_date, b.id LIMIT ${cap(p)}`);
   const live = list.filter((r) => r.status !== "void");
   const links: Record<number, string> = {};
-  list.forEach((r, i) => (links[i] = `/accounts/bills/${r.id}`));
-  const kinds: Record<string, string> = { bill: "Bill", expense: "Expense", opening: "Opening from Zoho" };
+  list.forEach((r, i) => (links[i] = `/bills/${r.id}`));
+  const kinds: Record<string, string> = { bill: "Bill", expense: "Expense", opening: "Opening balance" };
   return {
     title: "Bill register",
     period: p.label,
@@ -369,7 +369,7 @@ async function purchases(p: ReportParams): Promise<Report> {
     FROM bills b WHERE ${live} GROUP BY 1 ORDER BY net DESC`);
   const links: Record<number, string> = {};
   bySupplier.forEach((r, i) => {
-    if (r.id) links[i] = `/accounts/suppliers/${r.id}`;
+    if (r.id) links[i] = `/suppliers/${r.id}`;
   });
   const cols = (first: string) => [{ label: first }, { label: "Documents", kind: "int" as const }, { label: "Before VAT", kind: "money" as const }, { label: "VAT", kind: "money" as const }];
   return {
@@ -458,7 +458,7 @@ async function soldWithoutCost(p: ReportParams): Promise<Report> {
       AND NOT EXISTS (SELECT 1 FROM bills b WHERE (b.invoice_id = i.id OR (i.order_id IS NOT NULL AND b.order_id = i.order_id)) AND b.status <> 'void' AND b.category IN ('cogs', 'services'))
     ORDER BY i.issue_date, i.id LIMIT ${cap(p)}`);
   const links: Record<number, string> = {};
-  list.forEach((r, i) => (links[i] = `/accounts/invoices/${r.id}`));
+  list.forEach((r, i) => (links[i] = `/invoices/${r.id}`));
   return {
     title: "Sold without a cost",
     period: p.label,
@@ -515,10 +515,10 @@ async function voidedDocs(p: ReportParams): Promise<Report> {
       SELECT to_char(x.voided_at AT TIME ZONE 'Asia/Dubai', 'YYYY-MM-DD'), 'Payment made', x.number, x.amount::float, x.void_reason, '/print/payment-voucher/' || x.id
         FROM supplier_payments x WHERE x.voided_at IS NOT NULL
       UNION ALL
-      SELECT to_char(b.voided_at AT TIME ZONE 'Asia/Dubai', 'YYYY-MM-DD'), CASE b.kind WHEN 'expense' THEN 'Expense' ELSE 'Bill' END, b.number, b.total::float, b.void_reason, '/accounts/bills/' || b.id
+      SELECT to_char(b.voided_at AT TIME ZONE 'Asia/Dubai', 'YYYY-MM-DD'), CASE b.kind WHEN 'expense' THEN 'Expense' ELSE 'Bill' END, b.number, b.total::float, b.void_reason, '/bills/' || b.id
         FROM bills b WHERE b.status = 'void' AND b.voided_at IS NOT NULL
       UNION ALL
-      SELECT c.issue_date::text, 'Invoice cancelled', i.number, i.total::float, c.reason, '/accounts/invoices/' || i.id
+      SELECT c.issue_date::text, 'Invoice cancelled', i.number, i.total::float, c.reason, '/invoices/' || i.id
         FROM credit_notes c JOIN invoices i ON i.id = c.invoice_id
     ) v WHERE v.at BETWEEN ${p.from} AND ${p.to} ORDER BY v.at DESC LIMIT ${cap(p)}`);
   const links: Record<number, string> = {};

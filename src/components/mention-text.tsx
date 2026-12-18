@@ -1,8 +1,8 @@
 import { Fragment } from "react";
 
 /**
- * Text that may hold mentions (`@[Bina](user:12)`) and record links (`#[ZQ-2026-0012](quote:4)`): mentions read as
- * "@Bina" chips (yours highlighted), records as "#ZQ-2026-0012", web links are clickable. Works on server and client.
+ * Text that may hold mentions (`@[Bina](user:12)`) and record links (`#[QT-2026-0012](quote:4)`): mentions read as
+ * "@Bina" chips (yours highlighted), records as "#QT-2026-0012", web links are clickable. Works on server and client.
  */
 export function MentionText({ body, me, inverse }: { body: string; me?: number; /** on a coloured bubble */ inverse?: boolean }) {
   const parts = body.split(/([@#]\[[^\]]+\]\((?:[a-z]+):\d+\)|https?:\/\/[^\s<]+)/g);

@@ -4,7 +4,7 @@ import { FileCheck2, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { createInvoice, customerBilling } from "@/app/(app)/accounts/actions";
+import { createInvoice, customerBilling } from "@/app/(app)/invoices/actions";
 import { BackButton } from "@/components/back-button";
 import { ItemChip, ItemPickButton, SerialsField, serialList, ShortageNote, type PickedItem } from "@/components/item-picker";
 import { CustomerPicker, type PickedCustomer } from "@/components/party-pickers";
@@ -14,16 +14,16 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { dubaiToday } from "@/lib/dates";
-import { dueDateFor, termsLabel, TERMS_OPTIONS } from "@/lib/invoicing";
-import { lineTotal, longDay, money } from "@/lib/quotation";
-import { docTax, SALES_TAX_CODES, taxCodeOptions } from "@/lib/tax/doc-tax";
+import { dueDateFor, termsLabel } from "@/lib/invoicing";
+import { lineTotal, longDay } from "@/lib/quotation";
+import { docTax, salesCodes, taxCodeOptions } from "@/lib/tax/doc-tax";
 import { errorText } from "@/lib/user-error";
+import { termsWith, useLists, useMoney, useBook, TaxId } from "@/components/app/company-context";
 
 type LineKind = "product" | "service";
 /** What the form knows of a picked item's stock (serial numbers, shortage warning). */
 export type LineStockInfo = { trackStock: boolean; trackSerials: boolean; onHand: number; unit: string };
 type Line = { key: number; description: string; lineKind: LineKind; taxCode: string; qty: string; unitPrice: string; itemId: number | null; itemSku: string | null; stock?: LineStockInfo | null; serials?: string };
-const TAX_OPTIONS = taxCodeOptions(SALES_TAX_CODES);
 let nextKey = 1;
 
 const num = (s: string) => {
@@ -45,7 +45,10 @@ export interface InvoiceFormValues {
 
 /** A tax invoice typed directly, or filled in from a quote. No sales order is needed. */
 export function InvoiceForm({ initial, nextNumber, ourTrn, stockStart = null }: { initial: InvoiceFormValues; nextNumber: string; /** Without our TRN the invoice cannot be issued. */ ourTrn: string; /** From this day invoices take stock: serial numbers and shortages are asked for. */ stockStart?: string | null }) {
+  const { money } = useMoney();
+  const book = useBook();
   const router = useRouter();
+  const lists = useLists();
   const [pending, start] = useTransition();
   const today = dubaiToday();
   const [company, setCompany] = useState<PickedCustomer | null>(initial.company);
@@ -63,15 +66,16 @@ export function InvoiceForm({ initial, nextNumber, ourTrn, stockStart = null }: 
   // stock moves with this invoice: its date is on or after the stock start
   const moves = !!stockStart && !!issueDate && issueDate >= stockStart;
   const parsed = lines
-    .map((l) => ({ description: l.description.trim(), qty: num(l.qty), unitPrice: num(l.unitPrice), lineKind: l.lineKind, taxCode: l.taxCode as (typeof SALES_TAX_CODES)[number], itemId: l.itemId, serials: moves && l.itemId && l.stock?.trackSerials ? serialList(l.serials ?? "") : [] }))
+    .map((l) => ({ description: l.description.trim(), qty: num(l.qty), unitPrice: num(l.unitPrice), lineKind: l.lineKind, taxCode: l.taxCode, itemId: l.itemId, serials: moves && l.itemId && l.stock?.trackSerials ? serialList(l.serials ?? "") : [] }))
     .filter((l) => l.description && l.qty > 0);
-  const t = docTax(parsed.map((l) => ({ net: lineTotal(l), code: l.taxCode })));
+  const t = docTax(parsed.map((l) => ({ net: lineTotal(l, book.decimals), code: l.taxCode })), book);
+  const TAX_OPTIONS = taxCodeOptions(salesCodes(book), book);
   const set = (key: number, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   // a line from the item list: name (and specs), price, VAT code, and goods or service
   const fromItem = (it: PickedItem): Partial<Line> => ({
     description: it.description ? `${it.name}, ${it.description}` : it.name,
     unitPrice: it.salePrice != null ? String(it.salePrice) : "",
-    taxCode: (SALES_TAX_CODES as readonly string[]).includes(it.taxCode) ? it.taxCode : firstCode,
+    taxCode: salesCodes(book).includes(it.taxCode) ? it.taxCode : firstCode,
     lineKind: it.kind === "service" ? "service" : "product",
     itemId: it.id,
     itemSku: it.sku,
@@ -101,18 +105,18 @@ export function InvoiceForm({ initial, nextNumber, ourTrn, stockStart = null }: 
       try {
         const r = await createInvoice({ companyId: company!.id, quoteId: initial.quote?.id ?? null, issueDate, termsDays, customerAddress: address, customerRef, vatPct: t.vatPct, lines: parsed });
         toast.success(`Invoice ${r.number} issued`);
-        router.replace(`/accounts/invoices/${r.id}`);
+        router.replace(`/invoices/${r.id}`);
         router.refresh();
       } catch (e) {
         toast.error(errorText(e));
       }
     });
-  const terms: number[] = TERMS_OPTIONS.includes(termsDays as (typeof TERMS_OPTIONS)[number]) ? [...TERMS_OPTIONS] : [...TERMS_OPTIONS, termsDays].sort((a, b) => a - b);
+  const terms = termsWith(lists.terms, termsDays);
 
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <BackButton fallback="/accounts/invoices" />
+        <BackButton fallback="/invoices" />
         <div className="grid min-w-0 flex-1 leading-tight">
           <h1 className="truncate text-base font-semibold">New invoice{initial.quote ? ` from ${initial.quote.number}` : ""}</h1>
           <span className="truncate text-xs text-muted-foreground">Will be {nextNumber}. Once issued it cannot be edited: a mistake is fixed with a credit note.</span>
@@ -122,15 +126,19 @@ export function InvoiceForm({ initial, nextNumber, ourTrn, stockStart = null }: 
         </Button>
       </div>
 
-      {!ourTrn && <p className="rounded-md bg-danger-subtle px-3 py-2 text-sm text-danger-fg">Our TRN is not set. An admin adds it in Admin › Settings › Company & branding; a tax invoice must show it.</p>}
+      {!ourTrn && <p className="rounded-md bg-danger-subtle px-3 py-2 text-sm text-danger-fg">Our tax number is not set. The owner or an admin adds it in Settings › Tax; a tax invoice must show it.</p>}
 
       <div className="grid gap-3 lg:grid-cols-[20rem_minmax(0,1fr)]">
         <aside className="grid content-start gap-3 rounded-xl border bg-card p-3" aria-label="Customer and terms">
           <div className="grid gap-1.5">
             <Label htmlFor="in-co">Customer</Label>
             <CustomerPicker id="in-co" value={company} onChange={pick} locked={!!initial.quote} />
-            {company && !trn && <span className="text-xs text-warning-fg">No TRN saved. Fine if they are not VAT registered.</span>}
-            {company && trn && <span className="text-xs text-muted-foreground">TRN {trn}</span>}
+            {company && !trn && <span className="text-xs text-warning-fg">No tax number saved. Fine if they are not VAT registered.</span>}
+            {company && trn && (
+              <span className="text-xs text-muted-foreground">
+                <TaxId /> {trn}
+              </span>
+            )}
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="in-addr">Address on the invoice</Label>
@@ -210,8 +218,8 @@ export function InvoiceForm({ initial, nextNumber, ourTrn, stockStart = null }: 
                 ))}
               </NativeSelect>
               <Input aria-label="Quantity" inputMode="decimal" className="text-right" value={l.qty} onChange={(e) => set(l.key, { qty: e.target.value })} />
-              <Input aria-label="Unit price before VAT" inputMode="decimal" className="text-right" value={l.unitPrice} onChange={(e) => set(l.key, { unitPrice: e.target.value })} placeholder="AED" />
-              <span className="text-right text-sm tabular-nums">{money(lineTotal({ qty: num(l.qty), unitPrice: num(l.unitPrice) }))}</span>
+              <Input aria-label="Unit price before VAT" inputMode="decimal" className="text-right" value={l.unitPrice} onChange={(e) => set(l.key, { unitPrice: e.target.value })} placeholder="0.00" />
+              <span className="text-right text-sm tabular-nums">{money(lineTotal({ qty: num(l.qty), unitPrice: num(l.unitPrice) }, book.decimals))}</span>
               <Button type="button" variant="ghost" size="icon-sm" aria-label="Remove line" disabled={lines.length === 1} onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}>
                 <Trash2 />
               </Button>

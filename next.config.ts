@@ -1,34 +1,57 @@
 import type { NextConfig } from "next";
 
 /**
- * October 2026: deals, companies and contacts moved from Sales to CRM; Sales keeps customers, quotes and orders.
- * Old links in chat messages, emails and bookmarks still land on the right page.
+ * December 2026: one menu instead of the Sales, Accounts, Inventory and Admin apps, every page at a short address of its
+ * own, and one Settings screen. Old links in chat messages, emails and bookmarks still land on the right page. The first
+ * rule that matches wins, so the longer addresses come first.
  */
-export const MOVED_FROM_SALES = [
+const FLAT = ["customers", "suppliers", "quotes", "orders", "invoices", "credit-notes", "debit-notes", "bills", "expenses", "journals", "reports", "items", "vat", "closing-stock"];
+export const OLD_ADDRESSES: { source: string; destination: string }[] = [
+  // settings, from wherever they were
+  { source: "/accounts/settings/opening", destination: "/journals/opening" },
+  { source: "/accounts/settings/tax-codes", destination: "/settings/tax" },
+  { source: "/accounts/settings/vat", destination: "/settings/tax" },
+  { source: "/accounts/settings/:path*", destination: "/settings/accounting" },
+  { source: "/accounts/settings", destination: "/settings/accounting" },
+  { source: "/admin/settings/apps", destination: "/settings/features" },
+  { source: "/admin/settings/company", destination: "/settings/company" },
+  { source: "/admin/settings/data", destination: "/settings/plan" },
+  { source: "/admin/settings/hours", destination: "/settings/attendance" },
+  { source: "/admin/settings/letterhead", destination: "/settings/texts" },
+  { source: "/admin/settings/notifications", destination: "/settings/alerts" },
+  { source: "/admin/settings/numbering", destination: "/settings/numbers" },
+  { source: "/admin/settings/templates", destination: "/settings/paper" },
+  { source: "/admin/settings", destination: "/settings" },
+  { source: "/admin/users/:path*", destination: "/settings/people" },
+  { source: "/admin/users", destination: "/settings/people" },
+  { source: "/admin/:path*", destination: "/settings" },
+  { source: "/admin", destination: "/settings" },
+  { source: "/sales/settings/:path*", destination: "/settings/sales" },
+  { source: "/sales/settings", destination: "/settings/sales" },
+  { source: "/inventory/settings", destination: "/settings/items" },
+  { source: "/crm/settings", destination: "/settings/crm" },
+  { source: "/projects/settings/:path*", destination: "/settings/projects" },
+  { source: "/projects/settings", destination: "/settings/projects" },
+  // money and goods, now in the one menu
+  { source: "/accounts/to-invoice", destination: "/orders?view=delivered" },
+  { source: "/orders/to-invoice", destination: "/orders?view=delivered" },
+  { source: "/accounts/payments-made/:path*", destination: "/payments-out/:path*" },
+  { source: "/accounts/payments-made", destination: "/payments-out" },
+  { source: "/accounts/payments/:path*", destination: "/payments-in/:path*" },
+  { source: "/accounts/payments", destination: "/payments-in" },
+  { source: "/accounts/chart", destination: "/chart-of-accounts" },
+  ...["accounts", "sales"].flatMap((app) => FLAT.flatMap((p) => [{ source: `/${app}/${p}/:path*`, destination: `/${p}/:path*` }, { source: `/${app}/${p}`, destination: `/${p}` }])),
+  ...["items", "adjustments", "serials", "stock"].flatMap((p) => [{ source: `/inventory/${p}/:path*`, destination: `/${p}/:path*` }, { source: `/inventory/${p}`, destination: `/${p}` }]),
+  { source: "/accounts", destination: "/" },
+  { source: "/sales", destination: "/" },
+  { source: "/inventory", destination: "/stock" },
+  // October 2026: deals, companies and contacts went from Sales to CRM
   { source: "/sales/pipeline", destination: "/crm/deals" },
   { source: "/sales/deals/:path*", destination: "/crm/deals/:path*" },
-  { source: "/sales/companies", destination: "/crm/companies" },
   { source: "/sales/companies/:path*", destination: "/crm/companies/:path*" },
+  { source: "/sales/companies", destination: "/crm/companies" },
   { source: "/sales/contacts", destination: "/crm/contacts" },
   { source: "/sales/new", destination: "/crm/new" },
-];
-
-/** November 2026: accounting settings moved under Accounts › Settings. */
-const MOVED_IN_ACCOUNTS = [
-  { source: "/accounts/tax-codes", destination: "/accounts/settings/tax-codes" },
-  { source: "/accounts/opening", destination: "/accounts/settings/opening" },
-];
-
-/**
- * November 2026: settings follow the app they configure (lib/settings/registry.ts). What every printing app shares went to
- * Admin › Settings, quote and sale defaults to Sales › Settings.
- */
-const MOVED_SETTINGS = [
-  { source: "/accounts/settings/templates", destination: "/admin/settings/templates" },
-  { source: "/accounts/settings/letterhead", destination: "/admin/settings/letterhead" },
-  { source: "/accounts/settings/numbering", destination: "/admin/settings/numbering" },
-  { source: "/accounts/settings/quotes", destination: "/sales/settings/quotes" },
-  { source: "/accounts/settings/documents", destination: "/sales/settings/terms" },
 ];
 
 const nextConfig: NextConfig = {
@@ -71,11 +94,7 @@ const nextConfig: NextConfig = {
     ];
   },
   async redirects() {
-    return [
-      ...MOVED_FROM_SALES.map((r) => ({ ...r, permanent: false })),
-      ...MOVED_IN_ACCOUNTS.map((r) => ({ ...r, permanent: false })),
-      ...MOVED_SETTINGS.map((r) => ({ ...r, permanent: false })),
-    ];
+    return OLD_ADDRESSES.map((r) => ({ ...r, permanent: false }));
   },
   turbopack: {
     rules: {

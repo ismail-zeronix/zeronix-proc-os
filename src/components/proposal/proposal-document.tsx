@@ -3,6 +3,7 @@ import { type Block, headingNumbers } from "@/lib/proposal";
 import { longDay } from "@/lib/quotation";
 import { PaymentTable, type PriceLine, PriceTable, priceTotals } from "./price-tables";
 import { RichRender } from "./rich-render";
+import { wordsOf } from "@/lib/countries/words";
 
 /** Our company details as customer documents print them: the email brand plus the document lines and images. */
 export type ProposalBrand = QuoteBrand & {
@@ -158,7 +159,7 @@ export function QuoteHeader({ heading, customerAddress, cover, brand }: { headin
     ["Quotation No.", cover.quoteNumber ?? "Draft"],
     ["Date", longDay(cover.date)],
     ...(cover.validUntil ? ([["Valid Until", longDay(cover.validUntil)]] as [string, string][]) : []),
-    ["Currency", "AED"],
+    ["Currency", brand.book.code],
     ["Project", cover.projectNumber],
   ];
   return (
@@ -178,7 +179,11 @@ export function QuoteHeader({ heading, customerAddress, cover, brand }: { headin
           {(brand.phones || brand.mainPhone) && <div>Tel: {brand.phones || brand.mainPhone}</div>}
           {brand.email && <div>Email: {brand.email}</div>}
           {brand.website && <div>Web: {brand.website}</div>}
-          {brand.trn && <div>TRN: {brand.trn}</div>}
+          {brand.trn && (
+            <div>
+              {wordsOf(brand.book).taxId}: {brand.trn}
+            </div>
+          )}
         </div>
         <div className="min-w-[62mm] text-right">
           <div className="mb-3 text-[30px] leading-none font-bold tracking-tight uppercase" style={{ color: accent }}>
@@ -210,7 +215,11 @@ export function QuoteHeader({ heading, customerAddress, cover, brand }: { headin
               {cover.contactTitle ? `, ${cover.contactTitle}` : ""}
             </div>
           )}
-          {cover.customerTrn && <div className="text-neutral-700">TRN: {cover.customerTrn}</div>}
+          {cover.customerTrn && (
+            <div className="text-neutral-700">
+              {wordsOf(brand.book).taxId}: {cover.customerTrn}
+            </div>
+          )}
         </div>
         <div>
           <div className="mb-1 text-[11px] tracking-wide text-neutral-500 uppercase">Prepared by</div>
@@ -294,7 +303,7 @@ export function SignatureBlock({ ourLabel, customerLabel, note, brand }: { ourLa
  */
 export function ProposalDocument({ blocks, cover, boq, brand }: { blocks: Block[]; cover: CoverInfo; boq: { lines: PriceLine[]; sections: string[]; vatPct: number }; brand: ProposalBrand }) {
   const accent = safeColor(brand.color);
-  const total = priceTotals(boq.lines, boq.vatPct).total;
+  const total = priceTotals(boq.lines, boq.vatPct, brand.book.decimals).total;
   const numbers = headingNumbers(blocks);
   const coverBlock = blocks[0]?.type === "cover" ? blocks[0] : null;
   const customerAddress = (blocks.find((b) => b.type === "cover") as Extract<Block, { type: "cover" }> | undefined)?.data.customerAddress ?? "";
@@ -374,14 +383,14 @@ export function ProposalDocument({ blocks, cover, boq, brand }: { blocks: Block[
               return (
                 <section key={b.id} className="my-3">
                   {title(b.data.title)}
-                  <PriceTable lines={boq.lines} sections={boq.sections} vatPct={boq.vatPct} display={b.data.display} showOptional={b.data.showOptional} accent={accent} />
+                  <PriceTable c={brand.book} lines={boq.lines} sections={boq.sections} vatPct={boq.vatPct} display={b.data.display} showOptional={b.data.showOptional} accent={accent} />
                 </section>
               );
             case "payment":
               return (
                 <section key={b.id} className="my-4 break-inside-avoid">
                   {title(b.data.title)}
-                  <PaymentTable rows={b.data.rows} total={total} />
+                  <PaymentTable c={brand.book} rows={b.data.rows} total={total} />
                 </section>
               );
             case "bank":

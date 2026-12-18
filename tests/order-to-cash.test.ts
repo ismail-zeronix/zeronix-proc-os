@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { RoleKey } from "@/modules/roles";
 
 // The actions read the session cookie and ask Next to refresh pages. Here the cookie is ours to set, and refreshing is a no-op.
 let cookieValue: string | undefined;
@@ -27,20 +28,20 @@ describe.skipIf(!live)("order to cash (needs the dev database)", () => {
   let and: typeof import("drizzle-orm").and;
   let like: typeof import("drizzle-orm").like;
   let S: typeof import("@/app/(app)/crm/actions");
-  let Q: typeof import("@/app/(app)/sales/quote-actions");
-  let O: typeof import("@/app/(app)/sales/order-actions");
-  let A: typeof import("@/app/(app)/accounts/actions");
+  let Q: typeof import("@/app/(app)/quotes/actions");
+  let O: typeof import("@/app/(app)/orders/actions");
+  let A: typeof import("@/app/(app)/invoices/actions");
   let AD: typeof import("@/lib/accounts-data");
   let today = "";
   let seller = 0;
   let accountant = 0;
+  let storeman = 0;
   let userIds: number[] = [];
   const tag = `ZZO2C${Date.now()}`;
   const prefix = `T${String(Date.now()).slice(-6)}-`;
   /** The real invoice series, put back after the test so no real number is used up. */
-  let savedSeries: { key: string; value: string }[] = [];
 
-  const as = async (id: number, role: "admin" | "sales" = "sales") => {
+  const as = async (id: number, role: RoleKey = "sales") => {
     cookieValue = await new SignJWT({ name: `${tag}-${id}`, email: `${tag}-${id}@example.test`, role })
       .setProtectedHeader({ alg: "HS256" })
       .setSubject(String(id))
@@ -70,26 +71,27 @@ describe.skipIf(!live)("order to cash (needs the dev database)", () => {
     ({ db, schema, pool } = await import("@/db"));
     ({ eq, inArray, like, and } = await import("drizzle-orm"));
     S = await import("@/app/(app)/crm/actions");
-    Q = await import("@/app/(app)/sales/quote-actions");
-    O = await import("@/app/(app)/sales/order-actions");
-    A = await import("@/app/(app)/accounts/actions");
+    Q = await import("@/app/(app)/quotes/actions");
+    O = await import("@/app/(app)/orders/actions");
+    A = await import("@/app/(app)/invoices/actions");
     AD = await import("@/lib/accounts-data");
     today = (await import("@/lib/dates")).dubaiToday();
-    const mk = async (name: string, apps: string[]) =>
-      (await db.insert(schema.users).values({ name: `${tag}-${name}`, email: `${tag}-${name}@example.test`, passwordHash: "x", role: "sales", apps }).returning({ id: schema.users.id }))[0].id;
-    seller = await mk("seller", ["crm", "sales"]);
-    accountant = await mk("accountant", ["crm", "sales", "accounts"]);
-    userIds = [seller, accountant];
+    const mk = async (name: string, role: RoleKey) =>
+      (await db.insert(schema.users).values({ name: `${tag}-${name}`, email: `${tag}-${name}@example.test`, passwordHash: "x", role }).returning({ id: schema.users.id }))[0].id;
+    seller = await mk("seller", "sales");
+    accountant = await mk("accountant", "accountant");
+    storeman = await mk("store", "store");
+    userIds = [seller, accountant, storeman];
     await db.insert(schema.attendancePunches).values(userIds.map((userId) => ({ userId, day: today })));
-    savedSeries = await db.select({ key: schema.settings.key, value: schema.settings.value }).from(schema.settings).where(inArray(schema.settings.key, ["invoice_prefix", "invoice_next_number", "invoice_digits", "quote_trn"]));
-    for (const [key, value] of [["invoice_prefix", prefix], ["invoice_next_number", "41"], ["invoice_digits", "3"], ["quote_trn", "100000000000003"]] as const)
-      await db.insert(schema.settings).values({ key, value }).onConflictDoUpdate({ target: [schema.settings.organizationId, schema.settings.key], set: { value } });
+    await db.insert(schema.settings).values({ key: "quote_trn", value: "100000000000003" }).onConflictDoUpdate({ target: [schema.settings.organizationId, schema.settings.key], set: { value: "100000000000003" } });
+    const { withOrg } = await import("@/lib/org");
+    const { saveSeries } = await import("@/lib/doc-numbers");
+    await withOrg(1, (tx) => saveSeries(tx, "invoice", { prefix, year: "none", digits: 3, yearly: false, next: 41, reason: "test series" }, { id: accountant }));
   });
 
   afterAll(async () => {
-    // put the real invoice series back exactly as it was
-    await db.delete(schema.settings).where(inArray(schema.settings.key, ["invoice_prefix", "invoice_next_number", "invoice_digits", "quote_trn"]));
-    if (savedSeries.length) await db.insert(schema.settings).values(savedSeries);
+    // the usual invoice numbers again
+    await db.delete(schema.docSeries).where(eq(schema.docSeries.key, "invoice"));
     const companies = await db.select({ id: schema.companies.id }).from(schema.companies).where(like(schema.companies.name, `${tag}%`));
     const cids = companies.map((c) => c.id);
     if (cids.length) {
@@ -115,7 +117,7 @@ describe.skipIf(!live)("order to cash (needs the dev database)", () => {
   it("turns a quote into one order, accepts the quote and wins the deal", async () => {
     const { dealId, quoteId } = await quotedDeal("Convert");
     const o = await O.convertQuoteToOrder(quoteId, { customerRef: "PO-1", termsDays: 30 });
-    expect(o.number).toMatch(new RegExp(`^ZSO-${today.slice(0, 4)}-\\d{4,}$`));
+    expect(o.number).toMatch(new RegExp(`^SO-${today.slice(0, 4)}-\\d{4,}$`));
     const [order] = await db.select().from(schema.salesOrders).where(eq(schema.salesOrders.id, o.id));
     expect(order).toMatchObject({ status: "open", subtotal: 2500, vatAmount: 125, total: 2625, costTotal: 1800, termsDays: 30, customerRef: "PO-1" });
     expect(await db.select().from(schema.salesOrderItems).where(eq(schema.salesOrderItems.orderId, o.id))).toHaveLength(2);
@@ -132,18 +134,20 @@ describe.skipIf(!live)("order to cash (needs the dev database)", () => {
     const { orderId } = await deliveredOrder("NoTrn");
     await db.update(schema.settings).set({ value: "" }).where(eq(schema.settings.key, "quote_trn"));
     await as(accountant);
-    await expect(A.issueInvoice(orderId, { issueDate: today, termsDays: 30 })).rejects.toThrow(/our TRN/);
+    await expect(A.issueInvoice(orderId, { issueDate: today, termsDays: 30 })).rejects.toThrow(/tax number/);
     await db.update(schema.settings).set({ value: "100000000000003" }).where(eq(schema.settings.key, "quote_trn"));
     await as(seller);
     await O.cancelOrder(orderId, "Test order only");
   });
 
-  it("makes one delivery note per order, and invoices only for people with Accounts", async () => {
+  it("makes one delivery note per order, and invoices only for people who may", async () => {
     const { quoteId } = await quotedDeal("Gate");
     const o = await O.convertQuoteToOrder(quoteId, { termsDays: 7 });
     await O.markDelivered(o.id, { deliveredOn: today, receivedBy: "Reception" });
     await expect(O.markDelivered(o.id, { deliveredOn: today })).rejects.toThrow(/already delivered/);
-    await expect(A.issueInvoice(o.id, { issueDate: today, termsDays: 7 })).rejects.toThrow(/accounts team/);
+    await as(storeman);
+    await expect(A.issueInvoice(o.id, { issueDate: today, termsDays: 7 })).rejects.toThrow(/may not/);
+    await as(seller);
   });
 
   it("numbers invoices from the admin series, sets the due date and a collection task", async () => {
@@ -154,8 +158,8 @@ describe.skipIf(!live)("order to cash (needs the dev database)", () => {
     const [row] = await db.select().from(schema.invoices).where(eq(schema.invoices.id, inv.id));
     const { dueDateFor } = await import("@/lib/invoicing");
     expect(row).toMatchObject({ total: 2625, vatAmount: 125, dueDate: dueDateFor(today, 15), supplyDate: today, customerRef: "PO-77", status: "issued" });
-    const [next] = await db.select({ value: schema.settings.value }).from(schema.settings).where(eq(schema.settings.key, "invoice_next_number"));
-    expect(next.value).toBe("42");
+    const [next] = await db.select({ n: schema.docCounters.nextNumber }).from(schema.docCounters).where(and(eq(schema.docCounters.key, "invoice"), eq(schema.docCounters.period, 0)));
+    expect(next.n).toBe(42);
     const [order] = await db.select({ status: schema.salesOrders.status }).from(schema.salesOrders).where(eq(schema.salesOrders.id, orderId));
     expect(order.status).toBe("invoiced");
     const tasks = await db.select().from(schema.tasks).where(eq(schema.tasks.relatedId, dealId));
@@ -181,7 +185,7 @@ describe.skipIf(!live)("order to cash (needs the dev database)", () => {
     await expect(A.recordPayment(inv.id, { paidOn: today, amount: 3000, method: "cash" })).rejects.toThrow(/more than/);
     await expect(A.recordPayment(inv.id, { paidOn: today, amount: 100, method: "bank" })).rejects.toThrow(/bank reference/);
     const p1 = await A.recordPayment(inv.id, { paidOn: today, amount: 1000, method: "cash" });
-    expect(p1.number).toMatch(/^ZRV-\d{4}-\d{4,}$/);
+    expect(p1.number).toMatch(/^RV-\d{4}-\d{4,}$/);
     expect(p1.fullyPaid).toBe(false);
     let full = await AD.getInvoice(inv.id);
     expect(full!.state).toMatchObject({ key: "part", paid: 1000, balance: 1625 });
@@ -207,7 +211,7 @@ describe.skipIf(!live)("order to cash (needs the dev database)", () => {
     await expect(A.cancelInvoice(inv.id, "Wrong customer TRN")).rejects.toThrow(/Void them or take them off/);
     await A.voidPayment(pay.id, "Refunded in cash");
     const cn = await A.cancelInvoice(inv.id, "Wrong customer TRN");
-    expect(cn.creditNote).toMatch(/^ZCN-\d{4}-\d{4,}$/);
+    expect(cn.creditNote).toMatch(/^CN-\d{5}$/);
     const [order] = await db.select({ status: schema.salesOrders.status }).from(schema.salesOrders).where(eq(schema.salesOrders.id, orderId));
     expect(order.status).toBe("delivered");
     await as(seller);
@@ -263,10 +267,10 @@ describe.skipIf(!live)("order to cash (needs the dev database)", () => {
     // Laptop 2 x 1000 costs 2 x 900; the Dock (500) has no cost
     expect(q).toMatchObject({ subtotal: 2500, costTotal: 1800, soldWithCost: 2000, uncostedLines: 1 });
     const { profitOf } = await import("@/lib/quotation");
-    expect(profitOf(q)).toMatchObject({ profit: 200, partial: true, uncostedLines: 1 });
+    expect(profitOf(q, 2)).toMatchObject({ profit: 200, partial: true, uncostedLines: 1 });
     const o = await O.convertQuoteToOrder(quoteId, { termsDays: 30 });
     const [order] = await db.select().from(schema.salesOrders).where(eq(schema.salesOrders.id, o.id));
-    expect(profitOf(order)).toMatchObject({ profit: 200, partial: true });
+    expect(profitOf(order, 2)).toMatchObject({ profit: 200, partial: true });
     await O.cancelOrder(o.id, "Test order only");
   });
 
@@ -336,7 +340,7 @@ describe.skipIf(!live)("order to cash (needs the dev database)", () => {
     // the TRN changes later: the old invoice still prints the one it was issued with
     await db.update(schema.settings).set({ value: "100000000000099" }).where(eq(schema.settings.key, "quote_trn"));
     const { brandFor, bankFor } = await import("@/lib/seller");
-    const current = { company: "New name", tagline: "", address: "New address", website: "", mainPhone: "", color: "#000", trn: "100000000000099", logoSrc: null };
+    const current = { company: "New name", tagline: "", address: "New address", website: "", mainPhone: "", color: "#000", trn: "100000000000099", logoSrc: null, book: { code: "AED", decimals: 2, tax: "AE_VAT", country: "AE" } as const };
     expect(brandFor(current, row.snap).trn).toBe("100000000000003");
     expect(brandFor(current, null).trn).toBe("100000000000099");
     expect(bankFor({ name: "Now", accountName: "", accountNumber: "1", iban: "", swift: "" }, row.snap)).toEqual(row.snap?.bank ?? null);
@@ -359,7 +363,7 @@ describe.skipIf(!live)("order to cash (needs the dev database)", () => {
     const { addDays } = await import("@/lib/quotation");
     await expect(O.markDelivered(o.id, { deliveredOn: addDays(today, -1) })).rejects.toThrow(/cannot be before invoice/);
     const dn = await O.markDelivered(o.id, { deliveredOn: today, receivedBy: "Reception" });
-    expect(dn.dnNumber).toMatch(/^ZDN-\d{4}-\d{4,}$/);
+    expect(dn.dnNumber).toMatch(/^DN-\d{4}-\d{4,}$/);
     [order] = await db.select({ status: schema.salesOrders.status, dn: schema.salesOrders.dnNumber }).from(schema.salesOrders).where(eq(schema.salesOrders.id, o.id));
     // a delivery note after the invoice keeps the order invoiced
     expect(order).toEqual({ status: "invoiced", dn: dn.dnNumber });

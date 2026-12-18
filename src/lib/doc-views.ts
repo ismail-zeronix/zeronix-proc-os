@@ -4,8 +4,11 @@ import { documentDetails, getInvoice } from "@/lib/accounts-data";
 import { termsLabel } from "@/lib/invoicing";
 import { getOrder } from "@/lib/orders-data";
 import { getBill } from "@/lib/purchases-data";
-import { longDay, money, round2 } from "@/lib/quotation";
+import { longDay } from "@/lib/quotation";
+import { exact, money, type CurrencyFormat } from "@/lib/money";
 import { bankFor } from "@/lib/seller";
+import { regionAddress, type Words } from "@/lib/countries/words";
+import { companyWords } from "@/lib/org";
 
 type Order = NonNullable<Awaited<ReturnType<typeof getOrder>>>;
 type Invoice = NonNullable<Awaited<ReturnType<typeof getInvoice>>>;
@@ -14,9 +17,9 @@ type Invoice = NonNullable<Awaited<ReturnType<typeof getInvoice>>>;
 const items = (rows: { id: number; description: string; qty: number; unitPrice: number; taxCode?: string; serials?: string[] }[]) =>
   rows.map((i) => ({ id: i.id, description: i.serials?.length ? `${i.description}\nS/N: ${i.serials.join(", ")}` : i.description, qty: i.qty, unitPrice: i.unitPrice, taxCode: i.taxCode }));
 
-function customerLines(o: Order): string[] {
+function customerLines(o: Order, w: Words): string[] {
   return [
-    o.company.address || (o.company.emirate ? `${o.company.emirate}, United Arab Emirates` : ""),
+    o.company.address || regionAddress(o.company.emirate, w),
     o.contact ? `Attn: ${o.contact.name}${o.contact.jobTitle ? `, ${o.contact.jobTitle}` : ""}` : "",
     o.contact?.phone || o.company.phone || "",
   ];
@@ -33,7 +36,7 @@ export async function proformaDoc(o: Order): Promise<SalesDocData> {
       ...(o.customerRef ? ([["Your PO", o.customerRef]] as [string, string][]) : []),
       ["Terms", termsLabel(o.termsDays)],
     ],
-    to: { name: o.company.name, lines: customerLines(o), trn: o.company.trn },
+    to: { name: o.company.name, lines: customerLines(o, await companyWords()), trn: o.company.trn },
     shipTo: o.deliveryAddress ? { label: "Deliver to", lines: [o.deliveryAddress] } : undefined,
     items: items(o.items),
     showPrices: true,
@@ -51,7 +54,7 @@ export async function proformaDoc(o: Order): Promise<SalesDocData> {
 
 /** Delivery note: quantities only, signature boxes for both sides. */
 /** `plain`: the version without our details, which shows prices and the total value instead (see print/order). */
-export function deliveryDoc(o: Order, plain = false): SalesDocData {
+export function deliveryDoc(o: Order, w: Words, plain = false): SalesDocData {
   return {
     title: "DELIVERY NOTE",
     number: o.dnNumber ?? "(not delivered yet)",
@@ -60,7 +63,7 @@ export function deliveryDoc(o: Order, plain = false): SalesDocData {
       ["Order", o.number],
       ...(o.customerRef ? ([["Your PO", o.customerRef]] as [string, string][]) : []),
     ],
-    to: { name: o.company.name, lines: customerLines(o) },
+    to: { name: o.company.name, lines: customerLines(o, w) },
     shipTo: o.deliveryAddress ? { label: "Delivered to", lines: [o.deliveryAddress] } : undefined,
     items: items(o.items),
     showPrices: plain,
@@ -76,7 +79,7 @@ export function deliveryDoc(o: Order, plain = false): SalesDocData {
   };
 }
 
-/** The tax invoice, with everything the UAE asks for: both TRNs, date of supply, VAT per line, totals in AED. */
+/** The tax invoice, with what the tax authorities ask for: both tax numbers, date of supply, VAT per line, totals. */
 export async function invoiceDoc(inv: Invoice): Promise<SalesDocData> {
   const det = await documentDetails();
   return {
@@ -110,11 +113,11 @@ export async function invoiceDoc(inv: Invoice): Promise<SalesDocData> {
  * A tax credit note: refers to the invoice it adjusts, says why, and shows what the invoice is worth afterwards.
  * `creditId` picks one when an invoice has several; left out, the latest.
  */
-export function creditDoc(inv: Invoice, creditId?: number): SalesDocData | null {
+export function creditDoc(inv: Invoice, cur: CurrencyFormat, creditId?: number): SalesDocData | null {
   const c = inv.credits.find((x) => x.id === creditId) ?? inv.credits.at(-1);
   if (!c) return null;
   const upToThis = inv.credits.filter((x) => x.id <= c.id);
-  const after = round2(inv.total - upToThis.reduce((s, x) => s + x.total, 0));
+  const after = exact(inv.total - upToThis.reduce((s, x) => s + x.total, 0));
   return {
     title: "TAX CREDIT NOTE",
     number: c.number,
@@ -122,8 +125,8 @@ export function creditDoc(inv: Invoice, creditId?: number): SalesDocData | null 
       ["Date", longDay(c.issueDate)],
       ["Invoice", inv.number],
       ["Invoice date", longDay(inv.issueDate)],
-      ["Invoice value", money(inv.total)],
-      ["Value after this note", money(after)],
+      ["Invoice value", money(inv.total, cur)],
+      ["Value after this note", money(after, cur)],
     ],
     to: { name: inv.customerName, lines: [inv.customerAddress], trn: inv.customerTrn },
     items: items(c.items),
@@ -139,10 +142,10 @@ export function creditDoc(inv: Invoice, creditId?: number): SalesDocData | null 
 }
 
 /** A debit note to a supplier: what we take back off their bill, and why. */
-export function debitDoc(b: NonNullable<Awaited<ReturnType<typeof getBill>>>, debitId: number): SalesDocData | null {
+export function debitDoc(b: NonNullable<Awaited<ReturnType<typeof getBill>>>, debitId: number, cur: CurrencyFormat): SalesDocData | null {
   const d = b.debitNotes.find((x) => x.id === debitId);
   if (!d) return null;
-  const after = round2(b.total - b.debitNotes.filter((x) => x.id <= d.id).reduce((s, x) => s + x.total, 0));
+  const after = exact(b.total - b.debitNotes.filter((x) => x.id <= d.id).reduce((s, x) => s + x.total, 0));
   return {
     title: "DEBIT NOTE",
     partyLabel: "Supplier",
@@ -152,7 +155,7 @@ export function debitDoc(b: NonNullable<Awaited<ReturnType<typeof getBill>>>, de
       ["Your invoice", b.supplierRef || b.number],
       ["Invoice date", longDay(b.billDate)],
       ...(d.supplierRef ? ([["Your credit note", d.supplierRef]] as [string, string][]) : []),
-      ["Value after this note", money(after)],
+      ["Value after this note", money(after, cur)],
     ],
     to: { name: b.payee, lines: [b.supplier?.address ?? ""], trn: b.supplier?.trn ?? "" },
     items: d.items.map((i) => ({ id: i.id, description: i.description, qty: i.qty, unitPrice: i.unitCost, taxCode: i.taxCode })),

@@ -4,7 +4,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db, schema } from "@/db";
-import { assertApp } from "@/lib/auth/session";
+import { assertCan } from "@/lib/access/guard";
 import { assertDeal, type Viewer } from "@/lib/auth/visibility";
 import { dubaiToday } from "@/lib/dates";
 import { taskAssigned } from "@/lib/notifications/events";
@@ -22,13 +22,11 @@ const day = z.string().trim().regex(/^(\d{4}-\d{2}-\d{2})?$/, "Pick a valid date
 
 function refresh(projectId: number) {
   revalidatePath(`/projects/list/${projectId}`);
-  revalidatePath("/projects", "layout");
-  revalidatePath("/tasks");
-  revalidatePath("/");
+  revalidatePath("/", "layout");
 }
 
 async function projectFor(projectId: number) {
-  const me = await assertApp("projects");
+  const me = await assertCan("projects.edit");
   const [p] = await db
     .select({
       id: schema.projects.id,

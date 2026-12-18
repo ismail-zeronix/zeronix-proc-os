@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { db, schema } from "@/db";
-import { hasApp, loadAccess } from "@/lib/auth/session";
+import { allowed } from "@/lib/access/guard";
 import { SESSION_COOKIE } from "@/lib/auth/token";
 import { canSeeDeal, viewerOf } from "@/lib/auth/visibility";
 import { proposalPdf } from "@/lib/proposal-pdf";
@@ -13,7 +13,8 @@ import { quotePdfName } from "@/lib/quote-email";
  * reference and page numbers in the footer). The customer copy is the one frozen with the quote.
  */
 export async function GET(_req: Request, ctx: RouteContext<"/api/projects/proposals/[id]/pdf">) {
-  if (!(await hasApp("projects"))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const access = await allowed("projects.see");
+  if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const id = Number((await ctx.params).id);
   if (!Number.isInteger(id) || id < 1) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const [p] = await db
@@ -23,9 +24,8 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/projects/propos
     .innerJoin(schema.deals, eq(schema.deals.id, schema.projects.dealId))
     .innerJoin(schema.companies, eq(schema.companies.id, schema.deals.companyId))
     .where(eq(schema.proposals.id, id));
-  const access = await loadAccess();
   // a proposal on someone else's project reads like one that does not exist
-  if (!p || !access || !(await canSeeDeal(viewerOf(access), p.dealId))) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  if (!p || !(await canSeeDeal(viewerOf(access), p.dealId))) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const session = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!session) return NextResponse.json({ error: "Sign in again" }, { status: 401 });
   let pdf: Buffer;

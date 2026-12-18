@@ -6,6 +6,9 @@ import { journalProblem } from "@/lib/ledger/journal";
 import { billLines, debitNoteLines } from "@/lib/ledger/rules";
 import { docTax, noteVat } from "@/lib/tax/doc-tax";
 
+/** Amounts of these tests are UAE dirhams: two decimals, UAE VAT. */
+const AED_BOOK = { code: "AED", decimals: 2, tax: "AE_VAT", country: "AE" } as const;
+
 let cookieValue: string | undefined;
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
@@ -32,23 +35,23 @@ describe("VAT per line", () => {
       { net: 1000, code: "SR" },
       { net: 500, code: "ZR" },
       { net: 200, code: "RC" },
-    ]);
+    ], AED_BOOK);
     expect(t).toMatchObject({ subtotal: 1700, vat: 50, selfAssessed: 10, total: 1750, vatPct: 5 });
   });
 
   it("takes the supplier's VAT figure on standard-rated lines only", () => {
-    expect(docTax([{ net: 250.5, code: "SR" }], 12.52)).toMatchObject({ vat: 12.52, total: 263.02 });
-    expect(docTax([{ net: 100, code: "OS" }], 12)).toMatchObject({ vat: 0, total: 100, vatPct: 0 });
+    expect(docTax([{ net: 250.5, code: "SR" }], AED_BOOK, 12.52)).toMatchObject({ vat: 12.52, total: 263.02 });
+    expect(docTax([{ net: 100, code: "OS" }], AED_BOOK, 12)).toMatchObject({ vat: 0, total: 100, vatPct: 0 });
   });
 
   it("gives back VAT so no fils remain after several notes", () => {
     // 3 x 33.33 at 5% has 5.00 VAT in all, 1.67 on each line worked out alone
-    const whole = docTax([{ net: 99.99, code: "SR" }]).vat;
-    const first = noteVat([{ net: 33.33, code: "SR" }], { standardNet: 99.99, vat: whole });
-    const second = noteVat([{ net: 33.33, code: "SR" }], { standardNet: 66.66, vat: whole - first });
-    const last = noteVat([{ net: 33.33, code: "SR" }], { standardNet: 33.33, vat: Math.round((whole - first - second) * 100) / 100 });
+    const whole = docTax([{ net: 99.99, code: "SR" }], AED_BOOK).vat;
+    const first = noteVat([{ net: 33.33, code: "SR" }], { standardNet: 99.99, vat: whole }, AED_BOOK);
+    const second = noteVat([{ net: 33.33, code: "SR" }], { standardNet: 66.66, vat: whole - first }, AED_BOOK);
+    const last = noteVat([{ net: 33.33, code: "SR" }], { standardNet: 33.33, vat: Math.round((whole - first - second) * 100) / 100 }, AED_BOOK);
     expect(Math.round((first + second + last) * 100) / 100).toBe(whole);
-    expect(noteVat([{ net: 100, code: "ZR" }], { standardNet: 500, vat: 25 })).toBe(0);
+    expect(noteVat([{ net: 100, code: "ZR" }], { standardNet: 500, vat: 25 }, AED_BOOK)).toBe(0);
   });
 
   it("posts reverse charge as ours alone: the supplier is owed the net", () => {
@@ -80,10 +83,10 @@ describe.skipIf(!live)("line tax codes, credit notes and debit notes through the
   let db: typeof import("@/db").db;
   let schema: typeof import("@/db").schema;
   let D: typeof import("drizzle-orm");
-  let P: typeof import("@/app/(app)/accounts/purchase-actions");
-  let A: typeof import("@/app/(app)/accounts/actions");
-  let N: typeof import("@/app/(app)/accounts/note-actions");
-  let O: typeof import("@/app/(app)/accounts/opening-actions");
+  let P: typeof import("@/app/(app)/bills/actions");
+  let A: typeof import("@/app/(app)/invoices/actions");
+  let N: typeof import("@/app/(app)/invoices/note-actions");
+  let O: typeof import("@/app/(app)/settings/opening-actions");
   let AD: typeof import("@/lib/accounts-data");
   let PD: typeof import("@/lib/purchases-data");
   let orgId = 0, accountant = 0, supplierId = 0, companyId = 0, savedTrn: string | null = null;
@@ -120,17 +123,17 @@ describe.skipIf(!live)("line tax codes, credit notes and debit notes through the
   beforeAll(async () => {
     ({ db, schema } = await import("@/db"));
     D = await import("drizzle-orm");
-    P = await import("@/app/(app)/accounts/purchase-actions");
-    A = await import("@/app/(app)/accounts/actions");
-    N = await import("@/app/(app)/accounts/note-actions");
-    O = await import("@/app/(app)/accounts/opening-actions");
+    P = await import("@/app/(app)/bills/actions");
+    A = await import("@/app/(app)/invoices/actions");
+    N = await import("@/app/(app)/invoices/note-actions");
+    O = await import("@/app/(app)/settings/opening-actions");
     AD = await import("@/lib/accounts-data");
     PD = await import("@/lib/purchases-data");
     const S = await import("@/lib/ledger/setup");
     orgId = (await createTestOrg({ name: tag }))[0].id;
     await S.ledgerReady(orgId);
     mockOrg.id = orgId;
-    accountant = (await db.insert(schema.users).values({ name: tag, email: `${tag}@example.test`, passwordHash: "x", role: "sales", apps: ["accounts"], isAccountant: true }).returning({ id: schema.users.id }))[0].id;
+    accountant = (await db.insert(schema.users).values({ name: tag, email: `${tag}@example.test`, passwordHash: "x", role: "accountant" }).returning({ id: schema.users.id }))[0].id;
     await db.insert(schema.attendancePunches).values({ userId: accountant, day: today });
     supplierId = (await db.insert(schema.suppliers).values({ name: `${tag} Supplier` }).returning({ id: schema.suppliers.id }))[0].id;
     const [t] = await db.select().from(schema.settings).where(D.eq(schema.settings.key, "quote_trn"));
@@ -254,14 +257,14 @@ describe.skipIf(!live)("line tax codes, credit notes and debit notes through the
     expect(m).toEqual({ ap: 210, inventory: -200, vat_input: -10 });
     const after = (await PD.getBill(r.id))!;
     expect(after.state.balance).toBe(840);
-    expect(after.debitNotes[0].number).toMatch(/^ZDB-/);
+    expect(after.debitNotes[0].number).toMatch(/^DBN-/);
     await expect(P.voidBill(r.id, "Mistake")).rejects.toThrow(/debit note/);
     await ledgerBalanced();
   });
 
   it("does not move goods already sent back to cost of goods sold when the sale is invoiced later", async () => {
-    const inv0 = await db.insert(schema.quotes).values({ year: 2098, seq: Date.now() % 100000, number: `${tag}-Q`, validUntil: today, companyId }).returning({ id: schema.quotes.id });
-    const [o] = await db.insert(schema.salesOrders).values({ year: 2098, seq: Date.now() % 100000, number: `${tag}-SO`, quoteId: inv0[0].id, companyId, vatPct: 5, subtotal: 1000, vatAmount: 50, total: 1050, status: "delivered", deliveredOn: day(3) }).returning({ id: schema.salesOrders.id });
+    const inv0 = await db.insert(schema.quotes).values({ number: `${tag}-Q`, validUntil: today, companyId }).returning({ id: schema.quotes.id });
+    const [o] = await db.insert(schema.salesOrders).values({ number: `${tag}-SO`, quoteId: inv0[0].id, companyId, vatPct: 5, subtotal: 1000, vatAmount: 50, total: 1050, status: "delivered", deliveredOn: day(3) }).returning({ id: schema.salesOrders.id });
     await db.insert(schema.salesOrderItems).values({ orderId: o.id, description: "Goods", qty: 1, unitPrice: 1000 });
     const r = await P.createBill({ supplierId, supplierRef: `${tag}-${++ref}`, billDate: day(3), termsDays: 0, category: "cogs", orderId: o.id, lines: [{ description: "Goods", qty: 10, unitCost: 100, taxCode: "SR" }] });
     const b = (await PD.getBill(r.id))!;

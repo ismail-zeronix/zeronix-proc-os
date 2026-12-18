@@ -1,7 +1,8 @@
 import { Fragment } from "react";
 import { boqMoney, groupBoq } from "@/lib/boq";
 import { splitByPercent } from "@/lib/proposal";
-import { lineTotal, round2 } from "@/lib/quotation";
+import { exact, formatAmount, roundMoney, type CurrencyFormat, type Dp } from "@/lib/money";
+import { lineTotal } from "@/lib/quotation";
 
 /**
  * The price of a project as the customer sees it, straight from the BOQ, as a bordered grid
@@ -28,14 +29,14 @@ export interface PriceTotals {
   total: number;
 }
 
-export function priceTotals(lines: PriceLine[], vatPct: number): PriceTotals {
-  const subtotal = boqMoney(lines).sell;
-  const vat = round2((subtotal * vatPct) / 100);
-  return { subtotal, vat, total: round2(subtotal + vat) };
+export function priceTotals(lines: PriceLine[], vatPct: number, dp: Dp): PriceTotals {
+  const subtotal = boqMoney(lines, dp).sell;
+  const vat = roundMoney((subtotal * vatPct) / 100, dp);
+  return { subtotal, vat, total: exact(subtotal + vat) };
 }
 
-/** 3610 -> "3,610.00" (the currency is in the column heading). */
-export const amount = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** 3610 -> "3,610.00", or "3,610.000" in rials (the currency is in the column heading). */
+export const amount = (n: number, c: Pick<CurrencyFormat, "decimals">) => formatAmount(n, c);
 
 /**
  * "Hikvision 32 Channel NVR, non-PoE, DS-7732NI-K4": the product name (up to the first comma) in bold, the details after
@@ -63,8 +64,11 @@ export function PriceTable({
   vatPct,
   display,
   showOptional,
+  c,
   accent = "#1f7a3f",
 }: {
+  /** The company's currency. */
+  c: CurrencyFormat;
   lines: PriceLine[];
   sections: string[];
   vatPct: number;
@@ -77,7 +81,7 @@ export function PriceTable({
   const groups = groupBoq(firm, sections).filter((g) => g.lines.length);
   // one section needs no heading row, like a plain quotation
   const showSections = groups.length > 1;
-  const t = priceTotals(lines, vatPct);
+  const t = priceTotals(lines, vatPct, c.decimals);
   if (!lines.length) return <p className="text-sm text-neutral-500 italic">The BOQ of this project has no lines yet.</p>;
   let n = 0;
   const cols = display === "items" ? 5 : 3;
@@ -92,16 +96,16 @@ export function PriceTable({
             {display === "items" && (
               <>
                 <th className={`${head} w-16 text-center`}>Qty</th>
-                <th className={`${head} w-32 text-right`}>Unit Price (AED)</th>
+                <th className={`${head} w-32 text-right`}>Unit Price ({c.code})</th>
               </>
             )}
-            <th className={`${head} w-32 text-right`}>Total (AED)</th>
+            <th className={`${head} w-32 text-right`}>Total ({c.code})</th>
           </tr>
         </thead>
         <tbody>
           {display === "items"
             ? groups.map((g) => {
-                const sum = g.lines.reduce((s, l) => s + lineTotal({ qty: l.qty, unitPrice: l.unitPriceAed }), 0);
+                const sum = g.lines.reduce((s, l) => s + lineTotal({ qty: l.qty, unitPrice: l.unitPriceAed }, c.decimals), 0);
                 return (
                   <Fragment key={g.section || "_"}>
                     {showSections && (
@@ -109,7 +113,7 @@ export function PriceTable({
                         <td colSpan={cols - 1} className={`${cell} bg-neutral-50 font-semibold`} style={{ color: accent }}>
                           {g.section || "Other items"}
                         </td>
-                        <td className={`${cell} bg-neutral-50 text-right font-semibold tabular-nums`}>{amount(round2(sum))}</td>
+                        <td className={`${cell} bg-neutral-50 text-right font-semibold tabular-nums`}>{amount(exact(sum), c)}</td>
                       </tr>
                     )}
                     {g.lines.map((l) => (
@@ -119,8 +123,8 @@ export function PriceTable({
                           <Described text={l.description} />
                         </td>
                         <td className={`${cell} text-center whitespace-nowrap tabular-nums`}>{qtyText(l)}</td>
-                        <td className={`${cell} text-right tabular-nums`}>{amount(l.unitPriceAed)}</td>
-                        <td className={`${cell} text-right tabular-nums`}>{amount(lineTotal({ qty: l.qty, unitPrice: l.unitPriceAed }))}</td>
+                        <td className={`${cell} text-right tabular-nums`}>{amount(l.unitPriceAed, c)}</td>
+                        <td className={`${cell} text-right tabular-nums`}>{amount(lineTotal({ qty: l.qty, unitPrice: l.unitPriceAed }, c.decimals), c)}</td>
                       </tr>
                     ))}
                   </Fragment>
@@ -133,28 +137,28 @@ export function PriceTable({
                     <div className="font-semibold">{g.section || "Other items"}</div>
                     <div className="text-[11.5px] text-neutral-600">{g.lines.map((l) => `${qtyText(l)} x ${l.description}`).join("; ")}</div>
                   </td>
-                  <td className={`${cell} text-right tabular-nums`}>{amount(round2(g.lines.reduce((s, l) => s + lineTotal({ qty: l.qty, unitPrice: l.unitPriceAed }), 0)))}</td>
+                  <td className={`${cell} text-right tabular-nums`}>{amount(exact(g.lines.reduce((s, l) => s + lineTotal({ qty: l.qty, unitPrice: l.unitPriceAed }, c.decimals), 0)), c)}</td>
                 </tr>
               ))}
           <tr className="break-inside-avoid">
             <td colSpan={cols - 1} className={`${cell} bg-[#e9efe9] text-right font-semibold`}>
               Subtotal (excl. VAT)
             </td>
-            <td className={`${cell} bg-[#e9efe9] text-right font-semibold tabular-nums`}>{amount(t.subtotal)}</td>
+            <td className={`${cell} bg-[#e9efe9] text-right font-semibold tabular-nums`}>{amount(t.subtotal, c)}</td>
           </tr>
           {vatPct > 0 && (
             <tr className="break-inside-avoid">
               <td colSpan={cols - 1} className={`${cell} text-right`}>
                 VAT {vatPct}%
               </td>
-              <td className={`${cell} text-right tabular-nums`}>{amount(t.vat)}</td>
+              <td className={`${cell} text-right tabular-nums`}>{amount(t.vat, c)}</td>
             </tr>
           )}
           <tr className="break-inside-avoid">
             <td colSpan={cols - 1} className={`${cell} bg-[#e9efe9] text-right font-bold`}>
               Grand Total (incl. VAT)
             </td>
-            <td className={`${cell} bg-[#e9efe9] text-right font-bold tabular-nums`}>{amount(t.total)}</td>
+            <td className={`${cell} bg-[#e9efe9] text-right font-bold tabular-nums`}>{amount(t.total, c)}</td>
           </tr>
         </tbody>
       </table>
@@ -172,8 +176,8 @@ export function PriceTable({
                     <Described text={l.description} />
                   </td>
                   <td className={`${cell} w-16 text-center whitespace-nowrap tabular-nums`}>{qtyText(l)}</td>
-                  <td className={`${cell} w-32 text-right tabular-nums`}>{amount(l.unitPriceAed)}</td>
-                  <td className={`${cell} w-32 text-right tabular-nums`}>{amount(lineTotal({ qty: l.qty, unitPrice: l.unitPriceAed }))}</td>
+                  <td className={`${cell} w-32 text-right tabular-nums`}>{amount(l.unitPriceAed, c)}</td>
+                  <td className={`${cell} w-32 text-right tabular-nums`}>{amount(lineTotal({ qty: l.qty, unitPrice: l.unitPriceAed }, c.decimals), c)}</td>
                 </tr>
               ))}
             </tbody>
@@ -185,15 +189,15 @@ export function PriceTable({
 }
 
 /** The payment schedule: each part as a share of the total with VAT, adding up exactly to it. */
-export function PaymentTable({ rows, total }: { rows: { label: string; percent: number }[]; total: number; accent?: string }) {
-  const amounts = splitByPercent(total, rows.map((r) => r.percent));
+export function PaymentTable({ rows, total, c }: { rows: { label: string; percent: number }[]; total: number; c: CurrencyFormat; accent?: string }) {
+  const amounts = splitByPercent(total, rows.map((r) => r.percent), c.decimals);
   return (
     <table className="w-full border-collapse text-[12.5px] text-neutral-900">
       <thead>
         <tr>
           <th className={head}>Payment</th>
           <th className={`${head} w-20 text-center`}>Share</th>
-          <th className={`${head} w-40 text-right`}>Amount incl. VAT (AED)</th>
+          <th className={`${head} w-40 text-right`}>Amount incl. VAT ({c.code})</th>
         </tr>
       </thead>
       <tbody>
@@ -201,7 +205,7 @@ export function PaymentTable({ rows, total }: { rows: { label: string; percent: 
           <tr key={i} className="break-inside-avoid">
             <td className={cell}>{r.label}</td>
             <td className={`${cell} text-center tabular-nums`}>{r.percent}%</td>
-            <td className={`${cell} text-right tabular-nums`}>{amount(amounts[i])}</td>
+            <td className={`${cell} text-right tabular-nums`}>{amount(amounts[i], c)}</td>
           </tr>
         ))}
       </tbody>

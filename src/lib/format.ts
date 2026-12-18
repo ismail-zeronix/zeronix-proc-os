@@ -1,8 +1,3 @@
-export function money(price: number | null | undefined, currency = "AED") {
-  if (price == null) return "Price on request";
-  return `${currency} ${price.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
-}
-
 export function ago(iso: string | Date) {
   const d = typeof iso === "string" ? new Date(iso) : iso;
   const days = Math.floor((Date.now() - d.getTime()) / 86400_000);

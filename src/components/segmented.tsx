@@ -20,8 +20,8 @@ export function Segmented({ items, className = "" }: { items: SegmentItem[]; cla
           title={i.title}
           aria-label={i.title}
           aria-current={i.active ? "true" : undefined}
-          className={`inline-flex h-7 shrink-0 items-center justify-center gap-1.5 rounded-md px-2 text-xs font-medium transition-colors [&_svg]:size-4 ${
-            i.active ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+          className={`inline-flex h-[1.625rem] shrink-0 items-center justify-center gap-1.5 rounded-md px-2.5 text-xs font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&_svg]:size-4 ${
+            i.active ? "bg-card text-heading shadow-sm" : "text-muted-foreground hover:text-foreground"
           }`}
         >
           {i.icon}

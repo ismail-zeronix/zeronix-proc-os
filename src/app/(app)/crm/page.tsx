@@ -7,10 +7,11 @@ import { Segmented } from "@/components/segmented";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { UserAvatar } from "@/components/user-avatar";
-import { requireApp } from "@/lib/auth/session";
+import { requirePage } from "@/lib/access/guard";
 import { dayLabel } from "@/lib/dates";
-import { aedShort, OPEN_STAGES, stageLabel } from "@/lib/sales";
+import { OPEN_STAGES, stageLabel } from "@/lib/sales";
 import { type Overview, RANGES, type RangeDays, salesOverview } from "@/lib/sales-overview";
+import { companyMoney } from "@/lib/org";
 
 export const metadata = { title: "Overview" };
 
@@ -18,7 +19,7 @@ const label = (iso: string, monthly: boolean) =>
   new Date(iso + "T00:00:00Z").toLocaleDateString("en-GB", monthly ? { month: "short", year: "2-digit", timeZone: "UTC" } : { day: "numeric", month: "short", timeZone: "UTC" });
 
 export default async function SalesOverviewPage({ searchParams }: PageProps<"/crm">) {
-  const { user, seesAll } = await requireApp("crm");
+  const { user, seesAll } = await requirePage("leads.see");
   const sp = await searchParams;
   const one = (k: string) => String((Array.isArray(sp[k]) ? sp[k][0] : sp[k]) ?? "");
   const range = (RANGES.find((r) => String(r.days) === one("range"))?.days ?? 30) as RangeDays;
@@ -108,7 +109,8 @@ export default async function SalesOverviewPage({ searchParams }: PageProps<"/cr
   );
 }
 
-function Kpis({ o, range, rangeLabel }: { o: Overview; range: RangeDays; rangeLabel: string }) {
+async function Kpis({ o, range, rangeLabel }: { o: Overview; range: RangeDays; rangeLabel: string }) {
+  const { short: aedShort } = await companyMoney();
   const k = o.kpi;
   const closed = k.wonCur + k.lostCur;
   const winRate = closed ? Math.round((k.wonCur / closed) * 100) : null;
@@ -148,7 +150,7 @@ function stageViews(o: Overview): BarView[] {
   const row = (key: string) => o.stages.find((s) => s.stage === key);
   const data = (pick: "count" | "value") => OPEN_STAGES.map((s) => ({ label: s.label, value: row(s.key)?.[pick] ?? 0, note: `${row(s.key)?.count ?? 0} deal${row(s.key)?.count === 1 ? "" : "s"}` }));
   return [
-    { key: "value", label: "Value", unit: "AED", format: "aed", empty: "No open deals.", data: data("value") },
+    { key: "value", label: "Value", unit: "Value", format: "aed", empty: "No open deals.", data: data("value") },
     { key: "count", label: "Deals", unit: "deals", format: "count", empty: "No open deals.", data: data("count") },
   ];
 }
@@ -196,7 +198,8 @@ function LeadMix({ o }: { o: Overview }) {
 }
 
 /** Open deals per owner (what each person is working on). Money from sales orders is on the Sales overview. */
-function Leaderboard({ o }: { o: Overview }) {
+async function Leaderboard({ o }: { o: Overview }) {
+  const { short: aedShort } = await companyMoney();
   const max = Math.max(1, ...o.team_.map((p) => p.openValue));
   return (
     <section className="rounded-xl border bg-card p-4">
@@ -228,7 +231,8 @@ function Leaderboard({ o }: { o: Overview }) {
   );
 }
 
-function Attention({ o, team }: { o: Overview; team: boolean }) {
+async function Attention({ o, team }: { o: Overview; team: boolean }) {
+  const { short: aedShort } = await companyMoney();
   // open the pipeline on the same people this overview shows
   const more = (n: number, shown: number) => (n > shown ? <p className="px-2 pt-1 text-xs text-muted-foreground">+ {n - shown} more. <Link href={team ? "/crm/deals?who=all" : "/crm/deals"} className="underline">Open the pipeline</Link></p> : null);
   const row = "flex flex-wrap items-center justify-between gap-x-3 rounded-md px-2 py-1.5 hover:bg-muted";

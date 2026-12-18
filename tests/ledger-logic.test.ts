@@ -59,10 +59,10 @@ describe.skipIf(!live)("goods, services and the opening balances through the rea
   let db: typeof import("@/db").db;
   let schema: typeof import("@/db").schema;
   let D: typeof import("drizzle-orm");
-  let P: typeof import("@/app/(app)/accounts/purchase-actions");
-  let A: typeof import("@/app/(app)/accounts/actions");
-  let L: typeof import("@/app/(app)/accounts/ledger-actions");
-  let O: typeof import("@/app/(app)/accounts/opening-actions");
+  let P: typeof import("@/app/(app)/bills/actions");
+  let A: typeof import("@/app/(app)/invoices/actions");
+  let L: typeof import("@/app/(app)/journals/actions");
+  let O: typeof import("@/app/(app)/settings/opening-actions");
   let Doc: typeof import("@/lib/ledger/documents");
   let AD: typeof import("@/lib/accounts-data");
   let orgId = 0, accountant = 0, plain = 0, supplierId = 0, companyId = 0;
@@ -90,8 +90,8 @@ describe.skipIf(!live)("goods, services and the opening balances through the rea
 
   const order = async () => {
     const q = next();
-    const [qu] = await db.insert(schema.quotes).values({ year: 2097, seq: q, number: `${tag}-Q${q}`, validUntil: today, companyId }).returning({ id: schema.quotes.id });
-    const [o] = await db.insert(schema.salesOrders).values({ year: 2097, seq: next(), number: `${tag}-SO${q}`, quoteId: qu.id, companyId, vatPct: 5, subtotal: 2000, vatAmount: 100, total: 2100, status: "invoiced" }).returning({ id: schema.salesOrders.id });
+    const [qu] = await db.insert(schema.quotes).values({ number: `${tag}-Q${q}`, validUntil: today, companyId }).returning({ id: schema.quotes.id });
+    const [o] = await db.insert(schema.salesOrders).values({ number: `${tag}-SO${q}`, quoteId: qu.id, companyId, vatPct: 5, subtotal: 2000, vatAmount: 100, total: 2100, status: "invoiced" }).returning({ id: schema.salesOrders.id });
     return o.id;
   };
   const invoice = async (orderId: number | null, date = today) => {
@@ -110,17 +110,17 @@ describe.skipIf(!live)("goods, services and the opening balances through the rea
   beforeAll(async () => {
     ({ db, schema } = await import("@/db"));
     D = await import("drizzle-orm");
-    P = await import("@/app/(app)/accounts/purchase-actions");
-    A = await import("@/app/(app)/accounts/actions");
-    L = await import("@/app/(app)/accounts/ledger-actions");
-    O = await import("@/app/(app)/accounts/opening-actions");
+    P = await import("@/app/(app)/bills/actions");
+    A = await import("@/app/(app)/invoices/actions");
+    L = await import("@/app/(app)/journals/actions");
+    O = await import("@/app/(app)/settings/opening-actions");
     Doc = await import("@/lib/ledger/documents");
     AD = await import("@/lib/accounts-data");
     const S = await import("@/lib/ledger/setup");
     orgId = (await createTestOrg({ name: tag }))[0].id;
     await S.ledgerReady(orgId);
     mockOrg.id = orgId;
-    const mk = async (name: string, isAccountant: boolean) => (await db.insert(schema.users).values({ name: `${tag}-${name}`, email: `${tag}-${name}@example.test`, passwordHash: "x", role: "sales", apps: ["accounts"], isAccountant }).returning({ id: schema.users.id }))[0].id;
+    const mk = async (name: string, isAccountant: boolean) => (await db.insert(schema.users).values({ name: `${tag}-${name}`, email: `${tag}-${name}@example.test`, passwordHash: "x", role: isAccountant ? "accountant" : "sales" }).returning({ id: schema.users.id }))[0].id;
     accountant = await mk("acc", true);
     plain = await mk("plain", false);
     await db.insert(schema.attendancePunches).values([accountant, plain].map((userId) => ({ userId, day: today })));
@@ -213,7 +213,7 @@ describe.skipIf(!live)("goods, services and the opening balances through the rea
     const [e] = (await db.execute<{ id: number }>(D.sql`SELECT id FROM journal_entries WHERE organization_id = ${orgId} AND source_type = 'stock_count' ORDER BY id DESC LIMIT 1`)).rows;
     expect(await moved(["inventory", "cogs"], () => L.reverseJournal(Number(e.id), { reason: "Counted wrong" }))).toEqual({ inventory: diff, cogs: -diff });
     await as(plain);
-    await expect(L.postClosingStock({ date: today, value: 1 })).rejects.toThrow(/accountant/);
+    await expect(L.postClosingStock({ date: today, value: 1 })).rejects.toThrow(/may not/);
     await as(accountant);
   });
 
@@ -259,7 +259,7 @@ describe.skipIf(!live)("goods, services and the opening balances through the rea
   });
 
   it("lets the cut-over move only when nothing live hangs on it", async () => {
-    await expect(O.setCutover(day(35))).rejects.toThrow(/already in the ledger/);
+    await expect(O.setCutover(day(35))).rejects.toThrow(/already hold/);
     await db.transaction(async (tx) => {
       await tx.execute(D.sql`SET LOCAL app.ledger_maintenance = 'on'`);
       await tx.execute(D.sql`DELETE FROM journal_lines WHERE organization_id = ${orgId}`);
@@ -283,21 +283,20 @@ describe.skipIf(!live)("goods, services and the opening balances through the rea
     expect(s?.lines.map((l) => l.number)).toEqual([`${tag}-STAYS`]);
   });
 
-  it("writes a change to the default quote VAT in the audit trail, and quote defaults never touch our TRN", async () => {
-    const Adm = await import("@/app/(app)/admin/actions");
+  it("writes a change to the usual quote VAT in the audit trail, before and after", async () => {
+    const Adm = await import("@/app/(app)/settings/actions");
     const { getSettings } = await import("@/lib/settings");
     const admin = (await db.insert(schema.users).values({ name: `${tag}-admin`, email: `${tag}-admin@example.test`, passwordHash: "x", role: "admin" }).returning({ id: schema.users.id }))[0].id;
     await db.insert(schema.attendancePunches).values({ userId: admin, day: today });
     await as(admin);
     const s = await getSettings();
-    const base = { quote_margin_pct: Number(s.quote_margin_pct), quote_valid_days: Number(s.quote_valid_days), quote_terms: s.quote_terms };
-    const other = Number(s.quote_vat_pct) === 5 ? 0 : 5;
-    // an old caller still sending a TRN: dropped, the TRN is saved (and checked) under VAT registration only
-    await Adm.saveQuoteSettings({ ...base, quote_vat_pct: other, ...({ quote_trn: "100000000000003" } as object) });
-    const vat = await db.select().from(schema.auditLog).where(D.and(D.eq(schema.auditLog.action, "settings.vat"), D.eq(schema.auditLog.userId, admin)));
-    expect(vat[0]?.after).toEqual({ quote_vat_pct: other });
+    const other = Number(s.quote_vat_pct) === 5 ? "0" : "5";
+    const before = await Adm.saveSettings({ quote_vat_pct: other });
+    const rows = await db.select().from(schema.auditLog).where(D.and(D.eq(schema.auditLog.action, "settings.change"), D.eq(schema.auditLog.userId, admin)));
+    expect(rows[0]?.before).toEqual({ quote_vat_pct: s.quote_vat_pct });
+    expect(rows[0]?.after).toEqual({ quote_vat_pct: other });
     expect((await getSettings()).quote_trn).toBe(s.quote_trn);
-    await Adm.saveQuoteSettings({ ...base, quote_vat_pct: Number(s.quote_vat_pct) });
+    await Adm.saveSettings(before);
     await as(accountant);
   });
 

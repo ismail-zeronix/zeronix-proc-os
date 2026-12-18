@@ -5,6 +5,10 @@ import { posts } from "@/lib/ledger/period";
 import type { Tx } from "@/lib/tx";
 import { UserError } from "@/lib/user-error";
 import { avgCost, cleanSerials, serialNorm, settleOrder, shareOf, takeOut, type MoveKind } from "./costing";
+import { companyFeatures } from "@/lib/access/plan";
+import { workingFeatures } from "@/lib/access/resolve";
+import { exact, roundQty, type Dp } from "@/lib/money";
+import { orgBook } from "@/lib/org";
 
 /**
  * The stock engine: the only code that writes stock_moves and the stock figures on items. Callers (lib/ledger/stock-docs.ts)
@@ -25,7 +29,7 @@ export async function stockSettings(tx: Tx, orgId: number): Promise<StockSetting
     .select({ stockStart: schema.accountingSettings.stockStart, negativeStock: schema.accountingSettings.negativeStock, ledgerStart: schema.accountingSettings.cutoverDate })
     .from(schema.accountingSettings)
     .where(eq(schema.accountingSettings.organizationId, orgId));
-  return { stockStart: s?.stockStart ?? null, negativeStock: s?.negativeStock ?? "allow", ledgerStart: s?.ledgerStart ?? null };
+  return { stockStart: s?.stockStart ?? null, negativeStock: s?.negativeStock ?? "block", ledgerStart: s?.ledgerStart ?? null };
 }
 
 /** A document dated `date` moves item stock: stock has started by then, and so has the ledger. */
@@ -42,6 +46,8 @@ export interface StockItem {
   onHand: number;
   stockValue: number;
   avgCost: number;
+  /** Decimals of the company's currency: stock values are rounded to them. */
+  dp: Dp;
 }
 
 /** The items, row-locked in id order (two documents of the same items wait for each other, never deadlock). */
@@ -54,7 +60,10 @@ export async function lockItems(tx: Tx, orgId: number, ids: readonly number[]): 
     .where(and(eq(schema.items.organizationId, orgId), inArray(schema.items.id, want)))
     .orderBy(asc(schema.items.id))
     .for("update");
-  return new Map(rows.map((r) => [r.id, r]));
+  // with stock off, only goods still on the shelf keep moving (so the books stay right); serial numbers stop with it
+  const on = workingFeatures(await companyFeatures(orgId));
+  const dp = (await orgBook(orgId)).decimals;
+  return new Map(rows.map((r) => [r.id, { ...r, dp, trackStock: r.trackStock && (on.has("stock") || r.onHand !== 0), trackSerials: r.trackSerials && on.has("serials") }]));
 }
 
 export interface MoveSpec {
@@ -76,8 +85,9 @@ export interface MoveSpec {
   userId: number | null;
 }
 
-const q2 = (n: number) => Math.round(n * 100) / 100;
-const m2 = (n: number) => Math.round(n * 100) / 100;
+const q2 = roundQty;
+// a stock value only ever adds amounts already in the currency
+const m2 = exact;
 
 /** Writes one move and brings the item's stock figures up to date (on the row and on `spec.item`). */
 export async function writeMove(tx: Tx, spec: MoveSpec): Promise<number> {
@@ -92,7 +102,7 @@ export async function writeMove(tx: Tx, spec: MoveSpec): Promise<number> {
       date: spec.date,
       kind: spec.kind,
       qty: spec.qty,
-      unitCost: Math.round(spec.unitCost * 10000) / 10000,
+      unitCost: Math.round(spec.unitCost * 1e6) / 1e6,
       value: spec.value,
       sourceType: spec.sourceType,
       sourceId: spec.sourceId,
@@ -142,7 +152,7 @@ export async function addStock(tx: Tx, spec: Omit<MoveSpec, "qty" | "value" | "u
     .for("update");
   for (const part of settleOrder(short, open)) {
     const sale = open.find((o) => o.id === part.id)!;
-    const value = shareOf(spec.value, part.qty, spec.qty);
+    const value = shareOf(spec.value, part.qty, spec.qty, spec.item.dp);
     const date = sale.date > spec.date ? sale.date : spec.date;
     const id = await writeMove(tx, { orgId: spec.orgId, item: spec.item, date, kind: "settle", qty: 0, value: -value, unitCost: value / part.qty, sourceType: sale.sourceType, sourceId: sale.sourceId, sourceLineId: sale.sourceLineId, settlesMoveId: sale.id, userId: spec.userId });
     await tx.update(M).set({ uncostedQty: sql`${M.uncostedQty} - ${part.qty}` }).where(eq(M.id, sale.id));
@@ -157,7 +167,7 @@ export async function addStock(tx: Tx, spec: Omit<MoveSpec, "qty" | "value" | "u
  */
 export async function removeStock(tx: Tx, spec: Omit<MoveSpec, "qty" | "value" | "unitCost" | "uncostedQty"> & { qty: number; allowShort: boolean }): Promise<{ moveId: number; value: number; uncosted: number }> {
   const it = spec.item;
-  const out = takeOut({ qty: it.onHand, value: it.stockValue }, spec.qty);
+  const out = takeOut({ qty: it.onHand, value: it.stockValue }, spec.qty, it.dp);
   if (out.uncosted > 0 && !spec.allowShort) throw new UserError(`Only ${Math.max(it.onHand, 0)} ${it.unit} of ${it.name} (${it.sku}) in stock; this needs ${spec.qty}.`);
   const moveId = await writeMove(tx, { ...spec, qty: -spec.qty, value: -out.value, unitCost: out.costed > 0 ? out.value / out.costed : it.avgCost, uncostedQty: out.uncosted });
   return { moveId, value: out.value, uncosted: out.uncosted };

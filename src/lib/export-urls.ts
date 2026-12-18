@@ -3,13 +3,12 @@
 const ALLOWED: readonly RegExp[] = [
   /^\/api\/reports\/pdf(\?[\w=&%.+~-]*)?$/,
   /^\/api\/reports(\?[\w=&%.+~-]*)?$/,
-  /^\/api\/accounts\/export(\?[\w=&%.,+~-]*)?$/,
-  /^\/api\/accounts\/vat\/faf(\?[\w=&%.+~-]*)?$/,
+  /^\/api\/lists(\?[\w=&%.,+~-]*)?$/,
+  /^\/api\/vat\/faf(\?[\w=&%.+~-]*)?$/,
   /^\/api\/documents\/[a-z-]+\/\d+\/pdf(\?[\w=&%.+~-]*)?$/,
   /^\/api\/quotes\/\d+\/pdf$/,
   /^\/api\/projects\/proposals\/\d+\/pdf(\?[\w=&%.+~-]*)?$/,
-  /^\/api\/export(\?[\w=&%.,+~-]*)?$/,
-  // "Download all our data" (SaaS install, Admin › Settings › Your data)
+  // "Download all our data" (Settings › Plan and data)
   /^\/api\/data-export$/,
 ];
 
@@ -17,7 +16,7 @@ const ALLOWED: readonly RegExp[] = [
 export const isExportUrl = (url: unknown): url is string => typeof url === "string" && url.length <= 4000 && ALLOWED.some((r) => r.test(url));
 
 /** Lower goes first. One document takes seconds, so it does not wait behind a year of the general ledger. */
-export const exportPriority = (url: string): number => (/^\/api\/(documents|quotes|projects)\//.test(url) ? 1 : /^\/api\/accounts\/export/.test(url) ? 3 : 5);
+export const exportPriority = (url: string): number => (/^\/api\/(documents|quotes|projects)\//.test(url) ? 1 : /^\/api\/lists/.test(url) ? 3 : 5);
 
 /** The name in a Content-Disposition header (the plain one, or the UTF-8 one when both are there). */
 export function fileNameOf(header: string | null, fallback = "download"): string {

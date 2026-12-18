@@ -1,28 +1,29 @@
 import "server-only";
 import { eq } from "drizzle-orm";
 import { schema } from "@/db";
-import type { AppKey, BusinessType } from "@/lib/apps";
 import { industryByKey } from "@/lib/industries";
-import { itemFlags, type StarterCategory } from "@/lib/items";
+import { itemFlags, itemsHave, type ItemsHave, type StarterCategory } from "@/lib/items";
 import { configChanged } from "@/lib/org-config";
 import { projectTemplates, type ProjectSet } from "@/lib/project-templates";
+import { setSettings } from "@/lib/settings";
 import type { Tx } from "@/lib/tx";
 import { UserError } from "@/lib/user-error";
+import { FEATURES, type FeatureKey } from "@/modules";
 
 const C = schema.itemCategories;
 
 /** Adds the categories the company does not have yet (by name, any case), after its own. Returns how many were added. */
-export async function addCategories(tx: Tx, orgId: number, list: readonly StarterCategory[], business: BusinessType | null): Promise<number> {
-  const have = new Set((await tx.select({ name: C.name }).from(C).where(eq(C.organizationId, orgId))).map((c) => c.name.toLowerCase()));
-  const fresh = list.filter((c) => !have.has(c.name.toLowerCase()));
+export async function addCategories(tx: Tx, orgId: number, list: readonly StarterCategory[], have: ItemsHave): Promise<number> {
+  const names = new Set((await tx.select({ name: C.name }).from(C).where(eq(C.organizationId, orgId))).map((c) => c.name.toLowerCase()));
+  const fresh = list.filter((c) => !names.has(c.name.toLowerCase()));
   if (!fresh.length) return 0;
   await tx.insert(C).values(
     fresh.map((c, i) => ({
       organizationId: orgId,
       name: c.name,
-      sort: have.size + i + 1,
+      sort: names.size + i + 1,
       unit: c.unit ?? "",
-      ...itemFlags({ kind: c.kind, trackStock: !!c.trackStock, trackSerials: !!c.trackSerials }, business),
+      ...itemFlags({ kind: c.kind, trackStock: !!c.trackStock, trackSerials: !!c.trackSerials }, have),
     })),
   );
   return fresh.length;
@@ -53,19 +54,20 @@ export async function addProjectTypes(tx: Tx, orgId: number, set: ProjectSet): P
 }
 
 /**
- * Starts a company from an industry template (once, when it is set up): records the industry, sets the business type
- * if none was chosen yet, and adds the industry's first item categories and project types. Returns the apps the industry suggests, for the
- * caller to grant within the plan. The company can change all of it afterwards.
+ * Starts a company from an industry template (once, when it is set up): records the industry, switches off the features
+ * it does not need, and adds its first item categories and project types. The company can change all of it afterwards;
+ * what the platform did not give it stays out either way. Returns the features it starts with.
  */
-export async function applyIndustry(tx: Tx, orgId: number, key: string): Promise<{ businessType: BusinessType; apps: AppKey[]; added: number }> {
+export async function applyIndustry(tx: Tx, orgId: number, key: string): Promise<{ features: FeatureKey[]; added: number }> {
   const t = industryByKey(key);
   if (!t) throw new UserError("Pick the industry from the list.");
-  const [org] = await tx.select({ businessType: schema.organizations.businessType }).from(schema.organizations).where(eq(schema.organizations.id, orgId)).for("update");
+  const [org] = await tx.select({ id: schema.organizations.id }).from(schema.organizations).where(eq(schema.organizations.id, orgId)).for("update");
   if (!org) throw new UserError("This company no longer exists.");
-  const businessType = org.businessType ?? t.businessType;
-  await tx.update(schema.organizations).set({ industry: t.key, businessType, updatedAt: new Date() }).where(eq(schema.organizations.id, orgId));
-  const added = await addCategories(tx, orgId, t.categories, businessType);
-  await addProjectTypes(tx, orgId, t.projects ?? "general");
+  await tx.update(schema.organizations).set({ industry: t.key, updatedAt: new Date() }).where(eq(schema.organizations.id, orgId));
+  const wants = new Set<FeatureKey>(t.features);
+  await setSettings(Object.fromEntries(FEATURES.map((f) => [`feature.${f.key}`, wants.has(f.key) ? "on" : "off"])), null, tx);
+  const added = await addCategories(tx, orgId, t.categories, itemsHave(wants));
+  if (wants.has("projects")) await addProjectTypes(tx, orgId, t.projects ?? "general");
   await configChanged(orgId, "org", tx);
-  return { businessType, apps: [...t.apps], added };
+  return { features: [...t.features], added };
 }

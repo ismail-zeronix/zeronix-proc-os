@@ -1,7 +1,7 @@
 "use client";
 
 import { Plus } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { stageLabel } from "@/lib/sales";
@@ -19,6 +19,7 @@ export function DealDialog({
   kind,
   label,
   quoteNext = false,
+  defaultOpen = false,
 }: {
   users: { id: number; name: string }[];
   meId: number;
@@ -27,8 +28,13 @@ export function DealDialog({
   kind?: "product" | "project";
   label?: string;
   quoteNext?: boolean;
+  defaultOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
+  // opened from "+ New" (?new=1): once, and the address forgets it
+  useEffect(() => {
+    if (defaultOpen && location.search.includes("new=1")) history.replaceState(null, "", location.pathname + location.search.replace(/[?&]new=1/, "").replace(/^&/, "?"));
+  }, [defaultOpen]);
   const title = `Add a deal to ${stageLabel(stage)}`;
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -52,7 +58,7 @@ export function DealDialog({
             projectTypes={projectTypes}
             kind={kind}
             onCreated={() => setOpen(false)}
-            afterHref={quoteNext ? (id) => `/sales/quotes/new?deal=${id}` : undefined}
+            afterHref={quoteNext ? (id) => `/quotes/new?deal=${id}` : undefined}
           />
         )}
       </DialogContent>

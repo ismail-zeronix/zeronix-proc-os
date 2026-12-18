@@ -12,7 +12,7 @@ export interface FileRow {
   notes: string;
   relatedType: string | null;
   relatedId: number | null;
-  /** Where the file is linked, e.g. "ZSO-2026-0003" or the company name, and the page that shows it. */
+  /** Where the file is linked, e.g. "SO-2026-0003" or the company name, and the page that shows it. */
   related: { label: string; href: string } | null;
   uploadedBy: number | null;
   uploaderName: string | null;
@@ -22,7 +22,7 @@ export interface FileRow {
 /** Files the viewer may see, newest first, filtered by folder, search text, or what they are linked to. */
 export async function listFiles(
   v: Viewer,
-  opts: { folder?: string; q?: string; relatedType?: string; relatedId?: number; limit?: number; /** Accounts at the finance level: invoices open on their page, otherwise as the printable copy. */ finance?: boolean } = {},
+  opts: { folder?: string; q?: string; relatedType?: string; relatedId?: number; limit?: number } = {},
 ): Promise<FileRow[]> {
   const where: SQL[] = [fileVisible(v, schema.files.relatedType, schema.files.relatedId)];
   if (opts.folder) where.push(eq(schema.files.folder, opts.folder));
@@ -56,10 +56,10 @@ export async function listFiles(
     ids("invoice").length ? db.select({ id: schema.invoices.id, label: schema.invoices.number }).from(schema.invoices).where(inArray(schema.invoices.id, ids("invoice"))) : [],
   ]);
   const look: Record<string, { list: { id: number; label: string }[]; href: (id: number) => string }> = {
-    company: { list: companies, href: (id) => `/crm/companies/${id}` },
+    company: { list: companies, href: (id) => `/customers/${id}` },
     deal: { list: deals, href: (id) => `/crm/deals/${id}` },
-    order: { list: orders, href: (id) => `/sales/orders/${id}` },
-    invoice: { list: invoices, href: (id) => (opts.finance ? `/accounts/invoices/${id}` : `/print/invoice/${id}`) },
+    order: { list: orders, href: (id) => `/orders/${id}` },
+    invoice: { list: invoices, href: (id) => `/invoices/${id}` },
   };
   return rows.map((r) => {
     const l = r.relatedType ? look[r.relatedType] : undefined;

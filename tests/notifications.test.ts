@@ -58,7 +58,7 @@ describe.skipIf(!live)("notifications (needs the dev database)", () => {
       (
         await db
           .insert(schema.users)
-          .values({ name: `${tag}-${name}`, email: `${tag}-${name}@example.test`, passwordHash: "x", role, apps: ["crm", "sales", "tasks"] })
+          .values({ name: `${tag}-${name}`, email: `${tag}-${name}@example.test`, passwordHash: "x", role })
           .returning({ id: schema.users.id })
       )[0].id;
     ali = await mk("ali");

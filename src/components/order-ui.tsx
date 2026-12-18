@@ -1,11 +1,11 @@
 "use client";
 
 import { Ban, ClipboardCheck, FileCheck2, Pencil, Receipt, Truck, Undo2, Wallet } from "lucide-react";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { cancelInvoice, issueInvoice, orderStockLines, recordPayment, voidPayment } from "@/app/(app)/accounts/actions";
-import { cancelOrder, convertQuoteToOrder, markDelivered, updateOrder } from "@/app/(app)/sales/order-actions";
+import { cancelInvoice, issueInvoice, orderStockLines, recordPayment, voidPayment } from "@/app/(app)/invoices/actions";
+import { cancelOrder, convertQuoteToOrder, markDelivered, updateOrder } from "@/app/(app)/orders/actions";
 import { AccountPicker, pickedAccount, type BankOption } from "@/components/account-picker";
 import { SerialsField, serialList } from "@/components/item-picker";
 import { Button } from "@/components/ui/button";
@@ -16,10 +16,10 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { dubaiToday } from "@/lib/dates";
-import { dueDateFor, PAYMENT_METHODS, termsLabel, TERMS_OPTIONS } from "@/lib/invoicing";
-import { longDay, money } from "@/lib/quotation";
-import { salesBaseOf } from "@/lib/sales-base";
+import { dueDateFor, PAYMENT_METHODS, termsLabel } from "@/lib/invoicing";
+import { longDay } from "@/lib/quotation";
 import { errorText } from "@/lib/user-error";
+import { termsWith, useLists, useMoney } from "@/components/app/company-context";
 
 function useRun() {
   const router = useRouter();
@@ -39,7 +39,7 @@ function useRun() {
 }
 
 function TermsSelect({ id, value, onChange }: { id: string; value: number; onChange: (v: number) => void }) {
-  const options: number[] = TERMS_OPTIONS.includes(value as (typeof TERMS_OPTIONS)[number]) ? [...TERMS_OPTIONS] : [...TERMS_OPTIONS, value].sort((a, b) => a - b);
+  const options = termsWith(useLists().terms, value);
   return (
     <NativeSelect id={id} value={String(value)} onChange={(e) => onChange(Number(e.target.value))}>
       {options.map((t) => (
@@ -55,7 +55,6 @@ function TermsSelect({ id, value, onChange }: { id: string; value: number; onCha
 export function ConvertToOrderDialog({ quoteId, quoteNumber, defaultTerms, accepted }: { quoteId: number; quoteNumber: string; defaultTerms: number; accepted: boolean }) {
   const [open, setOpen] = useState(false);
   const [pending, run, router] = useRun();
-  const pathname = usePathname();
   const [f, setF] = useState({ customerRef: "", customerRefDate: "", termsDays: defaultTerms, deliveryAddress: "", notes: "" });
   return (
     <Dialog
@@ -87,7 +86,7 @@ export function ConvertToOrderDialog({ quoteId, quoteNumber, defaultTerms, accep
               "Sales order created",
               (r) => {
                 setOpen(false);
-                router.push(`${salesBaseOf(pathname)}/orders/${(r as { id: number }).id}`);
+                router.push(`/orders/${(r as { id: number }).id}`);
               },
             );
           }}
@@ -256,7 +255,7 @@ export function CancelOrderButton({ orderId, number, bills = 0 }: { orderId: num
       title="Cancel the sales order"
       pending={pending}
       onClick={() => {
-        const kept = bills ? `\n\n${bills} supplier bill${bills === 1 ? " is" : "s are"} linked to it. They stay as stock: void them in Accounts if the goods go back to the supplier.` : "";
+        const kept = bills ? `\n\n${bills} supplier bill${bills === 1 ? " is" : "s are"} linked to it. They stay as stock: void them under Bills if the goods go back to the supplier.` : "";
         const why = prompt(`Cancel ${number}?${kept}\n\nWhy is it cancelled?`);
         if (why) run(() => cancelOrder(orderId, why), "Sales order cancelled");
       }}
@@ -289,10 +288,10 @@ export function IssueInvoiceDialog({
   /** Our TRN: without it the invoice cannot be issued. */
   ourTrn: string;
 }) {
+  const { money } = useMoney();
   const [open, setOpen] = useState(false);
   const [pending, run, router] = useRun();
   // From Accounts the new invoice opens; from a Sales order we stay on the order (the invoice shows on its Invoice tab)
-  const inAccounts = usePathname().startsWith("/accounts");
   const [f, setF] = useState({ issueDate: dubaiToday(), termsDays, customerAddress: address });
   // stock lines of the order (loaded when the dialog opens): serial numbers to pick and shortages to warn about
   const [stock, setStock] = useState<Awaited<ReturnType<typeof orderStockLines>> | null>(null);
@@ -349,10 +348,10 @@ export function IssueInvoiceDialog({
         </div>
         {!ourTrn && (
           <p className="rounded-md bg-danger-subtle px-2 py-1.5 text-xs text-danger-fg">
-            Our TRN is not set. An admin adds it in Admin › Settings › Company & branding; a tax invoice must show it.
+            Our tax number is not set. The owner or an admin adds it in Settings › Tax; a tax invoice must show it.
           </p>
         )}
-        {!customerTrn && <p className="text-xs text-warning-fg">The customer has no TRN saved. Fine if they are not VAT registered; otherwise add it on the company first.</p>}
+        {!customerTrn && <p className="text-xs text-warning-fg">The customer has no tax number saved. Fine if they are not VAT registered; otherwise add it on the company first.</p>}
         {shortLines.length > 0 && (
           <p className="text-xs text-warning-fg">
             Not enough in stock: {shortLines.map((l) => `${l.description.split("\n")[0]} (${Math.max(l.onHand, 0)} of ${l.qty} ${l.unit})`).join("; ")}.
@@ -374,10 +373,10 @@ export function IssueInvoiceDialog({
             onClick={() =>
               run(
                 () => issueInvoice(orderId, { ...f, serials: Object.fromEntries(serialLines.map((l) => [String(l.id), serialList(serials[l.id] ?? "")])) }),
-                inAccounts ? "Invoice issued" : "Invoice issued. It is on this sales order's Invoice tab.",
+                "Invoice issued",
                 (r) => {
                   setOpen(false);
-                  if (inAccounts) router.push(`/accounts/invoices/${(r as { id: number }).id}`);
+                  router.push(`/invoices/${(r as { id: number }).id}`);
                 },
               )
             }
@@ -392,6 +391,7 @@ export function IssueInvoiceDialog({
 
 /** Accounts: money received, full or part, cash or bank transfer. */
 export function RecordPaymentDialog({ invoiceId, invoiceNumber, balance, issueDate, trigger, accounts = [] }: { invoiceId: number; invoiceNumber: string; balance: number; issueDate: string; trigger?: React.ReactElement; accounts?: BankOption[] }) {
+  const { money } = useMoney();
   const [open, setOpen] = useState(false);
   const [pending, run] = useRun();
   const [f, setF] = useState({ paidOn: dubaiToday(), amount: String(balance), method: "bank" as "cash" | "bank", reference: "", notes: "" });
@@ -425,7 +425,7 @@ export function RecordPaymentDialog({ invoiceId, invoiceNumber, balance, issueDa
         </DialogHeader>
         <div className="grid grid-cols-2 gap-3">
           <div className="grid gap-1.5">
-            <Label htmlFor="rp-amount">Amount (AED)</Label>
+            <Label htmlFor="rp-amount">Amount</Label>
             <Input id="rp-amount" type="number" min={0.01} max={balance} step={0.01} value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} />
           </div>
           <div className="grid gap-1.5">

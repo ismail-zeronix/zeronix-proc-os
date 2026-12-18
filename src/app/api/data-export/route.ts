@@ -12,7 +12,7 @@ import { buildOrgExport } from "@/lib/org-export";
  */
 export async function GET() {
   const access = await loadAccess();
-  if (!access || access.user.role !== "admin") return Response.json({ error: "Unauthorized" }, { status: 401 });
+  if (!access?.rights.has("plan.manage")) return Response.json({ error: "Unauthorized" }, { status: 401 });
   if (access.support) return Response.json({ error: "Not in a support visit" }, { status: 403 });
   const brand = await getBrand();
   const { zip, tables, rows, files } = await buildOrgExport(db, access.orgId, brand.company || "your company");

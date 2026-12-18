@@ -99,9 +99,9 @@ describe.skipIf(!live)("working directly in Accounts, as a user with only the Ac
   let db: typeof import("@/db").db;
   let schema: typeof import("@/db").schema;
   let D: typeof import("drizzle-orm");
-  let P: typeof import("@/app/(app)/accounts/purchase-actions");
-  let A: typeof import("@/app/(app)/accounts/actions");
-  let O: typeof import("@/app/(app)/accounts/opening-actions");
+  let P: typeof import("@/app/(app)/bills/actions");
+  let A: typeof import("@/app/(app)/invoices/actions");
+  let O: typeof import("@/app/(app)/settings/opening-actions");
   let AD: typeof import("@/lib/accounts-data");
   let PD: typeof import("@/lib/purchases-data");
   let orgId = 0, accountant = 0, supplierId = 0, companyId = 0, savedTrn: string | null = null;
@@ -132,16 +132,16 @@ describe.skipIf(!live)("working directly in Accounts, as a user with only the Ac
   beforeAll(async () => {
     ({ db, schema } = await import("@/db"));
     D = await import("drizzle-orm");
-    P = await import("@/app/(app)/accounts/purchase-actions");
-    A = await import("@/app/(app)/accounts/actions");
-    O = await import("@/app/(app)/accounts/opening-actions");
+    P = await import("@/app/(app)/bills/actions");
+    A = await import("@/app/(app)/invoices/actions");
+    O = await import("@/app/(app)/settings/opening-actions");
     AD = await import("@/lib/accounts-data");
     PD = await import("@/lib/purchases-data");
     const S = await import("@/lib/ledger/setup");
     orgId = (await createTestOrg({ name: tag }))[0].id;
     await S.ledgerReady(orgId);
     mockOrg.id = orgId;
-    accountant = (await db.insert(schema.users).values({ name: tag, email: `${tag}@example.test`, passwordHash: "x", role: "sales", apps: ["accounts"], isAccountant: true }).returning({ id: schema.users.id }))[0].id;
+    accountant = (await db.insert(schema.users).values({ name: tag, email: `${tag}@example.test`, passwordHash: "x", role: "accountant" }).returning({ id: schema.users.id }))[0].id;
     await db.insert(schema.attendancePunches).values({ userId: accountant, day: today });
     supplierId = (await db.insert(schema.suppliers).values({ name: `${tag} Supplier` }).returning({ id: schema.suppliers.id }))[0].id;
     const [t] = await db.select().from(schema.settings).where(D.eq(schema.settings.key, "quote_trn"));
@@ -199,8 +199,8 @@ describe.skipIf(!live)("working directly in Accounts, as a user with only the Ac
   });
 
   it("makes one invoice from a quote, which then cannot become an order or a second invoice", async () => {
-    const OA = await import("@/app/(app)/sales/order-actions");
-    const [q] = await db.insert(schema.quotes).values({ year: 2097, seq: 7000 + (Date.now() % 900), number: `${tag}-Q1`, validUntil: today, companyId, status: "sent", subtotal: 100, vatAmount: 5, total: 105, createdBy: accountant, ownerId: accountant }).returning({ id: schema.quotes.id });
+    const OA = await import("@/app/(app)/orders/actions");
+    const [q] = await db.insert(schema.quotes).values({ number: `${tag}-Q1`, validUntil: today, companyId, status: "sent", subtotal: 100, vatAmount: 5, total: 105, createdBy: accountant, ownerId: accountant }).returning({ id: schema.quotes.id });
     const input = { companyId, quoteId: q.id, issueDate: today, termsDays: 0, vatPct: 5, lines: [{ description: "x", qty: 1, unitPrice: 100 }] };
     const i = await A.createInvoice(input);
     const [after] = await db.select({ status: schema.quotes.status }).from(schema.quotes).where(D.eq(schema.quotes.id, q.id));

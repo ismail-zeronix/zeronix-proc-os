@@ -9,22 +9,25 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AvatarStack } from "@/components/user-avatar";
 import { companyBalance } from "@/lib/accounts-data";
-import { requireApp } from "@/lib/auth/session";
+import { requirePage } from "@/lib/access/guard";
 import { viewerOf } from "@/lib/auth/visibility";
 import { ago } from "@/lib/format";
-import { money } from "@/lib/quotation";
-import { aedShort, stageLabel } from "@/lib/sales";
+
+import { stageLabel } from "@/lib/sales";
 import { getCompany } from "@/lib/sales-data";
 import { CompanyDialog, CompanyNoteForm, ContactDialog, DeleteCompanyButton, DeleteContactButton } from "../company-ui";
+import { can } from "@/lib/auth/session";
+import { companyMoney } from "@/lib/org";
+import { TaxId } from "@/components/app/company-context";
 
 export async function generateMetadata({ params }: PageProps<"/crm/companies/[id]">) {
-  const c = await getCompany(Number((await params).id), viewerOf(await requireApp("crm"))).catch(() => null);
+  const c = await getCompany(Number((await params).id), viewerOf(await requirePage("leads.see"))).catch(() => null);
   return { title: `${c?.name ?? "Company"}` };
 }
 
 export default async function CompanyPage({ params }: PageProps<"/crm/companies/[id]">) {
-  const access = await requireApp("crm");
-  const { user, apps } = access;
+  const access = await requirePage("leads.see");
+  const { money, short: aedShort } = await companyMoney();
   const id = Number((await params).id);
   if (!Number.isInteger(id) || id < 1) notFound();
   const [c, bal] = await Promise.all([getCompany(id, viewerOf(access)), companyBalance(id)]);
@@ -37,9 +40,11 @@ export default async function CompanyPage({ params }: PageProps<"/crm/companies/
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <BackButton fallback="/crm/companies" />
         <h1 className="min-w-0 flex-1 truncate text-lg font-semibold tracking-tight">{c.name}</h1>
-        <Button variant="outline" size="sm" nativeButton={false} render={<Link href={`/crm/new?company=${c.id}`} />} title="New deal for this company">
-          <Plus /> Deal
-        </Button>
+        {can(access, "leads.make") && (
+          <Button variant="outline" size="sm" nativeButton={false} render={<Link href={`/crm/new?company=${c.id}`} />} title="New deal for this company">
+            <Plus /> Deal
+          </Button>
+        )}
         <CompanyDialog
           company={{ id: c.id, name: c.name, industry: c.industry, emirate: c.emirate, website: c.website, phone: c.phone, tradeLicenseNo: c.tradeLicenseNo, trn: c.trn, address: c.address, source: c.source, notes: c.notes }}
           trigger={
@@ -48,7 +53,7 @@ export default async function CompanyPage({ params }: PageProps<"/crm/companies/
             </Button>
           }
         />
-        {user.role === "admin" && <DeleteCompanyButton id={c.id} name={c.name} deals={c.deals.length} />}
+        {can(access, "customers.cancel") && <DeleteCompanyButton id={c.id} name={c.name} deals={c.deals.length} />}
       </div>
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-xs text-muted-foreground">
@@ -73,11 +78,15 @@ export default async function CompanyPage({ params }: PageProps<"/crm/companies/
           </span>
         )}
         {c.tradeLicenseNo && <span>Licence {c.tradeLicenseNo}</span>}
-        {c.trn && <span>TRN {c.trn}</span>}
+        {c.trn && (
+          <span>
+            <TaxId /> {c.trn}
+          </span>
+        )}
         {c.ownerName && <span>Owner {c.ownerName}</span>}
         {(bal.invoices > 0 || c.deals.some((d) => d.stage === "won")) &&
-          (apps.includes("sales") ? (
-            <AppLink href={`/sales/customers/${c.id}`} className={`${meta} font-medium text-foreground hover:underline`} title="Customer in Accounts: documents and statement">
+          (can(access, "invoices.see") ? (
+            <AppLink href={`/customers/${c.id}`} className={`${meta} font-medium text-foreground hover:underline`} title="The customer: documents and statement">
               <Wallet /> {bal.owed ? `Owes ${money(bal.owed)}` : "Nothing owed"}
               {bal.overdue > 0 && <span className="text-danger-fg">· {money(bal.overdue)} overdue</span>}
             </AppLink>
@@ -182,7 +191,7 @@ export default async function CompanyPage({ params }: PageProps<"/crm/companies/
                     )}
                   </div>
                   <div className="whitespace-pre-line">
-                    <MentionText body={a.body} me={user.id} />
+                    <MentionText body={a.body} me={access.user.id} />
                   </div>
                 </li>
               ))}

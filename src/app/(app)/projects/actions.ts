@@ -4,27 +4,25 @@ import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db, schema } from "@/db";
-import { assertApp } from "@/lib/auth/session";
+import { assertCan } from "@/lib/access/guard";
 import { assertDeal } from "@/lib/auth/visibility";
 import { dubaiToday } from "@/lib/dates";
 import { projectManagerSet } from "@/lib/notifications/events";
 import { checklistDue, isProjectStatus, projectStatusLabel } from "@/lib/projects";
 import { salesUsers } from "@/lib/sales-data";
 import { parseInput, UserError } from "@/lib/user-error";
+import { isAdmin } from "@/modules/role-keys";
 
 const text = (max: number) => z.string().trim().max(max).default("");
 const day = z.string().trim().regex(/^(\d{4}-\d{2}-\d{2})?$/, "Pick a valid date").default("");
 
 function refresh() {
-  revalidatePath("/projects", "layout");
-  revalidatePath("/tasks");
-  revalidatePath("/crm", "layout");
-  revalidatePath("/");
+  revalidatePath("/", "layout");
 }
 
 /** Loads the project and checks the signed-in person may work on its deal. */
 async function projectFor(projectId: number) {
-  const me = await assertApp("projects");
+  const me = await assertCan("projects.edit");
   const [p] = await db
     .select({
       id: schema.projects.id,
@@ -115,7 +113,7 @@ export async function setProjectStatus(projectId: number, status: string, overri
       .where(and(eq(schema.tasks.relatedType, "project"), eq(schema.tasks.relatedId, p.id), eq(schema.tasks.required, true), eq(schema.tasks.status, "open")));
     if (open.length) {
       if (!override) return { openRequired: open.map((t) => t.title) };
-      if (me.role !== "admin") throw new UserError("Only an admin can complete a project with required tasks still open.");
+      if (!isAdmin(me.role)) throw new UserError("Only an admin can complete a project with required tasks still open.");
       overridden = open.map((t) => t.title);
     }
   }

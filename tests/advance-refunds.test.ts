@@ -58,10 +58,10 @@ describe.skipIf(!live)("sales returns and refunds through the real actions (thro
   let db: typeof import("@/db").db;
   let schema: typeof import("@/db").schema;
   let D: typeof import("drizzle-orm");
-  let P: typeof import("@/app/(app)/accounts/purchase-actions");
-  let A: typeof import("@/app/(app)/accounts/actions");
-  let N: typeof import("@/app/(app)/accounts/note-actions");
-  let O: typeof import("@/app/(app)/accounts/opening-actions");
+  let P: typeof import("@/app/(app)/bills/actions");
+  let A: typeof import("@/app/(app)/invoices/actions");
+  let N: typeof import("@/app/(app)/invoices/note-actions");
+  let O: typeof import("@/app/(app)/settings/opening-actions");
   let AD: typeof import("@/lib/accounts-data");
   let PD: typeof import("@/lib/purchases-data");
   let V: typeof import("@/lib/ledger/vat");
@@ -87,10 +87,10 @@ describe.skipIf(!live)("sales returns and refunds through the real actions (thro
   beforeAll(async () => {
     ({ db, schema } = await import("@/db"));
     D = await import("drizzle-orm");
-    P = await import("@/app/(app)/accounts/purchase-actions");
-    A = await import("@/app/(app)/accounts/actions");
-    N = await import("@/app/(app)/accounts/note-actions");
-    O = await import("@/app/(app)/accounts/opening-actions");
+    P = await import("@/app/(app)/bills/actions");
+    A = await import("@/app/(app)/invoices/actions");
+    N = await import("@/app/(app)/invoices/note-actions");
+    O = await import("@/app/(app)/settings/opening-actions");
     AD = await import("@/lib/accounts-data");
     PD = await import("@/lib/purchases-data");
     V = await import("@/lib/ledger/vat");
@@ -99,7 +99,7 @@ describe.skipIf(!live)("sales returns and refunds through the real actions (thro
     orgId = (await createTestOrg({ name: tag, emirate: "dubai" }))[0].id;
     await S.ledgerReady(orgId);
     mockOrg.id = orgId;
-    accountant = (await db.insert(schema.users).values({ name: tag, email: `${tag}@example.test`, passwordHash: "x", role: "sales", apps: ["accounts"], isAccountant: true }).returning({ id: schema.users.id }))[0].id;
+    accountant = (await db.insert(schema.users).values({ name: tag, email: `${tag}@example.test`, passwordHash: "x", role: "accountant" }).returning({ id: schema.users.id }))[0].id;
     await db.insert(schema.attendancePunches).values({ userId: accountant, day: today });
     supplierId = (await db.insert(schema.suppliers).values({ name: `${tag} Supplier`, trn: "100000000000003" }).returning({ id: schema.suppliers.id }))[0].id;
     const [t] = await db.select().from(schema.settings).where(D.eq(schema.settings.key, "quote_trn"));
@@ -120,7 +120,7 @@ describe.skipIf(!live)("sales returns and refunds through the real actions (thro
     expect((await AD.customerAdvances(companyId)).find((a) => a.id === payment.id)?.left).toBe(262.5);
     const beforeCash = await balance("cash");
     const r = await N.refundAdvance({ party: "customer", paymentId: payment.id, amount: 262.5, refundedOn: today, method: "cash", reason: "Returned goods" });
-    expect(r.number).toMatch(/^ZRF-/);
+    expect(r.number).toMatch(/^RF-/);
     expect(await balance("customer_advances")).toBe(0);
     expect(await balance("cash")).toBe(beforeCash - 262.5);
     expect((await AD.customerAdvances(companyId)).some((a) => a.id === payment.id)).toBe(false);
@@ -184,9 +184,9 @@ describe.skipIf(!live)("sales returns and refunds through the real actions (thro
   it("finds documents with the list search boxes", async () => {
     const l = (q: string) => ({ page: 1, size: 50, offset: 0, sort: "date", dir: "desc" as const, q });
     const inv = await A.createInvoice({ companyId, issueDate: day(3), termsDays: 0, customerAddress: "Dubai", customerRef: `${tag}-PO`, vatPct: 5, lines: [{ description: "X", qty: 1, unitPrice: 10, lineKind: "product", taxCode: "SR" }] });
-    const byPo = await AD.invoicePage("all", l(`${tag}-PO`));
+    const byPo = await AD.invoicePage("all", l(`${tag}-PO`), { id: accountant, seesAll: true });
     expect(byPo.rows.map((r) => r.id)).toEqual([inv.id]);
-    expect((await AD.invoicePage("all", l(tag))).rows.length).toBeGreaterThan(1);
+    expect((await AD.invoicePage("all", l(tag), { id: accountant, seesAll: true })).rows.length).toBeGreaterThan(1);
     const bill = await P.createBill({ supplierId, supplierRef: `${tag}-FIND`, billDate: day(3), termsDays: 0, category: "rent", lines: [{ description: "Rent", qty: 1, unitCost: 10, taxCode: "SR" }] });
     expect((await PD.billPage("all", l(`${tag}-FIND`))).rows.map((r) => r.id)).toEqual([bill.id]);
     expect((await PD.billPage("all", l("no such thing at all"))).rows).toHaveLength(0);

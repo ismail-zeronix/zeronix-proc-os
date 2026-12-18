@@ -4,6 +4,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { schema } from "@/db";
 import { addDays } from "@/lib/quotation";
 import type { Tx } from "@/lib/tx";
+import { exact } from "@/lib/money";
 
 /**
  * Small ledger reads shared by document posting (documents.ts) and stock posting (stock-docs.ts): when the ledger
@@ -50,5 +51,5 @@ export async function inStockOf(tx: Tx, orgId: number, sourceType: string, sourc
     .innerJoin(schema.ledgerAccounts, eq(schema.ledgerAccounts.id, l.accountId))
     .leftJoin(rev, eq(rev.reversalOfId, e.id))
     .where(and(eq(e.organizationId, orgId), eq(e.sourceType, sourceType), eq(e.sourceId, sourceId), isNull(e.reversalOfId), isNull(rev.id), eq(schema.ledgerAccounts.systemKey, "inventory")));
-  return Math.round(inStock * 100) / 100;
+  return exact(inStock);
 }

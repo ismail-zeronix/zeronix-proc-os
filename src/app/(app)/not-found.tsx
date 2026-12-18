@@ -1,13 +1,10 @@
 import { SearchX } from "lucide-react";
 import Link from "next/link";
-import { PortalHeader } from "@/components/portal-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 
 export default function NotFound() {
   return (
-    <>
-      <PortalHeader />
       <Card className="mx-auto mt-10 max-w-lg">
         <CardContent className="grid justify-items-center gap-3 py-10 text-center">
           <SearchX className="size-8 text-muted-foreground" />
@@ -22,6 +19,5 @@ export default function NotFound() {
           </Button>
         </CardContent>
       </Card>
-    </>
   );
 }

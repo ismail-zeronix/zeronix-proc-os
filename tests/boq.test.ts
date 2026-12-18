@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import { boqMoney, cleanSection, defaultUnit, groupBoq, orderedBoq } from "@/lib/boq";
 import { quoteWhatsApp } from "@/lib/quotation";
 
+/** Amounts of these tests are UAE dirhams: two decimals, UAE VAT. */
+const AED_BOOK = { code: "AED", decimals: 2, tax: "AE_VAT", country: "AE" } as const;
+
 const line = (id: number, section: string, position: number, qty: number, price: number, cost: number | null, optional = false) => ({
   id,
   section,
@@ -31,7 +34,7 @@ describe("groupBoq", () => {
 
 describe("boqMoney", () => {
   it("leaves optional lines out of the total and margin", () => {
-    const m = boqMoney([line(1, "A", 0, 2, 150, 100), line(2, "A", 1, 1, 500, null), line(3, "A", 2, 1, 1000, 800, true)]);
+    const m = boqMoney([line(1, "A", 0, 2, 150, 100), line(2, "A", 1, 1, 500, null), line(3, "A", 2, 1, 1000, 800, true)], 2);
     expect(m.sell).toBe(800);
     expect(m.cost).toBe(200);
     expect(m.sellWithCost).toBe(300);
@@ -43,8 +46,8 @@ describe("boqMoney", () => {
   });
 
   it("has no margin when nothing has a cost", () => {
-    expect(boqMoney([line(1, "A", 0, 1, 100, null)]).marginPct).toBeNull();
-    expect(boqMoney([]).sell).toBe(0);
+    expect(boqMoney([line(1, "A", 0, 1, 100, null)], 2).marginPct).toBeNull();
+    expect(boqMoney([], 2).sell).toBe(0);
   });
 });
 
@@ -77,7 +80,7 @@ describe("small rules", () => {
       total: 5565,
       preparedBy: "",
       brand: "Zeronix",
-    });
+    }, AED_BOOK);
     expect(text.match(/\*CCTV\*/g)).toHaveLength(1);
     expect(text).toContain("*Alarm*");
     expect(text).toContain("300 m x AED 3");

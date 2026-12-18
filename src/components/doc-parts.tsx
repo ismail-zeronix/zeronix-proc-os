@@ -1,4 +1,7 @@
 import { DOC_FONTS, type DocStyle, docStyleVars, LOGO_SIZE, onColor, PRESETS, safeColor, tint, withAccent } from "@/lib/doc-style";
+import type { Book } from "@/lib/book";
+import { formatAmount, type CurrencyFormat } from "@/lib/money";
+import { wordsOf } from "@/lib/countries/words";
 
 /**
  * The building blocks every customer document shares (quotation, proforma, delivery note, tax invoice, credit note), so
@@ -16,6 +19,8 @@ export interface QuoteBrand {
   mainPhone: string;
   color: string;
   trn: string;
+  /** The company's currency and tax: every amount on its papers is written in it. */
+  book: Book;
   logoSrc: string | null;
   /** The document template with its accent filled in; missing = Classic in the brand colour. */
   style?: DocStyle;
@@ -29,8 +34,8 @@ export interface QuoteBrand {
 }
 
 export { safeColor, tint };
-/** Amounts on paper always carry two decimals so the columns line up. */
-export const amt = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** Amounts on paper always carry every decimal of the currency, so the columns line up. */
+export const amt = (n: number, c: Pick<CurrencyFormat, "decimals">) => formatAmount(n, c);
 
 /** The style a document draws with. */
 export const styleOf = (brand: QuoteBrand): DocStyle => brand.style ?? withAccent(PRESETS.classic, brand.color);
@@ -71,14 +76,18 @@ function Logo({ brand, src, light }: { brand: QuoteBrand; src: string | null | u
   );
 }
 
-/** Our name, address, phone, website and TRN. */
+/** Our name, address, phone, website and tax number. */
 function OurDetails({ brand, light, center }: { brand: QuoteBrand; light?: boolean; center?: boolean }) {
   return (
     <div className={`mt-2.5 text-[10.5px] leading-relaxed ${light ? "opacity-85" : "text-neutral-600"} ${center ? "text-center" : ""}`}>
       <div className={`font-semibold ${light ? "" : "text-neutral-900"}`}>{brand.company}</div>
       {brand.address && <div className="whitespace-pre-line">{brand.address}</div>}
       <div>{[brand.mainPhone, brand.website].filter(Boolean).join("  ·  ")}</div>
-      {brand.trn && <div className={`font-medium ${light ? "" : "text-neutral-800"}`}>TRN: {brand.trn}</div>}
+      {brand.trn && (
+        <div className={`font-medium ${light ? "" : "text-neutral-800"}`}>
+          {wordsOf(brand.book).taxId}: {brand.trn}
+        </div>
+      )}
     </div>
   );
 }
@@ -253,7 +262,7 @@ export const zebra = (n: number) => (n % 2 ? { background: "var(--doc-zebra)" } 
  * Amount in words (and anything else passed in, such as bank details) on the left, subtotal / VAT / total on the
  * right; kept together on one page.
  */
-export function TotalsBlock({ s, rows, total, words, children }: { s: DocStyle; rows: [string, string][]; total: string; words?: string; children?: React.ReactNode }) {
+export function TotalsBlock({ s, rows, total, code, words, children }: { s: DocStyle; rows: [string, string][]; total: string; /** The currency's code, printed before the total. */ code: string; words?: string; children?: React.ReactNode }) {
   const shown = s.showWords ? words : undefined;
   const totalStyle =
     s.total === "filled"
@@ -281,7 +290,9 @@ export function TotalsBlock({ s, rows, total, words, children }: { s: DocStyle; 
         ))}
         <div className="mt-1.5 flex items-baseline justify-between px-3 py-2" style={totalStyle}>
           <span className="text-[11px] font-semibold tracking-wide uppercase">Total</span>
-          <span className="text-[15px] font-extrabold tabular-nums">AED {total}</span>
+          <span className="text-[15px] font-extrabold tabular-nums">
+            {code} {total}
+          </span>
         </div>
       </div>
     </section>

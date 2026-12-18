@@ -11,8 +11,9 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { LOST_REASONS, STAGES } from "@/lib/sales";
+import { STAGES } from "@/lib/sales";
 import { type BulkResult, bulkAddAssignee, bulkDeleteCompanies, bulkDeleteContacts, bulkDeleteDeals, bulkMoveDeals } from "./actions";
+import { useLists } from "@/components/app/company-context";
 
 const plural = (n: number, noun: string) => `${n} ${n === 1 ? noun : /[^aeiou]y$/.test(noun) ? `${noun.slice(0, -1)}ies` : `${noun}s`}`;
 
@@ -72,7 +73,8 @@ export function DealBulkActions({ leads, users, canAssign }: { leads: boolean; u
   const noun = leads ? "lead" : "deal";
   const { sel, pending, run } = useBulk(noun);
   const [askLost, setAskLost] = useState(false);
-  const [reason, setReason] = useState<string>(LOST_REASONS[0]);
+  const { lostReasons } = useLists();
+  const [reason, setReason] = useState<string>(lostReasons[0] ?? "Other");
   const [other, setOther] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const why = reason === "Other" ? `Other: ${other.trim()}` : reason;
@@ -135,7 +137,7 @@ export function DealBulkActions({ leads, users, canAssign }: { leads: boolean; u
             <div className="grid gap-1.5">
               <Label htmlFor="bulk-lost-reason">Reason</Label>
               <NativeSelect id="bulk-lost-reason" value={reason} onChange={(e) => setReason(e.target.value)}>
-                {LOST_REASONS.map((r) => (
+                {lostReasons.map((r) => (
                   <NativeSelectOption key={r} value={r}>
                     {r}
                   </NativeSelectOption>

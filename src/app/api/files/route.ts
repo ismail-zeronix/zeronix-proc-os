@@ -1,9 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { db, schema } from "@/db";
-import { isPunchedIn, loadAccess, NOT_PUNCHED_IN, SUPPORT_READ_ONLY } from "@/lib/auth/session";
-import { canSeeRelated, financeViewerOf } from "@/lib/auth/visibility";
+import { allowed } from "@/lib/access/guard";
+import { assertWritable } from "@/lib/auth/session";
+import { canSeeRelated, viewerOf } from "@/lib/auth/visibility";
 import { ALLOWED_TYPES, extOf, isFolder, isRelatedType, MAX_FILE_BYTES, sizeLabel } from "@/lib/file-folders";
 import { saveFile } from "@/lib/files-store";
+import { UserError } from "@/lib/user-error";
 
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status });
 
@@ -12,10 +14,14 @@ const fail = (error: string, status: number) => NextResponse.json({ error }, { s
  * `relatedType` + `relatedId` to show them on a company, deal, order or invoice too).
  */
 export async function POST(req: NextRequest) {
-  const access = await loadAccess();
-  if (!access || !access.apps.includes("files")) return fail("You do not have access to Files.", 401);
-  if (access.support?.readOnly) return fail(SUPPORT_READ_ONLY, 403);
-  if (!access.support && !(await isPunchedIn(access.user.id))) return fail(NOT_PUNCHED_IN, 403);
+  const access = await allowed("files.make");
+  if (!access) return fail("You do not have access to Files.", 401);
+  try {
+    await assertWritable(access);
+  } catch (e) {
+    if (e instanceof UserError) return fail(e.message, 403);
+    throw e;
+  }
 
   let form: FormData;
   try {
@@ -32,12 +38,12 @@ export async function POST(req: NextRequest) {
   const relType = String(form.get("relatedType") ?? "");
   const relId = Number(form.get("relatedId") ?? 0);
   const related = relType && isRelatedType(relType) && Number.isInteger(relId) && relId > 0 ? { relatedType: relType, relatedId: relId } : {};
-  // a file may only be put on a record the uploader can open (Accounts sees every order and invoice)
-  if (related.relatedType && !(await canSeeRelated(financeViewerOf(access), related.relatedType, related.relatedId))) return fail("That record does not exist or is not assigned to you.", 404);
+  // a file may only be put on a record the uploader can open
+  if (related.relatedType && !(await canSeeRelated(viewerOf(access), related.relatedType, related.relatedId))) return fail("That record does not exist or is not assigned to you.", 404);
 
   for (const f of files) {
     if (f.size > MAX_FILE_BYTES) return fail(`"${f.name}" is ${sizeLabel(f.size)}. The limit is ${sizeLabel(MAX_FILE_BYTES)} per file.`, 413);
-    if (!ALLOWED_TYPES[extOf(f.name)]) return fail(`"${f.name}" is not a type the portal keeps (PDF, images, Word, Excel, PowerPoint, CSV, text, zip, email).`, 415);
+    if (!ALLOWED_TYPES[extOf(f.name)]) return fail(`"${f.name}" is not a type we keep (PDF, images, Word, Excel, PowerPoint, CSV, text, zip, email).`, 415);
   }
 
   const saved = [];

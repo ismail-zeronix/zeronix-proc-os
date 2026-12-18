@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { adminQuery, createTestOrg } from "./helpers/orgs";
+import { createTestOrg } from "./helpers/orgs";
 
 let cookieValue: string | undefined;
 vi.mock("server-only", () => ({}));
@@ -30,12 +30,12 @@ describe.skipIf(!live)("starting stock and adjusting it (throwaway organisation)
   let db: typeof import("@/db").db;
   let schema: typeof import("@/db").schema;
   let D: typeof import("drizzle-orm");
-  let P: typeof import("@/app/(app)/accounts/purchase-actions");
-  let A: typeof import("@/app/(app)/accounts/actions");
-  let N: typeof import("@/app/(app)/accounts/note-actions");
-  let IA: typeof import("@/app/(app)/sales/items/item-actions");
+  let P: typeof import("@/app/(app)/bills/actions");
+  let A: typeof import("@/app/(app)/invoices/actions");
+  let N: typeof import("@/app/(app)/invoices/note-actions");
+  let IA: typeof import("@/app/(app)/items/actions");
   let E: typeof import("@/lib/inventory/engine");
-  let INV: typeof import("@/app/(app)/inventory/actions");
+  let INV: typeof import("@/app/(app)/stock/actions");
   const tag = `ZZSTS${Date.now()}`;
   let orgId = 0;
   let accountant = 0;
@@ -72,21 +72,20 @@ describe.skipIf(!live)("starting stock and adjusting it (throwaway organisation)
   beforeAll(async () => {
     ({ db, schema } = await import("@/db"));
     D = await import("drizzle-orm");
-    P = await import("@/app/(app)/accounts/purchase-actions");
-    A = await import("@/app/(app)/accounts/actions");
-    N = await import("@/app/(app)/accounts/note-actions");
-    IA = await import("@/app/(app)/sales/items/item-actions");
+    P = await import("@/app/(app)/bills/actions");
+    A = await import("@/app/(app)/invoices/actions");
+    N = await import("@/app/(app)/invoices/note-actions");
+    IA = await import("@/app/(app)/items/actions");
     E = await import("@/lib/inventory/engine");
-    INV = await import("@/app/(app)/inventory/actions");
+    INV = await import("@/app/(app)/stock/actions");
     const S = await import("@/lib/ledger/setup");
     today = (await import("@/lib/dates")).dubaiToday();
     orgId = (await createTestOrg({ name: tag }))[0].id;
-    await adminQuery("UPDATE organizations SET business_type = 'trader' WHERE id = $1", [orgId]);
     mockOrg.id = orgId;
     await S.ledgerReady(orgId);
     await db.update(schema.accountingSettings).set({ cutoverDate: today }).where(D.eq(schema.accountingSettings.organizationId, orgId));
     mockOrg.id = orgId;
-    accountant = (await db.insert(schema.users).values({ name: `${tag}-acc`, email: `${tag}-acc@example.test`, passwordHash: "x", role: "sales", isAccountant: true, apps: ["accounts", "inventory", "sales"] }).returning({ id: schema.users.id }))[0].id;
+    accountant = (await db.insert(schema.users).values({ name: `${tag}-acc`, email: `${tag}-acc@example.test`, passwordHash: "x", role: "accountant" }).returning({ id: schema.users.id }))[0].id;
     await db.insert(schema.attendancePunches).values({ userId: accountant, day: today });
     supplierId = (await db.insert(schema.suppliers).values({ organizationId: orgId, name: `${tag} Supplier`, termsDays: 30 }).returning({ id: schema.suppliers.id }))[0].id;
     companyId = (await db.insert(schema.companies).values({ name: `${tag} Customer`, nameNorm: `${tag.toLowerCase()} customer`, emirate: "Dubai" }).returning({ id: schema.companies.id }))[0].id;

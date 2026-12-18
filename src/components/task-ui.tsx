@@ -2,7 +2,7 @@
 
 import { FolderKanban, Handshake, Pencil, Plus, Trash2 } from "lucide-react";
 import { AppLink } from "@/components/app-link";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { createTask, deleteTask, setTaskDone, updateTask } from "@/app/(app)/tasks/actions";
 import { Badge } from "@/components/ui/badge";
@@ -28,14 +28,20 @@ export function TaskDialog({
   people,
   trigger,
   related,
+  defaultOpen = false,
 }: {
   task?: TaskRow;
   people?: Person[];
   trigger: React.ReactElement;
   /** New tasks created from here belong to this deal. */
   related?: { type: "deal"; id: number };
+  defaultOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
+  // opened from "+ New" (?new=1): once, and the address forgets it
+  useEffect(() => {
+    if (defaultOpen && location.search.includes("new=1")) history.replaceState(null, "", location.pathname + location.search.replace(/[?&]new=1/, "").replace(/^&/, "?"));
+  }, [defaultOpen]);
   const [pending, start] = useTransition();
   const blank = { title: "", notes: "", dueDate: "", priority: "normal" as "normal" | "high", assignedTo: undefined as number | undefined };
   const from = (t?: TaskRow) =>

@@ -4,7 +4,6 @@ import { ArrowDown, ArrowUp, CircleCheck, Ellipsis, FilePlus2, FolderPlus, Penci
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { amount } from "@/components/proposal/price-tables";
 import { QuoteStatusBadge } from "@/components/quote-bits";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -13,9 +12,9 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { boqMargin, boqMoney, boqPrice, defaultUnit, groupBoq, LINE_TYPES, NO_SECTION, UNITS } from "@/lib/boq";
 import { dayLabel } from "@/lib/dates";
 import type { BoqLineRow } from "@/lib/projects-data";
-import { lineTotal, round2 } from "@/lib/quotation";
+import { lineTotal } from "@/lib/quotation";
 import type { QuoteSummary } from "@/lib/quotes-data";
-import { createQuote, reviseQuote } from "../../../sales/quote-actions";
+import { createQuote, reviseQuote } from "@/app/(app)/quotes/actions";
 import {
   addBoqLine,
   addBoqSection,
@@ -29,6 +28,8 @@ import {
   updateBoqLine,
 } from "../../boq-actions";
 import { errorText } from "@/lib/user-error";
+import { exact } from "@/lib/money";
+import { useMoney, useBook } from "@/components/app/company-context";
 
 // item | kind | qty | unit | cost | margin | price | total | actions
 const COLS = "grid-cols-4 lg:grid-cols-[minmax(0,1fr)_6.5rem_3.5rem_4.75rem_5.5rem_4.25rem_6rem_6.5rem_5.25rem]";
@@ -41,7 +42,6 @@ const parse = (s: string): number | null => {
 };
 const show = (n: number | null | undefined) => (n == null ? "" : String(n));
 /** Always two decimals, as on the proposal and the quote: AED 9,340.40, not AED 9,340.4. */
-const money = (n: number) => `AED ${amount(n)}`;
 
 /**
  * Saves still on their way to the server. "Make quote" waits for them, so a line typed a moment before the click is in
@@ -108,6 +108,8 @@ function Line({
   first?: boolean;
   last?: boolean;
 }) {
+  const { money } = useMoney();
+  const book = useBook();
   const [desc, setDesc] = useState(line?.description ?? "");
   const [type, setType] = useState(line?.lineType ?? "material");
   const [unit, setUnit] = useState(line?.unit ?? "nos");
@@ -223,13 +225,13 @@ function Line({
     const mm = m ?? (nc != null ? defaultMargin : null);
     if (nc != null && mm != null) {
       setMargin(String(mm));
-      setPrice(String(boqPrice(nc, mm)));
+      setPrice(String(boqPrice(nc, mm, book.decimals)));
     }
   };
   const onMargin = (v: string) => {
     setMargin(v);
     const mm = parse(v);
-    if (c != null && mm != null) setPrice(String(boqPrice(c, mm)));
+    if (c != null && mm != null) setPrice(String(boqPrice(c, mm, book.decimals)));
   };
   const onPrice = (v: string) => {
     setPrice(v);
@@ -253,7 +255,7 @@ function Line({
 
   const field = "h-8 px-2 text-right text-sm tabular-nums";
   const label = "text-[11px] text-muted-foreground lg:sr-only";
-  const total = lineTotal({ qty: q, unitPrice: p });
+  const total = lineTotal({ qty: q, unitPrice: p }, book.decimals);
   const shownTotal = line || desc.trim() ? money(total) : "";
   return (
     <div ref={rowRef} onBlur={onRowBlur} className={`grid ${COLS} items-end gap-x-2 gap-y-1 border-b py-1.5 lg:items-center ${optional ? "bg-muted/30" : ""}`}>
@@ -323,7 +325,7 @@ function Line({
       </label>
       <label className="grid gap-0.5">
         <span className={label}>Cost</span>
-        <Input aria-label="Our cost per unit (AED)" inputMode="decimal" placeholder="cost" className={field} value={cost} onFocus={selectAll} onChange={(e) => onCost(e.target.value)} />
+        <Input aria-label="Our cost per unit" inputMode="decimal" placeholder="cost" className={field} value={cost} onFocus={selectAll} onChange={(e) => onCost(e.target.value)} />
       </label>
       <label className="grid gap-0.5">
         <span className={label}>Margin %</span>
@@ -331,7 +333,7 @@ function Line({
       </label>
       <label className="grid gap-0.5">
         <span className={label}>Price</span>
-        <Input aria-label="Selling price per unit (AED)" inputMode="decimal" placeholder="price" className={field} value={price} onFocus={selectAll} onChange={(e) => onPrice(e.target.value)} />
+        <Input aria-label="Selling price per unit" inputMode="decimal" placeholder="price" className={field} value={price} onFocus={selectAll} onChange={(e) => onPrice(e.target.value)} />
       </label>
       <div className={`hidden text-right text-sm font-medium tabular-nums lg:block ${optional ? "text-muted-foreground line-through decoration-muted-foreground/50" : ""}`} aria-label="Line total">
         {shownTotal}
@@ -399,11 +401,13 @@ function SectionHeader({
   known: boolean;
   defaultMargin: number;
 }) {
+  const { money } = useMoney();
+  const book = useBook();
   const [mode, setMode] = useState<"" | "rename" | "margin">("");
   const [name, setName] = useState(section);
   const [margin, setMargin] = useState(String(defaultMargin));
   const [pending, run] = useRun();
-  const m = boqMoney(lines);
+  const m = boqMoney(lines, book.decimals);
   const title = section || "Not in a section";
 
   return (
@@ -546,16 +550,18 @@ export function BoqEditor({
   /** The quote pages live in Sales. */
   canOpenQuotes: boolean;
 }) {
+  const { money } = useMoney();
+  const book = useBook();
   const [pending, run] = useRun();
   const groups = groupBoq(lines, sections);
   const known = new Set(sections);
-  const m = boqMoney(lines);
-  const vat = round2((m.sell * defaults.vatPct) / 100);
+  const m = boqMoney(lines, book.decimals);
+  const vat = exact((m.sell * defaults.vatPct) / 100);
   const accepted = quotes.find((q) => q.status === "accepted");
   const open = quotes.find((q) => q.status === "draft" || q.status === "sent");
   const quoteLink = (id: number, text: React.ReactNode) =>
     canOpenQuotes ? (
-      <Link href={`/sales/quotes/${id}`} className="font-mono font-medium hover:underline">
+      <Link href={`/quotes/${id}`} className="font-mono font-medium hover:underline">
         {text}
       </Link>
     ) : (
@@ -674,7 +680,7 @@ export function BoqEditor({
           </div>
           <div className="flex justify-between border-t pt-1 font-semibold">
             <span>Total</span>
-            <span className="tabular-nums">{money(round2(m.sell + vat))}</span>
+            <span className="tabular-nums">{money(exact(m.sell + vat))}</span>
           </div>
           {m.cost > 0 && (
             <div className="mt-1 flex justify-between text-xs text-muted-foreground" title="Inside the company only: never shown on the quote">

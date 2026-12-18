@@ -1,10 +1,11 @@
 "use server";
 
 import { and, eq, inArray, ne } from "drizzle-orm";
+import { companyBook } from "@/lib/org";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db, schema } from "@/db";
-import { assertAnyApp, assertApp } from "@/lib/auth/session";
+import { assertCan, assertSees } from "@/lib/access/guard";
 import { assertCompany, assertContact, assertDeal, canSeeCompany, canSeeDeal, currentViewer } from "@/lib/auth/visibility";
 import { deleteDealThread, syncDealThread } from "@/lib/chat/channels";
 import { notifyMentions } from "@/lib/chat/mentions";
@@ -38,6 +39,7 @@ import { workHours } from "@/lib/attendance-data";
 import { dayToFollowUp } from "@/lib/next-step";
 import { addDays } from "@/lib/quotation";
 import { parseInput, UserError } from "@/lib/user-error";
+import { isAdmin } from "@/modules/role-keys";
 
 const text = (max: number) => z.string().trim().max(max).default("");
 const id = z.number().int().positive();
@@ -50,10 +52,7 @@ const emailField = z
   .refine((v) => v === "" || isEmail(v), "That email address does not look right");
 
 function refresh() {
-  revalidatePath("/crm", "layout");
-  revalidatePath("/projects", "layout");
-  revalidatePath("/tasks");
-  revalidatePath("/");
+  revalidatePath("/", "layout");
 }
 
 // ---------- companies and contacts ----------
@@ -95,7 +94,7 @@ async function takenMessage(companyId: number, name: string) {
 }
 
 export async function createCompany(input: CompanyInput) {
-  const me = await assertApp("crm");
+  const me = await assertCan("leads.make", "customers.make");
   const v = await currentViewer();
   const d = parseInput(companySchema, input);
   const dup = await duplicateCompany(d.name);
@@ -114,8 +113,8 @@ export async function createCompany(input: CompanyInput) {
 
 export async function updateCompany(companyId: number, input: CompanyInput) {
   // billing details (TRN, address) are also kept up from Sales › Customers
-  await assertAnyApp("crm", "sales", "accounts");
-  const v = await assertCompany(companyId, true);
+  await assertCan("customers.edit", "leads.edit");
+  const v = await assertCompany(companyId);
   const d = parseInput(companySchema, input);
   const dup = await duplicateCompany(d.name, companyId);
   if (dup) throw new UserError(`"${dup.name}" already exists. Two companies cannot have the same name.`);
@@ -135,8 +134,8 @@ export async function updateCompany(companyId: number, input: CompanyInput) {
 
 /** Removes a company with all its contacts, deals and history. Admin only. */
 export async function deleteCompany(companyId: number) {
-  const me = await assertApp("crm");
-  if (me.role !== "admin") throw new UserError("Only an admin can delete a company.");
+  await assertCan("customers.cancel");
+  await assertCompany(companyId);
   const [order] = await db.select({ number: schema.salesOrders.number }).from(schema.salesOrders).where(eq(schema.salesOrders.companyId, companyId)).limit(1);
   if (order) throw new UserError(`This company has orders (${order.number}) and invoices on record, so it cannot be deleted.`);
   const [invoice] = await db.select({ number: schema.invoices.number }).from(schema.invoices).where(eq(schema.invoices.companyId, companyId)).limit(1);
@@ -148,7 +147,7 @@ export async function deleteCompany(companyId: number) {
 }
 
 export async function addCompanyNote(companyId: number, body: string) {
-  const me = await assertApp("crm");
+  const me = await assertCan("leads.edit", "customers.edit");
   await assertCompany(companyId);
   const note = parseInput(z.string().trim().min(1, "Write the note").max(4000), body);
   const [row] = await db.insert(schema.activities).values({ type: "note", body: note, companyId, userId: me.id }).returning({ id: schema.activities.id });
@@ -157,7 +156,7 @@ export async function addCompanyNote(companyId: number, body: string) {
 }
 
 export async function createContact(companyId: number, input: ContactInput) {
-  await assertApp("crm");
+  await assertCan("customers.edit", "leads.edit");
   await assertCompany(companyId);
   const d = parseInput(contactSchema, input);
   const [company] = await db.select({ id: schema.companies.id }).from(schema.companies).where(eq(schema.companies.id, companyId));
@@ -168,7 +167,7 @@ export async function createContact(companyId: number, input: ContactInput) {
 }
 
 export async function updateContact(contactId: number, input: ContactInput) {
-  await assertApp("crm");
+  await assertCan("customers.edit", "leads.edit");
   await assertContact(contactId);
   const d = parseInput(contactSchema, input);
   await db.update(schema.contacts).set(d).where(eq(schema.contacts.id, contactId));
@@ -176,7 +175,7 @@ export async function updateContact(contactId: number, input: ContactInput) {
 }
 
 export async function deleteContact(contactId: number) {
-  await assertApp("crm");
+  await assertCan("customers.edit", "leads.edit");
   await assertContact(contactId);
   await db.delete(schema.contacts).where(eq(schema.contacts.id, contactId));
   refresh();
@@ -221,7 +220,7 @@ export type DealInput = z.input<typeof dealSchema>;
 
 /** Creates (or reuses) the company and contact, the deal at "New", its first log entry and a follow-up task for today. */
 export async function createDeal(input: DealInput) {
-  const me = await assertApp("crm");
+  const me = await assertCan("leads.make");
   const d = parseInput(dealSchema, input);
   if (!d.companyId && d.companyName.length < 2) throw new UserError("Pick a company or type its name.");
   if (d.kind === "project" && !d.projectType) throw new UserError("Pick the project type.");
@@ -325,7 +324,7 @@ const dealPatch = z.object({
 export type DealPatch = z.input<typeof dealPatch>;
 
 export async function updateDeal(dealId: number, patch: DealPatch) {
-  await assertApp("crm");
+  await assertCan("leads.edit");
   await assertDeal(dealId);
   const d = parseInput(dealPatch, patch);
   const set: Partial<typeof schema.deals.$inferInsert> = {};
@@ -342,11 +341,11 @@ export async function updateDeal(dealId: number, patch: DealPatch) {
 }
 
 /**
- * Makes a deal a project (opening its project, numbered ZPJ-…) or a product deal again. Turning it back is refused once
+ * Makes a deal a project (opening its project, numbered PRJ-…) or a product deal again. Turning it back is refused once
  * the work has started, so a project's site history is never lost; the project row is kept and only hidden.
  */
 export async function setDealKind(dealId: number, kind: "product" | "project", projectType = "") {
-  const me = await assertApp("crm");
+  const me = await assertCan("leads.edit");
   await assertDeal(dealId);
   const k = parseInput(z.enum(["product", "project"]), kind);
   const type = parseInput(z.string().trim().max(40), projectType);
@@ -375,7 +374,7 @@ export async function setDealKind(dealId: number, kind: "product" | "project", p
 
 /** Sets who works on a deal. The first person is the main owner. Writes the change to the timeline. */
 export async function setAssignees(dealId: number, userIds: number[]) {
-  const me = await assertApp("crm");
+  const me = await assertCan("leads.edit");
   const v = await currentViewer();
   if (!v.seesAll) throw new UserError("Only an admin can change who works on a deal.");
   const ids = await checkedAssignees(z.array(id).max(10).parse(userIds));
@@ -410,7 +409,7 @@ export async function setAssignees(dealId: number, userIds: number[]) {
 
 /** Saves the genuine-lead checklist. Only the known tick boxes are kept. */
 export async function setChecks(dealId: number, checks: Record<string, boolean>) {
-  await assertApp("crm");
+  await assertCan("leads.edit");
   await assertDeal(dealId);
   const clean: Record<string, boolean> = {};
   for (const c of CHECKS) if (checks[c.key]) clean[c.key] = true;
@@ -420,7 +419,7 @@ export async function setChecks(dealId: number, checks: Record<string, boolean>)
 
 /** Moves a deal to another stage and writes it to the timeline. "Lost" needs a reason. */
 export async function moveDeal(dealId: number, stage: string, lostReason = "") {
-  const me = await assertApp("crm");
+  const me = await assertCan("leads.edit");
   await assertDeal(dealId);
   if (!isStage(stage)) throw new UserError("Unknown stage.");
   const reason = lostReason.trim().slice(0, 200);
@@ -485,7 +484,7 @@ const logSchema = z.object({
  * outcome ends it (not interested, wrong number). That one date is the deal's follow-up: no separate task is made.
  */
 export async function logActivity(dealId: number, input: z.input<typeof logSchema>) {
-  const me = await assertApp("crm");
+  const me = await assertCan("leads.edit");
   await assertDeal(dealId);
   const d = parseInput(logSchema, input);
   const [deal] = await db
@@ -557,7 +556,7 @@ const moveSchema = z.object({
  * team (and the owner's day view) can see every postponement.
  */
 export async function moveFollowUp(dealId: number, input: z.input<typeof moveSchema>) {
-  const me = await assertApp("crm");
+  const me = await assertCan("leads.edit");
   await assertDeal(dealId);
   const d = parseInput(moveSchema, input);
   const at = new Date(d.followUpAt);
@@ -574,7 +573,7 @@ export async function moveFollowUp(dealId: number, input: z.input<typeof moveSch
 }
 
 export async function deleteDeal(dealId: number) {
-  const me = await assertApp("crm");
+  const me = await assertCan("leads.cancel");
   await assertDeal(dealId);
   const [deal] = await db.select({ id: schema.deals.id, title: schema.deals.title, stage: schema.deals.stage, companyId: schema.deals.companyId }).from(schema.deals).where(eq(schema.deals.id, dealId));
   if (!deal) return;
@@ -582,7 +581,7 @@ export async function deleteDeal(dealId: number) {
     .select({ userId: schema.dealAssignees.userId })
     .from(schema.dealAssignees)
     .where(and(eq(schema.dealAssignees.dealId, dealId), eq(schema.dealAssignees.userId, me.id)));
-  if (me.role !== "admin" && !member) throw new UserError("Only the people on the deal or an admin can delete it.");
+  if (!isAdmin(me.role) && !member) throw new UserError("Only the people on the deal or an admin can delete it.");
   const [order] = await db.select({ number: schema.salesOrders.number }).from(schema.salesOrders).where(eq(schema.salesOrders.dealId, dealId)).limit(1);
   if (order) throw new UserError(`This deal has order ${order.number}, so it cannot be deleted. Cancel the order instead.`);
   // a tax invoice is never deleted, so neither is the deal it belongs to (it would fail on the database link anyway)
@@ -612,12 +611,12 @@ async function customerOf(dealId: number) {
   const [company] = await db.select().from(schema.companies).where(eq(schema.companies.id, d.companyId));
   if (!company) throw new UserError("This deal has no company. Pick the customer on the deal first.");
   const [contact] = d.contactId ? await db.select().from(schema.contacts).where(eq(schema.contacts.id, d.contactId)) : [];
-  return { deal: d, company, contact: contact ?? null, gaps: customerGaps(company, contact ?? null) };
+  return { deal: d, company, contact: contact ?? null, gaps: customerGaps(company, await companyBook(), contact ?? null) };
 }
 
 /** What the "Mark as won" dialog shows before anything changes: the customer (the existing company), quotes, and gaps. */
 export async function wonCheck(dealId: number) {
-  await assertApp("crm");
+  await assertSees("leads.edit");
   await assertDeal(dealId);
   const { deal, company, contact, gaps } = await customerOf(dealId);
   const quotes = await db
@@ -633,7 +632,7 @@ async function followUpGaps(tx: Parameters<Parameters<typeof db.transaction>[0]>
   const blocking = gaps.filter((g) => g.blocksInvoice);
   await tx.insert(schema.tasks).values({
     title: `Complete customer details: ${companyName}`,
-    notes: `Missing: ${gaps.map((g) => g.label).join(", ")}.${blocking.length ? ` The tax invoice cannot be issued until ${blocking.map((g) => g.label.toLowerCase()).join(" and ")} ${blocking.length === 1 ? "is" : "are"} fixed.` : ""} Fix them in Sales › Customers › Billing details, or on the CRM company page.`,
+    notes: `Missing: ${gaps.map((g) => g.label).join(", ")}.${blocking.length ? ` The tax invoice cannot be issued until ${blocking.map((g) => g.label.toLowerCase()).join(" and ")} ${blocking.length === 1 ? "is" : "are"} fixed.` : ""} Fix them on the customer's page.`,
     dueDate: addDays(dubaiToday(), 1),
     priority: blocking.length ? "high" : "normal",
     assignedTo: ownerId ?? me,
@@ -655,7 +654,7 @@ const wonSchema = z.object({
  * the win but are listed on the timeline and given to the owner as a task. Orders and invoices check their own fields.
  */
 export async function markDealWon(dealId: number, input: z.input<typeof wonSchema>) {
-  const me = await assertApp("crm");
+  const me = await assertCan("leads.edit");
   await assertDeal(dealId);
   const d = parseInput(wonSchema, input);
   const { deal, company, gaps } = await customerOf(dealId);
@@ -682,7 +681,7 @@ export async function markDealWon(dealId: number, input: z.input<typeof wonSchem
   });
   if (accepted && quote) await quoteDecided(quote.id, "accepted", me.id);
   refresh();
-  revalidatePath("/sales", "layout");
+  revalidatePath("/", "layout");
   return { gaps };
 }
 
@@ -705,7 +704,7 @@ const bulkIds = z.array(id).min(1, "Tick at least one row.").max(100, "Pick at m
  * applies. One record failing (no access, has an order) never stops the others; its reason is returned instead.
  */
 async function eachOf(ids: number[], name: (id: number) => Promise<string>, fn: (id: number) => Promise<unknown>): Promise<BulkResult> {
-  await assertApp("crm");
+  await assertCan("leads.edit");
   const parsed = bulkIds.safeParse(ids);
   if (!parsed.success) return { done: 0, skipped: [], error: parsed.error.issues[0]?.message ?? "Tick at least one row." };
   const list = [...new Set(parsed.data)];
@@ -763,10 +762,6 @@ export async function bulkDeleteContacts(ids: number[]): Promise<BulkResult> {
 
 /** Admin only, like deleting one company: removes each with its contacts, deals and history; companies with orders stay. */
 export async function bulkDeleteCompanies(ids: number[]): Promise<BulkResult> {
-  const me = await assertApp("crm");
-  if (me.role !== "admin") return { done: 0, skipped: [], error: "Only an admin can delete a company." };
-  return eachOf(ids, companyName, async (companyId) => {
-    await assertCompany(companyId);
-    await deleteCompany(companyId);
-  });
+  await assertCan("customers.cancel");
+  return eachOf(ids, companyName, (companyId) => deleteCompany(companyId));
 }

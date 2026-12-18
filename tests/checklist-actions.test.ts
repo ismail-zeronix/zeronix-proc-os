@@ -28,7 +28,7 @@ describe.skipIf(!live)("project checklist (needs the dev database)", () => {
   let S: typeof import("@/app/(app)/crm/actions");
   let P: typeof import("@/app/(app)/projects/actions");
   let C: typeof import("@/app/(app)/projects/checklist-actions");
-  let A: typeof import("@/app/(app)/admin/project-type-actions");
+  let A: typeof import("@/app/(app)/settings/project-type-actions");
   let D: typeof import("@/lib/projects-data");
   let T: typeof import("@/lib/tasks");
   let dates: typeof import("@/lib/dates");
@@ -51,7 +51,7 @@ describe.skipIf(!live)("project checklist (needs the dev database)", () => {
     S = await import("@/app/(app)/crm/actions");
     P = await import("@/app/(app)/projects/actions");
     C = await import("@/app/(app)/projects/checklist-actions");
-    A = await import("@/app/(app)/admin/project-type-actions");
+    A = await import("@/app/(app)/settings/project-type-actions");
     D = await import("@/lib/projects-data");
     T = await import("@/lib/tasks");
     dates = await import("@/lib/dates");
@@ -165,7 +165,7 @@ describe.skipIf(!live)("project checklist (needs the dev database)", () => {
 
   it("an admin edits types, sections and the starting checklist", async () => {
     await as(seller, "seller");
-    await expect(A.addProjectType(`${tag} Solar`)).rejects.toThrow(/Admin/);
+    await expect(A.addProjectType(`${tag} Solar`)).rejects.toThrow(/may not/);
     await as(boss, "boss", "admin");
     const key = await A.addProjectType(`${tag} Solar`);
     await A.saveProjectType(key, { label: `${tag} Solar`, isActive: true, defaultSections: ["Panels", " panels ", "", "Inverter", "Mounting"] });

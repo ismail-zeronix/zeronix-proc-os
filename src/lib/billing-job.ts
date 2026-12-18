@@ -1,6 +1,7 @@
 import "server-only";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
+import { adminPeople } from "@/lib/access/people";
 import { billingState, dayLabel, reminderFor, shouldPause, supportEmail } from "@/lib/billing";
 import { publicBaseUrl } from "@/lib/invites";
 import { notify } from "@/lib/notifications";
@@ -29,13 +30,10 @@ export async function checkBilling(today: string): Promise<"paused" | "reminded"
     .limit(1);
   if (!org || org.status !== "active") return null;
   const st = billingState(org, today);
-  const admins = await db
-    .select({ id: schema.users.id, email: schema.users.email, name: schema.users.name })
-    .from(schema.users)
-    .where(and(eq(schema.users.role, "admin"), eq(schema.users.isActive, true)));
+  const admins = await adminPeople();
   const contact = supportEmail();
   const what = org.plan === "trial" ? "free trial" : "subscription";
-  const price = org.priceMonthly ? ` The plan is AED ${org.priceMonthly.toLocaleString("en-US", { minimumFractionDigits: 2 })} a month before VAT.` : "";
+  const price = org.priceMonthly ? ` The plan is USD ${org.priceMonthly.toLocaleString("en-US", { minimumFractionDigits: 2 })} a month.` : "";
 
   if (shouldPause(st)) {
     await db.update(schema.organizations).set({ status: "suspended", pausedReason: "unpaid", updatedAt: new Date() }).where(eq(schema.organizations.id, org.id));
@@ -69,9 +67,9 @@ export async function checkBilling(today: string): Promise<"paused" | "reminded"
     r.kind === "overdue"
       ? [`${org.name}'s ${PRODUCT.name} ${what} ended on ${dayLabel(st.endsOn!)}. Everything still works until ${dayLabel(st.pauseOn!)}, when the account is paused unless it is renewed.`, `To renew, write to ${contact}.${price}`]
       : [`${org.name}'s ${PRODUCT.name} ${what} ends on ${dayLabel(st.endsOn!)}.`, `To keep using it without a break, write to ${contact}.${price}`];
-  await notify({ userIds: admins.map((a) => a.id), kind: "system", rule: "billing", priority: r.kind === "overdue" ? "high" : "normal", title, body: lines.join(" "), link: "/admin", key: `billing:${r.key}` });
+  await notify({ userIds: admins.map((a) => a.id), kind: "system", rule: "billing", priority: r.kind === "overdue" ? "high" : "normal", title, body: lines.join(" "), link: "/settings/plan", key: `billing:${r.key}` });
   const base = await publicBaseUrl();
-  for (const a of admins) await sendPlatformMail({ to: a.email, subject: title, lines: [`Hello ${a.name.trim().split(/\s+/)[0] || ""},`.replace(" ,", ","), ...lines], button: { label: `Open ${PRODUCT.name}`, url: `${base}/admin` } });
+  for (const a of admins) await sendPlatformMail({ to: a.email, subject: title, lines: [`Hello ${a.name.trim().split(/\s+/)[0] || ""},`.replace(" ,", ","), ...lines], button: { label: `Open ${PRODUCT.name}`, url: `${base}/settings/plan` } });
   if (r.kind === "overdue") await notifyPlatform(`${org.name}: unpaid since ${dayLabel(st.endsOn!)}`, [`${org.name} (#${org.id}): ${what} ended ${dayLabel(st.endsOn!)}. It pauses on ${dayLabel(st.pauseOn!)} unless a payment is recorded.`], `/platform/tenants/${org.id}`);
   return "reminded";
 }

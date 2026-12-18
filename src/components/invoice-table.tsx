@@ -4,13 +4,12 @@ import { Empty } from "@/components/stat-tile";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { UserAvatar } from "@/components/user-avatar";
 import type { InvoiceRow } from "@/lib/accounts-data";
-import { longDay, money } from "@/lib/quotation";
+import { longDay } from "@/lib/quotation";
+import { companyMoney } from "@/lib/org";
 
-/**
- * Invoices with what is still owed and how late. Used by Accounts overview, the invoices list and a customer page.
- * Below the finance level an invoice opens as its printable copy (the invoice page is for the accounts team).
- */
-export function InvoiceTable({ rows, empty, showCustomer = true, finance = true }: { rows: InvoiceRow[]; empty: string; showCustomer?: boolean; finance?: boolean }) {
+/** Invoices with what is still owed and how late, as on a customer's page. */
+export async function InvoiceTable({ rows, empty, showCustomer = true }: { rows: InvoiceRow[]; empty: string; showCustomer?: boolean }) {
+  const { money } = await companyMoney();
   return (
     <div className="overflow-x-auto rounded-lg border bg-card">
       <Table cards>
@@ -29,14 +28,14 @@ export function InvoiceTable({ rows, empty, showCustomer = true, finance = true 
           {rows.map((i) => (
             <TableRow key={i.id} className={i.state.key === "cancelled" ? "opacity-60" : ""}>
               <TableCell className="py-1.5">
-                <Link href={finance ? `/accounts/invoices/${i.id}` : `/print/invoice/${i.id}`} target={finance ? undefined : "_blank"} className="font-mono text-sm font-medium hover:underline">
+                <Link href={`/invoices/${i.id}`} className="font-mono text-sm font-medium hover:underline">
                   {i.number}
                 </Link>
                 <div className="text-xs text-muted-foreground">{longDay(i.issueDate)}</div>
               </TableCell>
               {showCustomer && (
                 <TableCell className="max-w-64 py-1.5">
-                  <Link href={`${finance ? "/accounts" : "/sales"}/customers/${i.companyId}`} className="block truncate font-medium hover:underline">
+                  <Link href={`/customers/${i.companyId}`} className="block truncate font-medium hover:underline">
                     {i.customerName}
                   </Link>
                 </TableCell>

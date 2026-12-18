@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { aed, daysSince, isOpen, isStage, normName, OPEN_STAGES, STAGES, temperature } from "@/lib/sales";
+import { moneyWhole, printersOf } from "@/lib/money";
+import { daysSince, isOpen, isStage, normName, OPEN_STAGES, STAGES, temperature } from "@/lib/sales";
 
 describe("temperature (genuine-lead label)", () => {
   it("is cold with nothing ticked", () => {
@@ -59,8 +60,9 @@ describe("normName", () => {
 
 describe("formatting helpers", () => {
   it("formats AED and handles missing values", () => {
-    expect(aed(12500)).toBe("AED 12,500");
-    expect(aed(null)).toBe("No value yet");
+    expect(moneyWhole(12500, { code: "AED" })).toBe("AED 12,500");
+    expect(printersOf({ code: "OMR", decimals: 3 }).whole(null)).toBe("No value yet");
+    expect(printersOf({ code: "OMR", decimals: 3 }).money(1250.5)).toBe("OMR 1,250.500");
   });
 
   it("counts whole days since a date", () => {

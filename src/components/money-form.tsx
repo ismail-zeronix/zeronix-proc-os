@@ -4,8 +4,8 @@ import { Plus, Save } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { createReceipt, customerOpenItems } from "@/app/(app)/accounts/actions";
-import { createVoucher, supplierOpenItems } from "@/app/(app)/accounts/purchase-actions";
+import { createReceipt, customerOpenItems } from "@/app/(app)/invoices/actions";
+import { createVoucher, supplierOpenItems } from "@/app/(app)/bills/actions";
 import { AccountPicker, pickedAccount, type BankOption } from "@/components/account-picker";
 import { BackButton } from "@/components/back-button";
 import { CustomerPicker, NewSupplierDialog, type PickedCustomer } from "@/components/party-pickers";
@@ -17,9 +17,10 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dubaiToday } from "@/lib/dates";
 import { PAYMENT_METHODS } from "@/lib/invoicing";
-import { fromMinor, sumMinor, toMinor } from "@/lib/money";
-import { longDay, money } from "@/lib/quotation";
+import { fromMilli, sumMinor, toMilli } from "@/lib/money";
+import { longDay } from "@/lib/quotation";
 import { errorText } from "@/lib/user-error";
+import { useMoney } from "@/components/app/company-context";
 
 export interface OpenItem {
   id: number;
@@ -42,6 +43,7 @@ const num = (s: string) => {
  * ticking fills the document from what is left. Anything not used stays as an advance, to apply later.
  */
 export function MoneyForm({ party, initial, suppliers, preselect, accounts }: { party: "customer" | "supplier"; initial: PickedCustomer | null; suppliers?: { id: number; name: string; termsDays: number }[]; /** A document to tick straight away. */ preselect?: number; accounts: BankOption[] }) {
+  const { money } = useMoney();
   const router = useRouter();
   const customer = party === "customer";
   const [pending, start] = useTransition();
@@ -100,11 +102,11 @@ export function MoneyForm({ party, initial, suppliers, preselect, accounts }: { 
 
   const total = num(amount);
   const parts = Object.entries(ticked).map(([id, v]) => ({ id: Number(id), amount: num(v) }));
-  const used = fromMinor(sumMinor(parts.map((p) => toMinor(p.amount))));
-  const rest = fromMinor(toMinor(total) - toMinor(used));
+  const used = fromMilli(sumMinor(parts.map((p) => toMilli(p.amount))));
+  const rest = fromMilli(toMilli(total) - toMilli(used));
   const tooMuch = parts.some((p) => {
     const it = items.find((i) => i.id === p.id);
-    return !it || p.amount <= 0 || toMinor(p.amount) > toMinor(it.balance);
+    return !it || p.amount <= 0 || toMilli(p.amount) > toMilli(it.balance);
   });
   const can = !!who && total > 0 && !tooMuch && rest >= 0 && !!paidOn && (method === "cash" || !!reference.trim());
 
@@ -118,7 +120,7 @@ export function MoneyForm({ party, initial, suppliers, preselect, accounts }: { 
     }
     // when the amount is used up the box stays at 0, marked, so nothing is silently over-allocated
     setTicked({ ...ticked, [it.id]: String(total > 0 ? Math.min(it.balance, Math.max(0, rest)) : it.balance) });
-    if (!(total > 0)) setAmount(String(fromMinor(toMinor(used) + toMinor(it.balance))));
+    if (!(total > 0)) setAmount(String(fromMilli(toMilli(used) + toMilli(it.balance))));
   };
 
   const save = () =>
@@ -129,7 +131,7 @@ export function MoneyForm({ party, initial, suppliers, preselect, accounts }: { 
           ? await createReceipt({ ...base, companyId: who!.id, allocations: parts.map((p) => ({ invoiceId: p.id, amount: p.amount })) })
           : await createVoucher({ ...base, supplierId: who!.id, allocations: parts.map((p) => ({ billId: p.id, amount: p.amount })) });
         toast.success(`${customer ? "Receipt" : "Voucher"} ${r.number} saved${r.advance > 0 ? `, ${money(r.advance)} kept as an advance` : ""}`);
-        router.replace(customer ? "/accounts/payments" : "/accounts/payments-made");
+        router.replace(customer ? "/payments-in" : "/payments-out");
         router.refresh();
       } catch (e) {
         toast.error(errorText(e));
@@ -139,7 +141,7 @@ export function MoneyForm({ party, initial, suppliers, preselect, accounts }: { 
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <BackButton fallback={customer ? "/accounts/payments" : "/accounts/payments-made"} />
+        <BackButton fallback={customer ? "/payments-in" : "/payments-out"} />
         <div className="grid min-w-0 flex-1 leading-tight">
           <h1 className="truncate text-base font-semibold">{customer ? "New receipt" : "New voucher"}</h1>
           <span className="truncate text-xs text-muted-foreground">{customer ? "Money received from a customer" : "Money paid to a supplier"}. Tick what it pays; the rest stays as an advance.</span>
@@ -182,7 +184,7 @@ export function MoneyForm({ party, initial, suppliers, preselect, accounts }: { 
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="grid gap-1.5">
-              <Label htmlFor="mf-amt">Amount (AED)</Label>
+              <Label htmlFor="mf-amt">Amount</Label>
               <Input id="mf-amt" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
             </div>
             <div className="grid gap-1.5">
@@ -223,7 +225,7 @@ export function MoneyForm({ party, initial, suppliers, preselect, accounts }: { 
               <span className="tabular-nums">{money(Math.abs(rest))}</span>
             </div>
           </div>
-          {rest > 0 && customer && <p className="text-xs text-warning-fg">No VAT is posted on an advance here. In the UAE an advance can create a tax point: ask your accountant how to treat it.</p>}
+          {rest > 0 && customer && <p className="text-xs text-warning-fg">No VAT is posted on an advance here. An advance can create a tax point: ask your accountant how to treat it.</p>}
         </aside>
 
         <section className="grid content-start overflow-x-auto rounded-xl border bg-card" aria-label={customer ? "Open invoices" : "Unpaid bills"}>
@@ -247,7 +249,7 @@ export function MoneyForm({ party, initial, suppliers, preselect, accounts }: { 
               <TableBody>
                 {items.map((it) => {
                   const on = ticked[it.id] !== undefined;
-                  const over = on && (toMinor(num(ticked[it.id])) > toMinor(it.balance) || num(ticked[it.id]) <= 0);
+                  const over = on && (toMilli(num(ticked[it.id])) > toMilli(it.balance) || num(ticked[it.id]) <= 0);
                   return (
                     <TableRow key={it.id}>
                       <TableCell className="py-1.5">

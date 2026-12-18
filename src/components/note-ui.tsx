@@ -4,7 +4,7 @@ import { FileMinus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { createCreditNote, createDebitNote } from "@/app/(app)/accounts/note-actions";
+import { createCreditNote, createDebitNote } from "@/app/(app)/invoices/note-actions";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -12,9 +12,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { dubaiToday } from "@/lib/dates";
 import { daysBetween } from "@/lib/invoicing";
-import { lineTotal, money, round2 } from "@/lib/quotation";
+import { lineTotal } from "@/lib/quotation";
 import { noteVat, taxCodeLabel } from "@/lib/tax/doc-tax";
 import { errorText } from "@/lib/user-error";
+import { exact } from "@/lib/money";
+import { useMoney, useBook } from "@/components/app/company-context";
 
 export interface NoteLine {
   id: number;
@@ -81,6 +83,8 @@ export function NoteDialog(p: {
   /** Arrived from New credit note or New debit note: opens by itself. */
   defaultOpen?: boolean;
 }) {
+  const { money } = useMoney();
+  const book = useBook();
   const customer = p.party === "customer";
   const noun = customer ? "credit note" : "debit note";
   const router = useRouter();
@@ -99,22 +103,22 @@ export function NoteDialog(p: {
   const entry = (l: NoteLine) => entries[l.id] ?? { qty: "", price: String(l.unitPrice) };
   const set = (id: number, patch: Partial<{ qty: string; price: string }>, l: NoteLine) => setEntries({ ...entries, [id]: { ...entry(l), ...patch } });
   const picked = open_lines.map((l) => ({ l, qty: num(entry(l).qty), price: num(entry(l).price) })).filter((x) => x.qty > 0 && x.price > 0);
-  const parts = picked.map((x) => ({ net: lineTotal({ qty: x.qty, unitPrice: x.price }), code: x.l.taxCode }));
-  const over = picked.find((x) => lineTotal({ qty: x.qty, unitPrice: x.price }) > x.l.left);
-  const net = round2(parts.reduce((s, x) => s + x.net, 0));
-  const standardNet = round2(open_lines.filter((l) => l.taxCode === "SR").reduce((s, l) => s + l.left, 0));
-  const vat = noteVat(parts, { standardNet, vat: p.vatLeft });
-  const total = round2(net + vat);
-  const toAdvance = round2(Math.max(0, p.paid - (p.valueLeft - total)));
+  const parts = picked.map((x) => ({ net: lineTotal({ qty: x.qty, unitPrice: x.price }, book.decimals), code: x.l.taxCode }));
+  const over = picked.find((x) => lineTotal({ qty: x.qty, unitPrice: x.price }, book.decimals) > x.l.left);
+  const net = exact(parts.reduce((s, x) => s + x.net, 0));
+  const standardNet = exact(open_lines.filter((l) => l.taxCode === "SR").reduce((s, l) => s + l.left, 0));
+  const vat = noteVat(parts, { standardNet, vat: p.vatLeft }, book);
+  const total = exact(net + vat);
+  const toAdvance = exact(Math.max(0, p.paid - (p.valueLeft - total)));
   // goods costed by their bill (not item stock): their cost coming back is typed, or suggested from what they cost
   const byBill = (l: NoteLine) => l.isProduct && !l.stock;
   const productNetLeft = open_lines.filter(byBill).reduce((s, l) => s + l.left, 0);
-  const productNet = round2(picked.filter((x) => byBill(x.l)).reduce((s, x) => s + lineTotal({ qty: x.qty, unitPrice: x.price }), 0));
+  const productNet = exact(picked.filter((x) => byBill(x.l)).reduce((s, x) => s + lineTotal({ qty: x.qty, unitPrice: x.price }, book.decimals), 0));
   const costBack = customer && (p.soldCost ?? 0) > 0 && productNet > 0;
   // stock items picked: their units come back into stock (credit note) or go back to the supplier (debit note) at their own cost
   const stockPicked = picked.filter((x) => x.l.stock);
   const canBack = costBack || stockPicked.length > 0;
-  const suggested = productNetLeft > 0 ? round2(((p.soldCost ?? 0) * productNet) / productNetLeft) : 0;
+  const suggested = productNetLeft > 0 ? exact(((p.soldCost ?? 0) * productNet) / productNetLeft) : 0;
   const cost = costTyped.trim() ? num(costTyped) : suggested;
   const lateBy = customer && eventDate && date ? daysBetween(eventDate, date) : 0;
   const serialsMissing = goodsBack && stockPicked.some((x) => x.l.stock?.trackSerials && (serialsBack[x.l.id] ?? []).length !== x.qty);
@@ -184,10 +188,10 @@ export function NoteDialog(p: {
                   {l.description}
                 </span>
                 <span className="text-xs text-muted-foreground">
-                  {l.qty} × {money(l.unitPrice)} · {taxCodeLabel(l.taxCode)}
+                  {l.qty} × {money(l.unitPrice)} · {taxCodeLabel(l.taxCode, book)}
                 </span>
               </span>
-              <button type="button" className="text-right text-sm tabular-nums underline-offset-2 hover:underline" title="Give back all of this line" onClick={() => set(l.id, l.left === lineTotal({ qty: l.qty, unitPrice: l.unitPrice }) ? { qty: String(l.qty), price: String(l.unitPrice) } : { qty: "1", price: String(l.left) }, l)}>
+              <button type="button" className="text-right text-sm tabular-nums underline-offset-2 hover:underline" title="Give back all of this line" onClick={() => set(l.id, l.left === lineTotal({ qty: l.qty, unitPrice: l.unitPrice }, book.decimals) ? { qty: String(l.qty), price: String(l.unitPrice) } : { qty: "1", price: String(l.left) }, l)}>
                 {money(l.left)}
               </button>
               <Input aria-label={`Quantity of ${l.description}`} inputMode="decimal" className="text-right" placeholder="0" value={entry(l).qty} onChange={(e) => set(l.id, { qty: e.target.value }, l)} />

@@ -53,7 +53,7 @@ export function StatusMenu({ me }: { me: Me }) {
     if (on && typeof Notification === "undefined") return void toast.error("This browser cannot show notifications.");
     if (on && Notification.permission !== "granted") {
       const p = await Notification.requestPermission().catch(() => "denied" as NotificationPermission);
-      if (p !== "granted") return void toast.error("The browser is blocking notifications for the portal. Allow them in the site settings (the icon left of the address).");
+      if (p !== "granted") return void toast.error("The browser is blocking notifications for this site. Allow them in the site settings (the icon left of the address).");
     }
     void save({ desktop: on });
   };

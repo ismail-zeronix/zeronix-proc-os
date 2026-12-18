@@ -51,7 +51,7 @@ describe("the Accounts sidebar badges (one query)", () => {
         if (!amount) continue;
         const [pay] = await db
           .insert(schema.payments)
-          .values({ year: 2098, seq: 70000 + made.payments.length, number: `${tag}-R${made.payments.length}`, companyId: made.company, paidOn: past, amount, method: "cash", voidedAt: voided ? new Date() : null })
+          .values({ number: `${tag}-R${made.payments.length}`, companyId: made.company, paidOn: past, amount, method: "cash", voidedAt: voided ? new Date() : null })
           .returning({ id: schema.payments.id });
         made.payments.push(pay.id);
         await db.insert(schema.paymentAllocations).values({ paymentId: pay.id, invoiceId: i.id, amount, appliedOn: past, voidedAt: voided ? new Date() : null });
@@ -61,13 +61,13 @@ describe("the Accounts sidebar badges (one query)", () => {
       n++;
       const [b] = await db
         .insert(schema.bills)
-        .values({ year: 2098, seq: 70000 + n, number: `${tag}-B${n}`, kind: p.kind ?? "bill", supplierId: made.supplier, supplierRef: `${tag}-${n}`, billDate: past, dueDate: p.due, category: "cogs", vatPct: 5, subtotal: 1000, vatAmount: 50, total: 1050, status: p.status ?? "open" })
+        .values({ number: `${tag}-B${n}`, kind: p.kind ?? "bill", supplierId: made.supplier, supplierRef: `${tag}-${n}`, billDate: past, dueDate: p.due, category: "cogs", vatPct: 5, subtotal: 1000, vatAmount: 50, total: 1050, status: p.status ?? "open" })
         .returning({ id: schema.bills.id });
       made.bills.push(b.id);
       if (p.paid) {
         const [pay] = await db
           .insert(schema.supplierPayments)
-          .values({ year: 2098, seq: 70000 + n, number: `${tag}-P${n}`, billId: b.id, supplierId: made.supplier, paidOn: past, amount: p.paid, method: "cash" })
+          .values({ number: `${tag}-P${n}`, billId: b.id, supplierId: made.supplier, paidOn: past, amount: p.paid, method: "cash" })
           .returning({ id: schema.supplierPayments.id });
         made.supplierPayments.push(pay.id);
         await db.insert(schema.supplierPaymentAllocations).values({ paymentId: pay.id, billId: b.id, amount: p.paid, appliedOn: past });

@@ -3,6 +3,7 @@ import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { dubaiToday } from "@/lib/dates";
 import { inventory1310 } from "./start";
+import { exact } from "@/lib/money";
 
 const I = schema.items;
 
@@ -28,7 +29,7 @@ export async function inventoryOverview(orgId: number) {
       .from(schema.accountingSettings)
       .where(eq(schema.accountingSettings.organizationId, orgId)),
   ]);
-  return { ...n, stockStart: s?.stockStart ?? null, negativeStock: s?.negativeStock ?? ("allow" as const) };
+  return { ...n, stockStart: s?.stockStart ?? null, negativeStock: s?.negativeStock ?? ("block" as const) };
 }
 
 /* ---------- stock on hand ---------- */
@@ -99,7 +100,7 @@ export async function docRefs(orgId: number, refs: readonly { sourceType: string
         .from(schema.bills)
         .leftJoin(schema.suppliers, eq(schema.suppliers.id, schema.bills.supplierId))
         .where(inArray(schema.bills.id, bills))
-        .then((rows) => rows.forEach((r) => out.set(refKey(r.kind === "expense" ? "expense" : "bill", r.id), { number: r.number, href: `/accounts/bills/${r.id}`, party: r.party }))),
+        .then((rows) => rows.forEach((r) => out.set(refKey(r.kind === "expense" ? "expense" : "bill", r.id), { number: r.number, href: `/bills/${r.id}`, party: r.party }))),
     );
   if (invoices.length)
     jobs.push(
@@ -107,7 +108,7 @@ export async function docRefs(orgId: number, refs: readonly { sourceType: string
         .select({ id: schema.invoices.id, number: schema.invoices.number, party: schema.invoices.customerName })
         .from(schema.invoices)
         .where(inArray(schema.invoices.id, invoices))
-        .then((rows) => rows.forEach((r) => out.set(refKey("invoice", r.id), { number: r.number, href: `/accounts/invoices/${r.id}`, party: r.party }))),
+        .then((rows) => rows.forEach((r) => out.set(refKey("invoice", r.id), { number: r.number, href: `/invoices/${r.id}`, party: r.party }))),
     );
   if (cns.length)
     jobs.push(
@@ -116,7 +117,7 @@ export async function docRefs(orgId: number, refs: readonly { sourceType: string
         .from(schema.creditNotes)
         .leftJoin(schema.invoices, eq(schema.invoices.id, schema.creditNotes.invoiceId))
         .where(inArray(schema.creditNotes.id, cns))
-        .then((rows) => rows.forEach((r) => out.set(refKey("credit_note", r.id), { number: r.number, href: `/accounts/invoices/${r.invoiceId}`, party: r.party }))),
+        .then((rows) => rows.forEach((r) => out.set(refKey("credit_note", r.id), { number: r.number, href: `/invoices/${r.invoiceId}`, party: r.party }))),
     );
   if (dns.length)
     jobs.push(
@@ -124,7 +125,7 @@ export async function docRefs(orgId: number, refs: readonly { sourceType: string
         .select({ id: schema.debitNotes.id, number: schema.debitNotes.number, billId: schema.debitNotes.billId })
         .from(schema.debitNotes)
         .where(inArray(schema.debitNotes.id, dns))
-        .then((rows) => rows.forEach((r) => out.set(refKey("debit_note", r.id), { number: r.number, href: `/accounts/bills/${r.billId}`, party: null }))),
+        .then((rows) => rows.forEach((r) => out.set(refKey("debit_note", r.id), { number: r.number, href: `/bills/${r.billId}`, party: null }))),
     );
   if (adjs.length)
     jobs.push(
@@ -132,7 +133,7 @@ export async function docRefs(orgId: number, refs: readonly { sourceType: string
         .select({ id: schema.stockAdjustments.id, number: schema.stockAdjustments.number, reason: schema.stockAdjustments.reason })
         .from(schema.stockAdjustments)
         .where(and(eq(schema.stockAdjustments.organizationId, orgId), inArray(schema.stockAdjustments.id, adjs)))
-        .then((rows) => rows.forEach((r) => out.set(refKey("stock_adjustment", r.id), { number: r.number, href: `/inventory/adjustments/${r.id}`, party: r.reason || null }))),
+        .then((rows) => rows.forEach((r) => out.set(refKey("stock_adjustment", r.id), { number: r.number, href: `/adjustments/${r.id}`, party: r.reason || null }))),
     );
   await Promise.all(jobs);
   return out;
@@ -227,7 +228,7 @@ export async function getAdjustment(orgId: number, id: number) {
     by: a.by,
     lines: lines.map((l) => {
       const moved = moves.filter((m) => m.sourceLineId === l.line.id && m.kind !== "void");
-      return { ...l.line, sku: l.sku, name: l.name, unit: l.unit, value: Math.round(moved.reduce((s, m) => s + m.value, 0) * 100) / 100 };
+      return { ...l.line, sku: l.sku, name: l.name, unit: l.unit, value: exact(moved.reduce((s, m) => s + m.value, 0)) };
     }),
   };
 }

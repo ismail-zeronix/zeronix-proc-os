@@ -6,6 +6,7 @@ import { displayCompany } from "@/lib/proposal";
 import { parseDocStyles, styleFor, withAccent } from "@/lib/doc-style";
 import { printedBank } from "@/lib/printed-bank";
 import { getSetting } from "@/lib/settings";
+import { companyBook } from "@/lib/org";
 import { getQuote, quoteDefaults } from "@/lib/quotes-data";
 
 type Loaded = NonNullable<Awaited<ReturnType<typeof getQuote>>>;
@@ -54,7 +55,7 @@ export async function bankDetails(): Promise<BankDetails | null> {
  * other customer document (proforma, delivery note, invoices, notes, receipts, statements, reports).
  */
 export async function quoteBrand(kind: "quote" | "invoice" = "invoice"): Promise<QuoteBrand> {
-  const [b, d, doc, saved] = await Promise.all([getBrand(), quoteDefaults(), getDocBrand(), getSetting("doc_style")]);
+  const [b, d, doc, saved, book] = await Promise.all([getBrand(), quoteDefaults(), getDocBrand(), getSetting("doc_style"), companyBook()]);
   const style = withAccent(styleFor(parseDocStyles(saved), kind), b.color);
   return {
     company: b.company,
@@ -65,6 +66,7 @@ export async function quoteBrand(kind: "quote" | "invoice" = "invoice"): Promise
     // everything that reads the brand colour (receipts, statements, reports) follows the template's accent
     color: style.accent,
     trn: d.trn,
+    book,
     logoSrc: b.hasLogo ? `/api/brand/logo?v=${b.version}` : null,
     style,
     logoDarkSrc: doc.logoDarkSrc,

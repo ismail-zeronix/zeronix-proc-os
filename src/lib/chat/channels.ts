@@ -7,6 +7,7 @@ import { publish } from "./bus";
 import { dmKey, previewOf } from "./text";
 import type { ChannelKind, ChannelSummary, ChatUser, OpenGroup } from "./types";
 import { UserError } from "@/lib/user-error";
+import { SCOPED_ROLES } from "@/modules/role-keys";
 
 const GONE = "That conversation does not exist or you are not in it.";
 
@@ -75,7 +76,7 @@ export async function openChannel(channelId: number, access: Access): Promise<Ch
     archived: !!row.archivedAt,
     recordType: row.recordType,
     recordId: row.recordId,
-    canManage: row.kind === "group" && (role === "owner" || access.user.role === "admin"),
+    canManage: row.kind === "group" && (role === "owner" || access.admin),
   };
 }
 
@@ -221,11 +222,11 @@ export async function syncDealThread(dealId: number): Promise<void> {
   const before = await memberIds(ch.id);
   const team = (await db.select({ userId: schema.dealAssignees.userId }).from(schema.dealAssignees).where(eq(schema.dealAssignees.dealId, dealId))).map((t) => t.userId);
   if (team.length) await db.insert(schema.chatMembers).values(team.map((userId) => ({ channelId: ch.id, userId }))).onConflictDoNothing();
-  // people who still see every deal (admins, "All data") may stay
+  // people who still see every deal (every role but Sales, and sales people set to "All") may stay
   const seeAll = db
     .select({ id: schema.users.id })
     .from(schema.users)
-    .where(or(eq(schema.users.role, "admin"), eq(schema.users.dataScope, "all")));
+    .where(or(notInArray(schema.users.role, [...SCOPED_ROLES]), eq(schema.users.dataScope, "all")));
   await db
     .delete(schema.chatMembers)
     .where(

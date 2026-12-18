@@ -1,6 +1,6 @@
 {
-  "id": "0daf3b13-562a-4529-b757-0e7bf5b5bfc5",
-  "prevId": "d51c12a1-8da5-41ac-b0b6-0b02d88fcbdb",
+  "id": "af5481d4-ce73-4025-94c3-430ff458a028",
+  "prevId": "9e928cff-7958-401d-8f87-c0a4054ebe4b",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -80,7 +80,7 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "default": "'allow'"
+          "default": "'block'"
         },
         "updated_at": {
           "name": "updated_at",
@@ -376,18 +376,6 @@
           "notNull": true,
           "default": "nullif(current_setting('app.org_id', true), '')::int"
         },
-        "year": {
-          "name": "year",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "seq": {
-          "name": "seq",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
         "number": {
           "name": "number",
           "type": "text",
@@ -477,33 +465,6 @@
         }
       },
       "indexes": {
-        "advance_refunds_year_seq_idx": {
-          "name": "advance_refunds_year_seq_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "year",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "seq",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
         "advance_refunds_payment_idx": {
           "name": "advance_refunds_payment_idx",
           "columns": [
@@ -1411,18 +1372,6 @@
           "notNull": true,
           "default": "nullif(current_setting('app.org_id', true), '')::int"
         },
-        "year": {
-          "name": "year",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "seq": {
-          "name": "seq",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
         "number": {
           "name": "number",
           "type": "text",
@@ -1581,33 +1530,6 @@
         }
       },
       "indexes": {
-        "bills_year_seq_idx": {
-          "name": "bills_year_seq_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "year",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "seq",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
         "bills_supplier_ref_idx": {
           "name": "bills_supplier_ref_idx",
           "columns": [
@@ -1927,13 +1849,6 @@
         },
         "doc_email": {
           "name": "doc_email",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "doc_phones": {
-          "name": "doc_phones",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
@@ -3457,18 +3372,6 @@
           "notNull": true,
           "default": "nullif(current_setting('app.org_id', true), '')::int"
         },
-        "year": {
-          "name": "year",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "seq": {
-          "name": "seq",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
         "number": {
           "name": "number",
           "type": "text",
@@ -3545,33 +3448,6 @@
         }
       },
       "indexes": {
-        "credit_notes_year_seq_idx": {
-          "name": "credit_notes_year_seq_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "year",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "seq",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
         "credit_notes_invoice_idx": {
           "name": "credit_notes_invoice_idx",
           "columns": [
@@ -3651,97 +3527,6 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {
-        "org_isolation": {
-          "name": "org_isolation",
-          "as": "PERMISSIVE",
-          "for": "ALL",
-          "to": [
-            "public"
-          ],
-          "using": "organization_id = nullif(current_setting('app.org_id', true), '')::int",
-          "withCheck": "organization_id = nullif(current_setting('app.org_id', true), '')::int"
-        }
-      },
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.dashboard_layouts": {
-      "name": "dashboard_layouts",
-      "schema": "",
-      "columns": {
-        "organization_id": {
-          "name": "organization_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.org_id', true), '')::int"
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "dashboard": {
-          "name": "dashboard",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "layout": {
-          "name": "layout",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "dashboard_layouts_organization_id_organizations_id_fk": {
-          "name": "dashboard_layouts_organization_id_organizations_id_fk",
-          "tableFrom": "dashboard_layouts",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "tableTo": "organizations",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
-        },
-        "dashboard_layouts_user_id_users_id_fk": {
-          "name": "dashboard_layouts_user_id_users_id_fk",
-          "tableFrom": "dashboard_layouts",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "tableTo": "users",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
-        }
-      },
-      "compositePrimaryKeys": {
-        "dashboard_layouts_user_id_dashboard_pk": {
-          "name": "dashboard_layouts_user_id_dashboard_pk",
-          "columns": [
-            "user_id",
-            "dashboard"
-          ]
-        }
-      },
       "uniqueConstraints": {},
       "policies": {
         "org_isolation": {
@@ -4505,18 +4290,6 @@
           "notNull": true,
           "default": "nullif(current_setting('app.org_id', true), '')::int"
         },
-        "year": {
-          "name": "year",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "seq": {
-          "name": "seq",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
         "number": {
           "name": "number",
           "type": "text",
@@ -4588,33 +4361,6 @@
         }
       },
       "indexes": {
-        "debit_notes_year_seq_idx": {
-          "name": "debit_notes_year_seq_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "year",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "seq",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
         "debit_notes_bill_idx": {
           "name": "debit_notes_bill_idx",
           "columns": [
@@ -4710,16 +4456,10 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.doc_series": {
-      "name": "doc_series",
+    "public.doc_counters": {
+      "name": "doc_counters",
       "schema": "",
       "columns": {
-        "id": {
-          "name": "id",
-          "type": "serial",
-          "primaryKey": true,
-          "notNull": true
-        },
         "organization_id": {
           "name": "organization_id",
           "type": "integer",
@@ -4733,18 +4473,12 @@
           "primaryKey": false,
           "notNull": true
         },
-        "fiscal_year": {
-          "name": "fiscal_year",
+        "period": {
+          "name": "period",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
           "default": 0
-        },
-        "prefix": {
-          "name": "prefix",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
         },
         "next_number": {
           "name": "next_number",
@@ -4752,13 +4486,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": 1
-        },
-        "digits": {
-          "name": "digits",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 4
         },
         "updated_at": {
           "name": "updated_at",
@@ -4768,39 +4495,11 @@
           "default": "now()"
         }
       },
-      "indexes": {
-        "doc_series_key_uq": {
-          "name": "doc_series_key_uq",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "key",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "fiscal_year",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        }
-      },
+      "indexes": {},
       "foreignKeys": {
-        "doc_series_organization_id_organizations_id_fk": {
-          "name": "doc_series_organization_id_organizations_id_fk",
-          "tableFrom": "doc_series",
+        "doc_counters_organization_id_organizations_id_fk": {
+          "name": "doc_counters_organization_id_organizations_id_fk",
+          "tableFrom": "doc_counters",
           "columnsFrom": [
             "organization_id"
           ],
@@ -4812,7 +4511,16 @@
           "onDelete": "no action"
         }
       },
-      "compositePrimaryKeys": {},
+      "compositePrimaryKeys": {
+        "doc_counters_organization_id_key_period_pk": {
+          "name": "doc_counters_organization_id_key_period_pk",
+          "columns": [
+            "organization_id",
+            "key",
+            "period"
+          ]
+        }
+      },
       "uniqueConstraints": {},
       "policies": {
         "org_isolation": {
@@ -4827,6 +4535,120 @@
         }
       },
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.doc_series": {
+      "name": "doc_series",
+      "schema": "",
+      "columns": {
+        "organization_id": {
+          "name": "organization_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.org_id', true), '')::int"
+        },
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "prefix": {
+          "name": "prefix",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "year": {
+          "name": "year",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "digits": {
+          "name": "digits",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "yearly": {
+          "name": "yearly",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "doc_series_organization_id_organizations_id_fk": {
+          "name": "doc_series_organization_id_organizations_id_fk",
+          "tableFrom": "doc_series",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "tableTo": "organizations",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "doc_series_updated_by_users_id_fk": {
+          "name": "doc_series_updated_by_users_id_fk",
+          "tableFrom": "doc_series",
+          "columnsFrom": [
+            "updated_by"
+          ],
+          "tableTo": "users",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "set null"
+        }
+      },
+      "compositePrimaryKeys": {
+        "doc_series_organization_id_key_pk": {
+          "name": "doc_series_organization_id_key_pk",
+          "columns": [
+            "organization_id",
+            "key"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {
+        "org_isolation": {
+          "name": "org_isolation",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": [
+            "public"
+          ],
+          "using": "organization_id = nullif(current_setting('app.org_id', true), '')::int",
+          "withCheck": "organization_id = nullif(current_setting('app.org_id', true), '')::int"
+        }
+      },
+      "checkConstraints": {
+        "doc_series_yearly_has_year": {
+          "name": "doc_series_yearly_has_year",
+          "value": "NOT \"doc_series\".\"yearly\" OR \"doc_series\".\"year\" <> 'none'"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.error_log": {
@@ -5392,6 +5214,19 @@
           "notNull": true,
           "default": "'sales'"
         },
+        "role_id": {
+          "name": "role_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "data_scope": {
+          "name": "data_scope",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'own'"
+        },
         "expires_at": {
           "name": "expires_at",
           "type": "timestamp with time zone",
@@ -5454,6 +5289,19 @@
           ],
           "onUpdate": "no action",
           "onDelete": "no action"
+        },
+        "invites_role_id_roles_id_fk": {
+          "name": "invites_role_id_roles_id_fk",
+          "tableFrom": "invites",
+          "columnsFrom": [
+            "role_id"
+          ],
+          "tableTo": "roles",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "invites_created_by_users_id_fk": {
           "name": "invites_created_by_users_id_fk",
@@ -7653,6 +7501,110 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.org_access": {
+      "name": "org_access",
+      "schema": "",
+      "columns": {
+        "organization_id": {
+          "name": "organization_id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "package": {
+          "name": "package",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "features": {
+          "name": "features",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
+        },
+        "exceptions": {
+          "name": "exceptions",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "locks": {
+          "name": "locks",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "show_more": {
+          "name": "show_more",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "user_limit": {
+          "name": "user_limit",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "storage_mb": {
+          "name": "storage_mb",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "emails_per_day": {
+          "name": "emails_per_day",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "org_access_organization_id_organizations_id_fk": {
+          "name": "org_access_organization_id_organizations_id_fk",
+          "tableFrom": "org_access",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "tableTo": "organizations",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "org_isolation": {
+          "name": "org_isolation",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": [
+            "public"
+          ],
+          "using": "organization_id = nullif(current_setting('app.org_id', true), '')::int",
+          "withCheck": "organization_id = nullif(current_setting('app.org_id', true), '')::int"
+        }
+      },
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.organizations": {
       "name": "organizations",
       "schema": "",
@@ -7725,18 +7677,6 @@
           "notNull": true,
           "default": "'active'"
         },
-        "enabled_apps": {
-          "name": "enabled_apps",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "user_limit": {
-          "name": "user_limit",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
         "plan": {
           "name": "plan",
           "type": "text",
@@ -7786,12 +7726,6 @@
         "delete_after": {
           "name": "delete_after",
           "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "business_type": {
-          "name": "business_type",
-          "type": "text",
           "primaryKey": false,
           "notNull": false
         },
@@ -8154,18 +8088,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "year": {
-          "name": "year",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "seq": {
-          "name": "seq",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
         "number": {
           "name": "number",
           "type": "text",
@@ -8250,33 +8172,6 @@
         }
       },
       "indexes": {
-        "payments_year_seq_idx": {
-          "name": "payments_year_seq_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "year",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "seq",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
         "payments_invoice_idx": {
           "name": "payments_invoice_idx",
           "columns": [
@@ -8624,6 +8519,157 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.platform_packages": {
+      "name": "platform_packages",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "hint": {
+          "name": "hint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "price": {
+          "name": "price",
+          "type": "numeric(12, 2)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "features": {
+          "name": "features",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
+        },
+        "user_limit": {
+          "name": "user_limit",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "storage_mb": {
+          "name": "storage_mb",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "emails_per_day": {
+          "name": "emails_per_day",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sort": {
+          "name": "sort",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "is_active": {
+          "name": "is_active",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "platform_packages_key_unique": {
+          "name": "platform_packages_key_unique",
+          "columns": [
+            "key"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.platform_settings": {
+      "name": "platform_settings",
+      "schema": "",
+      "columns": {
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "value": {
+          "name": "value",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "platform_settings_updated_by_platform_admins_id_fk": {
+          "name": "platform_settings_updated_by_platform_admins_id_fk",
+          "tableFrom": "platform_settings",
+          "columnsFrom": [
+            "updated_by"
+          ],
+          "tableTo": "platform_admins",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "set null"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.project_task_templates": {
       "name": "project_task_templates",
       "schema": "",
@@ -8859,18 +8905,6 @@
           "primaryKey": true,
           "notNull": true
         },
-        "year": {
-          "name": "year",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "seq": {
-          "name": "seq",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
         "number": {
           "name": "number",
           "type": "text",
@@ -8970,33 +9004,6 @@
         }
       },
       "indexes": {
-        "projects_year_seq_idx": {
-          "name": "projects_year_seq_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "year",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "seq",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
         "projects_status_idx": {
           "name": "projects_status_idx",
           "columns": [
@@ -9695,18 +9702,6 @@
           "notNull": true,
           "default": "nullif(current_setting('app.org_id', true), '')::int"
         },
-        "year": {
-          "name": "year",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "seq": {
-          "name": "seq",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
         "number": {
           "name": "number",
           "type": "text",
@@ -9844,33 +9839,6 @@
         }
       },
       "indexes": {
-        "quotes_year_seq_idx": {
-          "name": "quotes_year_seq_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "year",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "seq",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
         "quotes_deal_idx": {
           "name": "quotes_deal_idx",
           "columns": [
@@ -10031,6 +9999,112 @@
           ],
           "onUpdate": "no action",
           "onDelete": "set null"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "org_isolation": {
+          "name": "org_isolation",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": [
+            "public"
+          ],
+          "using": "organization_id = nullif(current_setting('app.org_id', true), '')::int",
+          "withCheck": "organization_id = nullif(current_setting('app.org_id', true), '')::int"
+        }
+      },
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.roles": {
+      "name": "roles",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.org_id', true), '')::int"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "base": {
+          "name": "base",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "changes": {
+          "name": "changes",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "roles_name_uq": {
+          "name": "roles_name_uq",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "lower(\"name\")",
+              "isExpression": true,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "roles_organization_id_organizations_id_fk": {
+          "name": "roles_organization_id_organizations_id_fk",
+          "tableFrom": "roles",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "tableTo": "organizations",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -10225,18 +10299,6 @@
           "notNull": true,
           "default": "nullif(current_setting('app.org_id', true), '')::int"
         },
-        "year": {
-          "name": "year",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "seq": {
-          "name": "seq",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
         "number": {
           "name": "number",
           "type": "text",
@@ -10351,18 +10413,6 @@
           "notNull": true,
           "default": "''"
         },
-        "dn_year": {
-          "name": "dn_year",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "dn_seq": {
-          "name": "dn_seq",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
         "dn_number": {
           "name": "dn_number",
           "type": "text",
@@ -10410,60 +10460,6 @@
         }
       },
       "indexes": {
-        "sales_orders_year_seq_idx": {
-          "name": "sales_orders_year_seq_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "year",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "seq",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
-        "sales_orders_dn_year_seq_idx": {
-          "name": "sales_orders_dn_year_seq_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "dn_year",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "dn_seq",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
         "sales_orders_live_quote_idx": {
           "name": "sales_orders_live_quote_idx",
           "columns": [
@@ -10694,6 +10690,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},
@@ -10710,6 +10712,19 @@
           ],
           "onUpdate": "no action",
           "onDelete": "no action"
+        },
+        "settings_updated_by_users_id_fk": {
+          "name": "settings_updated_by_users_id_fk",
+          "tableFrom": "settings",
+          "columnsFrom": [
+            "updated_by"
+          ],
+          "tableTo": "users",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {
@@ -11879,18 +11894,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "year": {
-          "name": "year",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "seq": {
-          "name": "seq",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
         "number": {
           "name": "number",
           "type": "text",
@@ -11982,33 +11985,6 @@
         }
       },
       "indexes": {
-        "supplier_payments_year_seq_idx": {
-          "name": "supplier_payments_year_seq_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "year",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "seq",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
         "supplier_payments_bill_idx": {
           "name": "supplier_payments_bill_idx",
           "columns": [
@@ -13060,6 +13036,12 @@
           "notNull": true,
           "default": "'sales'"
         },
+        "role_id": {
+          "name": "role_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "is_active": {
           "name": "is_active",
           "type": "boolean",
@@ -13074,25 +13056,12 @@
           "notNull": true,
           "default": 1
         },
-        "apps": {
-          "name": "apps",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": false
-        },
         "data_scope": {
           "name": "data_scope",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
           "default": "'own'"
-        },
-        "is_accountant": {
-          "name": "is_accountant",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         },
         "job_title": {
           "name": "job_title",
@@ -13123,7 +13092,24 @@
           "default": "now()"
         }
       },
-      "indexes": {},
+      "indexes": {
+        "users_one_owner_uq": {
+          "name": "users_one_owner_uq",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "where": "role = 'owner'",
+          "concurrently": false
+        }
+      },
       "foreignKeys": {
         "users_organization_id_organizations_id_fk": {
           "name": "users_organization_id_organizations_id_fk",
@@ -13132,6 +13118,19 @@
             "organization_id"
           ],
           "tableTo": "organizations",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "users_role_id_roles_id_fk": {
+          "name": "users_role_id_roles_id_fk",
+          "tableFrom": "users",
+          "columnsFrom": [
+            "role_id"
+          ],
+          "tableTo": "roles",
           "columnsTo": [
             "id"
           ],

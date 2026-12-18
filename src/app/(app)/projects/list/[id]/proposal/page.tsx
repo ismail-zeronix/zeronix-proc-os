@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { BackButton } from "@/components/back-button";
 import { db, schema } from "@/db";
-import { requireApp } from "@/lib/auth/session";
+import { requirePage } from "@/lib/access/guard";
 import { viewerOf } from "@/lib/auth/visibility";
 import { dubaiToday } from "@/lib/dates";
 import { boqLines, getProject } from "@/lib/projects-data";
@@ -14,14 +14,15 @@ import { bankDetails, proposalBrand } from "@/lib/quote-view";
 import type { ProposalContext } from "./blocks";
 import { ProposalEditor } from "./editor";
 import { StartProposal } from "./start";
+import { can } from "@/lib/auth/session";
 
 export async function generateMetadata({ params }: PageProps<"/projects/list/[id]/proposal">) {
-  const p = await getProject(Number((await params).id), viewerOf(await requireApp("projects"))).catch(() => null);
+  const p = await getProject(Number((await params).id), viewerOf(await requirePage("projects.see"))).catch(() => null);
   return { title: `Proposal ${p?.number ?? ""}` };
 }
 
 export default async function ProposalPage({ params }: PageProps<"/projects/list/[id]/proposal">) {
-  const access = await requireApp("projects");
+  const access = await requirePage("projects.see");
   const id = Number((await params).id);
   if (!Number.isInteger(id) || id < 1) notFound();
   const p = await getProject(id, viewerOf(access));
@@ -73,7 +74,7 @@ export default async function ProposalPage({ params }: PageProps<"/projects/list
     boq: { lines, sections: p.boqSections, vatPct: defaults.vatPct },
     terms: terms.map((t) => ({ id: t.id, title: t.title, doc: t.doc, mine: t.createdBy === access.user.id })),
     meId: access.user.id,
-    isAdmin: access.user.role === "admin",
+    isAdmin: access.admin,
     customerAddress: cover?.type === "cover" ? cover.data.customerAddress : "",
   };
 
@@ -85,7 +86,7 @@ export default async function ProposalPage({ params }: PageProps<"/projects/list
       typeLabel={p.typeLabel}
       dealId={p.dealId}
       quote={inPlay ? { id: inPlay.id, number: inPlay.number, status: inPlay.status } : null}
-      canOpenQuote={access.apps.includes("sales")}
+      canOpenQuote={can(access, "quotes.see")}
     />
   );
 }

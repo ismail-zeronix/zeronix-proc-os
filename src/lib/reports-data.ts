@@ -3,12 +3,12 @@ import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { methodLabel } from "@/lib/invoicing";
 import { categoryLabel } from "@/lib/purchases";
-import { round2 } from "@/lib/quotation";
+import { exact } from "@/lib/money";
 import { buildPnl, monthLabel, monthsBetween, pct, REPORTS, type Report, type ReportKey } from "@/lib/reports";
 
 type Row = Record<string, unknown>;
 const rows = async <T extends Row>(q: ReturnType<typeof sql>) => (await db.execute<T>(q)).rows;
-const n = (v: unknown) => round2(Number(v ?? 0));
+const n = (v: unknown) => exact(Number(v ?? 0));
 
 /** Invoiced (before VAT) per month, sales only (not opening balances); cancelled ones too, their credit notes take them back out. */
 async function salesByMonth(from: string, to: string) {
@@ -58,11 +58,11 @@ async function pnlReport(from: string, to: string, period: string): Promise<Repo
     tables: [
       {
         title: "Profit and loss",
-        columns: [{ label: "" }, { label: "AED", kind: "money" }, { label: "% of sales", kind: "pct" }],
+        columns: [{ label: "" }, { label: "Amount", kind: "money" }, { label: "% of sales", kind: "pct" }],
         rows: lines,
         strong: [2, 4, 6 + p.categories.length],
         total: ["Net profit", t.profit, pct(t.profit, t.net)],
-        note: "Sales by invoice date, costs by bill date, before VAT. Opening balances carried from Zoho are not included.",
+        note: "Sales by invoice date, costs by bill date, before VAT. Opening balances from the old system are not included.",
       },
       ...(p.byMonth.length > 1
         ? [
@@ -88,13 +88,13 @@ async function vatReport(from: string, to: string, period: string): Promise<Repo
       FROM bills b LEFT JOIN suppliers s ON s.id = b.supplier_id WHERE b.status <> 'void' AND b.kind <> 'opening' AND b.bill_date BETWEEN ${from} AND ${to} ORDER BY b.bill_date, b.number`),
     rows<{ subtotal: number; vat_amount: number }>(sql`SELECT subtotal::float, vat_amount::float FROM debit_notes WHERE vat_amount > 0 AND issue_date BETWEEN ${from} AND ${to}`),
   ]);
-  const sum = (a: { subtotal: number; vat_amount: number }[], k: "subtotal" | "vat_amount") => round2(a.reduce((s, r) => s + n(r[k]), 0));
-  const outNet = round2(sum(inv, "subtotal") - sum(cn, "subtotal"));
-  const outVat = round2(sum(inv, "vat_amount") - sum(cn, "vat_amount"));
+  const sum = (a: { subtotal: number; vat_amount: number }[], k: "subtotal" | "vat_amount") => exact(a.reduce((s, r) => s + n(r[k]), 0));
+  const outNet = exact(sum(inv, "subtotal") - sum(cn, "subtotal"));
+  const outVat = exact(sum(inv, "vat_amount") - sum(cn, "vat_amount"));
   const taxed = bills.filter((b) => n(b.vat_amount) > 0);
-  const inNet = round2(sum(taxed, "subtotal") - sum(dn, "subtotal"));
-  const inVat = round2(sum(taxed, "vat_amount") - sum(dn, "vat_amount"));
-  const payable = round2(outVat - inVat);
+  const inNet = exact(sum(taxed, "subtotal") - sum(dn, "subtotal"));
+  const inVat = exact(sum(taxed, "vat_amount") - sum(dn, "vat_amount"));
+  const payable = exact(outVat - inVat);
   return {
     title: "VAT summary",
     period,
@@ -116,7 +116,7 @@ async function vatReport(from: string, to: string, period: string): Promise<Repo
       },
       {
         title: "Sales invoices",
-        columns: [{ label: "Invoice" }, { label: "Date" }, { label: "Customer" }, { label: "Customer TRN" }, { label: "Before VAT", kind: "money" }, { label: "VAT", kind: "money" }],
+        columns: [{ label: "Invoice" }, { label: "Date" }, { label: "Customer" }, { label: "Customer tax no." }, { label: "Before VAT", kind: "money" }, { label: "VAT", kind: "money" }],
         rows: inv.map((r) => [r.number, r.issue_date, r.customer_name, r.customer_trn, n(r.subtotal), n(r.vat_amount)]),
         total: ["Total", null, null, null, sum(inv, "subtotal"), sum(inv, "vat_amount")],
       },
@@ -132,7 +132,7 @@ async function vatReport(from: string, to: string, period: string): Promise<Repo
         : []),
       {
         title: "Bills and expenses",
-        columns: [{ label: "Bill" }, { label: "Date" }, { label: "Supplier" }, { label: "Supplier TRN" }, { label: "Their no." }, { label: "Category" }, { label: "Before VAT", kind: "money" }, { label: "VAT", kind: "money" }],
+        columns: [{ label: "Bill" }, { label: "Date" }, { label: "Supplier" }, { label: "Supplier tax no." }, { label: "Their no." }, { label: "Category" }, { label: "Before VAT", kind: "money" }, { label: "VAT", kind: "money" }],
         rows: bills.map((r) => [r.number, r.bill_date, r.payee, r.trn, r.supplier_ref, categoryLabel(r.category), n(r.subtotal), n(r.vat_amount)]),
         total: ["Total", null, null, null, null, null, sum(bills, "subtotal"), sum(bills, "vat_amount")],
       },
@@ -155,8 +155,8 @@ async function salesReport(from: string, to: string, period: string): Promise<Re
       WHERE i.kind = 'sale' AND i.issue_date BETWEEN ${from} AND ${to} GROUP BY 1 ORDER BY net DESC`),
     salesByMonth(from, to),
   ]);
-  const months = monthsBetween(from, to).map((m) => ({ m, net: round2(n(s.inv.get(m)?.s) - n(s.cn.get(m)?.s)) }));
-  const total = round2(months.reduce((a, m) => a + m.net, 0));
+  const months = monthsBetween(from, to).map((m) => ({ m, net: exact(n(s.inv.get(m)?.s) - n(s.cn.get(m)?.s)) }));
+  const total = exact(months.reduce((a, m) => a + m.net, 0));
   const live = byCustomer.filter((c) => n(c.net) !== 0);
   return {
     title: "Sales",
@@ -189,14 +189,14 @@ async function profitReport(from: string, to: string, period: string): Promise<R
       const cost = r.bills > 0 ? n(r.billed) : r.quoted != null ? n(r.quoted) : null;
       // quote cost with uncosted lines: compare it with the part of the sale those costed lines make up, never the whole sale
       const partial = r.bills === 0 && r.quoted != null && r.uncosted > 0 && r.covered != null && n(r.quoteSub) > 0;
-      const base = partial ? round2((n(r.sale) * n(r.covered)) / n(r.quoteSub)) : n(r.sale);
-      const profit = cost != null ? round2(base - cost) : null;
+      const base = partial ? exact((n(r.sale) * n(r.covered)) / n(r.quoteSub)) : n(r.sale);
+      const profit = cost != null ? exact(base - cost) : null;
       return { ...r, cost, profit, margin: profit != null ? pct(profit, base) : null, basis: r.bills > 0 ? "Bills" : r.quoted != null ? (partial ? "Quote (partial)" : "Quote") : "No cost" };
     })
     .sort((a, b) => (a.margin ?? 999) - (b.margin ?? 999));
-  const sale = round2(data.reduce((s, r) => s + n(r.sale), 0));
+  const sale = exact(data.reduce((s, r) => s + n(r.sale), 0));
   const withCost = data.filter((r) => r.profit != null);
-  const profit = round2(withCost.reduce((s, r) => s + (r.profit ?? 0), 0));
+  const profit = exact(withCost.reduce((s, r) => s + (r.profit ?? 0), 0));
   return {
     title: "Profit per sale",
     period,
@@ -204,7 +204,7 @@ async function profitReport(from: string, to: string, period: string): Promise<R
       { label: "Orders invoiced", value: data.length, kind: "int" },
       { label: "Sales", value: sale, kind: "money", hint: "before VAT" },
       { label: "Profit", value: profit, kind: "money", hint: withCost.length < data.length ? `${data.length - withCost.length} without a cost left out` : undefined },
-      { label: "Average margin", value: pct(profit, round2(withCost.reduce((s, r) => s + n(r.sale), 0))) ?? 0, kind: "pct" },
+      { label: "Average margin", value: pct(profit, exact(withCost.reduce((s, r) => s + n(r.sale), 0))) ?? 0, kind: "pct" },
     ],
     tables: [
       {
@@ -229,30 +229,30 @@ async function cashReport(from: string, to: string, period: string): Promise<Rep
       UNION ALL SELECT refunded_on, method, amount FROM advance_refunds WHERE party = 'customer' AND voided_at IS NULL
     ) x WHERE paid_on BETWEEN ${from} AND ${to} GROUP BY 1, 2`),
   ]);
-  const get = (list: typeof inRows, m: string, method?: string) => round2(list.filter((r) => r.m === m && (!method || r.method === method)).reduce((s, r) => s + n(r.s), 0));
+  const get = (list: typeof inRows, m: string, method?: string) => exact(list.filter((r) => r.m === m && (!method || r.method === method)).reduce((s, r) => s + n(r.s), 0));
   const months = monthsBetween(from, to);
   const table = months.map((m) => {
     const inn = get(inRows, m);
     const out = get(outRows, m);
-    return [monthLabel(m), get(inRows, m, "cash"), get(inRows, m, "bank"), get(outRows, m, "cash"), get(outRows, m, "bank"), round2(inn - out)];
+    return [monthLabel(m), get(inRows, m, "cash"), get(inRows, m, "bank"), get(outRows, m, "cash"), get(outRows, m, "bank"), exact(inn - out)];
   });
-  const tIn = round2(inRows.reduce((s, r) => s + n(r.s), 0));
-  const tOut = round2(outRows.reduce((s, r) => s + n(r.s), 0));
-  const col = (i: number) => round2(table.reduce((s, r) => s + Number(r[i]), 0));
+  const tIn = exact(inRows.reduce((s, r) => s + n(r.s), 0));
+  const tOut = exact(outRows.reduce((s, r) => s + n(r.s), 0));
+  const col = (i: number) => exact(table.reduce((s, r) => s + Number(r[i]), 0));
   return {
     title: "Cash in and out",
     period,
     kpis: [
       { label: "Received", value: tIn, kind: "money" },
       { label: "Paid out", value: tOut, kind: "money" },
-      { label: "Net", value: round2(tIn - tOut), kind: "money" },
+      { label: "Net", value: exact(tIn - tOut), kind: "money" },
     ],
     tables: [
       {
         title: "By month",
         columns: [{ label: "Month" }, { label: `In: ${methodLabel("cash")}`, kind: "money" }, { label: `In: ${methodLabel("bank")}`, kind: "money" }, { label: `Out: ${methodLabel("cash")}`, kind: "money" }, { label: `Out: ${methodLabel("bank")}`, kind: "money" }, { label: "Net", kind: "money" }],
         rows: table,
-        total: ["Total", col(1), col(2), col(3), col(4), round2(tIn - tOut)],
+        total: ["Total", col(1), col(2), col(3), col(4), exact(tIn - tOut)],
         note: "Customer receipts and payment vouchers, voided ones left out.",
       },
     ],

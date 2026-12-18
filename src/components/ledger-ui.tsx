@@ -4,7 +4,7 @@ import { Pencil, Plus, Save, Trash2, Undo2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { postClosingStock, postJournal, reverseJournal, saveAccount } from "@/app/(app)/accounts/ledger-actions";
+import { postClosingStock, postJournal, reverseJournal, saveAccount } from "@/app/(app)/journals/actions";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -13,8 +13,9 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { ACCOUNT_TYPES, type AccountType } from "@/lib/ledger/coa-templates";
-import { amount, journalProblem, journalTotals, partyNeededFor } from "@/lib/ledger/journal";
+import { journalProblem, journalTotals, partyNeededFor } from "@/lib/ledger/journal";
 import { errorText } from "@/lib/user-error";
+import { useMoney } from "@/components/app/company-context";
 
 function useRun() {
   const router = useRouter();
@@ -230,6 +231,7 @@ const emptyRow = (debit = "", credit = ""): Row => ({ key: ++rowKey, accountId: 
  * only possible once debits equal credits. Ctrl+S saves.
  */
 export function JournalForm({ accounts, parties, today }: { accounts: PostableAccount[]; parties: JournalParties; today: string }) {
+  const { amount } = useMoney();
   const [pending, run, router] = useRun();
   const [date, setDate] = useState(today);
   const [memo, setMemo] = useState("");
@@ -263,7 +265,7 @@ export function JournalForm({ accounts, parties, today }: { accounts: PostableAc
           lines: used.map((r) => ({ accountId: Number(r.accountId), partyId: needs(r) && r.partyId ? Number(r.partyId) : null, description: r.description, debit: num(r.debit), credit: num(r.credit) })),
         }),
       "Journal posted",
-      (r) => router.replace(`/accounts/journals/${(r as { id: number }).id}`),
+      (r) => router.replace(`/journals/${(r as { id: number }).id}`),
     );
   };
 
@@ -384,6 +386,7 @@ export function JournalForm({ accounts, parties, today }: { accounts: PostableAc
 
 /** The stock count: pick the day, see what the books say, enter what the stock is worth. */
 export function ClosingStockForm({ date, book, today }: { date: string; book: number; today: string }) {
+  const { amount } = useMoney();
   const [pending, run, router] = useRun();
   const [value, setValue] = useState("");
   const diff = value.trim() ? Math.round((book - num(value)) * 100) / 100 : null;
@@ -391,7 +394,7 @@ export function ClosingStockForm({ date, book, today }: { date: string; book: nu
     <div className="flex flex-wrap items-end gap-3">
       <div className="grid gap-1.5">
         <Label htmlFor="cs-date">Stock on</Label>
-        <Input id="cs-date" type="date" max={today} value={date} onChange={(e) => e.target.value && router.replace(`/accounts/closing-stock?date=${e.target.value}`)} className="w-40" />
+        <Input id="cs-date" type="date" max={today} value={date} onChange={(e) => e.target.value && router.replace(`/closing-stock?date=${e.target.value}`)} className="w-40" />
       </div>
       <div className="grid gap-1 text-sm">
         <span className="text-muted-foreground">Books say</span>
@@ -399,7 +402,7 @@ export function ClosingStockForm({ date, book, today }: { date: string; book: nu
       </div>
       <div className="grid gap-1.5">
         <Label htmlFor="cs-value">Stock is worth</Label>
-        <Input id="cs-value" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} placeholder="AED" className="w-40 text-right tabular-nums" />
+        <Input id="cs-value" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} placeholder="Amount" className="w-40 text-right tabular-nums" />
       </div>
       <Button pending={pending} disabled={diff === null || diff === 0} onClick={() => run(() => postClosingStock({ date, value: num(value) }), "Closing stock posted", () => setValue(""))}>
         <Save /> Post
@@ -456,7 +459,7 @@ export function ReverseJournalDialog({ id, number, date, today }: { id: number; 
                 "Journal reversed",
                 (r) => {
                   setOpen(false);
-                  router.push(`/accounts/journals/${(r as { id: number }).id}`);
+                  router.push(`/journals/${(r as { id: number }).id}`);
                 },
               )
             }

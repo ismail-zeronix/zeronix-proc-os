@@ -8,7 +8,10 @@ import { SESSION_COOKIE, verifySession } from "@/lib/auth/token";
  *  3. FALLBACK_ORG_ID, for scripts and tests only. Never set on a server: a request with no session sees nothing
  *     (fail closed).
  */
-const als = new AsyncLocalStorage<{ orgId: number }>();
+// one for the whole process, like the pool (db/index.ts): `next dev` loads this file more than once, and a pool that
+// asked another copy would not know the organisation runAsOrg() set
+const shared = globalThis as unknown as { zxOrgScope?: AsyncLocalStorage<{ orgId: number }> };
+const als = (shared.zxOrgScope ??= new AsyncLocalStorage<{ orgId: number }>());
 
 export function runAsOrg<T>(orgId: number, fn: () => PromiseLike<T>): Promise<T> {
   if (!Number.isInteger(orgId) || orgId < 1) return Promise.reject(new Error(`Bad organisation id: ${orgId}`));

@@ -4,6 +4,7 @@ import { StatStrip } from "@/components/stat-strip";
 import { safeColor, type QuoteBrand } from "@/components/doc-parts";
 import { longDay } from "@/lib/quotation";
 import type { Cell, Column, Report, ReportTable } from "@/lib/reports";
+import { wordsOf } from "@/lib/countries/words";
 
 const amount = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const isNumeric = (c?: Column) => c?.kind === "money" || c?.kind === "pct" || c?.kind === "int";
@@ -121,7 +122,11 @@ export function ReportPaper({ report, brand, generated }: { report: Report; bran
         <div className="min-w-0">
           <div className="text-[13px] font-bold text-neutral-900">{brand.company}</div>
           {brand.address && <div className="whitespace-pre-line text-neutral-600">{brand.address}</div>}
-          {brand.trn && <div className="text-neutral-700">TRN: {brand.trn}</div>}
+          {brand.trn && (
+            <div className="text-neutral-700">
+              {wordsOf(brand.book).taxId}: {brand.trn}
+            </div>
+          )}
         </div>
         <div className="min-w-0 text-right">
           <h1 className="text-[17px] leading-tight font-bold text-neutral-900">{report.title}</h1>

@@ -51,7 +51,7 @@ export function TeamMatrix({ rows, month, today }: { rows: TeamRow[]; month: str
               return (
                 <tr key={user.id} className="group">
                   <th scope="row" className="sticky left-0 z-10 bg-card py-0.5 pr-3 text-left font-normal">
-                    <Link href={`/admin/users/${user.id}?month=${month}`} className="flex items-center gap-2 hover:underline">
+                    <Link href={`/attendance?person=${user.id}&month=${month}`} className="flex items-center gap-2 hover:underline">
                       <UserAvatar name={user.name} size={20} />
                       <span className="max-w-36 truncate font-medium">{user.name}</span>
                     </Link>

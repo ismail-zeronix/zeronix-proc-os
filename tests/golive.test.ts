@@ -70,7 +70,8 @@ describe.skipIf(!live)("go-live safety (needs the dev database)", () => {
     expect(await L.lockedMinutes(email)).toBe(0);
   });
 
-  it("refuses changes until the user punches in", async () => {
+  it("refuses changes until the user punches in, where the company asks for it", async () => {
+    await db.insert(schema.settings).values({ key: "work_must_punch", value: "on" }).onConflictDoUpdate({ target: [schema.settings.organizationId, schema.settings.key], set: { value: "on" } });
     await signIn();
     await expect(T.createTask({ title: `${tag} task` })).rejects.toThrow(/punch in/i);
     const { dubaiToday } = await import("@/lib/dates");

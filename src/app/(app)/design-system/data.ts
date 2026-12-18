@@ -46,8 +46,6 @@ export const STATUSES: { key: string; label: string; use: string }[] = [
   { key: "analytics", label: "Analytics", use: "Reports and insight call-outs" },
 ];
 
-export const SAAS_APPS = ["crm", "sales", "accounts", "projects", "inventory", "tasks", "files", "chat", "admin"] as const;
-
 /** Made-up deals for the CRM preview. */
 export const DEALS = [
   { title: "Computer lab expansion", company: "Palm Grove Private School", stage: "Negotiation", tone: "pending", value: 56300, owners: ["Sara Khan", "Aisha Rahman"], next: "Today", temp: "Hot" },

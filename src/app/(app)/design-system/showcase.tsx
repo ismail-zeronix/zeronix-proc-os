@@ -325,7 +325,7 @@ export function OverlaysDemo() {
         </TooltipTrigger>
         <TooltipContent>More actions</TooltipContent>
       </Tooltip>
-      <Button variant="outline" onClick={() => toast.success("Payment ZRV-2026-0004 recorded", { description: "Invoice INV-00002 is now paid." })}>
+      <Button variant="outline" onClick={() => toast.success("Payment RV-2026-0004 recorded", { description: "Invoice INV-00002 is now paid." })}>
         Toast: success
       </Button>
       <Button variant="outline" onClick={() => toast.error("Could not send the quote", { description: "The customer has no email address." })}>

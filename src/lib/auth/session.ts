@@ -1,14 +1,18 @@
 import "server-only";
 import { and, eq, isNull } from "drizzle-orm";
 import { cookies } from "next/headers";
-import { notFound, redirect } from "next/navigation";
+import { redirect } from "next/navigation";
 import { cache } from "react";
 import { db, schema } from "@/db";
-import { allowedApps, appsForBusiness, planApps, type AppKey, type BusinessType } from "@/lib/apps";
+import { companyFeatures } from "@/lib/access/plan";
+import { rightsOf, workingFeatures } from "@/lib/access/resolve";
 import { dubaiToday } from "@/lib/dates";
+import { getSetting } from "@/lib/settings";
+import { UserError } from "@/lib/user-error";
+import type { FeatureKey, Right } from "@/modules";
+import { isAdmin, roleLabel, seesEverything, type RoleKey } from "@/modules/roles";
 import { PLATFORM_COOKIE, verifyPlatform } from "./platform-token";
 import { SESSION_COOKIE, verifySession, type SessionUser } from "./token";
-import { UserError } from "@/lib/user-error";
 
 export async function getSession(): Promise<SessionUser | null> {
   const jar = await cookies();
@@ -26,21 +30,27 @@ export interface Access {
   user: SessionUser;
   /** The organisation (tenant) they work in. */
   orgId: number;
-  apps: AppKey[];
-  /** True when they see every sales record (admins, and users set to "All data"); false = only the deals they are on. */
+  /** Their role: the ready one behind it, and the name they see (a company's own role has its own name). */
+  role: { key: RoleKey; label: string };
+  /** The owner or an admin: sees every record, changes the settings. */
+  admin: boolean;
+  /** What works for this company now: allowed by the platform, switched on by the owner. */
+  features: ReadonlySet<FeatureKey>;
+  /** What this person may do, with everything of a feature that is off already left out. */
+  rights: ReadonlySet<Right>;
+  /** True when they see every sales record; false = only the records they are on (a sales role set to "own"). */
   seesAll: boolean;
-  /** Has the Accounts app (invoices, payments, purchases, reports): sees every money record. Admins always. */
-  finance: boolean;
-  /** Accountant work on top of Accounts: journals, chart of accounts, reconciliation, VAT filing, lock date. Admins always. */
-  accountant: boolean;
   /** A platform admin on a support visit (read only unless they switched changes on); null for the organisation's own people. */
   support: { adminId: number; adminName: string; readOnly: boolean } | null;
-  /** What the company does (organizations.business_type); null until it is set. Only a trader has stock and the Inventory app. */
-  businessType: BusinessType | null;
-  trader: boolean;
 }
 
-/** The signed-in user's current role and apps, read from the database once per request. Null = not signed in or deactivated. */
+export const can = (a: Access, right: Right): boolean => a.rights.has(right);
+export const canAny = (a: Access, ...rights: Right[]): boolean => rights.some((r) => a.rights.has(r));
+
+/** May they see what goods cost: the people who enter bills, and whoever the company lets see its margin. */
+export const seesCosts = (a: Access): boolean => canAny(a, "margin.see", "bills.see");
+
+/** The signed-in person, what their company has and what their role allows, read once per request. Null = not signed in or deactivated. */
 export const loadAccess = cache(async (): Promise<Access | null> => {
   const session = await getSession();
   if (!session) return null;
@@ -50,17 +60,16 @@ export const loadAccess = cache(async (): Promise<Access | null> => {
       email: schema.users.email,
       role: schema.users.role,
       isActive: schema.users.isActive,
-      apps: schema.users.apps,
       dataScope: schema.users.dataScope,
-      isAccountant: schema.users.isAccountant,
       sessionVersion: schema.users.sessionVersion,
       organizationId: schema.users.organizationId,
       orgStatus: schema.organizations.status,
-      orgApps: schema.organizations.enabledApps,
-      businessType: schema.organizations.businessType,
+      ownRole: schema.roles.name,
+      changes: schema.roles.changes,
     })
     .from(schema.users)
     .innerJoin(schema.organizations, eq(schema.organizations.id, schema.users.organizationId))
+    .leftJoin(schema.roles, eq(schema.roles.id, schema.users.roleId))
     .where(eq(schema.users.id, session.id))
     .limit(1);
   if (!row || !row.isActive) return null;
@@ -78,19 +87,16 @@ export const loadAccess = cache(async (): Promise<Access | null> => {
     support = { adminId: platform.id, adminName: platform.name, readOnly: session.support.readOnly };
   }
   const user: SessionUser = { id: session.id, name: row.name, email: row.email, role: row.role, sv: session.sv, org: row.organizationId, support: session.support ?? null };
-  // the organisation's plan decides which apps exist at all; Admin always stays for its admins (lib/apps.ts planApps)
-  // and only a trader has stock (the Inventory app)
-  const apps = appsForBusiness(planApps(allowedApps({ role: row.role, apps: row.apps }), row.orgApps), row.businessType);
+  const features = workingFeatures(await companyFeatures(row.organizationId));
   return {
     user,
     orgId: row.organizationId,
-    apps,
-    seesAll: row.role === "admin" || row.dataScope === "all",
-    finance: apps.includes("accounts"),
-    accountant: row.role === "admin" || (apps.includes("accounts") && row.isAccountant),
+    role: { key: row.role, label: row.ownRole ?? roleLabel(row.role) },
+    admin: isAdmin(row.role),
+    features,
+    rights: rightsOf(row.role, row.changes, features),
+    seesAll: seesEverything(row.role, row.dataScope),
     support,
-    businessType: row.businessType ?? null,
-    trader: row.businessType === "trader",
   };
 });
 
@@ -101,31 +107,12 @@ export async function requireAccess(): Promise<Access> {
   return access;
 }
 
-/** For pages and layouts: the user must be allowed this app, otherwise it looks like the page does not exist. */
-export async function requireApp(key: AppKey): Promise<Access> {
-  const access = await requireAccess();
-  if (!access.apps.includes(key)) notFound();
-  return access;
+/** Does this person have to punch in before they change anything? Only where attendance is on and the company asks for it. */
+export async function mustPunchIn(access: Access): Promise<boolean> {
+  return !access.support && access.features.has("attendance") && (await getSetting("work_must_punch")) === "on";
 }
 
-/** For Accounts pages (invoices, payments, purchases, reports): others get "page does not exist". */
-export async function requireFinance(): Promise<Access> {
-  const access = await requireApp("accounts");
-  if (!access.finance) notFound();
-  return access;
-}
-
-/** For accountant pages (journals, chart of accounts, VAT returns, lock date): others get "page does not exist". */
-export async function requireAccountant(): Promise<Access> {
-  const access = await requireFinance();
-  if (!access.accountant) notFound();
-  return access;
-}
-
-/**
- * Nothing changes in the portal until you punch in (the browser blocks clicks too; this is the rule on the server).
- * Only a session opened today counts. Cached per request.
- */
+/** Punched in today and not out again. Only a session opened today counts. Cached per request. */
 export const isPunchedIn = cache(async (userId: number): Promise<boolean> => {
   const [open] = await db
     .select({ id: schema.attendancePunches.id })
@@ -142,59 +129,13 @@ export const isPunchedIn = cache(async (userId: number): Promise<boolean> => {
 });
 
 export const SUPPORT_READ_ONLY = "This is a read-only support view. Turn on changes in the platform console (with a reason) to change anything.";
+export const NOT_PUNCHED_IN = "Punch in first: click the clock at the top of the page.";
 
 /**
- * Before any change: a read-only support visit may not (the database refuses it too), the organisation's own people must
- * have punched in today. A support visit with changes switched on is not punched in and does not need to be.
+ * Before any change: a read-only support visit may not (the database refuses it too), and where the company asks for it
+ * its own people must have punched in today.
  */
 export async function assertWritable(access: Access): Promise<void> {
   if (access.support?.readOnly) throw new UserError(SUPPORT_READ_ONLY);
-  if (!access.support && !(await isPunchedIn(access.user.id))) throw new UserError(NOT_PUNCHED_IN);
-}
-
-export const NOT_PUNCHED_IN = "Punch in first: click the clock at the top of the page.";
-
-/** For server actions that change something: throws unless the user may use this app and has punched in. */
-export async function assertApp(key: AppKey): Promise<SessionUser> {
-  const access = await loadAccess();
-  if (!access || !access.apps.includes(key)) throw new UserError("You do not have access to this");
-  await assertWritable(access);
-  return access.user;
-}
-
-/** Like assertApp, for actions that people of either app may run (e.g. making a quote from Sales or from Projects). */
-export async function assertAnyApp(...keys: AppKey[]): Promise<SessionUser> {
-  const access = await loadAccess();
-  if (!access || !keys.some((k) => access.apps.includes(k))) throw new UserError("You do not have access to this");
-  await assertWritable(access);
-  return access.user;
-}
-
-/** For money server actions (invoices, payments, bills, expenses): the Accounts app, punched in. */
-export async function assertFinance(): Promise<SessionUser> {
-  const access = await loadAccess();
-  if (!access || !access.finance) throw new UserError("Only the accounts team can do this");
-  await assertWritable(access);
-  return access.user;
-}
-
-/** For accountant actions (post a journal, reconcile, file VAT, move the lock date): Accounts + the Accountant switch, punched in. */
-export async function assertAccountant(): Promise<SessionUser> {
-  const access = await loadAccess();
-  if (!access || !access.accountant) throw new UserError("Only an accountant can do this. An admin can switch it on in Admin › Users.");
-  await assertWritable(access);
-  return access.user;
-}
-
-/** For route handlers: true when the user is signed in, active and allowed this app. */
-export async function hasApp(key: AppKey): Promise<boolean> {
-  const access = await loadAccess();
-  return !!access && access.apps.includes(key);
-}
-
-export async function requireAdmin(): Promise<SessionUser> {
-  const access = await loadAccess();
-  if (!access || access.user.role !== "admin") throw new UserError("Admin access required");
-  await assertWritable(access);
-  return access.user;
+  if ((await mustPunchIn(access)) && !(await isPunchedIn(access.user.id))) throw new UserError(NOT_PUNCHED_IN);
 }

@@ -15,6 +15,7 @@ async function me() {
   const access = await loadAccess();
   if (!access) throw new UserError("Please sign in again");
   if (access.support) throw new UserError("Not available in a support visit: people punch in and out themselves.");
+  if (!access.features.has("attendance")) throw new UserError("Attendance is off for your company.");
   return access.user;
 }
 
@@ -70,12 +71,13 @@ const absenceSchema = z.object({
   note: z.string().trim().max(300).default(""),
 });
 
-/** People record their own absences; admins can record anyone's. Up to 60 days ahead (planned leave). */
+/** People record their own absences; whoever sees the team's attendance can record anyone's. Up to 60 days ahead (planned leave). */
 async function checkAbsenceAccess(userId: number, day: string) {
   const access = await loadAccess();
   if (!access) throw new UserError("Please sign in again");
   if (access.support?.readOnly) throw new UserError(SUPPORT_READ_ONLY);
-  if (access.user.id !== userId && access.user.role !== "admin") throw new UserError("You can only change your own days.");
+  if (!access.features.has("attendance")) throw new UserError("Attendance is off for your company.");
+  if (access.user.id !== userId && !access.rights.has("attendance.team")) throw new UserError("You can only change your own days.");
   const limit = new Date(Date.now() + 60 * 86400_000);
   if (day > dubaiToday(limit)) throw new UserError("Pick a day within the next 60 days.");
   return access.user;
@@ -92,8 +94,8 @@ export async function setAbsence(input: z.input<typeof absenceSchema>) {
       target: [schema.attendanceAbsences.userId, schema.attendanceAbsences.day],
       set: { kind: d.kind, note: d.note, createdBy: by.id, createdAt: new Date() },
     });
-  revalidatePath("/account");
-  revalidatePath("/admin", "layout");
+  revalidatePath("/attendance");
+  revalidatePath("/", "layout");
 }
 
 export async function clearAbsence(input: { userId: number; day: string }) {
@@ -102,6 +104,6 @@ export async function clearAbsence(input: { userId: number; day: string }) {
   await db
     .delete(schema.attendanceAbsences)
     .where(and(eq(schema.attendanceAbsences.userId, d.userId), eq(schema.attendanceAbsences.day, d.day)));
-  revalidatePath("/account");
-  revalidatePath("/admin", "layout");
+  revalidatePath("/attendance");
+  revalidatePath("/", "layout");
 }

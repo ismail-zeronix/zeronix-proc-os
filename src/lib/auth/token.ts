@@ -1,4 +1,5 @@
 import { jwtVerify, SignJWT } from "jose";
+import { isRoleKey, type RoleKey } from "@/modules/role-keys";
 
 export const SESSION_COOKIE = "zp_session";
 export const SESSION_DAYS = 7;
@@ -7,7 +8,8 @@ export interface SessionUser {
   id: number;
   name: string;
   email: string;
-  role: "admin" | "sales";
+  /** As it was when the cookie was signed; loadAccess() reads the one that counts. */
+  role: RoleKey;
   /**
    * The user's session version when the cookie was signed. Changing the password, deactivating the user or "Sign out
    * everywhere" raises users.session_version, and every older cookie stops working at once (loadAccess compares them).
@@ -53,7 +55,7 @@ export async function verifySession(token: string | undefined): Promise<SessionU
       id: Number(payload.sub),
       name: String(payload.name),
       email: String(payload.email),
-      role: payload.role === "admin" ? "admin" : "sales",
+      role: isRoleKey(String(payload.role)) ? (payload.role as RoleKey) : "sales",
       sv: typeof payload.sv === "number" && Number.isInteger(payload.sv) ? payload.sv : 1,
       org: typeof payload.org === "number" && Number.isInteger(payload.org) && payload.org > 0 ? payload.org : null,
       support: typeof payload.sup === "number" ? { adminId: payload.sup, readOnly: payload.ro !== false } : null,

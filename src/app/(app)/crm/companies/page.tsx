@@ -5,7 +5,7 @@ import { LIST_PAGE } from "@/components/list-page";
 import { PAGE_SIZE, Pager, pageParam } from "@/components/pager";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { requireApp } from "@/lib/auth/session";
+import { requirePage } from "@/lib/access/guard";
 import { viewerOf } from "@/lib/auth/visibility";
 import { listCompanies } from "@/lib/sales-data";
 import { CompanyBulkActions } from "../bulk-actions";
@@ -14,7 +14,7 @@ import { CompanyDialog } from "./company-ui";
 export const metadata = { title: "Companies" };
 
 export default async function CompaniesPage({ searchParams }: PageProps<"/crm/companies">) {
-  const access = await requireApp("crm");
+  const access = await requirePage("leads.see");
   const sp = await searchParams;
   const q = String((Array.isArray(sp.q) ? sp.q[0] : sp.q) ?? "").trim();
   const page = pageParam(sp.page);
@@ -24,7 +24,7 @@ export default async function CompaniesPage({ searchParams }: PageProps<"/crm/co
   const columns = [
     { label: "Company", className: "py-1.5 font-medium" },
     { label: "Industry", className: "py-1.5" },
-    { label: "Emirate", className: "py-1.5" },
+    { label: "Region", className: "py-1.5" },
     { label: "People", className: "py-1.5 text-right tabular-nums" },
     { label: "Open deals", className: "py-1.5 text-right tabular-nums" },
     { label: "Owner", className: "py-1.5" },

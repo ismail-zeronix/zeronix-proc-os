@@ -5,15 +5,15 @@ import { History, Save } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { createOpeningInvoice } from "@/app/(app)/accounts/actions";
+import { createOpeningInvoice } from "@/app/(app)/invoices/actions";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { dubaiToday } from "@/lib/dates";
-import { TERMS_OPTIONS } from "@/lib/invoicing";
 import { errorText } from "@/lib/user-error";
+import { termsWith, useLists } from "@/components/app/company-context";
 
 type Co = { id: number; name: string };
 
@@ -23,6 +23,7 @@ type Co = { id: number; name: string };
  */
 export function OpeningInvoiceDialog({ company }: { company?: Co }) {
   const router = useRouter();
+  const lists = useLists();
   const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
   const blank = { number: "", issueDate: "", termsDays: 30, total: "", customerRef: "" };
@@ -36,7 +37,7 @@ export function OpeningInvoiceDialog({ company }: { company?: Co }) {
   }, [q]);
   const hits = useQuery<{ companies: Co[] }>({
     queryKey: ["opening-company", debounced],
-    queryFn: () => fetch(`/api/sales/search?kind=company&q=${encodeURIComponent(debounced)}`).then((r) => r.json()),
+    queryFn: () => fetch(`/api/search?kind=company&q=${encodeURIComponent(debounced)}`).then((r) => r.json()),
     enabled: open && !co && debounced.length >= 2,
   });
   const total = Number(f.total.replace(/,/g, ""));
@@ -56,14 +57,14 @@ export function OpeningInvoiceDialog({ company }: { company?: Co }) {
     >
       <DialogTrigger
         render={
-          <Button variant="outline" size="sm" title="Customer invoices still unpaid in Zoho when the portal started">
+          <Button variant="outline" size="sm" title="Customer invoices still unpaid in your old system when you started here">
             <History /> Opening balance
           </Button>
         }
       />
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Unpaid invoice from Zoho</DialogTitle>
+          <DialogTitle>Unpaid invoice from your old system</DialogTitle>
           <DialogDescription>Enter what is still owed on it. Payments are then recorded here as usual. Not counted in sales or VAT.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-1.5">
@@ -91,7 +92,7 @@ export function OpeningInvoiceDialog({ company }: { company?: Co }) {
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div className="grid gap-1.5">
-            <Label htmlFor="op-no">Zoho invoice no.</Label>
+            <Label htmlFor="op-no">Old invoice no.</Label>
             <Input id="op-no" value={f.number} onChange={(e) => setF({ ...f, number: e.target.value })} maxLength={40} />
           </div>
           <div className="grid gap-1.5">
@@ -101,7 +102,7 @@ export function OpeningInvoiceDialog({ company }: { company?: Co }) {
           <div className="grid gap-1.5">
             <Label htmlFor="op-terms">Credit terms</Label>
             <NativeSelect id="op-terms" value={String(f.termsDays)} onChange={(e) => setF({ ...f, termsDays: Number(e.target.value) })}>
-              {TERMS_OPTIONS.map((t) => (
+              {termsWith(lists.terms, f.termsDays).map((t) => (
                 <NativeSelectOption key={t} value={String(t)}>
                   {t === 0 ? "Cash" : `${t} days`}
                 </NativeSelectOption>
@@ -109,7 +110,7 @@ export function OpeningInvoiceDialog({ company }: { company?: Co }) {
             </NativeSelect>
           </div>
           <div className="grid gap-1.5">
-            <Label htmlFor="op-total">Still owed (AED)</Label>
+            <Label htmlFor="op-total">Still owed</Label>
             <Input id="op-total" inputMode="decimal" value={f.total} onChange={(e) => setF({ ...f, total: e.target.value })} />
           </div>
           <div className="col-span-2 grid gap-1.5">

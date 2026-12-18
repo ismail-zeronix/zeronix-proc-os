@@ -136,7 +136,7 @@ export function ProjectDetailsForm({
     >
       <div className="grid gap-1.5 sm:col-span-2">
         <Label htmlFor="p-site">Site address</Label>
-        <Textarea id="p-site" rows={2} value={f.siteAddress} onChange={set("siteAddress")} placeholder="Building, floor, area, emirate" />
+        <Textarea id="p-site" rows={2} value={f.siteAddress} onChange={set("siteAddress")} placeholder="Building, floor, area, city" />
       </div>
       <div className="grid gap-1.5 sm:col-span-2">
         <Label htmlFor="p-map">Map link</Label>

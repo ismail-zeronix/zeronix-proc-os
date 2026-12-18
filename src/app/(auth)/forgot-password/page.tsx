@@ -19,7 +19,7 @@ export default function ForgotPasswordPage() {
           <CardDescription>{ready ? "We email you a link to choose a new one." : PRODUCT.name}</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4">
-          {ready ? <ForgotForm /> : <p className="text-sm text-muted-foreground">Ask your company&apos;s admin to set a new password for you (Admin › Users).</p>}
+          {ready ? <ForgotForm /> : <p className="text-sm text-muted-foreground">Ask your company&apos;s admin to set a new password for you (Settings › People and roles).</p>}
           <Link href="/login" className="text-sm font-medium hover:underline">
             Back to sign in
           </Link>

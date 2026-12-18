@@ -2,6 +2,9 @@
  * How a list's page, page size and sort travel in the URL (`?page=2&size=100&sort=due&dir=asc`), the same on every list.
  * No database and no React, so it is easy to test.
  */
+/** One value from a page's search params. */
+export const param = (v: string | string[] | undefined): string | undefined => (Array.isArray(v) ? v[0] : v);
+
 export const PAGE_SIZES = [25, 50, 100] as const;
 export const DEFAULT_PAGE_SIZE = 50;
 

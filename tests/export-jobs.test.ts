@@ -6,16 +6,16 @@ vi.mock("server-only", () => ({}));
 
 describe("what may go through the queue", () => {
   it("takes our download addresses", () => {
-    for (const u of ["/api/reports/pdf?r=pl&period=this-year", "/api/reports?r=gl&format=xlsx", "/api/accounts/export?list=invoices&ids=1,2&format=csv", "/api/documents/receipt/5/pdf", "/api/documents/invoice/5/pdf?doc=credit", "/api/quotes/7/pdf", "/api/projects/proposals/3/pdf", "/api/export?q=lenovo"]) expect(isExportUrl(u)).toBe(true);
+    for (const u of ["/api/reports/pdf?r=pl&period=this-year", "/api/reports?r=gl&format=xlsx", "/api/lists?list=invoices&ids=1,2&format=csv", "/api/documents/receipt/5/pdf", "/api/documents/invoice/5/pdf?doc=credit", "/api/quotes/7/pdf", "/api/projects/proposals/3/pdf", "/api/vat/faf?from=2027-01-01&to=2027-03-31"]) expect(isExportUrl(u)).toBe(true);
   });
 
   it("refuses anything else: other sites, other pages, odd characters", () => {
-    for (const u of ["https://evil.example/x", "//evil.example/api/reports", "/api/admin/users", "/api/reports/../admin", "/accounts", "/api/quotes/7/pdf?x=1", "/api/reports?r=<x>", "", null, 5, `/api/reports?r=${"a".repeat(5000)}`]) expect(isExportUrl(u)).toBe(false);
+    for (const u of ["https://evil.example/x", "//evil.example/api/reports", "/api/settings/people", "/api/reports/../admin", "/accounts", "/api/export?q=lenovo", "/api/quotes/7/pdf?x=1", "/api/reports?r=<x>", "", null, 5, `/api/reports?r=${"a".repeat(5000)}`]) expect(isExportUrl(u)).toBe(false);
   });
 
   it("puts one document ahead of a report", () => {
-    expect(exportPriority("/api/documents/receipt/5/pdf")).toBeLessThan(exportPriority("/api/accounts/export?list=bills"));
-    expect(exportPriority("/api/accounts/export?list=bills")).toBeLessThan(exportPriority("/api/reports?r=gl&format=xlsx"));
+    expect(exportPriority("/api/documents/receipt/5/pdf")).toBeLessThan(exportPriority("/api/lists?list=bills"));
+    expect(exportPriority("/api/lists?list=bills")).toBeLessThan(exportPriority("/api/reports?r=gl&format=xlsx"));
   });
 
   it("reads the file name and type", () => {
@@ -44,7 +44,7 @@ describe.skipIf(!live)("the queue", () => {
     J = await import("@/lib/export-jobs");
     D = await import("drizzle-orm");
     await db.delete(schema.exportJobs);
-    const mk = async (n: string) => (await db.insert(schema.users).values({ name: `${tag}${n}`, email: `${tag}${n}@example.test`, passwordHash: "x", role: "sales", apps: ["accounts"] }).returning({ id: schema.users.id }))[0].id;
+    const mk = async (n: string) => (await db.insert(schema.users).values({ name: `${tag}${n}`, email: `${tag}${n}@example.test`, passwordHash: "x", role: "accountant" }).returning({ id: schema.users.id }))[0].id;
     me = await mk("a");
     other = await mk("b");
   });

@@ -1,7 +1,9 @@
 import type { QuoteBrand } from "@/components/quote-document";
 import { methodLabel, type StatementLine } from "@/lib/invoicing";
-import { longDay, money } from "@/lib/quotation";
-import { aedInWords } from "@/lib/words";
+import { longDay } from "@/lib/quotation";
+import { amountInWords } from "@/lib/words";
+import { money as moneyIn, type CurrencyFormat } from "@/lib/money";
+import { regionAddress, wordsOf } from "@/lib/countries/words";
 
 const safeColor = (c: string) => (/^#[0-9a-f]{6}$/i.test(c) ? c : "#2a78d6");
 
@@ -16,7 +18,7 @@ export function Head({ brand, title, number, meta }: { brand: QuoteBrand; title:
           <div className="text-2xl font-bold tracking-tight text-neutral-900">{brand.company}</div>
         )}
         <div className="mt-1 text-xs whitespace-pre-line text-neutral-500">
-          {[brand.address, brand.mainPhone && `Tel: ${brand.mainPhone}`, brand.trn && `TRN: ${brand.trn}`].filter(Boolean).join("\n")}
+          {[brand.address, brand.mainPhone && `Tel: ${brand.mainPhone}`, brand.trn && `${wordsOf(brand.book).taxId}: ${brand.trn}`].filter(Boolean).join("\n")}
         </div>
       </div>
       <div className="text-right">
@@ -36,7 +38,8 @@ export function Head({ brand, title, number, meta }: { brand: QuoteBrand; title:
 }
 
 /** What a receipt or voucher paid when it is more than one document, or part of it is an advance. */
-function PaidTable({ first, rows, advance }: { first: string; rows: { label: string; total: number; amount: number; balanceAfter: number }[]; advance: number }) {
+function PaidTable({ first, rows, advance, c }: { first: string; rows: { label: string; total: number; amount: number; balanceAfter: number }[]; advance: number; c: CurrencyFormat }) {
+  const money = (n: number) => moneyIn(n, c);
   return (
     <table className="w-full border-collapse text-xs">
       <thead>
@@ -88,6 +91,7 @@ export interface ReceiptData {
 
 /** Receipt voucher for money received. */
 export function ReceiptDocument({ r, brand }: { r: ReceiptData; brand: QuoteBrand }) {
+  const money = (n: number) => moneyIn(n, brand.book);
   return (
     <article className="relative bg-white p-6 text-[13px] leading-relaxed text-neutral-800 sm:p-10 print:p-0" aria-label={`Receipt ${r.number}`}>
       {r.voided && (
@@ -102,7 +106,7 @@ export function ReceiptDocument({ r, brand }: { r: ReceiptData; brand: QuoteBran
         <dt className="text-neutral-500">The sum of</dt>
         <dd>
           <span className="text-lg font-semibold tabular-nums">{money(r.amount)}</span>
-          <div className="text-xs text-neutral-600 italic">{aedInWords(r.amount)}</div>
+          <div className="text-xs text-neutral-600 italic">{amountInWords(r.amount, brand.book)}</div>
         </dd>
         <dt className="text-neutral-500">Paid by</dt>
         <dd>
@@ -122,7 +126,7 @@ export function ReceiptDocument({ r, brand }: { r: ReceiptData; brand: QuoteBran
           <>
             <dt className="text-neutral-500">Against</dt>
             <dd>
-              <PaidTable first="Invoice" rows={r.documents.map((d) => ({ label: d.number, total: d.total, amount: d.amount, balanceAfter: d.balanceAfter }))} advance={r.advance} />
+              <PaidTable c={brand.book} first="Invoice" rows={r.documents.map((d) => ({ label: d.number, total: d.total, amount: d.amount, balanceAfter: d.balanceAfter }))} advance={r.advance} />
             </dd>
           </>
         )}
@@ -172,6 +176,7 @@ export interface VoucherData {
 
 /** Payment voucher for money paid out (a supplier bill or an expense), signed by whoever received it. */
 export function VoucherDocument({ v, brand }: { v: VoucherData; brand: QuoteBrand }) {
+  const money = (n: number) => moneyIn(n, brand.book);
   return (
     <article className="relative bg-white p-6 text-[13px] leading-relaxed text-neutral-800 sm:p-10 print:p-0" aria-label={`Payment voucher ${v.number}`}>
       {v.voided && (
@@ -184,12 +189,16 @@ export function VoucherDocument({ v, brand }: { v: VoucherData; brand: QuoteBran
         <dt className="text-neutral-500">Paid to</dt>
         <dd className="font-semibold">
           {v.payee}
-          {v.payeeTrn && <span className="ml-2 text-xs font-normal text-neutral-500">TRN {v.payeeTrn}</span>}
+          {v.payeeTrn && (
+            <span className="ml-2 text-xs font-normal text-neutral-500">
+              {wordsOf(brand.book).taxId} {v.payeeTrn}
+            </span>
+          )}
         </dd>
         <dt className="text-neutral-500">The sum of</dt>
         <dd>
           <span className="text-lg font-semibold tabular-nums">{money(v.amount)}</span>
-          <div className="text-xs text-neutral-600 italic">{aedInWords(v.amount)}</div>
+          <div className="text-xs text-neutral-600 italic">{amountInWords(v.amount, brand.book)}</div>
         </dd>
         <dt className="text-neutral-500">Paid by</dt>
         <dd>
@@ -210,7 +219,7 @@ export function VoucherDocument({ v, brand }: { v: VoucherData; brand: QuoteBran
           <>
             <dt className="text-neutral-500">For</dt>
             <dd>
-              <PaidTable first="Bill" rows={v.documents.map((d) => ({ label: d.supplierRef ? `${d.number} (their invoice ${d.supplierRef})` : d.number, total: d.total, amount: d.amount, balanceAfter: d.balanceAfter }))} advance={v.advance} />
+              <PaidTable c={brand.book} first="Bill" rows={v.documents.map((d) => ({ label: d.supplierRef ? `${d.number} (their invoice ${d.supplierRef})` : d.number, total: d.total, amount: d.amount, balanceAfter: d.balanceAfter }))} advance={v.advance} />
             </dd>
           </>
         )}
@@ -256,6 +265,7 @@ export interface StatementData {
 
 /** Statement of account: balance brought forward, every invoice, credit note and payment, running balance. */
 export function StatementDocument({ s, brand }: { s: StatementData; brand: QuoteBrand }) {
+  const money = (n: number) => moneyIn(n, brand.book);
   const accent = safeColor(brand.color);
   return (
     <article className="bg-white p-6 text-[13px] leading-relaxed text-neutral-800 sm:p-10 print:p-0" aria-label={`Statement for ${s.customer.name}`}>
@@ -271,8 +281,12 @@ export function StatementDocument({ s, brand }: { s: StatementData; brand: Quote
       <section className="mt-4">
         <div className="text-[11px] font-semibold tracking-wider text-neutral-500 uppercase">Customer</div>
         <div className="font-semibold">{s.customer.name}</div>
-        {s.customer.emirate && <div>{s.customer.emirate}, United Arab Emirates</div>}
-        {s.customer.trn && <div>TRN: {s.customer.trn}</div>}
+        {s.customer.emirate && <div>{regionAddress(s.customer.emirate, wordsOf(brand.book))}</div>}
+        {s.customer.trn && (
+          <div>
+            {wordsOf(brand.book).taxId}: {s.customer.trn}
+          </div>
+        )}
       </section>
       <table className="mt-5 w-full border-collapse text-[13px]">
         <thead>

@@ -15,7 +15,7 @@ import { AvatarStack } from "@/components/user-avatar";
 import { RecordChat } from "@/components/chat/record-chat";
 import { UrlTabs } from "@/components/url-tabs";
 import { db, schema } from "@/db";
-import { requireApp } from "@/lib/auth/session";
+import { requirePage } from "@/lib/access/guard";
 import { viewerOf } from "@/lib/auth/visibility";
 import { dayLabel } from "@/lib/dates";
 import { ago } from "@/lib/format";
@@ -25,24 +25,27 @@ import { boqLines, checklistOf, getProject } from "@/lib/projects-data";
 import { proposalOf } from "@/lib/proposals-data";
 import { quoteDefaults, quotesOfDeal } from "@/lib/quotes-data";
 import { boqMoney } from "@/lib/boq";
-import { aed, stageLabel } from "@/lib/sales";
+import { stageLabel } from "@/lib/sales";
 import { dealActivities, dealTasks, salesUsers } from "@/lib/sales-data";
 import type { TaskRow } from "@/lib/tasks";
 import { ProjectDetailsForm, ProjectStatusMenu, TaskProgress } from "../../project-ui";
 import { BoqEditor } from "./boq";
 import { Checklist } from "./checklist";
+import { can } from "@/lib/auth/session";
+import { companyMoney, companyBook } from "@/lib/org";
 
 const ICON: Record<string, typeof Phone> = { call: Phone, whatsapp: MessageCircle, email: Mail, meeting: CalendarCheck, note: StickyNote, stage: ArrowRightLeft, created: CirclePlus };
 const LABEL: Record<string, string> = { call: "Call", whatsapp: "WhatsApp", email: "Email", meeting: "Meeting", note: "Note", stage: "Status", created: "Created" };
 
 export async function generateMetadata({ params }: PageProps<"/projects/list/[id]">) {
-  const p = await getProject(Number((await params).id), viewerOf(await requireApp("projects"))).catch(() => null);
+  const p = await getProject(Number((await params).id), viewerOf(await requirePage("projects.see"))).catch(() => null);
   return { title: `${p ? `${p.number} ${p.title}` : "Project"}` };
 }
 
 export default async function ProjectPage({ params, searchParams }: PageProps<"/projects/list/[id]">) {
-  const access = await requireApp("projects");
-  const { user, apps } = access;
+  const access = await requirePage("projects.see");
+  const [{ whole: aed }, book] = await Promise.all([companyMoney(), companyBook()]);
+  const { user } = access;
   const id = Number((await params).id);
   if (!Number.isInteger(id) || id < 1) notFound();
   const p = await getProject(id, viewerOf(access));
@@ -64,8 +67,8 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   // checklist tasks go to the project team; admins and "All data" users may pick anyone in Sales
   const team = access.seesAll ? people : p.assignees;
   const checklistOpen = checklist.filter((t) => t.status === "open").length;
-  const canSales = apps.includes("crm");
-  const canTask = canSales && apps.includes("tasks");
+  const canSales = can(access, "leads.see");
+  const canTask = canSales && can(access, "tasks.see");
   const openTasks = tasks.filter((t) => t.status === "open") as TaskRow[];
   const doneTasks = tasks.filter((t) => t.status === "done") as TaskRow[];
   const won = p.stage === "won";
@@ -81,7 +84,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
         </h1>
         <span className="rounded-md border px-1.5 py-0.5 text-xs text-muted-foreground">{p.typeLabel}</span>
         <div className="w-44">
-          {won ? <ProjectStatusMenu projectId={p.id} status={p.status} canOverride={user.role === "admin"} /> : canSales ? <StageMenu dealId={p.dealId} stage={p.stage} label="Deal stage" /> : <span className="text-sm">{stageLabel(p.stage)}</span>}
+          {won ? <ProjectStatusMenu projectId={p.id} status={p.status} canOverride={access.admin} /> : canSales ? <StageMenu dealId={p.dealId} stage={p.stage} label="Deal stage" /> : <span className="text-sm">{stageLabel(p.stage)}</span>}
         </div>
         <AvatarStack users={p.assignees} size={28} max={4} />
       </div>
@@ -92,7 +95,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
             label: "Value",
             value: aed(p.valueAed),
             // until a quote is made the value is the estimate; the BOQ shows what the work adds up to
-            hint: quotes[0] ? `Quote ${quotes[0].number}` : lines.length ? `BOQ ${aed(boqMoney(lines).sell)}, no quote yet` : "No quote yet",
+            hint: quotes[0] ? `Quote ${quotes[0].number}` : lines.length ? `BOQ ${aed(boqMoney(lines, book.decimals).sell)}, no quote yet` : "No quote yet",
           },
           { label: won ? "Work status" : "Deal stage", value: won ? projectStatusLabel(p.status) : stageLabel(p.stage), hint: p.managerName ? `Manager: ${p.managerName}` : "No project manager yet" },
           { label: "Tasks", value: <TaskProgress done={p.tasksDone} open={p.tasksOpen} />, hint: p.nextDue ? `Next due ${dayLabel(p.nextDue)}` : "Nothing due" },
@@ -176,7 +179,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                       {canTask && (
                         <TaskDialog
                           related={{ type: "deal", id: p.dealId }}
-                          people={user.role === "admin" ? people : undefined}
+                          people={access.admin ? people : undefined}
                           trigger={
                             <Button variant="ghost" size="icon-sm" aria-label="Add a task" title="Add a task">
                               <Plus />
@@ -211,7 +214,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                 content: (
                   <div className="grid gap-1">
                     {quotes.map((q) => (
-                      <AppLink key={`q${q.id}`} href={`/sales/quotes/${q.id}`} can={apps.includes("sales")} className="flex items-center justify-between gap-3 rounded-md px-2 py-1.5 hover:bg-muted">
+                      <AppLink key={`q${q.id}`} href={`/quotes/${q.id}`} can={can(access, "quotes.see")} className="flex items-center justify-between gap-3 rounded-md px-2 py-1.5 hover:bg-muted">
                         <span className="text-sm">
                           Quote <span className="font-mono font-medium">{q.number}</span> <span className="text-xs text-muted-foreground">· {ago(q.createdAt)}</span>
                         </span>
@@ -221,7 +224,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                       </AppLink>
                     ))}
                     {orders.map((o) => (
-                      <AppLink key={`o${o.id}`} href={`/sales/orders/${o.id}`} can={apps.includes("sales")} className="flex items-center justify-between gap-3 rounded-md px-2 py-1.5 hover:bg-muted">
+                      <AppLink key={`o${o.id}`} href={`/orders/${o.id}`} can={can(access, "orders.see")} className="flex items-center justify-between gap-3 rounded-md px-2 py-1.5 hover:bg-muted">
                         <span className="text-sm">
                           Order <span className="font-mono font-medium">{o.number}</span>
                         </span>
@@ -242,7 +245,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
               {
                 key: "chat",
                 label: "Chat",
-                content: <RecordChat dealId={p.dealId} me={{ id: user.id, name: user.name, isAdmin: user.role === "admin" }} />,
+                content: <RecordChat dealId={p.dealId} me={{ id: user.id, name: user.name, isAdmin: access.admin }} />,
               },
               {
                 key: "timeline",

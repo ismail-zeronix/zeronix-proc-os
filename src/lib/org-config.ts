@@ -5,7 +5,7 @@ import { pool } from "@/db";
 import type { Tx } from "@/lib/tx";
 
 /**
- * Each company's configuration (settings, branding, the organisation row), kept in memory between requests, so a page
+ * Each company's configuration (settings, branding, the organisation row, what the platform gave it), kept in memory between requests, so a page
  * does not read the same rows again on every visit.
  *
  * - Keyed by organisation and part, so one company's copy is never handed to another.
@@ -16,7 +16,7 @@ import type { Tx } from "@/lib/tx";
  * - Posting and numbering code reads inside its own transaction and never relies on this.
  * - Off in tests unless a test turns it on (tests write settings straight into the table).
  */
-export type ConfigPart = "settings" | "brand" | "org";
+export type ConfigPart = "settings" | "brand" | "org" | "access";
 
 const TTL_MS = 10 * 60_000;
 const CHANNEL = "zx_config";

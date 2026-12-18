@@ -9,17 +9,16 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Textarea } from "@/components/ui/textarea";
 import {
   dubaiMinutes,
-  EARLY_REASONS,
   formatDuration,
   formatHm,
   isOffDay,
-  LATE_REASONS,
   needsReason,
   reasonText,
   type WorkHours,
 } from "@/lib/attendance";
 import { dubaiToday } from "@/lib/dates";
 import { errorText } from "@/lib/user-error";
+import { useLists } from "@/components/app/company-context";
 
 /** Ticks every 30 s so the "worked today" figure stays current. */
 export function useNow(every = 30_000) {
@@ -135,7 +134,8 @@ function ReasonDialog({
   onCancel: () => void;
   onSubmit: (reason: string) => void;
 }) {
-  const options = kind === "in" ? LATE_REASONS : EARLY_REASONS;
+  const lists = useLists();
+  const options = kind === "in" ? lists.lateReasons : lists.earlyReasons;
   const [choice, setChoice] = useState<string>("");
   const [note, setNote] = useState("");
   const text = reasonText(choice, note);

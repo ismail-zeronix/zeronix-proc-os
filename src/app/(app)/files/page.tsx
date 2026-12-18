@@ -3,8 +3,8 @@ import Link from "next/link";
 import { FileTable, UploadDialog } from "@/components/files-ui";
 import { PageToolbar } from "@/components/page-toolbar";
 import { Input } from "@/components/ui/input";
-import { requireApp } from "@/lib/auth/session";
-import { financeViewerOf } from "@/lib/auth/visibility";
+import { requirePage } from "@/lib/access/guard";
+import { viewerOf } from "@/lib/auth/visibility";
 import { FOLDERS, isFolder, type FolderKey } from "@/lib/file-folders";
 import { listFiles } from "@/lib/files-data";
 
@@ -12,12 +12,12 @@ export const metadata = { title: "Files" };
 
 /** The company's shared documents: one list, folder chips, search, + to upload. */
 export default async function FilesPage({ searchParams }: PageProps<"/files">) {
-  const access = await requireApp("files");
+  const access = await requirePage("files.see");
   const { user } = access;
   const sp = await searchParams;
   const folder = typeof sp.folder === "string" && isFolder(sp.folder) ? sp.folder : undefined;
   const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 100) : "";
-  const rows = await listFiles(financeViewerOf(access), { folder, q: q || undefined, finance: access.finance });
+  const rows = await listFiles(viewerOf(access), { folder, q: q || undefined });
   const href = (f?: string) => {
     const p = new URLSearchParams();
     if (f) p.set("folder", f);
@@ -57,7 +57,7 @@ export default async function FilesPage({ searchParams }: PageProps<"/files">) {
         <FileTable
           rows={rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() }))}
           meId={user.id}
-          isAdmin={user.role === "admin"}
+          isAdmin={access.admin}
           showFolder={!folder}
           empty={q || folder ? "No files here." : "No files yet. Upload the first one with +."}
         />

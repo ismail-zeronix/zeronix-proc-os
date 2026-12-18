@@ -35,7 +35,7 @@ let queue: Promise<unknown> = Promise.resolve();
  * body are printed separately and joined, so the cover has no margins and "Page 1" is the first page after it.
  */
 export interface CoverLayout {
-  /** Right side of the running header, e.g. "Quotation No. ZQ-2026-0006". */
+  /** Right side of the running header, e.g. "Quotation No. QT-2026-0006". */
   headerRight: string;
   /** Left side of the footer, e.g. "Gulf Trading LLC, Muscat, Oman". */
   footerLeft: string;

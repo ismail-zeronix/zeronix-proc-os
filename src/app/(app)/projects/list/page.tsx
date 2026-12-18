@@ -5,15 +5,17 @@ import { StageMenu } from "@/components/stage-menu";
 import { Empty } from "@/components/stat-tile";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { AvatarStack } from "@/components/user-avatar";
-import { requireApp } from "@/lib/auth/session";
+import { requirePage } from "@/lib/access/guard";
 import { viewerOf } from "@/lib/auth/visibility";
 import { dayLabel, dubaiToday } from "@/lib/dates";
 import { type Phase, PHASES, phaseLabel } from "@/lib/projects";
 import { listProjects, type ProjectRow, projectTypes } from "@/lib/projects-data";
-import { aed, aedShort, stageLabel } from "@/lib/sales";
+import { stageLabel } from "@/lib/sales";
 import { salesUsers } from "@/lib/sales-data";
 import { DealDialog } from "../../crm/new/deal-dialog";
 import { ProjectStatusMenu, TaskProgress, TypeFilter } from "../project-ui";
+import { can } from "@/lib/auth/session";
+import { companyMoney } from "@/lib/org";
 
 export const metadata = { title: "Projects" };
 
@@ -22,15 +24,16 @@ const OPEN: Phase[] = ["lead", "quoted", "won", "active"];
 const BOARD: Phase[] = ["lead", "quoted", "won", "active", "done"];
 
 export default async function ProjectListPage({ searchParams }: PageProps<"/projects/list">) {
-  const access = await requireApp("projects");
-  const { user, seesAll, apps } = access;
+  const { short: aedShort } = await companyMoney();
+  const access = await requirePage("projects.see");
+  const { user, seesAll } = access;
   const sp = await searchParams;
   const one = (k: string) => String((Array.isArray(sp[k]) ? sp[k][0] : sp[k]) ?? "");
   const all = seesAll && one("who") === "all";
   const board = one("view") === "board";
   const phase = PHASES.some((p) => p.key === one("phase")) ? (one("phase") as Phase) : "";
   const type = one("type");
-  const canSales = apps.includes("crm");
+  const canSales = can(access, "leads.see");
 
   const [rows, types, team] = await Promise.all([
     listProjects(viewerOf(access), { memberId: all ? undefined : user.id, typeKey: type || undefined }),
@@ -49,7 +52,7 @@ export default async function ProjectListPage({ searchParams }: PageProps<"/proj
     for (const [k, v] of Object.entries(cur)) if (v) p.set(k, v);
     return p.size ? `/projects/list?${p}` : "/projects/list";
   };
-  const add = (stage = "new") => (canSales ? <DealDialog users={users} meId={user.id} stage={stage} projectTypes={typeOptions} kind="project" /> : null);
+  const add = (stage = "new", first = false) => (canSales ? <DealDialog users={users} meId={user.id} stage={stage} projectTypes={typeOptions} kind="project" defaultOpen={first && sp.new === "1"} /> : null);
 
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
@@ -80,7 +83,7 @@ export default async function ProjectListPage({ searchParams }: PageProps<"/proj
         <span className={`text-xs whitespace-nowrap text-muted-foreground ${board ? "ml-auto" : ""}`}>
           {open.length} open · {aedShort(open.reduce((n, r) => n + (r.valueAed ?? 0), 0))}
         </span>
-        {!board && add()}
+        {!board && add("new", true)}
       </div>
 
       {board ? <Board rows={rows} add={add} canSales={canSales} /> : <ProjectTable rows={shown} grouped={!phase} canSales={canSales} />}
@@ -119,11 +122,12 @@ function Due({ r }: { r: ProjectRow }) {
   );
 }
 
-function ProjectTable({ rows, grouped, canSales }: { rows: ProjectRow[]; grouped: boolean; canSales: boolean }) {
+async function ProjectTable({ rows, grouped, canSales }: { rows: ProjectRow[]; grouped: boolean; canSales: boolean }) {
+  const { short: aedShort } = await companyMoney();
   if (!rows.length) {
     return (
       <div className="rounded-lg border bg-card">
-        <Empty>No projects here. Use + to add a project deal, or mark a deal as a project in Sales.</Empty>
+        <Empty>No projects here. Use + to add a project deal, or mark a deal as a project in Leads and deals.</Empty>
       </div>
     );
   }
@@ -182,7 +186,8 @@ function ProjectTable({ rows, grouped, canSales }: { rows: ProjectRow[]; grouped
   );
 }
 
-function Group({ label, rows, canSales }: { label: string | null; rows: ProjectRow[]; canSales: boolean }) {
+async function Group({ label, rows, canSales }: { label: string | null; rows: ProjectRow[]; canSales: boolean }) {
+  const { short: aedShort, whole: aed } = await companyMoney();
   return (
     <>
       {label && (
@@ -227,7 +232,8 @@ function Group({ label, rows, canSales }: { label: string | null; rows: ProjectR
   );
 }
 
-function Board({ rows, add, canSales }: { rows: ProjectRow[]; add: (stage?: string) => React.ReactNode; canSales: boolean }) {
+async function Board({ rows, add, canSales }: { rows: ProjectRow[]; add: (stage?: string, first?: boolean) => React.ReactNode; canSales: boolean }) {
+  const { short: aedShort } = await companyMoney();
   return (
     <div className="-mx-3 flex snap-x gap-2.5 overflow-x-auto px-3 pb-2 md:mx-0 md:px-0">
       {BOARD.map((p) => {
@@ -242,7 +248,7 @@ function Board({ rows, add, canSales }: { rows: ProjectRow[]; add: (stage?: stri
                   {list.length > 0 && ` · ${aedShort(list.reduce((n, r) => n + (r.valueAed ?? 0), 0))}`}
                 </span>
               </h2>
-              {p === "lead" && add()}
+              {p === "lead" && add("new", true)}
               {p === "quoted" && add("quoted")}
             </header>
             <div className="grid min-h-0 flex-1 auto-rows-max content-start gap-2 overflow-y-auto px-2 pb-2">

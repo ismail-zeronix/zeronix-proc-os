@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { RoleKey } from "@/modules/roles";
 
 // The actions read the session cookie and ask Next to refresh pages. Here the cookie is ours to set, and refreshing is a no-op.
 let cookieValue: string | undefined;
@@ -27,7 +28,7 @@ describe.skipIf(!live)("quote actions (needs the dev database)", () => {
   let and: typeof import("drizzle-orm").and;
   let like: typeof import("drizzle-orm").like;
   let S: typeof import("@/app/(app)/crm/actions");
-  let Q: typeof import("@/app/(app)/sales/quote-actions");
+  let Q: typeof import("@/app/(app)/quotes/actions");
   let seller: number, salesOnly: number, boss: number;
   let userIds: number[] = [];
   let supplierId = 0;
@@ -53,12 +54,12 @@ describe.skipIf(!live)("quote actions (needs the dev database)", () => {
     ({ db, schema, pool } = await import("@/db"));
     ({ eq, inArray, like, and } = await import("drizzle-orm"));
     S = await import("@/app/(app)/crm/actions");
-    Q = await import("@/app/(app)/sales/quote-actions");
-    const mk = async (name: string, role: "admin" | "sales", apps: string[] | null) =>
-      (await db.insert(schema.users).values({ name: `${tag}-${name}`, email: `${tag}-${name}@example.test`, passwordHash: "x", role, apps }).returning({ id: schema.users.id }))[0].id;
-    seller = await mk("seller", "sales", ["crm", "sales"]);
-    salesOnly = await mk("salesonly", "sales", ["crm", "sales"]);
-    boss = await mk("boss", "admin", null);
+    Q = await import("@/app/(app)/quotes/actions");
+    const mk = async (name: string, role: RoleKey) =>
+      (await db.insert(schema.users).values({ name: `${tag}-${name}`, email: `${tag}-${name}@example.test`, passwordHash: "x", role }).returning({ id: schema.users.id }))[0].id;
+    seller = await mk("seller", "sales");
+    salesOnly = await mk("salesonly", "sales");
+    boss = await mk("boss", "admin");
     userIds = [seller, salesOnly, boss];
     // actions refuse to run for someone who has not punched in today
     const { dubaiToday } = await import("@/lib/dates");
@@ -100,7 +101,7 @@ describe.skipIf(!live)("quote actions (needs the dev database)", () => {
     await Q.addItem(dealId, { description: "Laptop A", qty: 5, costAed: 3000, unitPriceAed: 3400 });
     await Q.addItem(dealId, { description: "Dock", qty: 5, unitPriceAed: 400 });
     const made = await Q.createQuote(dealId);
-    expect(made.number).toMatch(/^ZQ-\d{4}-\d{4,}$/);
+    expect(made.number).toMatch(/^QT-\d{4}-\d{4,}$/);
     const [q] = await db.select().from(schema.quotes).where(eq(schema.quotes.id, made.id));
     expect(q.subtotal).toBe(19000);
     expect(q.vatPct).toBe(5);

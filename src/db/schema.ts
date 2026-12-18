@@ -18,6 +18,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import type { ChatCard } from "@/lib/chat/types";
+import type { Grant, SettingLock } from "@/lib/access/resolve";
 import type { SellerSnapshot } from "@/lib/seller-types";
 
 /**
@@ -33,17 +34,13 @@ export const organizations = pgTable("organizations", {
   /** ISO country code: decides the tax regime and chart-of-accounts template. */
   country: text("country").notNull().default("AE"),
   baseCurrency: text("base_currency").notNull().default("AED"),
-  taxRegime: text("tax_regime", { enum: ["AE_VAT", "IN_GST"] }).notNull().default("AE_VAT"),
+  taxRegime: text("tax_regime", { enum: ["AE_VAT", "OM_VAT"] }).notNull().default("AE_VAT"),
   /** UAE: emirate of the fixed establishment, where standard-rated sales are reported (VAT 201 box 1). */
   emirate: text("emirate").notNull().default("dubai"),
   /** 1 = January (UAE); India runs April to March (4). */
   fiscalYearStartMonth: integer("fiscal_year_start_month").notNull().default(1),
   timezone: text("timezone").notNull().default("Asia/Dubai"),
   status: text("status", { enum: ["active", "suspended"] }).notNull().default("active"),
-  /** The apps this organisation's people may use (keys from lib/apps.ts); null = every app. Set in the platform console. */
-  enabledApps: text("enabled_apps").array(),
-  /** Most people the organisation may have (active users); null = no limit. */
-  userLimit: integer("user_limit"),
   // ---- billing (SaaS, manual invoices: lib/billing.ts) ----
   /** trial (until trialEndsOn, or open when null), paid (until paidUntil), free (never ends). */
   plan: text("plan", { enum: ["trial", "paid", "free"] }).notNull().default("trial"),
@@ -61,11 +58,6 @@ export const organizations = pgTable("organizations", {
    * ahead on a paused organisation; the console then offers the final delete (platform_delete_org()). Null = staying.
    */
   deleteAfter: date("delete_after"),
-  /**
-   * Trader (sells goods: items with stock, serials, the Inventory app) or service provider (a plain list of services).
-   * Asked when the company is set up; empty until then.
-   */
-  businessType: text("business_type", { enum: ["trader", "services"] }),
   /** The industry picked at set-up (lib/industries.ts): a starting template only, kept for reference. Nothing branches on it. */
   industry: text("industry"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -103,29 +95,82 @@ const orgPolicy = () =>
     withCheck: sql`organization_id = ${ORG_SETTING}`,
   });
 
+/**
+ * A company's own roles: a copy of a ready role (src/modules/roles.ts) with only the rights that differ from it. Shown
+ * under its own name; everything that asks "is this an admin" looks at the ready role behind it (users.role).
+ */
+export const roles = pgTable(
+  "roles",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: orgId(),
+    name: text("name").notNull(),
+    base: text("base", { enum: ["admin", "accountant", "sales", "store"] }).notNull(),
+    /** Right → allowed or not, only where it differs from the base. */
+    changes: jsonb("changes").$type<Record<string, boolean>>().notNull().default({}),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("roles_name_uq").on(t.organizationId, sql`lower(${t.name})`), orgPolicy()],
+);
+
+/**
+ * What the platform gave a company: its package, what that held, the exceptions for this company, the settings it fixed
+ * and the limits. Written by the platform console only; the app's own role may read it, never change it (db/roles.ts).
+ * No row = no extras, only what every company always has.
+ */
+export const orgAccess = pgTable(
+  "org_access",
+  {
+    organizationId: integer("organization_id")
+      .primaryKey()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    /** platform_packages.key, for the name and the price. */
+    package: text("package").notNull().default(""),
+    /** The package's features as given: a package may change for new companies only. */
+    features: text("features").array().notNull().default(sql`'{}'::text[]`),
+    /** Feature → on or off for this company, with the last day when it is a trial. */
+    exceptions: jsonb("exceptions").$type<Record<string, Grant>>().notNull().default({}),
+    /** Setting → the value the platform fixed, or hidden. */
+    locks: jsonb("locks").$type<Record<string, SettingLock>>().notNull().default({}),
+    /** Show the features it does not have as "Ask for this" in its settings. */
+    showMore: boolean("show_more").notNull().default(false),
+    /** Most active people; null = no limit. */
+    userLimit: integer("user_limit"),
+    /** File storage in MB; null = no limit. */
+    storageMb: integer("storage_mb"),
+    /** Emails a day sent for it; null = no limit. */
+    emailsPerDay: integer("emails_per_day"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  () => [orgPolicy()],
+);
+
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
   organizationId: orgId(),
   name: text("name").notNull(),
   email: text("email").notNull().unique(),
   passwordHash: text("password_hash").notNull(),
-  role: text("role", { enum: ["admin", "sales"] }).notNull().default("sales"),
+  /** The ready role (src/modules/roles.ts); with a role of the company's own, the ready role it was copied from. */
+  role: text("role", { enum: ["owner", "admin", "accountant", "sales", "store"] }).notNull().default("sales"),
+  /** The company's own role, when they have one. */
+  roleId: integer("role_id").references(() => roles.id),
   isActive: boolean("is_active").notNull().default(true),
   /** Raised to sign the user out everywhere (password change, deactivation, "Sign out everywhere"): see lib/auth/token.ts. */
   sessionVersion: integer("session_version").notNull().default(1),
-  /** Apps this user may open (keys from lib/apps.ts). NULL = the role's defaults. Admins always see everything. */
-  apps: text("apps").array(),
-  /** Which sales records they see: "own" = deals they are assigned to (and what hangs off them), "all" = everyone's. Admins always see all. */
+  /** For a sales role: "own" = the records they are on (and what hangs off them), "all" = everyone's. Other roles see all. */
   dataScope: text("data_scope", { enum: ["own", "all"] }).notNull().default("own"),
-  /** Accountant work in the Accounts app: journals, chart of accounts, reconciliation, VAT filing, lock date. Admins always. */
-  isAccountant: boolean("is_accountant").notNull().default(false),
+  /** Their monthly sales target before VAT, in the company's currency; null = none (the home's target ring and the team table). */
+  monthlyTarget: numeric("monthly_target", { precision: 14, scale: 3, mode: "number" }),
   /** Shown in the email signature. */
   jobTitle: text("job_title").notNull().default(""),
   phone: text("phone").notNull().default(""),
   mobile: text("mobile").notNull().default(""),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 },
-  () => [orgPolicy()]);
+  // one owner per company: handing over moves the role, never copies it
+  (t) => [uniqueIndex("users_one_owner_uq").on(t.organizationId).where(sql`role = 'owner'`), orgPolicy()]);
 
 export const suppliers = pgTable("suppliers", {
   id: serial("id").primaryKey(),
@@ -196,14 +241,14 @@ export const items = pgTable(
     trackStock: boolean("track_stock").notNull().default(false),
     trackSerials: boolean("track_serials").notNull().default(false),
     /** Selling and buying price per unit in AED, before VAT; only a suggestion for new lines. */
-    salePrice: numeric("sale_price", { precision: 14, scale: 2, mode: "number" }),
-    purchasePrice: numeric("purchase_price", { precision: 14, scale: 2, mode: "number" }),
+    salePrice: numeric("sale_price", { precision: 15, scale: 3, mode: "number" }),
+    purchasePrice: numeric("purchase_price", { precision: 15, scale: 3, mode: "number" }),
     taxCode: text("tax_code").notNull().default("SR"),
     /** Warn when what is available falls below this. Empty = no warning. */
-    reorderLevel: numeric("reorder_level", { precision: 12, scale: 2, mode: "number" }),
-    onHand: numeric("on_hand", { precision: 12, scale: 2, mode: "number" }).notNull().default(0),
-    stockValue: numeric("stock_value", { precision: 14, scale: 2, mode: "number" }).notNull().default(0),
-    avgCost: numeric("avg_cost", { precision: 14, scale: 4, mode: "number" }).notNull().default(0),
+    reorderLevel: numeric("reorder_level", { precision: 13, scale: 3, mode: "number" }),
+    onHand: numeric("on_hand", { precision: 13, scale: 3, mode: "number" }).notNull().default(0),
+    stockValue: numeric("stock_value", { precision: 15, scale: 3, mode: "number" }).notNull().default(0),
+    avgCost: numeric("avg_cost", { precision: 18, scale: 6, mode: "number" }).notNull().default(0),
     isActive: boolean("is_active").notNull().default(true),
     notes: text("notes").notNull().default(""),
     createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
@@ -240,24 +285,24 @@ export const stockMoves = pgTable(
     /** opening, purchase, sale, sale_return, purchase_return, adjust_in, adjust_out, settle, void (lib/inventory/costing.ts). */
     kind: text("kind").notNull(),
     /** Units: + in, − out; 0 on a settle row (it only gives earlier units their cost). */
-    qty: numeric("qty", { precision: 12, scale: 2, mode: "number" }).notNull(),
-    unitCost: numeric("unit_cost", { precision: 14, scale: 4, mode: "number" }).notNull().default(0),
+    qty: numeric("qty", { precision: 13, scale: 3, mode: "number" }).notNull(),
+    unitCost: numeric("unit_cost", { precision: 18, scale: 6, mode: "number" }).notNull().default(0),
     /** Value in AED: + into stock, − out of it. */
-    value: numeric("value", { precision: 14, scale: 2, mode: "number" }).notNull(),
+    value: numeric("value", { precision: 15, scale: 3, mode: "number" }).notNull(),
     sourceType: text("source_type").notNull(),
     sourceId: integer("source_id").notNull(),
     /** The document line (bill_items, invoice_items, credit_note_items, debit_note_items, stock_adjustment_lines). */
     sourceLineId: integer("source_line_id"),
     entryId: integer("entry_id").references(() => journalEntries.id),
     /** Sold beyond what was in stock: units still waiting for a cost (the next stock in settles them, oldest first). */
-    uncostedQty: numeric("uncosted_qty", { precision: 12, scale: 2, mode: "number" }).notNull().default(0),
+    uncostedQty: numeric("uncosted_qty", { precision: 13, scale: 3, mode: "number" }).notNull().default(0),
     /** A settle row: the sale it gave a cost to. */
     settlesMoveId: integer("settles_move_id").references((): AnyPgColumn => stockMoves.id),
     /** A return or void: the row it takes back. */
     returnOfMoveId: integer("return_of_move_id").references((): AnyPgColumn => stockMoves.id),
     /** The item's stock after this row, in saving order. */
-    qtyAfter: numeric("qty_after", { precision: 12, scale: 2, mode: "number" }).notNull(),
-    valueAfter: numeric("value_after", { precision: 14, scale: 2, mode: "number" }).notNull(),
+    qtyAfter: numeric("qty_after", { precision: 13, scale: 3, mode: "number" }).notNull(),
+    valueAfter: numeric("value_after", { precision: 15, scale: 3, mode: "number" }).notNull(),
     createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -323,7 +368,7 @@ export const stockAdjustments = pgTable(
     reason: text("reason").notNull().default(""),
     offset: text("offset", { enum: ["stock_adjustments", "opening_equity", "inventory"] }).notNull().default("stock_adjustments"),
     status: text("status", { enum: ["posted", "void"] }).notNull().default("posted"),
-    totalValue: numeric("total_value", { precision: 14, scale: 2, mode: "number" }).notNull().default(0),
+    totalValue: numeric("total_value", { precision: 15, scale: 3, mode: "number" }).notNull().default(0),
     voidReason: text("void_reason"),
     voidedAt: timestamp("voided_at", { withTimezone: true }),
     createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
@@ -345,11 +390,11 @@ export const stockAdjustmentLines = pgTable(
       .references(() => items.id),
     position: integer("position").notNull().default(0),
     /** Units added (+) or taken out (−). */
-    qty: numeric("qty", { precision: 12, scale: 2, mode: "number" }).notNull(),
+    qty: numeric("qty", { precision: 13, scale: 3, mode: "number" }).notNull(),
     /** On a count: what was counted (qty is then counted − on hand). */
-    countedQty: numeric("counted_qty", { precision: 12, scale: 2, mode: "number" }),
+    countedQty: numeric("counted_qty", { precision: 13, scale: 3, mode: "number" }),
     /** Cost per unit of what comes in; empty = the average cost. Units going out always leave at average cost. */
-    unitCost: numeric("unit_cost", { precision: 14, scale: 4, mode: "number" }),
+    unitCost: numeric("unit_cost", { precision: 18, scale: 6, mode: "number" }),
     serials: text("serials").array().notNull().default(sql`'{}'::text[]`),
   },
   (t) => [index("stock_adjustment_lines_adj_idx").on(t.adjustmentId, t.position), orgPolicy()],
@@ -362,6 +407,7 @@ export const settings = pgTable("settings", {
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .notNull()
     .default(sql`now()`),
+  updatedBy: integer("updated_by").references(() => users.id, { onDelete: "set null" }),
 },
   (t) => [primaryKey({ columns: [t.organizationId, t.key] }), orgPolicy()]);
 
@@ -419,8 +465,6 @@ export const brandProfile = pgTable("brand_profile", {
   style: jsonb("style").$type<Record<string, unknown>>().notNull().default({}),
   // ---- customer documents (proposals, quotes): contact lines, and images an admin uploads ----
   docEmail: text("doc_email").notNull().default(""),
-  /** All phone numbers as printed, e.g. "+971 50 981 1669 / +971 55 824 6066". */
-  docPhones: text("doc_phones").notNull().default(""),
   tradeLicense: text("trade_license").notNull().default(""),
   /** The logo in white, for the dark proposal cover. */
   logoDarkB64: text("logo_dark_b64").notNull().default(""),
@@ -540,7 +584,7 @@ export const deals = pgTable(
     /** What the customer asked for, in their words. */
     requirement: text("requirement").notNull().default(""),
     /** Estimated value in AED. */
-    valueAed: numeric("value_aed", { precision: 14, scale: 2, mode: "number" }),
+    valueAed: numeric("value_aed", { precision: 15, scale: 3, mode: "number" }),
     expectedClose: date("expected_close"),
     /** When the salesman means to follow up next (optional). Alerts use it when it comes before the stage's time limit. */
     followUpAt: timestamp("follow_up_at", { withTimezone: true }),
@@ -617,10 +661,10 @@ export const dealItems = pgTable(
     /** Who we would buy it from, copied when the price was picked (stays even if the price list is deleted). */
     supplierName: text("supplier_name").notNull().default(""),
     /** Our buying price per unit in AED. Empty when typed by hand without a cost. */
-    costAed: numeric("cost_aed", { precision: 14, scale: 2, mode: "number" }),
+    costAed: numeric("cost_aed", { precision: 15, scale: 3, mode: "number" }),
     marginPct: numeric("margin_pct", { precision: 6, scale: 2, mode: "number" }),
     /** Selling price per unit in AED, before VAT. */
-    unitPriceAed: numeric("unit_price_aed", { precision: 14, scale: 2, mode: "number" }).notNull().default(0),
+    unitPriceAed: numeric("unit_price_aed", { precision: 15, scale: 3, mode: "number" }).notNull().default(0),
     /** Project BOQ only: the group heading (e.g. "Cabling & accessories"); "" for product deals. */
     section: text("section").notNull().default(""),
     /** nos, m, lot, day... (see lib/boq.ts); "" = pieces, not shown. */
@@ -640,9 +684,7 @@ export const quotes = pgTable(
   {
     id: serial("id").primaryKey(),
     organizationId: orgId(),
-    /** ZQ-2026-0001: the year and a running number that restarts every year. */
-    year: integer("year").notNull(),
-    seq: integer("seq").notNull(),
+    /** QT-2026-0001: the year and a running number that restarts every year. */
     number: text("number").notNull(),
     /** The CRM deal it was made for; empty for an instant quote to a customer (Sales › Quotes › New quote). */
     dealId: integer("deal_id").references(() => deals.id, { onDelete: "cascade" }),
@@ -662,13 +704,13 @@ export const quotes = pgTable(
     validUntil: date("valid_until").notNull(),
     vatPct: numeric("vat_pct", { precision: 5, scale: 2, mode: "number" }).notNull().default(5),
     terms: text("terms").notNull().default(""),
-    subtotal: numeric("subtotal", { precision: 14, scale: 2, mode: "number" }).notNull().default(0),
-    vatAmount: numeric("vat_amount", { precision: 14, scale: 2, mode: "number" }).notNull().default(0),
-    total: numeric("total", { precision: 14, scale: 2, mode: "number" }).notNull().default(0),
+    subtotal: numeric("subtotal", { precision: 15, scale: 3, mode: "number" }).notNull().default(0),
+    vatAmount: numeric("vat_amount", { precision: 15, scale: 3, mode: "number" }).notNull().default(0),
+    total: numeric("total", { precision: 15, scale: 3, mode: "number" }).notNull().default(0),
     /** Our cost of the lines that had one, to show the profit inside the portal (never printed). */
-    costTotal: numeric("cost_total", { precision: 14, scale: 2, mode: "number" }),
+    costTotal: numeric("cost_total", { precision: 15, scale: 3, mode: "number" }),
     /** What the lines with a cost sell for: profit = soldWithCost - costTotal, never subtotal - costTotal. */
-    soldWithCost: numeric("sold_with_cost", { precision: 14, scale: 2, mode: "number" }),
+    soldWithCost: numeric("sold_with_cost", { precision: 15, scale: 3, mode: "number" }),
     /** Lines with no cost: the profit then covers only part of the quote. */
     uncostedLines: integer("uncosted_lines").notNull().default(0),
     createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
@@ -676,7 +718,7 @@ export const quotes = pgTable(
     sentAt: timestamp("sent_at", { withTimezone: true }),
     decidedAt: timestamp("decided_at", { withTimezone: true }),
   },
-  (t) => [uniqueIndex("quotes_year_seq_idx").on(t.organizationId, t.year, t.seq), index("quotes_deal_idx").on(t.dealId), index("quotes_status_idx").on(t.status), index("quotes_company_idx").on(t.companyId), index("quotes_owner_idx").on(t.ownerId), uniqueIndex("quotes_org_number_uq").on(t.organizationId, t.number), orgPolicy()],
+  (t) => [index("quotes_deal_idx").on(t.dealId), index("quotes_status_idx").on(t.status), index("quotes_company_idx").on(t.companyId), index("quotes_owner_idx").on(t.ownerId), uniqueIndex("quotes_org_number_uq").on(t.organizationId, t.number), orgPolicy()],
 );
 
 export const quoteItems = pgTable(
@@ -690,12 +732,12 @@ export const quoteItems = pgTable(
     position: integer("position").notNull().default(0),
     description: text("description").notNull(),
     qty: integer("qty").notNull().default(1),
-    unitPrice: numeric("unit_price", { precision: 14, scale: 2, mode: "number" }).notNull().default(0),
+    unitPrice: numeric("unit_price", { precision: 15, scale: 3, mode: "number" }).notNull().default(0),
     /** Copied from the project BOQ: section heading and unit ("" on product quotes). */
     section: text("section").notNull().default(""),
     unit: text("unit").notNull().default(""),
     /** Our cost per unit (AED) and who from, so the quote can be edited with its margin; never printed. */
-    costAed: numeric("cost_aed", { precision: 14, scale: 2, mode: "number" }),
+    costAed: numeric("cost_aed", { precision: 15, scale: 3, mode: "number" }),
     supplierName: text("supplier_name").notNull().default(""),
     itemId: integer("item_id").references(() => items.id, { onDelete: "restrict" }),
   },
@@ -769,9 +811,7 @@ export const salesOrders = pgTable(
   {
     id: serial("id").primaryKey(),
     organizationId: orgId(),
-    /** ZSO-2026-0001 */
-    year: integer("year").notNull(),
-    seq: integer("seq").notNull(),
+    /** SO-2026-0001 */
     number: text("number").notNull(),
     /** One live order per quote; a cancelled order frees the quote (sales_orders_live_quote_idx). */
     quoteId: integer("quote_id")
@@ -791,18 +831,16 @@ export const salesOrders = pgTable(
     /** open, delivered, invoiced, cancelled */
     status: text("status").notNull().default("open"),
     vatPct: numeric("vat_pct", { precision: 5, scale: 2, mode: "number" }).notNull(),
-    subtotal: numeric("subtotal", { precision: 14, scale: 2, mode: "number" }).notNull(),
-    vatAmount: numeric("vat_amount", { precision: 14, scale: 2, mode: "number" }).notNull(),
-    total: numeric("total", { precision: 14, scale: 2, mode: "number" }).notNull(),
-    costTotal: numeric("cost_total", { precision: 14, scale: 2, mode: "number" }),
+    subtotal: numeric("subtotal", { precision: 15, scale: 3, mode: "number" }).notNull(),
+    vatAmount: numeric("vat_amount", { precision: 15, scale: 3, mode: "number" }).notNull(),
+    total: numeric("total", { precision: 15, scale: 3, mode: "number" }).notNull(),
+    costTotal: numeric("cost_total", { precision: 15, scale: 3, mode: "number" }),
     /** Copied from the quote (see quotes.soldWithCost). */
-    soldWithCost: numeric("sold_with_cost", { precision: 14, scale: 2, mode: "number" }),
+    soldWithCost: numeric("sold_with_cost", { precision: 15, scale: 3, mode: "number" }),
     uncostedLines: integer("uncosted_lines").notNull().default(0),
     deliveryAddress: text("delivery_address").notNull().default(""),
     notes: text("notes").notNull().default(""),
-    /** ZDN-2026-0001, given when the goods are delivered. */
-    dnYear: integer("dn_year"),
-    dnSeq: integer("dn_seq"),
+    /** DN-2026-0001, given when the goods are delivered. */
     dnNumber: text("dn_number"),
     deliveredOn: date("delivered_on"),
     receivedBy: text("received_by").notNull().default(""),
@@ -812,8 +850,6 @@ export const salesOrders = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    uniqueIndex("sales_orders_year_seq_idx").on(t.organizationId, t.year, t.seq),
-    uniqueIndex("sales_orders_dn_year_seq_idx").on(t.organizationId, t.dnYear, t.dnSeq),
     uniqueIndex("sales_orders_live_quote_idx").on(t.quoteId).where(sql`status <> 'cancelled'`),
     index("sales_orders_quote_idx").on(t.quoteId),
     index("sales_orders_status_idx").on(t.status),
@@ -835,7 +871,7 @@ export const salesOrderItems = pgTable(
     position: integer("position").notNull().default(0),
     description: text("description").notNull(),
     qty: integer("qty").notNull(),
-    unitPrice: numeric("unit_price", { precision: 14, scale: 2, mode: "number" }).notNull(),
+    unitPrice: numeric("unit_price", { precision: 15, scale: 3, mode: "number" }).notNull(),
     itemId: integer("item_id").references(() => items.id, { onDelete: "restrict" }),
     /** Serial numbers picked ahead for the customer (taken over by the invoice). */
     serials: text("serials").array().notNull().default(sql`'{}'::text[]`),
@@ -879,12 +915,12 @@ export const invoices = pgTable(
     sellerSnapshot: jsonb("seller_snapshot").$type<SellerSnapshot>(),
     customerRef: text("customer_ref").notNull().default(""),
     vatPct: numeric("vat_pct", { precision: 5, scale: 2, mode: "number" }).notNull(),
-    subtotal: numeric("subtotal", { precision: 14, scale: 2, mode: "number" }).notNull(),
-    vatAmount: numeric("vat_amount", { precision: 14, scale: 2, mode: "number" }).notNull(),
-    total: numeric("total", { precision: 14, scale: 2, mode: "number" }).notNull(),
+    subtotal: numeric("subtotal", { precision: 15, scale: 3, mode: "number" }).notNull(),
+    vatAmount: numeric("vat_amount", { precision: 15, scale: 3, mode: "number" }).notNull(),
+    total: numeric("total", { precision: 15, scale: 3, mode: "number" }).notNull(),
     /** What its credit notes have given back so far, before VAT and with VAT. What the customer owes is total less this and less what they paid. */
-    creditedNet: numeric("credited_net", { precision: 14, scale: 2, mode: "number" }).notNull().default(0),
-    creditedTotal: numeric("credited_total", { precision: 14, scale: 2, mode: "number" }).notNull().default(0),
+    creditedNet: numeric("credited_net", { precision: 15, scale: 3, mode: "number" }).notNull().default(0),
+    creditedTotal: numeric("credited_total", { precision: 15, scale: 3, mode: "number" }).notNull().default(0),
     /** issued, cancelled */
     status: text("status").notNull().default("issued"),
     createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
@@ -903,8 +939,8 @@ export const invoiceItems = pgTable(
       .references(() => invoices.id, { onDelete: "cascade" }),
     position: integer("position").notNull().default(0),
     description: text("description").notNull(),
-    qty: numeric("qty", { precision: 12, scale: 2, mode: "number" }).notNull(),
-    unitPrice: numeric("unit_price", { precision: 14, scale: 2, mode: "number" }).notNull(),
+    qty: numeric("qty", { precision: 13, scale: 3, mode: "number" }).notNull(),
+    unitPrice: numeric("unit_price", { precision: 15, scale: 3, mode: "number" }).notNull(),
     /** Decides the sales account: Sales, products or Sales, services. */
     lineKind: text("line_kind", { enum: ["product", "service"] }).notNull().default("product"),
     /** VAT code of this line (lib/tax/ae-vat.ts): decides its rate and the VAT 201 box. */
@@ -916,14 +952,12 @@ export const invoiceItems = pgTable(
   (t) => [index("invoice_items_invoice_idx").on(t.invoiceId, t.position), index("invoice_items_item_idx").on(t.itemId), orgPolicy()],
 );
 
-/** Gives back all or part of an invoice (ZCN-2026-0001). An invoice can have several; when they reach its whole value it is cancelled. */
+/** Gives back all or part of an invoice (CN-2026-0001). An invoice can have several; when they reach its whole value it is cancelled. */
 export const creditNotes = pgTable(
   "credit_notes",
   {
     id: serial("id").primaryKey(),
     organizationId: orgId(),
-    year: integer("year").notNull(),
-    seq: integer("seq").notNull(),
     number: text("number").notNull(),
     invoiceId: integer("invoice_id")
       .notNull()
@@ -933,16 +967,16 @@ export const creditNotes = pgTable(
     /** The goods are coming back: their cost returns to stock. False: the customer keeps them, or it was a service. */
     goodsBack: boolean("goods_back").notNull().default(true),
     /** What the goods coming back cost, returned to stock. Empty on a note cancelling a whole invoice: every cost it moved goes back. */
-    goodsCost: numeric("goods_cost", { precision: 14, scale: 2, mode: "number" }),
+    goodsCost: numeric("goods_cost", { precision: 15, scale: 3, mode: "number" }),
     /** The day the goods came back or the price was agreed: the note is due within 14 days of it. Empty on older notes. */
     eventDate: date("event_date"),
-    subtotal: numeric("subtotal", { precision: 14, scale: 2, mode: "number" }).notNull(),
-    vatAmount: numeric("vat_amount", { precision: 14, scale: 2, mode: "number" }).notNull(),
-    total: numeric("total", { precision: 14, scale: 2, mode: "number" }).notNull(),
+    subtotal: numeric("subtotal", { precision: 15, scale: 3, mode: "number" }).notNull(),
+    vatAmount: numeric("vat_amount", { precision: 15, scale: 3, mode: "number" }).notNull(),
+    total: numeric("total", { precision: 15, scale: 3, mode: "number" }).notNull(),
     createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("credit_notes_year_seq_idx").on(t.organizationId, t.year, t.seq), index("credit_notes_invoice_idx").on(t.invoiceId), uniqueIndex("credit_notes_org_number_uq").on(t.organizationId, t.number), orgPolicy()],
+  (t) => [index("credit_notes_invoice_idx").on(t.invoiceId), uniqueIndex("credit_notes_org_number_uq").on(t.organizationId, t.number), orgPolicy()],
 );
 
 /** What a credit note gives back, line by line: all or part of an invoice line, at its price or at a lower one. */
@@ -957,21 +991,21 @@ export const creditNoteItems = pgTable(
     invoiceItemId: integer("invoice_item_id").references(() => invoiceItems.id, { onDelete: "set null" }),
     position: integer("position").notNull().default(0),
     description: text("description").notNull(),
-    qty: numeric("qty", { precision: 12, scale: 2, mode: "number" }).notNull(),
-    unitPrice: numeric("unit_price", { precision: 14, scale: 2, mode: "number" }).notNull(),
+    qty: numeric("qty", { precision: 13, scale: 3, mode: "number" }).notNull(),
+    unitPrice: numeric("unit_price", { precision: 15, scale: 3, mode: "number" }).notNull(),
     lineKind: text("line_kind", { enum: ["product", "service"] }).notNull().default("product"),
     taxCode: text("tax_code").notNull().default("SR"),
     /** The item of the invoice line it gives back. */
     itemId: integer("item_id").references(() => items.id, { onDelete: "restrict" }),
     /** Units of a stock item coming back into stock (empty: none, the customer keeps them or it is only a price). */
-    qtyBack: numeric("qty_back", { precision: 12, scale: 2, mode: "number" }),
+    qtyBack: numeric("qty_back", { precision: 13, scale: 3, mode: "number" }),
     serials: text("serials").array().notNull().default(sql`'{}'::text[]`),
   },
   (t) => [index("credit_note_items_note_idx").on(t.creditNoteId, t.position), index("credit_note_items_item_idx").on(t.invoiceItemId), orgPolicy()],
 );
 
 /**
- * Money received from a customer (ZRV-2026-0001 receipt), cash or bank transfer. What it paid is in payment_allocations:
+ * Money received from a customer (RV-2026-0001 receipt), cash or bank transfer. What it paid is in payment_allocations:
  * one invoice, several, or none yet (the rest is an advance). A wrong entry is voided with a reason, never deleted, so
  * the receipt numbers stay complete.
  */
@@ -982,8 +1016,6 @@ export const payments = pgTable(
     organizationId: orgId(),
     /** Our name, address, TRN and bank as they were when it was issued (lib/seller.ts); null on older documents. */
     sellerSnapshot: jsonb("seller_snapshot").$type<SellerSnapshot>(),
-    year: integer("year").notNull(),
-    seq: integer("seq").notNull(),
     number: text("number").notNull(),
     /** Only on receipts from before allocations existed. Read payment_allocations instead. */
     invoiceId: integer("invoice_id").references(() => invoices.id),
@@ -991,7 +1023,7 @@ export const payments = pgTable(
       .notNull()
       .references(() => companies.id),
     paidOn: date("paid_on").notNull(),
-    amount: numeric("amount", { precision: 14, scale: 2, mode: "number" }).notNull(),
+    amount: numeric("amount", { precision: 15, scale: 3, mode: "number" }).notNull(),
     /** cash, bank */
     method: text("method").notNull(),
     /** The cash box or bank account the money went into / came out of (the ledger posts there). Null = the default of its method. */
@@ -1003,7 +1035,7 @@ export const payments = pgTable(
     createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("payments_year_seq_idx").on(t.organizationId, t.year, t.seq), index("payments_invoice_idx").on(t.invoiceId), index("payments_company_idx").on(t.companyId), uniqueIndex("payments_org_number_uq").on(t.organizationId, t.number), orgPolicy()],
+  (t) => [index("payments_invoice_idx").on(t.invoiceId), index("payments_company_idx").on(t.companyId), uniqueIndex("payments_org_number_uq").on(t.organizationId, t.number), orgPolicy()],
 );
 
 /** How much of a receipt went to which invoice. Applying an advance later adds a row with its own date; taking one off voids the row. */
@@ -1018,7 +1050,7 @@ export const paymentAllocations = pgTable(
     invoiceId: integer("invoice_id")
       .notNull()
       .references(() => invoices.id),
-    amount: numeric("amount", { precision: 14, scale: 2, mode: "number" }).notNull(),
+    amount: numeric("amount", { precision: 15, scale: 3, mode: "number" }).notNull(),
     appliedOn: date("applied_on").notNull(),
     voidedAt: timestamp("voided_at", { withTimezone: true }),
     createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
@@ -1028,7 +1060,7 @@ export const paymentAllocations = pgTable(
 );
 
 /**
- * Money we owe or spent (Accounts › Purchases), our number ZBL-2026-0001:
+ * Money we owe or spent (Accounts › Purchases), our number BL-2026-0001:
  * - `bill`: a supplier's invoice, paid later (part or full);
  * - `expense`: paid on the spot (rent, fuel, salaries...), saved together with its payment;
  * - `opening`: a supplier bill still unpaid when the portal took over from Zoho (kept out of profit and VAT).
@@ -1039,8 +1071,6 @@ export const bills = pgTable(
   {
     id: serial("id").primaryKey(),
     organizationId: orgId(),
-    year: integer("year").notNull(),
-    seq: integer("seq").notNull(),
     number: text("number").notNull(),
     kind: text("kind", { enum: ["bill", "expense", "opening"] }).notNull().default("bill"),
     supplierId: integer("supplier_id").references(() => suppliers.id),
@@ -1058,12 +1088,12 @@ export const bills = pgTable(
     invoiceId: integer("invoice_id").references(() => invoices.id),
     dealId: integer("deal_id").references(() => deals.id),
     vatPct: numeric("vat_pct", { precision: 5, scale: 2, mode: "number" }).notNull().default(0),
-    subtotal: numeric("subtotal", { precision: 14, scale: 2, mode: "number" }).notNull(),
-    vatAmount: numeric("vat_amount", { precision: 14, scale: 2, mode: "number" }).notNull().default(0),
-    total: numeric("total", { precision: 14, scale: 2, mode: "number" }).notNull(),
+    subtotal: numeric("subtotal", { precision: 15, scale: 3, mode: "number" }).notNull(),
+    vatAmount: numeric("vat_amount", { precision: 15, scale: 3, mode: "number" }).notNull().default(0),
+    total: numeric("total", { precision: 15, scale: 3, mode: "number" }).notNull(),
     /** What its debit notes have taken off so far, before VAT and with VAT. */
-    creditedNet: numeric("credited_net", { precision: 14, scale: 2, mode: "number" }).notNull().default(0),
-    creditedTotal: numeric("credited_total", { precision: 14, scale: 2, mode: "number" }).notNull().default(0),
+    creditedNet: numeric("credited_net", { precision: 15, scale: 3, mode: "number" }).notNull().default(0),
+    creditedTotal: numeric("credited_total", { precision: 15, scale: 3, mode: "number" }).notNull().default(0),
     /** open, void */
     status: text("status").notNull().default("open"),
     voidReason: text("void_reason").notNull().default(""),
@@ -1073,7 +1103,6 @@ export const bills = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    uniqueIndex("bills_year_seq_idx").on(t.organizationId, t.year, t.seq),
     // the same supplier invoice cannot be entered twice
     uniqueIndex("bills_supplier_ref_idx").on(t.supplierId, t.supplierRef).where(sql`supplier_ref <> '' AND status <> 'void'`),
     index("bills_supplier_idx").on(t.supplierId),
@@ -1096,8 +1125,8 @@ export const billItems = pgTable(
       .references(() => bills.id, { onDelete: "cascade" }),
     position: integer("position").notNull().default(0),
     description: text("description").notNull(),
-    qty: numeric("qty", { precision: 12, scale: 2, mode: "number" }).notNull().default(1),
-    unitCost: numeric("unit_cost", { precision: 14, scale: 2, mode: "number" }).notNull(),
+    qty: numeric("qty", { precision: 13, scale: 3, mode: "number" }).notNull().default(1),
+    unitCost: numeric("unit_cost", { precision: 18, scale: 6, mode: "number" }).notNull(),
     /** VAT code of this line (lib/tax/ae-vat.ts). */
     taxCode: text("tax_code").notNull().default("SR"),
     itemId: integer("item_id").references(() => items.id, { onDelete: "restrict" }),
@@ -1120,7 +1149,7 @@ export const vatReturns = pgTable(
     periodEnd: date("period_end").notNull(),
     /** The return as filed (lib/tax/vat201.ts). */
     boxes: jsonb("boxes").notNull(),
-    payable: numeric("payable", { precision: 14, scale: 2, mode: "number" }).notNull(),
+    payable: numeric("payable", { precision: 15, scale: 3, mode: "number" }).notNull(),
     /** The FTA's reference for the filing. */
     reference: text("reference").notNull().default(""),
     /** The lock date before filing: undoing the filing puts it back. */
@@ -1136,14 +1165,12 @@ export const vatReturns = pgTable(
   (t) => [uniqueIndex("vat_returns_period_uq").on(t.organizationId, t.periodEnd).where(sql`undone_at IS NULL`), orgPolicy()],
 );
 
-/** Goods sent back to a supplier, or a price they reduced (ZDB-2026-0001): takes the cost and the VAT we reclaim off a bill. */
+/** Goods sent back to a supplier, or a price they reduced (DBN-2026-0001): takes the cost and the VAT we reclaim off a bill. */
 export const debitNotes = pgTable(
   "debit_notes",
   {
     id: serial("id").primaryKey(),
     organizationId: orgId(),
-    year: integer("year").notNull(),
-    seq: integer("seq").notNull(),
     number: text("number").notNull(),
     billId: integer("bill_id")
       .notNull()
@@ -1154,13 +1181,13 @@ export const debitNotes = pgTable(
     supplierRef: text("supplier_ref").notNull().default(""),
     /** The goods on its item lines go back to the supplier: they leave stock. False: only the price came down. */
     goodsBack: boolean("goods_back").notNull().default(false),
-    subtotal: numeric("subtotal", { precision: 14, scale: 2, mode: "number" }).notNull(),
-    vatAmount: numeric("vat_amount", { precision: 14, scale: 2, mode: "number" }).notNull(),
-    total: numeric("total", { precision: 14, scale: 2, mode: "number" }).notNull(),
+    subtotal: numeric("subtotal", { precision: 15, scale: 3, mode: "number" }).notNull(),
+    vatAmount: numeric("vat_amount", { precision: 15, scale: 3, mode: "number" }).notNull(),
+    total: numeric("total", { precision: 15, scale: 3, mode: "number" }).notNull(),
     createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("debit_notes_year_seq_idx").on(t.organizationId, t.year, t.seq), index("debit_notes_bill_idx").on(t.billId), orgPolicy(), uniqueIndex("debit_notes_org_number_uq").on(t.organizationId, t.number)],
+  (t) => [index("debit_notes_bill_idx").on(t.billId), orgPolicy(), uniqueIndex("debit_notes_org_number_uq").on(t.organizationId, t.number)],
 );
 
 export const debitNoteItems = pgTable(
@@ -1174,8 +1201,8 @@ export const debitNoteItems = pgTable(
     billItemId: integer("bill_item_id").references(() => billItems.id, { onDelete: "set null" }),
     position: integer("position").notNull().default(0),
     description: text("description").notNull(),
-    qty: numeric("qty", { precision: 12, scale: 2, mode: "number" }).notNull(),
-    unitCost: numeric("unit_cost", { precision: 14, scale: 2, mode: "number" }).notNull(),
+    qty: numeric("qty", { precision: 13, scale: 3, mode: "number" }).notNull(),
+    unitCost: numeric("unit_cost", { precision: 18, scale: 6, mode: "number" }).notNull(),
     taxCode: text("tax_code").notNull().default("SR"),
     /** The item of the bill line it sends back or reduces. */
     itemId: integer("item_id").references(() => items.id, { onDelete: "restrict" }),
@@ -1185,7 +1212,7 @@ export const debitNoteItems = pgTable(
 );
 
 /**
- * An advance handed back (ZRF-2026-0001): to a customer, or by a supplier to us. It comes out of one receipt or voucher,
+ * An advance handed back (RF-2026-0001): to a customer, or by a supplier to us. It comes out of one receipt or voucher,
  * which then has that much less left to apply. Voided with a reason, never deleted.
  */
 export const advanceRefunds = pgTable(
@@ -1193,14 +1220,12 @@ export const advanceRefunds = pgTable(
   {
     id: serial("id").primaryKey(),
     organizationId: orgId(),
-    year: integer("year").notNull(),
-    seq: integer("seq").notNull(),
     number: text("number").notNull(),
     party: text("party", { enum: ["customer", "supplier"] }).notNull(),
     paymentId: integer("payment_id").references(() => payments.id),
     supplierPaymentId: integer("supplier_payment_id").references((): AnyPgColumn => supplierPayments.id),
     refundedOn: date("refunded_on").notNull(),
-    amount: numeric("amount", { precision: 14, scale: 2, mode: "number" }).notNull(),
+    amount: numeric("amount", { precision: 15, scale: 3, mode: "number" }).notNull(),
     /** cash, bank */
     method: text("method").notNull(),
     bankAccountId: integer("bank_account_id").references((): AnyPgColumn => bankAccounts.id),
@@ -1211,11 +1236,11 @@ export const advanceRefunds = pgTable(
     createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("advance_refunds_year_seq_idx").on(t.organizationId, t.year, t.seq), index("advance_refunds_payment_idx").on(t.paymentId), index("advance_refunds_supplier_payment_idx").on(t.supplierPaymentId), orgPolicy(), uniqueIndex("advance_refunds_org_number_uq").on(t.organizationId, t.number)],
+  (t) => [index("advance_refunds_payment_idx").on(t.paymentId), index("advance_refunds_supplier_payment_idx").on(t.supplierPaymentId), orgPolicy(), uniqueIndex("advance_refunds_org_number_uq").on(t.organizationId, t.number)],
 );
 
 /**
- * Money paid out (payment voucher ZPV-2026-0001). What it paid is in supplier_payment_allocations: one bill or expense,
+ * Money paid out (payment voucher PV-2026-0001). What it paid is in supplier_payment_allocations: one bill or expense,
  * several, or none yet (the rest is an advance to the supplier). Voided with a reason, never deleted.
  */
 export const supplierPayments = pgTable(
@@ -1225,8 +1250,6 @@ export const supplierPayments = pgTable(
     organizationId: orgId(),
     /** Our name, address, TRN and bank as they were when it was issued (lib/seller.ts); null on older documents. */
     sellerSnapshot: jsonb("seller_snapshot").$type<SellerSnapshot>(),
-    year: integer("year").notNull(),
-    seq: integer("seq").notNull(),
     number: text("number").notNull(),
     /** Only on vouchers from before allocations existed. Read supplier_payment_allocations instead. */
     billId: integer("bill_id").references(() => bills.id),
@@ -1234,7 +1257,7 @@ export const supplierPayments = pgTable(
     /** Who was paid when there is no supplier record (an expense to a landlord, DEWA, a staff member). */
     paidTo: text("paid_to").notNull().default(""),
     paidOn: date("paid_on").notNull(),
-    amount: numeric("amount", { precision: 14, scale: 2, mode: "number" }).notNull(),
+    amount: numeric("amount", { precision: 15, scale: 3, mode: "number" }).notNull(),
     /** cash, bank */
     method: text("method").notNull(),
     /** The cash box or bank account the money went into / came out of (the ledger posts there). Null = the default of its method. */
@@ -1246,7 +1269,7 @@ export const supplierPayments = pgTable(
     createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("supplier_payments_year_seq_idx").on(t.organizationId, t.year, t.seq), index("supplier_payments_bill_idx").on(t.billId), index("supplier_payments_supplier_idx").on(t.supplierId), uniqueIndex("supplier_payments_org_number_uq").on(t.organizationId, t.number), orgPolicy()],
+  (t) => [index("supplier_payments_bill_idx").on(t.billId), index("supplier_payments_supplier_idx").on(t.supplierId), uniqueIndex("supplier_payments_org_number_uq").on(t.organizationId, t.number), orgPolicy()],
 );
 
 /** How much of a voucher went to which bill. Works like payment_allocations. */
@@ -1261,7 +1284,7 @@ export const supplierPaymentAllocations = pgTable(
     billId: integer("bill_id")
       .notNull()
       .references(() => bills.id),
-    amount: numeric("amount", { precision: 14, scale: 2, mode: "number" }).notNull(),
+    amount: numeric("amount", { precision: 15, scale: 3, mode: "number" }).notNull(),
     appliedOn: date("applied_on").notNull(),
     voidedAt: timestamp("voided_at", { withTimezone: true }),
     createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
@@ -1319,9 +1342,7 @@ export const projects = pgTable(
   {
     organizationId: orgId(),
     id: serial("id").primaryKey(),
-    /** ZPJ-2026-0001 */
-    year: integer("year").notNull(),
-    seq: integer("seq").notNull(),
+    /** PRJ-2026-0001 */
     number: text("number").notNull(),
     dealId: integer("deal_id")
       .notNull()
@@ -1345,7 +1366,7 @@ export const projects = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("projects_year_seq_idx").on(t.organizationId, t.year, t.seq), index("projects_status_idx").on(t.status), index("projects_type_idx").on(t.typeKey), foreignKey({ columns: [t.organizationId, t.typeKey], foreignColumns: [projectTypes.organizationId, projectTypes.key] }), uniqueIndex("projects_org_number_uq").on(t.organizationId, t.number), orgPolicy()],
+  (t) => [index("projects_status_idx").on(t.status), index("projects_type_idx").on(t.typeKey), foreignKey({ columns: [t.organizationId, t.typeKey], foreignColumns: [projectTypes.organizationId, projectTypes.key] }), uniqueIndex("projects_org_number_uq").on(t.organizationId, t.number), orgPolicy()],
 );
 
 /** The starting checklist of each project type: copied into a new project as tasks (admin-editable). */
@@ -1654,23 +1675,40 @@ export const auditLog = pgTable(
 );
 
 /**
- * Number series per organisation (and per fiscal year when the series restarts each year). New series (journals...)
- * use this through takeSeriesNumber() in lib/doc-numbers.ts; the older ones move here when multi-tenancy is switched on.
+ * How a company writes the number of each kind of document (Settings › Numbers). No row = the usual format of that
+ * document (the module files in src/modules). Numbers are only taken through takeNumber() in lib/doc-numbers.ts.
  */
 export const docSeries = pgTable(
   "doc_series",
   {
-    id: serial("id").primaryKey(),
     organizationId: orgId(),
     key: text("key").notNull(),
-    /** 0 = one running series that never restarts. */
-    fiscalYear: integer("fiscal_year").notNull().default(0),
     prefix: text("prefix").notNull(),
+    year: text("year", { enum: ["none", "yyyy", "yy"] }).notNull(),
+    digits: integer("digits").notNull(),
+    /** Starts at 1 again each financial year. */
+    yearly: boolean("yearly").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedBy: integer("updated_by").references(() => users.id, { onDelete: "set null" }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.organizationId, t.key] }),
+    check("doc_series_yearly_has_year", sql`NOT ${t.yearly} OR ${t.year} <> 'none'`),
+    orgPolicy(),
+  ],
+);
+
+/** The running numbers: one per document, and one per financial year when it starts again (period 0 = never). */
+export const docCounters = pgTable(
+  "doc_counters",
+  {
+    organizationId: orgId(),
+    key: text("key").notNull(),
+    period: integer("period").notNull().default(0),
     nextNumber: integer("next_number").notNull().default(1),
-    digits: integer("digits").notNull().default(4),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("doc_series_key_uq").on(t.organizationId, t.key, t.fiscalYear), orgPolicy()],
+  (t) => [primaryKey({ columns: [t.organizationId, t.key, t.period] }), orgPolicy()],
 );
 
 // ---------- Ledger (accounts plan A1): chart of accounts, journals, tax codes, bank accounts ----------
@@ -1801,21 +1839,6 @@ export const exportJobs = pgTable(
   (t) => [index("export_jobs_queue_idx").on(t.status, t.priority, t.id), index("export_jobs_user_idx").on(t.userId, t.status), orgPolicy()],
 );
 
-/** One person's arrangement of a dashboard: which ready-made widgets, in what order, how wide (lib/dashboard-widgets.ts). */
-export const dashboardLayouts = pgTable(
-  "dashboard_layouts",
-  {
-    organizationId: orgId(),
-    userId: integer("user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    dashboard: text("dashboard").notNull(),
-    layout: jsonb("layout").$type<{ id: string; w: number }[]>().notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-  },
-  (t) => [primaryKey({ columns: [t.userId, t.dashboard] }), orgPolicy()],
-);
-
 /** One row per organisation: the settings of its books. */
 export const accountingSettings = pgTable(
   "accounting_settings",
@@ -1838,7 +1861,7 @@ export const accountingSettings = pgTable(
     /** Inventory: the day item stock starts moving with bills and invoices (Inventory › Settings › Start stock). Empty = off. */
     stockStart: date("stock_start"),
     /** Selling more than is in stock: allow (stock goes negative, the cost follows when the bill comes) or block the invoice. */
-    negativeStock: text("negative_stock", { enum: ["allow", "block"] }).notNull().default("allow"),
+    negativeStock: text("negative_stock", { enum: ["allow", "block"] }).notNull().default("block"),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
     updatedBy: integer("updated_by").references(() => users.id, { onDelete: "set null" }),
   },
@@ -1865,7 +1888,7 @@ export const journalEntries = pgTable(
     memo: text("memo").notNull().default(""),
     reversalOfId: integer("reversal_of_id").references((): AnyPgColumn => journalEntries.id),
     /** Sum of the debits (= sum of the credits), for lists. */
-    total: numeric("total", { precision: 18, scale: 2, mode: "number" }).notNull(),
+    total: numeric("total", { precision: 19, scale: 3, mode: "number" }).notNull(),
     currency: text("currency").notNull().default("AED"),
     createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -1891,20 +1914,20 @@ export const journalLines = pgTable(
     accountId: integer("account_id")
       .notNull()
       .references(() => ledgerAccounts.id),
-    debit: numeric("debit", { precision: 18, scale: 2, mode: "number" }).notNull().default(0),
-    credit: numeric("credit", { precision: 18, scale: 2, mode: "number" }).notNull().default(0),
+    debit: numeric("debit", { precision: 19, scale: 3, mode: "number" }).notNull().default(0),
+    credit: numeric("credit", { precision: 19, scale: 3, mode: "number" }).notNull().default(0),
     /** Foreign currency of the line (base currency when the same) and its amounts in that currency. */
     currency: text("currency").notNull().default("AED"),
     fxRate: numeric("fx_rate", { precision: 18, scale: 6, mode: "number" }).notNull().default(1),
-    debitFc: numeric("debit_fc", { precision: 18, scale: 2, mode: "number" }).notNull().default(0),
-    creditFc: numeric("credit_fc", { precision: 18, scale: 2, mode: "number" }).notNull().default(0),
+    debitFc: numeric("debit_fc", { precision: 19, scale: 3, mode: "number" }).notNull().default(0),
+    creditFc: numeric("credit_fc", { precision: 19, scale: 3, mode: "number" }).notNull().default(0),
     description: text("description").notNull().default(""),
     /** Customer (companies.id) or supplier (suppliers.id) the line is about: AR/AP per party. */
     partyType: text("party_type", { enum: ["customer", "supplier"] }),
     partyId: integer("party_id"),
     /** Tax code and the taxable amount, so the VAT return can be built from the ledger. */
     taxCodeId: integer("tax_code_id").references(() => taxCodes.id),
-    taxBase: numeric("tax_base", { precision: 18, scale: 2, mode: "number" }),
+    taxBase: numeric("tax_base", { precision: 19, scale: 3, mode: "number" }),
     /** Dimensions for profit per order, deal and project. No foreign keys: lines are never updated. */
     orderId: integer("order_id"),
     dealId: integer("deal_id"),
@@ -1977,7 +2000,9 @@ export const invites = pgTable(
     tokenHash: text("token_hash").notNull().unique(),
     email: text("email").notNull(),
     name: text("name").notNull().default(""),
-    role: text("role", { enum: ["admin", "sales"] }).notNull().default("sales"),
+    role: text("role", { enum: ["owner", "admin", "accountant", "sales", "store"] }).notNull().default("sales"),
+    roleId: integer("role_id").references(() => roles.id, { onDelete: "set null" }),
+    dataScope: text("data_scope", { enum: ["own", "all"] }).notNull().default("own"),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     usedAt: timestamp("used_at", { withTimezone: true }),
     /** A user of the organisation, or null when the platform made it. */
@@ -1986,6 +2011,34 @@ export const invites = pgTable(
   },
   (t) => [index("invites_org_idx").on(t.organizationId, t.createdAt), orgPolicy()],
 );
+
+/**
+ * What the platform sells (console › Packages): a name, a price in USD and the features inside. The platform console
+ * alone reads and writes it; what a company got is copied to org_access.
+ */
+export const platformPackages = pgTable("platform_packages", {
+  id: serial("id").primaryKey(),
+  key: text("key").notNull().unique(),
+  name: text("name").notNull(),
+  hint: text("hint").notNull().default(""),
+  /** USD a month. */
+  price: numeric("price", { precision: 12, scale: 2, mode: "number" }).notNull().default(0),
+  features: text("features").array().notNull().default(sql`'{}'::text[]`),
+  userLimit: integer("user_limit"),
+  storageMb: integer("storage_mb"),
+  emailsPerDay: integer("emails_per_day"),
+  sort: integer("sort").notNull().default(0),
+  isActive: boolean("is_active").notNull().default(true),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** The platform's own settings (console › Platform settings), as text by key; what is not here has its usual value. */
+export const platformSettings = pgTable("platform_settings", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedBy: integer("updated_by").references(() => platformAdmins.id, { onDelete: "set null" }),
+});
 
 /**
  * A company asking for a free trial on the SaaS sign-in page (/request-trial). It belongs to no organisation yet: only

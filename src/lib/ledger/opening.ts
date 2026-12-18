@@ -2,7 +2,7 @@
  * Opening balances from Zoho, with no database: read a trial balance export, suggest our account for each line, and
  * build the one opening entry. lib/ledger/opening-data.ts feeds it the customer and supplier balances at cut-over.
  */
-import { fromMinor, sumMinor, toMinor } from "@/lib/money";
+import { fromMilli, sumMinor, toMilli } from "@/lib/money";
 import type { PostLine } from "./post";
 
 export type Cell = string | number | null;
@@ -33,7 +33,7 @@ const text = (v: Cell) => (v == null ? "" : String(v).trim());
  */
 export function parseTrialBalance(grid: Cell[][]): { rows: TbRow[]; problem: string | null } {
   const headerAt = grid.findIndex((r) => r.some((c) => /account/i.test(text(c))) && r.some((c) => /debit/i.test(text(c))) && r.some((c) => /credit/i.test(text(c))));
-  if (headerAt < 0) return { rows: [], problem: "No header row with Account, Debit and Credit columns was found. Export the trial balance from Zoho as XLSX or CSV." };
+  if (headerAt < 0) return { rows: [], problem: "No header row with Account, Debit and Credit columns was found. Export the trial balance from your old system as Excel (XLSX) or CSV." };
   const h = grid[headerAt].map(text);
   const col = (...res: RegExp[]) => {
     for (const re of res) {
@@ -50,9 +50,9 @@ export function parseTrialBalance(grid: Cell[][]): { rows: TbRow[]; problem: str
   for (const r of grid.slice(headerAt + 1)) {
     const name = text(r[nameCol]);
     if (!name || /^(grand )?total\b/i.test(name)) continue;
-    const net = toMinor(parseAmount(r[debitCol])) - toMinor(parseAmount(r[creditCol]));
+    const net = toMilli(parseAmount(r[debitCol])) - toMilli(parseAmount(r[creditCol]));
     if (net === 0) continue;
-    rows.push({ name, code: codeCol >= 0 ? text(r[codeCol]) : "", debit: net > 0 ? fromMinor(net) : 0, credit: net < 0 ? fromMinor(-net) : 0 });
+    rows.push({ name, code: codeCol >= 0 ? text(r[codeCol]) : "", debit: net > 0 ? fromMilli(net) : 0, credit: net < 0 ? fromMilli(-net) : 0 });
   }
   if (!rows.length) return { rows, problem: "The sheet has the right columns but no balances in them." };
   return { rows, problem: null };
@@ -143,8 +143,8 @@ export function buildOpening(p: {
   suppliers: PartyBalance[];
 }): OpeningPlan {
   const lines: PostLine[] = [];
-  const side = (minor: number) => (minor > 0 ? { debit: fromMinor(minor) } : { credit: fromMinor(-minor) });
-  const net = (r: { debit: number; credit: number }) => toMinor(r.debit) - toMinor(r.credit);
+  const side = (minor: number) => (minor > 0 ? { debit: fromMilli(minor) } : { credit: fromMilli(-minor) });
+  const net = (r: { debit: number; credit: number }) => toMilli(r.debit) - toMilli(r.credit);
   const byAccount = new Map<number, { minor: number; names: string[] }>();
   for (const r of p.rows) {
     const cur = byAccount.get(r.accountId) ?? { minor: 0, names: [] };
@@ -157,23 +157,23 @@ export function buildOpening(p: {
     const total = byAccount.get(accountId)?.minor ?? 0;
     let assigned = 0;
     for (const c of parties) {
-      const m = toMinor(c.amount) * sign;
+      const m = toMilli(c.amount) * sign;
       if (m === 0) continue;
       assigned += m;
       lines.push({ account: accountId, ...side(m), partyType, partyId: c.id, description: `Opening balance: ${c.name}` });
     }
     const rest = total - assigned;
-    if (rest !== 0) lines.push({ account: accountId, ...side(rest), description: `Opening balance not matched to a ${partyType} in the portal` });
+    if (rest !== 0) lines.push({ account: accountId, ...side(rest), description: `Opening balance not matched to a ${partyType} here` });
     byAccount.delete(accountId);
-    return fromMinor(rest * sign);
+    return fromMilli(rest * sign);
   };
   const arUnmatched = split(p.arAccountId, p.customers, "customer", 1);
   const apUnmatched = split(p.apAccountId, p.suppliers, "supplier", -1);
 
   for (const [accountId, { minor, names }] of byAccount) {
-    if (minor !== 0) lines.push({ account: accountId, ...side(minor), description: `Opening balance (Zoho: ${names.join(", ").slice(0, 200)})` });
+    if (minor !== 0) lines.push({ account: accountId, ...side(minor), description: `Opening balance (old system: ${names.join(", ").slice(0, 200)})` });
   }
-  const imbalance = sumMinor(lines.map((l) => toMinor(l.debit ?? 0) - toMinor(l.credit ?? 0)));
+  const imbalance = sumMinor(lines.map((l) => toMilli(l.debit ?? 0) - toMilli(l.credit ?? 0)));
   if (imbalance !== 0) lines.push({ account: p.equityAccountId, ...side(-imbalance), description: "Trial balance did not balance: difference to opening balance equity" });
-  return { lines, arUnmatched, apUnmatched, imbalance: fromMinor(imbalance) };
+  return { lines, arUnmatched, apUnmatched, imbalance: fromMilli(imbalance) };
 }

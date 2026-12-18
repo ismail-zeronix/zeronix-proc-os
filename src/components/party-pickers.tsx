@@ -5,16 +5,16 @@ import { Building2, Plus, Save, Truck, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { createCustomerFromAccounts } from "@/app/(app)/accounts/actions";
-import { createSupplierFromAccounts } from "@/app/(app)/accounts/purchase-actions";
+import { createCustomerFromAccounts } from "@/app/(app)/invoices/actions";
+import { createSupplierFromAccounts } from "@/app/(app)/bills/actions";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import { TERMS_OPTIONS } from "@/lib/invoicing";
 import { errorText } from "@/lib/user-error";
+import { termsWith, useCompany, TaxId, RegionLabel } from "@/components/app/company-context";
 
 export type PickedCustomer = { id: number; name: string };
 
@@ -38,7 +38,7 @@ export function NewCustomerDialog({ onAdded, defaultOpen = false, goTo, trigger 
         setF(blank);
         if (onAdded) onAdded({ id: c.id, name: c.name });
         else {
-          router.push(`${goTo ?? "/accounts/customers"}/${c.id}`);
+          router.push(`${goTo ?? "/customers"}/${c.id}`);
           router.refresh();
         }
       } catch (e) {
@@ -68,7 +68,9 @@ export function NewCustomerDialog({ onAdded, defaultOpen = false, goTo, trigger 
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="grid gap-1.5">
-              <Label htmlFor="nc-trn">TRN</Label>
+              <Label htmlFor="nc-trn">
+                <TaxId />
+              </Label>
               <Input id="nc-trn" inputMode="numeric" value={f.trn} onChange={set("trn")} maxLength={30} placeholder="If VAT registered" />
             </div>
             <div className="grid gap-1.5">
@@ -81,7 +83,9 @@ export function NewCustomerDialog({ onAdded, defaultOpen = false, goTo, trigger 
             <Textarea id="nc-addr" rows={2} value={f.address} onChange={set("address")} maxLength={500} placeholder="Printed on invoices" />
           </div>
           <div className="grid gap-1.5">
-            <Label htmlFor="nc-emirate">Emirate</Label>
+            <Label htmlFor="nc-emirate">
+              <RegionLabel />
+            </Label>
             <Input id="nc-emirate" value={f.emirate} onChange={set("emirate")} maxLength={60} placeholder="Optional" />
           </div>
         </div>
@@ -105,7 +109,7 @@ export function CustomerPicker({ id, value, onChange, locked = false }: { id: st
   }, [q]);
   const hits = useQuery<{ companies: PickedCustomer[] }>({
     queryKey: ["customer-picker", debounced],
-    queryFn: () => fetch(`/api/sales/search?kind=company&q=${encodeURIComponent(debounced)}`).then((r) => r.json()),
+    queryFn: () => fetch(`/api/search?kind=company&q=${encodeURIComponent(debounced)}`).then((r) => r.json()),
     enabled: !value && debounced.length >= 2,
   });
   if (value) {
@@ -154,9 +158,10 @@ export type PickedSupplier = { id: number; name: string; termsDays: number };
  */
 export function NewSupplierDialog({ onAdded, defaultOpen = false, goTo, trigger }: { onAdded?: (s: PickedSupplier) => void; defaultOpen?: boolean; goTo?: string; trigger?: React.ReactElement }) {
   const router = useRouter();
+  const { lists, supplierTerms } = useCompany();
   const [open, setOpen] = useState(defaultOpen);
   const [pending, start] = useTransition();
-  const blank = { name: "", trn: "", email: "", address: "", termsDays: 30, bankName: "", iban: "" };
+  const blank = { name: "", trn: "", email: "", address: "", termsDays: supplierTerms, bankName: "", iban: "" };
   const [f, setF] = useState(blank);
   const set = (k: Exclude<keyof typeof blank, "termsDays">) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
   const save = () =>
@@ -168,7 +173,7 @@ export function NewSupplierDialog({ onAdded, defaultOpen = false, goTo, trigger 
         setF(blank);
         if (onAdded) onAdded({ id: newId, name: f.name.trim(), termsDays: f.termsDays });
         else {
-          router.push(`${goTo ?? "/accounts/suppliers"}/${newId}`);
+          router.push(`${goTo ?? "/suppliers"}/${newId}`);
           router.refresh();
         }
       } catch (e) {
@@ -197,13 +202,15 @@ export function NewSupplierDialog({ onAdded, defaultOpen = false, goTo, trigger 
             <Input id="ns-name" autoFocus value={f.name} onChange={set("name")} maxLength={160} placeholder="As on their invoice" />
           </div>
           <div className="grid gap-1.5">
-            <Label htmlFor="ns-trn">TRN</Label>
+            <Label htmlFor="ns-trn">
+              <TaxId />
+            </Label>
             <Input id="ns-trn" value={f.trn} onChange={set("trn")} maxLength={30} />
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="ns-terms">We pay within</Label>
             <NativeSelect id="ns-terms" value={String(f.termsDays)} onChange={(e) => setF({ ...f, termsDays: Number(e.target.value) })}>
-              {TERMS_OPTIONS.map((t) => (
+              {termsWith(lists.terms, f.termsDays).map((t) => (
                 <NativeSelectOption key={t} value={String(t)}>
                   {t === 0 ? "Cash / on receipt" : `${t} days`}
                 </NativeSelectOption>

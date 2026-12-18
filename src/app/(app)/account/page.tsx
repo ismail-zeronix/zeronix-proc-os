@@ -1,6 +1,5 @@
 import { eq } from "drizzle-orm";
-import { CalendarDays, KeyRound, PenLine } from "lucide-react";
-import { AttendanceCard } from "@/components/attendance/attendance-card";
+import { KeyRound, PenLine } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { UrlTabs } from "@/components/url-tabs";
@@ -14,8 +13,8 @@ import { SignatureCard } from "./signature-card";
 export const metadata = { title: "My account" };
 
 export default async function AccountPage({ searchParams }: PageProps<"/account">) {
-  const { user } = await requireAccess();
-  const { month, tab } = await searchParams;
+  const { user, role } = await requireAccess();
+  const { tab } = await searchParams;
   const [{ version, ...brand }, [profile]] = await Promise.all([
     getBrand(),
     db
@@ -34,19 +33,11 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
             {user.name} · {user.email}
           </span>
         </div>
-        <Badge variant="outline" className="capitalize">
-          {user.role}
-        </Badge>
+        <Badge variant="outline">{role.label}</Badge>
       </div>
       <UrlTabs
         initial={tab}
         tabs={[
-          {
-            key: "attendance",
-            label: "Attendance",
-            icon: <CalendarDays />,
-            content: <AttendanceCard userId={user.id} month={month} canEdit basePath="/account" />,
-          },
           {
             key: "signature",
             label: "Email signature",
@@ -55,7 +46,7 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
               <Card>
                 <CardHeader>
                   <CardTitle>My email signature</CardTitle>
-                  <CardDescription>Added automatically to every document you email from the portal.</CardDescription>
+                  <CardDescription>Added to every paper you email from here.</CardDescription>
                 </CardHeader>
                 <CardContent>
                   <SignatureCard

@@ -1,4 +1,9 @@
-/** Amounts in words for invoices and receipts: "UAE Dirhams Two Thousand Six Hundred Twenty-Five and Fifty Fils Only". */
+/**
+ * Amounts in words for invoices and receipts, in the company's currency: "UAE Dirhams Two Thousand Six Hundred Twenty-Five
+ * and Fifty Fils Only", "Omani Rials Twelve and Five Hundred Baisa Only".
+ */
+import type { CurrencyFormat } from "@/lib/currency";
+
 const ONES = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen"];
 const TENS = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
 const SCALES = ["", "Thousand", "Million", "Billion"];
@@ -25,9 +30,22 @@ export function wholeInWords(n: number): string {
   return groups.join(" ");
 }
 
-export function aedInWords(amount: number): string {
-  const fils = Math.round(Math.abs(amount) * 100);
-  const dirhams = Math.floor(fils / 100);
-  const rest = fils % 100;
-  return `UAE Dirhams ${wholeInWords(dirhams)}${rest ? ` and ${wholeInWords(rest)} Fils` : ""} Only`;
+/** What the whole units and the small units of a currency are called on paper. */
+const NAMES: Record<string, [string, string]> = {
+  AED: ["UAE Dirhams", "Fils"],
+  OMR: ["Omani Rials", "Baisa"],
+  SAR: ["Saudi Riyals", "Halalas"],
+  BHD: ["Bahraini Dinars", "Fils"],
+  KWD: ["Kuwaiti Dinars", "Fils"],
+  QAR: ["Qatari Riyals", "Dirhams"],
+  USD: ["US Dollars", "Cents"],
+};
+
+export function amountInWords(amount: number, c: CurrencyFormat): string {
+  const per = c.decimals === 3 ? 1000 : 100;
+  const minor = Math.round(Math.abs(amount) * per);
+  const whole = Math.floor(minor / per);
+  const rest = minor % per;
+  const [major, small] = NAMES[c.code] ?? [c.code, "Cents"];
+  return `${major} ${wholeInWords(whole)}${rest ? ` and ${wholeInWords(rest)} ${small}` : ""} Only`;
 }

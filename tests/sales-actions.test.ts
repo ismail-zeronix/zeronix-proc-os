@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { RoleKey } from "@/modules/roles";
 
 // The actions read the session cookie and ask Next to refresh pages. Here the cookie is ours to set, and refreshing is a no-op.
 let cookieValue: string | undefined;
@@ -47,12 +48,12 @@ describe.skipIf(!live)("sales actions (needs the dev database)", () => {
     ({ eq, inArray, and } = await import("drizzle-orm"));
     A = await import("@/app/(app)/crm/actions");
     T = await import("@/app/(app)/tasks/actions");
-    const mk = async (name: string, role: "admin" | "sales", apps: string[] | null) =>
-      (await db.insert(schema.users).values({ name: `${tag}-${name}`, email: `${tag}-${name}@example.test`, passwordHash: "x", role, apps }).returning({ id: schema.users.id }))[0].id;
-    seller = await mk("seller", "sales", null);
-    colleague = await mk("colleague", "sales", null);
-    outsider = await mk("outsider", "sales", ["procurement", "tasks"]); // no CRM app
-    boss = await mk("boss", "admin", null);
+    const mk = async (name: string, role: RoleKey) =>
+      (await db.insert(schema.users).values({ name: `${tag}-${name}`, email: `${tag}-${name}@example.test`, passwordHash: "x", role }).returning({ id: schema.users.id }))[0].id;
+    seller = await mk("seller", "sales");
+    colleague = await mk("colleague", "sales");
+    outsider = await mk("outsider", "store"); // no leads
+    boss = await mk("boss", "admin");
     userIds = [seller, colleague, outsider, boss];
     // actions refuse to run for someone who has not punched in today
     const { dubaiToday } = await import("@/lib/dates");
@@ -205,12 +206,12 @@ describe.skipIf(!live)("sales actions (needs the dev database)", () => {
     await A.createContact(cid, { name: "Good", email: "good@theta.test", isDecisionMaker: true });
   });
 
-  it("blocks everything for a user without the Sales app", async () => {
+  it("blocks everything for a role without leads and deals", async () => {
     await as(outsider, "outsider");
-    await expect(A.createDeal({ companyName: `${tag} Nope`, requirement: "x" })).rejects.toThrow(/access/i);
-    await expect(A.createCompany({ name: `${tag} Nope2` })).rejects.toThrow(/access/i);
-    await expect(A.moveDeal(1, "won")).rejects.toThrow(/access/i);
-    await expect(T.createTask({ title: "x", related: { type: "deal", id: 1 } })).rejects.toThrow(/access/i);
+    await expect(A.createDeal({ companyName: `${tag} Nope`, requirement: "x" })).rejects.toThrow(/may not/i);
+    await expect(A.createCompany({ name: `${tag} Nope2` })).rejects.toThrow(/may not/i);
+    await expect(A.moveDeal(1, "won")).rejects.toThrow(/may not/i);
+    await expect(T.createTask({ title: "x", related: { type: "deal", id: 1 } })).rejects.toThrow(/may not/i);
   });
 
   it("lets only the owner or an admin delete a deal, and removes its tasks", async () => {
@@ -341,7 +342,7 @@ describe.skipIf(!live)("sales actions (needs the dev database)", () => {
     expect(gone.skipped).toHaveLength(1);
     expect(await db.select().from(schema.deals).where(inArray(schema.deals.id, [a, b]))).toHaveLength(0);
     expect(await db.select().from(schema.deals).where(eq(schema.deals.id, hidden))).toHaveLength(1);
-    expect((await A.bulkDeleteCompanies([1])).error).toMatch(/admin/);
+    await expect(A.bulkDeleteCompanies([1])).rejects.toThrow(/may not/);
   });
 
   it("starts a deal at the column's stage (and skips the contact-them-today task)", async () => {

@@ -1,9 +1,10 @@
 /**
  * Items: what a company sells or buys again and again (schema.items). Rules in one place, no database here, so the
- * browser forms and the server actions agree. A trader's goods can be tracked by quantity and serial number; a service
- * provider only has services (lib/apps.ts BusinessType).
+ * browser forms and the server actions agree. Goods can be tracked by quantity where the company keeps stock, and by
+ * serial number where it switched those on.
  */
-import type { BusinessType } from "@/lib/apps";
+import type { FeatureKey } from "@/modules";
+import { exact } from "@/lib/money";
 
 export type ItemKind = "goods" | "service";
 
@@ -24,7 +25,6 @@ export const partNorm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "")
 /** Goods are sold on the "Sales, products" account, services on "Sales, services" (invoice_items.line_kind). */
 export const lineKindOf = (kind: ItemKind): "product" | "service" => (kind === "service" ? "service" : "product");
 
-export const SKU_PREFIX = "ITM";
 
 export interface ItemFlags {
   kind: ItemKind;
@@ -32,17 +32,24 @@ export interface ItemFlags {
   trackSerials: boolean;
 }
 
+/** What the company can do with items, from its features. */
+export interface ItemsHave {
+  stock: boolean;
+  serials: boolean;
+}
+export const itemsHave = (features: ReadonlySet<FeatureKey>): ItemsHave => ({ stock: features.has("stock"), serials: features.has("serials") });
+
 /**
- * What an item may be, whatever the form sent: a service is never in stock, serials need stock, and a company that is
- * not a trader keeps no stock at all.
+ * What an item may be, whatever the form sent: a service is never in stock, and serials need stock. While the company has
+ * stock (or serials) switched off the form does not show the tick boxes, so an item it already has keeps its own: switching
+ * the feature on again brings everything back.
  */
-export function itemFlags(input: ItemFlags, business: BusinessType | null): ItemFlags {
+export function itemFlags(input: ItemFlags, have: ItemsHave, before?: ItemFlags): ItemFlags {
   const kind: ItemKind = input.kind === "service" ? "service" : "goods";
-  const stock = business === "trader" && kind === "goods" && input.trackStock;
-  return { kind, trackStock: stock, trackSerials: stock && input.trackSerials };
+  const stock = kind === "goods" && (have.stock ? input.trackStock : (before?.trackStock ?? false));
+  return { kind, trackStock: stock, trackSerials: stock && (have.serials ? input.trackSerials : (before?.trackSerials ?? false)) };
 }
 
-/** Starter categories offered on an empty list, by what the company does. */
 /** A category an industry template or the "Add starter categories" button offers. */
 export interface StarterCategory {
   name: string;
@@ -52,8 +59,9 @@ export interface StarterCategory {
   unit?: string;
 }
 
-export const STARTER_CATEGORIES: Record<BusinessType, readonly StarterCategory[]> = {
-  trader: [
+/** Offered on an empty list, by what the company mostly sells. */
+export const STARTER_CATEGORIES: Record<"goods" | "services", readonly StarterCategory[]> = {
+  goods: [
     { name: "Laptops", kind: "goods", trackStock: true, trackSerials: true },
     { name: "Desktops", kind: "goods", trackStock: true, trackSerials: true },
     { name: "Monitors", kind: "goods", trackStock: true, trackSerials: true },
@@ -119,17 +127,20 @@ export function csvCells(line: string): string[] {
 
 const yes = (v: string) => /^(y|yes|true|1|x)$/i.test(v.trim());
 const amount = (v: string): number | null => {
-  const t = v.replace(/[, ]|aed/gi, "");
+  // "1,250.500", "OMR 1250.5", "99 AED": the figure without separators or a currency code beside it
+  const t = v.replace(/[, ]/g, "");
   if (!t) return null;
-  const n = Number(t);
-  return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : NaN;
+  const m = t.match(/^(?:[a-z]{3})?(-?[\d.]+)(?:[a-z]{3})?$/i);
+  const n = m ? Number(m[1]) : NaN;
+  return Number.isFinite(n) && n >= 0 ? exact(n) : NaN;
 };
 
 /**
  * Reads an item CSV (with a header row naming the columns, any order, extra columns ignored). Returns the rows and the
  * problems by line number, so nothing half-read is saved.
  */
-export function parseItemsCsv(text: string): { rows: ItemCsvRow[]; problems: string[] } {
+/** `codes`: the VAT codes the company's country uses on sales. */
+export function parseItemsCsv(text: string, codes: readonly string[]): { rows: ItemCsvRow[]; problems: string[] } {
   const lines = text.replace(/^﻿/, "").split(/\r?\n/).filter((l) => l.trim());
   if (!lines.length) return { rows: [], problems: ["The file is empty."] };
   const head = csvCells(lines[0]).map((h) => h.toLowerCase().replace(/[\s-]+/g, "_"));
@@ -149,7 +160,7 @@ export function parseItemsCsv(text: string): { rows: ItemCsvRow[]; problems: str
     const reorder = amount(get("reorder_level"));
     if ([sale, purchase, reorder].some((v) => Number.isNaN(v))) return problems.push(`Line ${n} (${name}): a price or reorder level is not a number.`);
     const taxCode = (get("vat_code") || "SR").toUpperCase();
-    if (!["SR", "ZR", "EX", "OS"].includes(taxCode)) return problems.push(`Line ${n} (${name}): VAT code must be SR, ZR, EX or OS.`);
+    if (!codes.includes(taxCode)) return problems.push(`Line ${n} (${name}): VAT code must be ${codes.slice(0, -1).join(", ")} or ${codes.at(-1)}.`);
     const serials = yes(get("serials"));
     rows.push({
       sku: get("sku"),

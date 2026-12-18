@@ -1,10 +1,12 @@
 "use server";
 
 import { and, eq, sql } from "drizzle-orm";
+import { type Dp } from "@/lib/money";
+import { companyBook } from "@/lib/org";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db, schema } from "@/db";
-import { assertApp } from "@/lib/auth/session";
+import { assertCan } from "@/lib/access/guard";
 import { assertDeal } from "@/lib/auth/visibility";
 import { boqMargin, boqPrice, cleanSection, isLineType, UNITS } from "@/lib/boq";
 import { UserError } from "@/lib/user-error";
@@ -37,19 +39,18 @@ function parse<T extends z.ZodType>(schema: T, input: unknown): z.output<T> {
 }
 
 /** The margin to keep for a line: the typed one when cost and margin give exactly this price. */
-const keptMargin = (d: { costAed: number | null; marginPct?: number | null; unitPriceAed: number }) =>
-  d.costAed != null && d.marginPct != null && boqPrice(d.costAed, d.marginPct) === d.unitPriceAed ? d.marginPct : boqMargin(d.costAed, d.unitPriceAed);
+const keptMargin = (d: { costAed: number | null; marginPct?: number | null; unitPriceAed: number }, dp: Dp) =>
+  d.costAed != null && d.marginPct != null && boqPrice(d.costAed, d.marginPct, dp) === d.unitPriceAed ? d.marginPct : boqMargin(d.costAed, d.unitPriceAed);
 export type BoqLineInput = z.input<typeof lineSchema>;
 
 function refresh(projectId: number) {
   revalidatePath(`/projects/list/${projectId}`);
-  revalidatePath("/projects", "layout");
-  revalidatePath("/crm", "layout");
+  revalidatePath("/", "layout");
 }
 
 /** The project and its deal, after checking the signed-in person may work on it. */
 async function projectFor(projectId: number) {
-  await assertApp("projects");
+  await assertCan("projects.edit");
   const [p] = await db
     .select({ id: schema.projects.id, dealId: schema.projects.dealId, sections: schema.projects.boqSections })
     .from(schema.projects)
@@ -89,7 +90,7 @@ export async function addBoqLine(projectId: number, input: BoqLineInput) {
     unit: d.unit,
     qty: d.qty,
     costAed: d.costAed,
-    marginPct: keptMargin(d),
+    marginPct: keptMargin(d, (await companyBook()).decimals),
     unitPriceAed: d.unitPriceAed,
     optional: d.optional,
   });
@@ -108,7 +109,7 @@ export async function updateBoqLine(lineId: number, input: BoqLineInput) {
       unit: d.unit,
       qty: d.qty,
       costAed: d.costAed,
-      marginPct: keptMargin(d),
+      marginPct: keptMargin(d, (await companyBook()).decimals),
       unitPriceAed: d.unitPriceAed,
       optional: d.optional,
     })
@@ -213,7 +214,7 @@ export async function applySectionMargin(projectId: number, section: string, mar
   if (!priced.length) throw new UserError("No line in this section has a cost yet, so there is nothing to put a margin on.");
   await db.transaction(async (tx) => {
     for (const l of priced) {
-      await tx.update(schema.dealItems).set({ unitPriceAed: boqPrice(l.cost as number, m), marginPct: m }).where(eq(schema.dealItems.id, l.id));
+      await tx.update(schema.dealItems).set({ unitPriceAed: boqPrice(l.cost as number, m, (await companyBook()).decimals), marginPct: m }).where(eq(schema.dealItems.id, l.id));
     }
   });
   refresh(p.id);

@@ -3,6 +3,7 @@ import { SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createTestOrg } from "./helpers/orgs";
 import { MAPPABLE_KEYS, paymentMethodOf } from "@/lib/ledger/settings-rules";
+import type { RoleKey } from "@/modules/roles";
 
 let cookieValue: string | undefined;
 vi.mock("server-only", () => ({}));
@@ -42,12 +43,13 @@ describe.skipIf(!live)("Accounts settings (throwaway organisation)", () => {
   let db: typeof import("@/db").db;
   let schema: typeof import("@/db").schema;
   let D: typeof import("drizzle-orm");
-  let St: typeof import("@/app/(app)/accounts/settings-actions");
-  let A: typeof import("@/app/(app)/accounts/actions");
-  let P: typeof import("@/app/(app)/accounts/purchase-actions");
-  let O: typeof import("@/app/(app)/accounts/opening-actions");
+  let St: typeof import("@/app/(app)/settings/book-actions");
+  let Set: typeof import("@/app/(app)/settings/actions");
+  let A: typeof import("@/app/(app)/invoices/actions");
+  let P: typeof import("@/app/(app)/bills/actions");
+  let O: typeof import("@/app/(app)/settings/opening-actions");
   let Data: typeof import("@/lib/ledger/data");
-  let orgId = 0, accountant = 0, plain = 0, supplierId = 0;
+  let orgId = 0, accountant = 0, plain = 0, admin = 0, supplierId = 0;
   let saved: { key: string; value: string }[] = [];
   const KEYS = ["quote_trn", "invoice_prefix", "invoice_next_number", "invoice_digits", "default_terms_days", "bank_name", "bank_account_name", "bank_account_number", "bank_iban", "bank_swift"];
   const tag = `ZZST${Date.now()}`;
@@ -65,19 +67,21 @@ describe.skipIf(!live)("Accounts settings (throwaway organisation)", () => {
   beforeAll(async () => {
     ({ db, schema } = await import("@/db"));
     D = await import("drizzle-orm");
-    St = await import("@/app/(app)/accounts/settings-actions");
-    A = await import("@/app/(app)/accounts/actions");
-    P = await import("@/app/(app)/accounts/purchase-actions");
-    O = await import("@/app/(app)/accounts/opening-actions");
+    St = await import("@/app/(app)/settings/book-actions");
+    Set = await import("@/app/(app)/settings/actions");
+    A = await import("@/app/(app)/invoices/actions");
+    P = await import("@/app/(app)/bills/actions");
+    O = await import("@/app/(app)/settings/opening-actions");
     Data = await import("@/lib/ledger/data");
     const S = await import("@/lib/ledger/setup");
     orgId = (await createTestOrg({ name: tag }))[0].id;
     await S.ledgerReady(orgId);
     mockOrg.id = orgId;
-    const mk = async (name: string, isAccountant: boolean) => (await db.insert(schema.users).values({ name: `${tag}-${name}`, email: `${tag}-${name}@example.test`, passwordHash: "x", role: "sales", apps: ["accounts"], isAccountant }).returning({ id: schema.users.id }))[0].id;
-    accountant = await mk("acc", true);
-    plain = await mk("plain", false);
-    await db.insert(schema.attendancePunches).values([accountant, plain].map((userId) => ({ userId, day: day(0) })));
+    const mk = async (name: string, role: RoleKey) => (await db.insert(schema.users).values({ name: `${tag}-${name}`, email: `${tag}-${name}@example.test`, passwordHash: "x", role }).returning({ id: schema.users.id }))[0].id;
+    accountant = await mk("acc", "accountant");
+    plain = await mk("plain", "sales");
+    admin = await mk("admin", "admin");
+    await db.insert(schema.attendancePunches).values([accountant, plain, admin].map((userId) => ({ userId, day: day(0) })));
     supplierId = (await db.insert(schema.suppliers).values({ name: `${tag} Supplier` }).returning({ id: schema.suppliers.id }))[0].id;
     saved = await db.select({ key: schema.settings.key, value: schema.settings.value }).from(schema.settings).where(D.inArray(schema.settings.key, KEYS));
     await as(accountant);
@@ -89,30 +93,35 @@ describe.skipIf(!live)("Accounts settings (throwaway organisation)", () => {
     if (saved.length) await db.insert(schema.settings).values(saved);
   });
 
-  it("is for accountants only", async () => {
+  it("is for the people of the books only", async () => {
     await as(plain);
-    await expect(St.setLockDate(day(5), "")).rejects.toThrow(/accountant/i);
-    await expect(St.saveNumbering({ invoice_prefix: "X", invoice_next_number: 1, invoice_digits: 3 })).rejects.toThrow(/accountant/i);
-    await expect(St.saveBankAccount(null, { name: "Sneaky", kind: "bank" })).rejects.toThrow(/accountant/i);
+    await expect(St.setLockDate(day(5), "")).rejects.toThrow(/may not/);
+    await expect(Set.saveNumbers("invoice", { prefix: "X", year: "none", digits: 3, yearly: false, next: 1 })).rejects.toThrow(/may not/);
+    await expect(St.saveBankAccount(null, { name: "Sneaky", kind: "bank" })).rejects.toThrow(/may not/);
+    await expect(Set.saveSettings({ "books.vatPeriodMonths": "1" })).rejects.toThrow(/may not/);
     await as(accountant);
   });
 
-  it("saves the VAT registration, refusing a TRN that is not one, and leaves an audit trail", async () => {
-    await expect(St.saveVatRegistration({ trn: "123", emirate: "dubai", vatPeriodMonths: 3, vatPeriodStartMonth: 1 })).rejects.toThrow();
-    await St.saveVatRegistration({ trn: "100000000000003", emirate: "sharjah", vatPeriodMonths: 1, vatPeriodStartMonth: 2 });
+  it("saves the VAT registration: the tax number by the owner or an admin, the returns also by the accountant", async () => {
+    await expect(Set.saveSettings({ quote_trn: "100000000000003" })).rejects.toThrow(/may not change/);
+    await Set.saveSettings({ "books.vatPeriodMonths": "1", "books.vatPeriodStartMonth": "2" });
     expect(await settings()).toMatchObject({ vatPeriodMonths: 1, vatPeriodStartMonth: 2 });
+    expect((await auditOf("settings.change")).length).toBe(1);
+    await as(admin);
+    await expect(Set.saveSettings({ quote_trn: "123" })).rejects.toThrow();
+    await Set.saveSettings({ quote_trn: "100000000000003", "org.emirate": "sharjah" });
     const [org] = await db.select().from(schema.organizations).where(D.eq(schema.organizations.id, orgId));
     expect(org.emirate).toBe("sharjah");
-    expect((await auditOf("settings.vat_registration")).length).toBe(1);
+    await as(accountant);
   });
 
   it("changes the financial year only while the ledger is empty", async () => {
-    await St.saveFiscalYear(4);
+    await Set.saveSettings({ "org.fiscalYearStartMonth": "4" });
     expect((await db.select().from(schema.organizations).where(D.eq(schema.organizations.id, orgId)))[0].fiscalYearStartMonth).toBe(4);
-    await St.saveFiscalYear(1);
+    await Set.saveSettings({ "org.fiscalYearStartMonth": "1" });
     await O.setCutover(day(40));
     await P.createExpense({ paidOn: day(10), category: "transport", paidTo: tag, description: "Fuel", amount: 10, method: "cash" });
-    await expect(St.saveFiscalYear(7)).rejects.toThrow(/cannot change/);
+    await expect(Set.saveSettings({ "org.fiscalYearStartMonth": "7" })).rejects.toThrow(/cannot change/);
   });
 
   it("adds a bank account with its own ledger account, and moves the default", async () => {
@@ -176,7 +185,7 @@ describe.skipIf(!live)("Accounts settings (throwaway organisation)", () => {
     const [group] = await db.select({ id: a.id }).from(a).where(D.and(D.eq(a.organizationId, orgId), D.eq(a.code, "1000")));
     await expect(St.saveAccountMap({ exp_rent: bank.id })).rejects.toThrow(/expense/);
     await expect(St.saveAccountMap({ exp_rent: group.id })).rejects.toThrow(/group/);
-    await expect(St.saveAccountMap({ cogs: fees.id })).rejects.toThrow(/Unknown/);
+    await expect(St.saveAccountMap({ cogs: fees.id })).rejects.toThrow(/not there any more/);
     const before = await bal(fees.id);
     await St.saveAccountMap({ exp_rent: fees.id });
     await P.createExpense({ paidOn: day(5), category: "rent", paidTo: tag, description: "Rent", amount: 70, method: "cash" });
@@ -191,19 +200,24 @@ describe.skipIf(!live)("Accounts settings (throwaway organisation)", () => {
 
   it("will not reuse an invoice number, and checks the IBAN", async () => {
     const [c] = await db.insert(schema.companies).values({ name: `${tag} C`, nameNorm: `${tag.toLowerCase()}c`, address: "Dubai" }).returning({ id: schema.companies.id });
-    await St.saveNumbering({ invoice_prefix: `${tag}-`, invoice_next_number: 5, invoice_digits: 3 });
-    await A.createInvoice({ companyId: c.id, issueDate: day(2), termsDays: 0, vatPct: 0, lines: [{ description: "x", qty: 1, unitPrice: 10 }] });
-    await expect(St.saveNumbering({ invoice_prefix: `${tag}-`, invoice_next_number: 5, invoice_digits: 3 })).rejects.toThrow(/already exists/);
+    const prefix = `S${String(Date.now()).slice(-6)}`;
+    await as(admin);
+    expect(await Set.saveNumbers("invoice", { prefix, year: "none", digits: 3, yearly: false, next: 5 })).toBe(`${prefix}-005`);
+    const inv = await A.createInvoice({ companyId: c.id, issueDate: day(2), termsDays: 0, vatPct: 0, lines: [{ description: "x", qty: 1, unitPrice: 10 }] });
+    expect(inv.number).toBe(`${prefix}-005`);
+    await expect(Set.saveNumbers("invoice", { prefix, year: "none", digits: 3, yearly: false, next: 5 })).rejects.toThrow(/already used/);
+    await as(accountant);
     // the IBAN printed on invoices is the bank account's, checked and tidied when the account is saved
     await expect(St.saveBankAccount(null, { name: `${tag} Bad IBAN`, kind: "bank", iban: "not an iban" })).rejects.toThrow(/IBAN/);
     await St.saveBankAccount(null, { name: `${tag} Spaced IBAN`, kind: "bank", iban: "AE07 0331 2345 6789 0123 456", swift: "EBILAEAD", holderName: tag });
     const [acc] = await db.select({ iban: schema.bankAccounts.iban, swift: schema.bankAccounts.swift, holder: schema.bankAccounts.holderName }).from(schema.bankAccounts).where(D.eq(schema.bankAccounts.name, `${tag} Spaced IBAN`));
     expect(acc).toEqual({ iban: "AE070331234567890123456", swift: "EBILAEAD", holder: tag });
-    // invoice defaults are only the credit terms now
-    const { getSetting } = await import("@/lib/settings");
-    const terms = await getSetting("default_terms_days");
-    await St.saveDocumentDetails({ default_terms_days: terms === "45" ? 60 : 45 });
-    expect((await auditOf("settings.documents")).length).toBe(1);
-    await St.saveDocumentDetails({ default_terms_days: Number(terms) });
+    // the usual credit terms: one setting like any other, with Undo
+    await as(admin);
+    const before = await Set.saveSettings({ default_terms_days: "45" });
+    expect(before).toEqual({ default_terms_days: "30" });
+    expect(await Set.saveSettings({ default_terms_days: "45" })).toEqual({});
+    await Set.saveSettings(before);
+    await as(accountant);
   });
 });

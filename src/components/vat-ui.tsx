@@ -4,7 +4,7 @@ import { Landmark, Lock, Undo2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { fileVatReturn, payVatReturn, undoVatFiling } from "@/app/(app)/accounts/vat-actions";
+import { fileVatReturn, payVatReturn, undoVatFiling } from "@/app/(app)/vat/actions";
 import { AccountPicker, pickedAccount, type BankOption } from "@/components/account-picker";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -12,8 +12,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { dubaiToday } from "@/lib/dates";
-import { addDays, longDay, money } from "@/lib/quotation";
+import { addDays, longDay } from "@/lib/quotation";
 import { errorText } from "@/lib/user-error";
+import { useMoney } from "@/components/app/company-context";
 
 function useRun() {
   const router = useRouter();
@@ -35,7 +36,7 @@ function useRun() {
 export function VatPeriodPicker({ value, periods }: { value: string; periods: { from: string; label: string }[] }) {
   const router = useRouter();
   return (
-    <NativeSelect size="sm" aria-label="VAT period" value={value} onChange={(e) => router.push(`/accounts/vat?from=${e.target.value}`)}>
+    <NativeSelect size="sm" aria-label="VAT period" value={value} onChange={(e) => router.push(`/vat?from=${e.target.value}`)}>
       {periods.map((p) => (
         <NativeSelectOption key={p.from} value={p.from}>
           {p.label}
@@ -47,6 +48,7 @@ export function VatPeriodPicker({ value, periods }: { value: string; periods: { 
 
 /** Filing locks the period: the dialog says so plainly before it happens. */
 export function FileVatDialog({ from, to, label, payable, blocked }: { from: string; to: string; label: string; payable: number; blocked: string | null }) {
+  const { money } = useMoney();
   const router = useRouter();
   const [pending, run] = useRun();
   const [open, setOpen] = useState(false);
@@ -73,11 +75,11 @@ export function FileVatDialog({ from, to, label, payable, blocked }: { from: str
         <DialogHeader>
           <DialogTitle>File {label}</DialogTitle>
           <DialogDescription>
-            {payable >= 0 ? `${money(payable)} becomes payable to the FTA` : `${money(-payable)} becomes refundable from the FTA`}. The return is kept as it stands and the books lock up to {longDay(to)}. Only do this once you have submitted it in the FTA portal.
+            {payable >= 0 ? `${money(payable)} becomes payable to the tax authority` : `${money(-payable)} becomes refundable from the tax authority`}. The return is kept as it stands and the books lock up to {longDay(to)}. Only do this once you have submitted it in the FTA portal.
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-1.5">
-          <Label htmlFor="vat-ref">FTA reference (optional)</Label>
+          <Label htmlFor="vat-ref">Tax authority reference (optional)</Label>
           <Input id="vat-ref" value={reference} onChange={(e) => setReference(e.target.value)} maxLength={60} />
         </div>
         <DialogFooter>
@@ -90,7 +92,7 @@ export function FileVatDialog({ from, to, label, payable, blocked }: { from: str
                 () => {
                   setOpen(false);
                   // stay on the return just filed: to pay it, or to read it
-                  router.replace(`/accounts/vat?from=${from}`);
+                  router.replace(`/vat?from=${from}`);
                 },
               )
             }
@@ -104,6 +106,7 @@ export function FileVatDialog({ from, to, label, payable, blocked }: { from: str
 }
 
 export function PayVatDialog({ id, payable, periodEnd, accounts }: { id: number; payable: number; periodEnd: string; accounts: BankOption[] }) {
+  const { money } = useMoney();
   const [pending, run] = useRun();
   const [open, setOpen] = useState(false);
   const today = dubaiToday();
@@ -133,7 +136,7 @@ export function PayVatDialog({ id, payable, periodEnd, accounts }: { id: number;
       />
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{refund ? "Refund from the FTA" : "VAT paid to the FTA"}</DialogTitle>
+          <DialogTitle>{refund ? "Refund from the tax authority" : "VAT paid to the tax authority"}</DialogTitle>
           <DialogDescription>{money(Math.abs(payable))}</DialogDescription>
         </DialogHeader>
         <div className="grid gap-1.5">
@@ -180,7 +183,7 @@ export function UndoVatButton({ id, label }: { id: number; label: string }) {
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Undo the filing of {label}</DialogTitle>
-          <DialogDescription>Reverses its entries and puts the lock date back. Only for a filing made here by mistake: once the FTA has a return, correct it there with a voluntary disclosure or in the next return.</DialogDescription>
+          <DialogDescription>Reverses its entries and puts the lock date back. Only for a filing made here by mistake: once the tax authority has a return, correct it there with a voluntary disclosure or in the next return.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-1.5">
           <Label htmlFor="vat-why">Why</Label>

@@ -2,8 +2,8 @@
 
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { markDelivered } from "@/app/(app)/sales/order-actions";
-import { setQuoteStatus } from "@/app/(app)/sales/quote-actions";
+import { markDelivered } from "@/app/(app)/orders/actions";
+import { setQuoteStatus } from "@/app/(app)/quotes/actions";
 import { createTask, setTaskDone } from "@/app/(app)/tasks/actions";
 import { db, schema } from "@/db";
 import { assertDeal } from "@/lib/auth/visibility";
@@ -42,7 +42,7 @@ export async function startDm(peerId: number): Promise<number> {
     .select({ id: schema.users.id })
     .from(schema.users)
     .where(and(eq(schema.users.id, peerId), eq(schema.users.isActive, true)));
-  if (!peer) throw new UserError("That person is not in the portal any more.");
+  if (!peer) throw new UserError("That person is not here any more.");
   return getOrCreateDm(user.id, peerId);
 }
 
@@ -93,7 +93,7 @@ export async function editMessage(messageId: number, text: string): Promise<Chat
 
 export async function deleteMessage(messageId: number): Promise<void> {
   const access = await assertChat();
-  await removeMessage(id.parse(messageId), access.user.id, access.user.role === "admin");
+  await removeMessage(id.parse(messageId), access.user.id, access.admin);
 }
 
 /** One emoji (with its skin tone or joiner sequence), nothing else. */

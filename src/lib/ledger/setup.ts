@@ -1,12 +1,12 @@
 import "server-only";
-import { eq, inArray, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { schema } from "@/db";
 import { withOrg } from "@/lib/org";
 import { regimeFor } from "@/lib/tax/regime";
 import type { Tx } from "@/lib/tx";
 import { coaTemplate } from "./coa-templates";
 
-const DEFAULT_TEMPLATE: Record<string, string> = { AE_VAT: "ae-trading" };
+const DEFAULT_TEMPLATE: Record<string, string> = { AE_VAT: "ae-trading", OM_VAT: "om-trading" };
 
 /**
  * Makes sure an organisation's books exist: chart of accounts (from its template, adding accounts a newer template
@@ -76,37 +76,16 @@ export async function ensureLedger(tx: Tx, orgId: number): Promise<void> {
   // where money is kept: cash in hand and the company's bank
   const [anyBank] = await tx.select({ id: schema.bankAccounts.id }).from(schema.bankAccounts).where(eq(schema.bankAccounts.organizationId, orgId)).limit(1);
   if (!anyBank) {
-    const bank = orgId === 1 ? await bankSettings(tx) : { bank_name: "", bank_account_number: "", bank_iban: "" };
     const cashId = keyIds.get("cash");
     const bankId = keyIds.get("bank");
-    if (bankId && bank.bank_name) await tx.update(schema.ledgerAccounts).set({ name: bank.bank_name }).where(eq(schema.ledgerAccounts.id, bankId));
     if (cashId) await tx.insert(schema.bankAccounts).values({ organizationId: orgId, accountId: cashId, name: "Cash in hand", kind: "cash", currency: org.baseCurrency, isDefault: true });
-    if (bankId)
-      await tx.insert(schema.bankAccounts).values({
-        organizationId: orgId,
-        accountId: bankId,
-        name: bank.bank_name || "Bank",
-        kind: "bank",
-        bankName: bank.bank_name,
-        accountNumber: bank.bank_account_number,
-        iban: bank.bank_iban,
-        currency: org.baseCurrency,
-        isDefault: true,
-      });
+    if (bankId) await tx.insert(schema.bankAccounts).values({ organizationId: orgId, accountId: bankId, name: "Bank", kind: "bank", currency: org.baseCurrency, isDefault: true });
   }
 
   await tx
     .insert(schema.accountingSettings)
     .values({ organizationId: orgId, coaTemplate: template.key, coaVersion: template.version })
     .onConflictDoUpdate({ target: schema.accountingSettings.organizationId, set: { coaTemplate: template.key, coaVersion: template.version, updatedAt: new Date() } });
-}
-
-async function bankSettings(tx: Tx) {
-  const keys = ["bank_name", "bank_account_number", "bank_iban"] as const;
-  const rows = await tx.select().from(schema.settings).where(inArray(schema.settings.key, [...keys]));
-  const out = { bank_name: "", bank_account_number: "", bank_iban: "" };
-  for (const r of rows) out[r.key as (typeof keys)[number]] = r.value.trim();
-  return out;
 }
 
 /** For pages: the organisation's books are set up (first visit seeds them). */

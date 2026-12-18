@@ -5,9 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { applyAdvance, removeAllocation } from "@/app/(app)/accounts/actions";
-import { applySupplierAdvance, removeSupplierAllocation } from "@/app/(app)/accounts/purchase-actions";
-import { refundAdvance, voidAdvanceRefund } from "@/app/(app)/accounts/note-actions";
+import { applyAdvance, removeAllocation } from "@/app/(app)/invoices/actions";
+import { applySupplierAdvance, removeSupplierAllocation } from "@/app/(app)/bills/actions";
+import { refundAdvance, voidAdvanceRefund } from "@/app/(app)/invoices/note-actions";
 import { AccountPicker, pickedAccount, type BankOption } from "@/components/account-picker";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -15,8 +15,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { dubaiToday } from "@/lib/dates";
-import { longDay, money, round2 } from "@/lib/quotation";
+import { longDay } from "@/lib/quotation";
 import { errorText } from "@/lib/user-error";
+import { exact } from "@/lib/money";
+import { useMoney } from "@/components/app/company-context";
 
 export interface AdvanceOption {
   id: number;
@@ -33,12 +35,13 @@ export interface OpenDocument {
 
 /** Sets money already received or paid (an advance) against an invoice or bill of the same customer or supplier. */
 export function ApplyAdvanceDialog({ party, advances, documents, label = "Apply advance" }: { party: "customer" | "supplier"; advances: AdvanceOption[]; documents: OpenDocument[]; label?: string }) {
+  const { money } = useMoney();
   const router = useRouter();
   const [pending, start] = useTransition();
   const [open, setOpen] = useState(false);
   const [advanceId, setAdvanceId] = useState(advances[0]?.id ?? 0);
   const [documentId, setDocumentId] = useState(documents[0]?.id ?? 0);
-  const fullOf = (aId: number, dId: number) => round2(Math.min(advances.find((a) => a.id === aId)?.left ?? 0, documents.find((d) => d.id === dId)?.balance ?? 0));
+  const fullOf = (aId: number, dId: number) => exact(Math.min(advances.find((a) => a.id === aId)?.left ?? 0, documents.find((d) => d.id === dId)?.balance ?? 0));
   const [amount, setAmount] = useState(String(fullOf(advances[0]?.id ?? 0, documents[0]?.id ?? 0)));
   const [appliedOn, setAppliedOn] = useState(dubaiToday());
   const advance = advances.find((a) => a.id === advanceId);
@@ -122,7 +125,7 @@ export function ApplyAdvanceDialog({ party, advances, documents, label = "Apply 
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div className="grid gap-1.5">
-            <Label htmlFor="aa-amt">Amount (AED)</Label>
+            <Label htmlFor="aa-amt">Amount</Label>
             <Input id="aa-amt" type="number" min={0.01} step={0.01} value={amount} onChange={(e) => setAmount(e.target.value)} />
           </div>
           <div className="grid gap-1.5">
@@ -173,6 +176,7 @@ export function RemoveAllocationButton({ party, allocationId, number, documentNu
 
 /** Hands an advance back: paid to a customer, or received back from a supplier. */
 export function RefundAdvanceDialog({ party, advances, accounts }: { party: "customer" | "supplier"; advances: AdvanceOption[]; accounts: BankOption[] }) {
+  const { money } = useMoney();
   const customer = party === "customer";
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -270,7 +274,7 @@ export function RefundAdvanceDialog({ party, advances, accounts }: { party: "cus
         )}
         <div className="grid gap-1.5">
           <Label htmlFor="rf-why">Reason</Label>
-          <Input id="rf-why" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="e.g. Refund for returned goods, credit note ZCN-2026-0001" />
+          <Input id="rf-why" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="e.g. Refund for returned goods, credit note CN-2026-0001" />
         </div>
         <DialogFooter>
           <Button pending={pending} disabled={!can} onClick={save}>
@@ -332,6 +336,7 @@ function VoidRefundButton({ id, number }: { id: number; number: string }) {
 
 /** The refunds of one customer's or supplier's advances. */
 export function RefundList({ rows, party }: { rows: { id: number; number: string; refundedOn: string; amount: number; method: string; reference: string; reason: string; voidedAt: string | null; voidReason: string; paymentNumber: string }[]; party: "customer" | "supplier" }) {
+  const { money } = useMoney();
   return (
     <ul className="divide-y rounded-lg border bg-card">
       {rows.map((r) => (

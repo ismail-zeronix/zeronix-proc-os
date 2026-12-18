@@ -61,7 +61,7 @@ describe.skipIf(!live)("sessions can be revoked (needs the test database)", () =
   beforeAll(async () => {
     ({ db, schema, pool } = await import("@/db"));
     ({ eq } = await import("drizzle-orm"));
-    [{ id: userId }] = await db.insert(schema.users).values({ name: tag, email: `${tag}@example.test`, passwordHash: "x", role: "sales", apps: ["crm"] }).returning({ id: schema.users.id });
+    [{ id: userId }] = await db.insert(schema.users).values({ name: tag, email: `${tag}@example.test`, passwordHash: "x", role: "sales" }).returning({ id: schema.users.id });
   });
 
   afterAll(async () => {

@@ -1,10 +1,9 @@
 "use client";
 
-import { ChevronDown, RotateCcw, Save } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { useMemo, useState, useTransition } from "react";
-import { toast } from "sonner";
-import { saveDocStyles } from "@/app/(app)/accounts/settings-actions";
+import { ChevronDown, RotateCcw } from "lucide-react";
+import { useMemo, useState } from "react";
+import { saveDocStyles } from "@/app/(app)/settings/actions";
+import { useSave } from "@/components/app/use-save";
 import type { QuoteBrand } from "@/components/doc-parts";
 import { FitWidth } from "@/components/fit-width";
 import { QuoteDocument, type QuoteDocData } from "@/components/quote-document";
@@ -13,7 +12,6 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { type DocStyle, type DocStyles, LIMITS, OPTIONS, type Preset, PRESET_LABELS, PRESETS, PRESETS_LIST, withAccent } from "@/lib/doc-style";
-import { errorText } from "@/lib/user-error";
 
 /** What the preview prints: made-up lines, never a real customer. */
 const SAMPLE_ITEMS = [
@@ -26,16 +24,16 @@ const SAMPLE_ITEMS = [
 const SUBTOTAL = SAMPLE_ITEMS.reduce((s, i) => s + i.qty * i.unitPrice, 0);
 const VAT = Math.round(SUBTOTAL * 5) / 100;
 const SAMPLE_QUOTE: QuoteDocData = {
-  number: "ZQ-2026-0042",
+  number: "QT-2026-0042",
   createdAt: new Date("2026-11-08T08:00:00Z"),
   validUntil: "2026-11-22",
   vatPct: 5,
   subtotal: SUBTOTAL,
   vatAmount: VAT,
   total: SUBTOTAL + VAT,
-  terms: "Prices are in AED and include delivery within Dubai.\nPayment: 30 days from the invoice date.\nWarranty as per the manufacturer.",
+  terms: "Prices exclude VAT and include delivery.\nPayment: 30 days from the invoice date.\nWarranty as per the manufacturer.",
   items: SAMPLE_ITEMS,
-  company: { name: "Sample Trading LLC", emirate: "Dubai", address: "Office 204, Sample Tower\nBusiness Bay, Dubai, UAE", trn: "100000000000003", phone: "+971 4 000 0000" },
+  company: { name: "Sample Trading LLC", emirate: "Dubai", address: "Office 204, Sample Tower\nBusiness Bay", trn: "100000000000003", phone: "+971 4 000 0000" },
   contact: { name: "Sample Contact", jobTitle: "IT Manager", email: "it@sample.example", phone: "+971 50 000 0000" },
   author: { name: "Sales person", email: "sales@example.com", jobTitle: "Account Manager", phone: "", mobile: "+971 50 111 1111" },
 };
@@ -49,8 +47,8 @@ const SAMPLE_INVOICE: SalesDocData = {
     ["Your PO", "PO-7781"],
     ["Order", "SO-2026-0042"],
   ],
-  to: { name: "Sample Trading LLC", lines: ["Office 204, Sample Tower", "Business Bay, Dubai, UAE"], trn: "100000000000003" },
-  shipTo: { label: "Deliver to", lines: ["Warehouse 7, Al Quoz 3", "Dubai, UAE"] },
+  to: { name: "Sample Trading LLC", lines: ["Office 204, Sample Tower", "Business Bay"], trn: "100000000000003" },
+  shipTo: { label: "Deliver to", lines: ["Warehouse 7, Al Quoz 3"] },
   items: SAMPLE_ITEMS.map((i) => ({ ...i, taxCode: "SR" })),
   showPrices: true,
   vatPerLine: true,
@@ -230,7 +228,7 @@ function StyleControls({ s, set, brandColor }: { s: DocStyle; set: (p: Partial<D
           <Check label="Line numbers (#)" checked={s.showNumbers} onChange={(v) => set({ showNumbers: v })} />
           <Check label="Amount in words" checked={s.showWords} onChange={(v) => set({ showWords: v })} />
           <Check label="Prepared by" checked={s.showPreparedBy} onChange={(v) => set({ showPreparedBy: v })} />
-          <Check label="Signature and stamp (from Letterhead)" checked={s.showSignature} onChange={(v) => set({ showSignature: v })} />
+          <Check label="Signature and stamp" checked={s.showSignature} onChange={(v) => set({ showSignature: v })} />
         </div>
         <div className="grid gap-1.5">
           <span className="text-xs text-muted-foreground">Footer line (empty = each document&apos;s own)</span>
@@ -242,12 +240,11 @@ function StyleControls({ s, set, brandColor }: { s: DocStyle; set: (p: Partial<D
 }
 
 /**
- * The Templates page: pick Classic, Bold or Minimal, change any detail, and watch an A4 preview redraw. One style for
- * every customer document; "Style quotations differently" gives the quotation its own.
+ * Settings › Paper design: choose Classic, Bold or Minimal, change any detail, and watch the A4 paper redraw. One design
+ * for every paper; "Quotes look different" gives the quote its own.
  */
-export function DocTemplateEditor({ initial, brand }: { initial: DocStyles; brand: QuoteBrand }) {
-  const router = useRouter();
-  const [pending, start] = useTransition();
+export function DocTemplateEditor({ initial, brand, edit }: { initial: DocStyles; brand: QuoteBrand; edit: boolean }) {
+  const [pending, run] = useSave();
   const [styles, setStyles] = useState<DocStyles>(initial);
   const [editing, setEditing] = useState<"all" | "quote">("all");
   const [preview, setPreview] = useState<"invoice" | "quote">("invoice");
@@ -261,47 +258,35 @@ export function DocTemplateEditor({ initial, brand }: { initial: DocStyles; bran
   const shownStyle = shownKind === "quote" && styles.quote ? styles.quote : styles.all;
   const docBrand = useMemo(() => ({ ...brand, style: withAccent(shownStyle, brand.color), color: withAccent(shownStyle, brand.color).accent }), [brand, shownStyle]);
 
-  const save = () =>
-    start(async () => {
-      try {
-        await saveDocStyles(styles);
-        toast.success("Document style saved");
-        router.refresh();
-      } catch (e) {
-        toast.error(errorText(e));
-      }
-    });
-
   return (
     <div className="grid min-w-0 gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="grid gap-0.5">
-          <h1 className="text-sm font-semibold">Document templates</h1>
-          <p className="text-xs text-muted-foreground">How quotations, invoices, delivery notes, credit notes and receipts look on paper and in PDFs. Documents already issued print in the new style too; their numbers never change.</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" disabled={!dirty || pending} onClick={() => setStyles(initial)}>
-            <RotateCcw /> Undo changes
-          </Button>
-          <Button size="sm" pending={pending} disabled={!dirty} onClick={save}>
-            <Save /> Save
-          </Button>
-        </div>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-card px-3 py-2">
+      <div className="flex min-h-12 flex-wrap items-center gap-3 rounded-lg border bg-card px-3 py-1.5">
         <Check
-          label="Style quotations differently"
+          label="Quotes look different"
           checked={!!styles.quote}
           onChange={(on) => {
             setStyles((cur) => ({ ...cur, quote: on ? { ...cur.all } : null }));
             setEditing(on ? "quote" : "all");
           }}
         />
-        {styles.quote && <Segmented label="Editing" value={editing} options={[["all", "All documents"], ["quote", "Quotations"]] as const} onChange={setEditing} />}
+        {styles.quote && <Segmented label="Editing" value={editing} options={[["all", "All other papers"], ["quote", "Quotes"]] as const} onChange={setEditing} />}
+        <span className="ms-auto flex items-center gap-2">
+          {dirty ? (
+            <>
+              <Button variant="ghost" disabled={pending} onClick={() => setStyles(initial)}>
+                Discard
+              </Button>
+              <Button pending={pending} onClick={() => run(() => saveDocStyles(styles), "Paper design saved")}>
+                Save
+              </Button>
+            </>
+          ) : (
+            <span className="text-xs text-muted-foreground">Issued papers print in the new design too. Their numbers and amounts never change.</span>
+          )}
+        </span>
       </div>
 
-      <div className="grid grid-cols-3 gap-2">
+      <fieldset disabled={!edit} className="grid min-w-0 grid-cols-3 gap-2">
         {PRESETS_LIST.map((p) => (
           <button
             key={p}
@@ -319,10 +304,10 @@ export function DocTemplateEditor({ initial, brand }: { initial: DocStyles; bran
             <span className="hidden text-xs text-muted-foreground sm:block">{PRESET_LABELS[p].hint}</span>
           </button>
         ))}
-      </div>
+      </fieldset>
 
       <div className="grid min-w-0 items-start gap-3 lg:grid-cols-[21rem_minmax(0,1fr)]">
-        <div className="grid gap-2">
+        <fieldset disabled={!edit} className="grid min-w-0 gap-2">
           <div className="flex items-center justify-between">
             <span className="text-xs text-muted-foreground">
               Based on <strong className="text-foreground">{PRESET_LABELS[s.preset].label}</strong>
@@ -332,13 +317,13 @@ export function DocTemplateEditor({ initial, brand }: { initial: DocStyles; bran
             </Button>
           </div>
           <StyleControls s={s} set={set} brandColor={brand.color} />
-        </div>
+        </fieldset>
         <div className="grid min-w-0 gap-2 lg:sticky lg:top-3">
           {target === "all" && (
             <Segmented
               label="Preview"
               value={preview}
-              options={[["invoice", "Tax invoice"], ["quote", "Quotation"]] as const}
+              options={[["invoice", "Invoice"], ["quote", "Quote"]] as const}
               onChange={setPreview}
             />
           )}

@@ -173,9 +173,8 @@ describe.skipIf(!live)("documents post to the ledger (throwaway organisation, do
   let O: typeof import("@/lib/org");
   let orgId = 0;
   const tag = `ZZLP${Date.now()}`;
+  let seq = 0;
   const ids = { company: 0, supplier: 0, quote: 0, order: 0, b1: 0, b2: 0, b3: 0, inv: 0, pay: 0, sp: 0, cn: 0, exp: 0 };
-  let seq = 9000 + Math.floor(Math.random() * 900);
-  const next = () => ++seq;
 
   const inOrg = <T,>(fn: (tx: import("@/lib/tx").Tx) => Promise<T>) => O.withOrg(orgId, fn);
   const balance = async (key: string) =>
@@ -192,9 +191,7 @@ describe.skipIf(!live)("documents post to the ledger (throwaway organisation, do
       await db
         .insert(schema.bills)
         .values({
-          year: 2099,
-          seq: next(),
-          number: `${tag}-B${seq}`,
+          number: `${tag}-B${++seq}`,
           kind: p.kind ?? "bill",
           supplierId: ids.supplier,
           supplierRef: `${tag}-${seq}`,
@@ -225,11 +222,11 @@ describe.skipIf(!live)("documents post to the ledger (throwaway organisation, do
     await db.update(schema.accountingSettings).set({ cutoverDate: "2099-01-01" }).where(D.eq(schema.accountingSettings.organizationId, orgId));
     ids.company = (await db.insert(schema.companies).values({ name: `${tag} Customer`, nameNorm: `${tag.toLowerCase()} customer` }).returning({ id: schema.companies.id }))[0].id;
     ids.supplier = (await db.insert(schema.suppliers).values({ name: `${tag} Supplier` }).returning({ id: schema.suppliers.id }))[0].id;
-    ids.quote = (await db.insert(schema.quotes).values({ year: 2099, seq: next(), number: `${tag}-Q`, validUntil: "2099-12-31", companyId: ids.company }).returning({ id: schema.quotes.id }))[0].id;
+    ids.quote = (await db.insert(schema.quotes).values({ number: `${tag}-Q`, validUntil: "2099-12-31", companyId: ids.company }).returning({ id: schema.quotes.id }))[0].id;
     ids.order = (
       await db
         .insert(schema.salesOrders)
-        .values({ year: 2099, seq: next(), number: `${tag}-SO`, quoteId: ids.quote, companyId: ids.company, vatPct: 5, subtotal: 1500, vatAmount: 75, total: 1575, status: "invoiced" })
+        .values({ number: `${tag}-SO`, quoteId: ids.quote, companyId: ids.company, vatPct: 5, subtotal: 1500, vatAmount: 75, total: 1575, status: "invoiced" })
         .returning({ id: schema.salesOrders.id })
     )[0].id;
   });
@@ -253,7 +250,7 @@ describe.skipIf(!live)("documents post to the ledger (throwaway organisation, do
       await tx.execute(sql`DELETE FROM quotes WHERE number LIKE ${tag + "%"}`);
       await tx.execute(sql`DELETE FROM companies WHERE id = ${ids.company}`);
       await tx.execute(sql`DELETE FROM suppliers WHERE id = ${ids.supplier}`);
-      for (const t of ["tax_code_components", "tax_codes", "bank_accounts", "accounts", "accounting_settings", "doc_series", "audit_log"]) await tx.execute(sql.raw(`DELETE FROM ${t} WHERE organization_id = ${orgId}`));
+      for (const t of ["tax_code_components", "tax_codes", "bank_accounts", "accounts", "accounting_settings", "doc_series", "doc_counters", "audit_log"]) await tx.execute(sql.raw(`DELETE FROM ${t} WHERE organization_id = ${orgId}`));
       await tx.execute(sql`DELETE FROM organizations WHERE id = ${orgId}`);
     });
   });
@@ -308,7 +305,7 @@ describe.skipIf(!live)("documents post to the ledger (throwaway organisation, do
   it("posts payments both ways and reverses a voided one", async () => {
     const pay = await db
       .insert(schema.payments)
-      .values({ year: 2099, seq: next(), number: `${tag}-RV`, companyId: ids.company, paidOn: "2099-01-15", amount: 1000, method: "bank" })
+      .values({ number: `${tag}-RV`, companyId: ids.company, paidOn: "2099-01-15", amount: 1000, method: "bank" })
       .returning({ id: schema.payments.id });
     ids.pay = pay[0].id;
     await db.insert(schema.paymentAllocations).values({ paymentId: ids.pay, invoiceId: ids.inv, amount: 1000, appliedOn: "2099-01-15" });
@@ -318,7 +315,7 @@ describe.skipIf(!live)("documents post to the ledger (throwaway organisation, do
     ids.sp = (
       await db
         .insert(schema.supplierPayments)
-        .values({ year: 2099, seq: next(), number: `${tag}-PV`, supplierId: ids.supplier, paidOn: "2099-01-16", amount: 500, method: "cash" })
+        .values({ number: `${tag}-PV`, supplierId: ids.supplier, paidOn: "2099-01-16", amount: 500, method: "cash" })
         .returning({ id: schema.supplierPayments.id })
     )[0].id;
     await db.insert(schema.supplierPaymentAllocations).values({ paymentId: ids.sp, billId: ids.b1, amount: 500, appliedOn: "2099-01-16" });
@@ -335,7 +332,7 @@ describe.skipIf(!live)("documents post to the ledger (throwaway organisation, do
     ids.cn = (
       await db
         .insert(schema.creditNotes)
-        .values({ year: 2099, seq: next(), number: `${tag}-CN`, invoiceId: ids.inv, issueDate: "2099-01-20", reason: "test", subtotal: 1500, vatAmount: 75, total: 1575 })
+        .values({ number: `${tag}-CN`, invoiceId: ids.inv, issueDate: "2099-01-20", reason: "test", subtotal: 1500, vatAmount: 75, total: 1575 })
         .returning({ id: schema.creditNotes.id })
     )[0].id;
     await db.insert(schema.creditNoteItems).values({ creditNoteId: ids.cn, description: "Goods", qty: 1, unitPrice: 1500, taxCode: "SR" });
@@ -351,7 +348,7 @@ describe.skipIf(!live)("documents post to the ledger (throwaway organisation, do
 
   it("posts an expense out of the cash box, and voiding it reverses it", async () => {
     ids.exp = await bill({ date: "2099-01-21", subtotal: 200, vat: 10, kind: "expense", category: "transport", order: null });
-    const [pv2] = await db.insert(schema.supplierPayments).values({ year: 2099, seq: next(), number: `${tag}-PV2`, supplierId: ids.supplier, paidOn: "2099-01-21", amount: 210, method: "cash" }).returning({ id: schema.supplierPayments.id });
+    const [pv2] = await db.insert(schema.supplierPayments).values({ number: `${tag}-PV2`, supplierId: ids.supplier, paidOn: "2099-01-21", amount: 210, method: "cash" }).returning({ id: schema.supplierPayments.id });
     await db.insert(schema.supplierPaymentAllocations).values({ paymentId: pv2.id, billId: ids.exp, amount: 210, appliedOn: "2099-01-21" });
     await inOrg((tx) => Doc.postBillDoc(tx, orgId, ids.exp, null));
     expect(await balance("exp_transport")).toBe(200);
@@ -393,8 +390,8 @@ describe.skipIf(!live)("Accounts actions post as they save (throwaway organisati
   let db: typeof import("@/db").db;
   let schema: typeof import("@/db").schema;
   let D: typeof import("drizzle-orm");
-  let P: typeof import("@/app/(app)/accounts/purchase-actions");
-  let A: typeof import("@/app/(app)/accounts/actions");
+  let P: typeof import("@/app/(app)/bills/actions");
+  let A: typeof import("@/app/(app)/invoices/actions");
   const tag = `ZZLW${Date.now()}`;
   let orgId = 0;
   let accountant = 0;
@@ -420,8 +417,8 @@ describe.skipIf(!live)("Accounts actions post as they save (throwaway organisati
   beforeAll(async () => {
     ({ db, schema } = await import("@/db"));
     D = await import("drizzle-orm");
-    P = await import("@/app/(app)/accounts/purchase-actions");
-    A = await import("@/app/(app)/accounts/actions");
+    P = await import("@/app/(app)/bills/actions");
+    A = await import("@/app/(app)/invoices/actions");
     const S = await import("@/lib/ledger/setup");
     today = (await import("@/lib/dates")).dubaiToday();
     orgId = (await createTestOrg({ name: tag }))[0].id;
@@ -429,7 +426,7 @@ describe.skipIf(!live)("Accounts actions post as they save (throwaway organisati
     mockOrg.id = orgId;
     await db.update(schema.accountingSettings).set({ cutoverDate: today }).where(D.eq(schema.accountingSettings.organizationId, orgId));
     mockOrg.id = orgId;
-    accountant = (await db.insert(schema.users).values({ name: `${tag}-acc`, email: `${tag}-acc@example.test`, passwordHash: "x", role: "sales", apps: ["accounts"] }).returning({ id: schema.users.id }))[0].id;
+    accountant = (await db.insert(schema.users).values({ name: `${tag}-acc`, email: `${tag}-acc@example.test`, passwordHash: "x", role: "accountant" }).returning({ id: schema.users.id }))[0].id;
     await db.insert(schema.attendancePunches).values({ userId: accountant, day: today });
     supplierId = (await db.insert(schema.suppliers).values({ name: `${tag} Supplier`, termsDays: 30 }).returning({ id: schema.suppliers.id }))[0].id;
     companyId = (await db.insert(schema.companies).values({ name: `${tag} Customer`, nameNorm: `${tag.toLowerCase()} customer` }).returning({ id: schema.companies.id }))[0].id;
@@ -457,7 +454,7 @@ describe.skipIf(!live)("Accounts actions post as they save (throwaway organisati
       await tx.execute(sql`DELETE FROM audit_log WHERE user_id = ${accountant}`);
       await tx.execute(sql`DELETE FROM attendance_punches WHERE user_id = ${accountant}`);
       await tx.execute(sql`DELETE FROM users WHERE id = ${accountant}`);
-      for (const t of ["tax_code_components", "tax_codes", "bank_accounts", "accounts", "accounting_settings", "doc_series", "audit_log"]) await tx.execute(sql.raw(`DELETE FROM ${t} WHERE organization_id = ${orgId}`));
+      for (const t of ["tax_code_components", "tax_codes", "bank_accounts", "accounts", "accounting_settings", "doc_series", "doc_counters", "audit_log"]) await tx.execute(sql.raw(`DELETE FROM ${t} WHERE organization_id = ${orgId}`));
       await tx.execute(sql`DELETE FROM organizations WHERE id = ${orgId}`);
     });
   });

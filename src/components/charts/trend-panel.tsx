@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { aedShort } from "@/lib/sales";
 import { DataTable, TipBox, ViewSwitch } from "./chart-bits";
+import { useMoney } from "@/components/app/company-context";
 
 export interface TrendSeries {
   key: string;
@@ -19,13 +19,17 @@ type Point = { label: string } & Record<string, number | string>;
  * that lists every series, an end marker on the latest point, a legend, and the same data as a table.
  */
 export function TrendPanel({ title, hint, points, series, format = "count" }: { title: string; hint?: string; points: Point[]; series: TrendSeries[]; format?: "count" | "aed" }) {
+  const { short, currency: c } = useMoney();
+  const currency = c.code;
   const [table, setTable] = useState(false);
-  const fmt = (v: unknown) => (format === "aed" ? aedShort(Number(v)) : String(v ?? 0));
+  const fmt = (v: unknown) => (format === "aed" ? short(Number(v)) : Number(v ?? 0).toLocaleString("en"));
+  /** Short on the axis (7.5K), so large amounts are never cut off. */
+  const tick = (v: unknown) => (format === "aed" ? fmt(v).replace(`${currency} `, "") : Number(v).toLocaleString("en", { notation: "compact" }));
   const last = points.length - 1;
   return (
     <section className="flex h-full flex-col rounded-xl border bg-card">
       <header className="flex flex-wrap items-center gap-2 px-4 pt-3">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-48">
           <h2 className="truncate text-sm font-medium">{title}</h2>
           {hint && <p className="truncate text-xs text-muted-foreground">{hint}</p>}
         </div>
@@ -38,16 +42,16 @@ export function TrendPanel({ title, hint, points, series, format = "count" }: { 
         </ul>
         <ViewSwitch table={table} onChange={setTable} />
       </header>
-      <div className="flex-1 px-3 pt-2 pb-3">
+      <div className="flex flex-1 flex-col px-3 pt-2 pb-3">
         {table ? (
           <DataTable head={["Period", ...series.map((s) => s.label)]} rows={points.map((p) => [p.label, ...series.map((s) => Number(p[s.key]))])} />
         ) : (
-          <div className="h-56" role="img" aria-label={`${title}. ${series.map((s) => `${s.label}: ${points.map((p) => p[s.key]).join(", ")}`).join(". ")}`}>
-            <ResponsiveContainer width="100%" height="100%">
+          <div className="relative min-h-56 flex-1" role="img" aria-label={`${title}. ${series.map((s) => `${s.label}: ${points.map((p) => p[s.key]).join(", ")}`).join(". ")}`}>
+            <ResponsiveContainer width="100%" height="100%" className="absolute! inset-0">
               <LineChart data={points} margin={{ top: 10, right: 14, bottom: 0, left: -12 }}>
                 <CartesianGrid vertical={false} stroke="var(--border)" />
                 <XAxis dataKey="label" tickLine={false} axisLine={{ stroke: "var(--border)" }} tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} minTickGap={24} />
-                <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={format === "aed" ? 52 : 44} tickFormatter={(v) => fmt(v).replace("AED ", "")} tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} />
+                <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={format === "aed" ? 52 : 44} tickFormatter={tick} tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} />
                 <Tooltip
                   cursor={{ stroke: "var(--border)", strokeWidth: 1 }}
                   content={({ active, payload, label }) =>

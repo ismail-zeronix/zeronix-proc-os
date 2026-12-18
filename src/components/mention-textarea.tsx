@@ -16,7 +16,7 @@ export interface MentionPerson {
 }
 
 interface Pick {
-  /** What the box shows: "@Bina Sales" or "#ZQ-2026-0012". */
+  /** What the box shows: "@Bina Sales" or "#QT-2026-0012". */
   display: string;
   token: string;
 }
@@ -74,7 +74,7 @@ async function searchRecords(q: string): Promise<RecordHit[]> {
   const enc = encodeURIComponent(q);
   // each search answers only for people with that app; the others come back empty
   const [sales, products] = await Promise.all([
-    fetch(`/api/sales/search?kind=all&q=${enc}`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    fetch(`/api/search?kind=all&q=${enc}`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
     fetch(`/api/search?limit=4&q=${enc}`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
   ]);
   const hits: RecordHit[] = [];

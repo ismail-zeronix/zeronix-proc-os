@@ -3,7 +3,7 @@ import { and, asc, eq, inArray, isNotNull } from "drizzle-orm";
 import { schema } from "@/db";
 import { addStock, linkEntry, lockItems, moveSerials, movesOf, removeStock, stockMovesOn, stockSettings, voidMoves, writeMove, type Settled, type StockItem } from "@/lib/inventory/engine";
 import { shareOf } from "@/lib/inventory/costing";
-import { fromMinor, sumMinor, toMinor } from "@/lib/money";
+import { fromMilli, roundMoney, roundQty, sumMinor, toMilli } from "@/lib/money";
 import { lineCost } from "@/lib/purchases";
 import type { Tx } from "@/lib/tx";
 import { UserError } from "@/lib/user-error";
@@ -21,7 +21,7 @@ import { billCostAccount, stockAdjustLines, stockBackLines, stockOutLines, stock
  * "Track stock" on. Each function can be called again: what was already posted is skipped.
  */
 
-const sum = (xs: readonly number[]) => fromMinor(sumMinor(xs.map(toMinor)));
+const sum = (xs: readonly number[]) => fromMilli(sumMinor(xs.map((x) => toMilli(x))));
 
 /** Stock lines of a document: its lines that point at an item that tracks stock. */
 function tracked<L extends { itemId: number | null }>(lines: readonly L[], items: Map<number, StockItem>): (L & { itemId: number })[] {
@@ -59,16 +59,16 @@ export async function postBillStock(tx: Tx, orgId: number, billId: number, userI
   const items = await lockItems(tx, orgId, lines.map((l) => l.itemId as number));
   const stock = tracked(lines, items);
   if (!stock.length) return "no stock items";
-  const value = sum(stock.map((l) => lineCost(l)));
+  const value = sum(stock.map((l) => lineCost(l, items.get(l.itemId)!.dp)));
   // a goods bill: its value must still be in Inventory (a line linked after the bill's cost moved on cannot come in twice)
-  if (b.category === "cogs" && toMinor(await inStockOf(tx, orgId, sourceType, b.id)) < toMinor(value)) return "its cost already left Inventory";
+  if (b.category === "cogs" && toMilli(await inStockOf(tx, orgId, sourceType, b.id)) < toMilli(value)) return "its cost already left Inventory";
 
   const moveIds: number[] = [];
   const settled: Settled[] = [];
   for (const l of stock) {
     const item = items.get(l.itemId)!;
     if (!(l.qty > 0)) continue;
-    const r = await addStock(tx, { orgId, item, date: b.billDate, kind: "purchase", qty: l.qty, value: lineCost(l), sourceType, sourceId: b.id, sourceLineId: l.id, userId });
+    const r = await addStock(tx, { orgId, item, date: b.billDate, kind: "purchase", qty: l.qty, value: lineCost(l, item.dp), sourceType, sourceId: b.id, sourceLineId: l.id, userId });
     await moveSerials(tx, orgId, item, r.moveId, l.serials, l.qty, "receive");
     moveIds.push(r.moveId);
     settled.push(...r.settled);
@@ -117,7 +117,7 @@ export async function postInvoiceStock(tx: Tx, orgId: number, invoiceId: number,
     for (const l of stock) need.set(l.itemId, (need.get(l.itemId) ?? 0) + l.qty);
     for (const [id, qty] of need) {
       const it = items.get(id)!;
-      if (qty > it.onHand) throw new UserError(`Only ${Math.max(it.onHand, 0)} ${it.unit} of ${it.name} (${it.sku}) in stock; this invoice needs ${qty}. Enter the supplier bill first (Inventory › Settings decides whether an invoice may sell more than is in stock).`);
+      if (qty > it.onHand) throw new UserError(`Only ${Math.max(it.onHand, 0)} ${it.unit} of ${it.name} (${it.sku}) in stock; this invoice needs ${qty}. Enter the supplier bill first (Settings › Items and stock decides whether an invoice may sell more than is in stock).`);
     }
   }
   const moveIds: number[] = [];
@@ -165,20 +165,20 @@ export async function postCreditNoteStock(tx: Tx, orgId: number, creditNoteId: n
     const returns = await tx.select({ qty: M.qty, value: M.value }).from(M).where(and(eq(M.organizationId, orgId), eq(M.returnOfMoveId, sale.id), eq(M.kind, "sale_return")));
     const settles = await tx.select({ value: M.value }).from(M).where(and(eq(M.organizationId, orgId), eq(M.settlesMoveId, sale.id)));
     const sold = -sale.qty;
-    const returnable = Math.round((sold - returns.reduce((s, r) => s + r.qty, 0)) * 100) / 100;
+    const returnable = roundQty(sold - returns.reduce((s, r) => s + r.qty, 0));
     const qty = Math.min(l.qtyBack ?? 0, returnable);
     if (!(qty > 0)) continue;
     // uncosted units first: they had no cost, so they bring none back
     const uncostedBack = Math.min(qty, now.uncosted);
-    const costedBack = Math.round((qty - uncostedBack) * 100) / 100;
+    const costedBack = roundQty(qty - uncostedBack);
     // what the costed units cost: the sale's value plus what settled it later, less what earlier returns took back
-    const costedUnits = Math.round((sold - now.uncosted - returns.reduce((s, r) => s + r.qty, 0)) * 100) / 100;
+    const costedUnits = roundQty(sold - now.uncosted - returns.reduce((s, r) => s + r.qty, 0));
     const costLeft = sum([-sale.value, ...settles.map((s) => -s.value), ...returns.map((r) => -r.value)]);
-    const value = costedBack > 0 ? shareOf(costLeft, costedBack, costedUnits) : 0;
+    const value = costedBack > 0 ? shareOf(costLeft, costedBack, costedUnits, item.dp) : 0;
     const serials = l.serials.filter((s) => s.trim());
     // uncosted units coming back only fill the shortfall they made: no value, and the sale no longer waits for their cost
     if (uncostedBack > 0) {
-      await tx.update(M).set({ uncostedQty: Math.round((now.uncosted - uncostedBack) * 100) / 100 }).where(eq(M.id, sale.id));
+      await tx.update(M).set({ uncostedQty: roundQty(now.uncosted - uncostedBack) }).where(eq(M.id, sale.id));
       const id = await writeMove(tx, { orgId, item, date: cn.issueDate, kind: "sale_return", qty: uncostedBack, value: 0, unitCost: 0, sourceType: "credit_note", sourceId: cn.id, sourceLineId: costedBack > 0 ? null : l.id, returnOfMoveId: sale.id, userId });
       await moveSerials(tx, orgId, item, id, serials.slice(0, serials.length ? uncostedBack : 0), uncostedBack, "customer_return");
       moveIds.push(id);
@@ -254,7 +254,7 @@ export async function postAdjustmentDoc(tx: Tx, orgId: number, adjustmentId: num
   const L = schema.stockAdjustmentLines;
   const [adj] = await tx.select().from(A).where(and(eq(A.id, adjustmentId), eq(A.organizationId, orgId))).for("update");
   if (!adj || adj.status !== "posted") return;
-  if (!stockMovesOn(await stockSettings(tx, orgId), adj.date)) throw new UserError("Stock has not started on that date. An accountant starts it in Inventory › Settings.");
+  if (!stockMovesOn(await stockSettings(tx, orgId), adj.date)) throw new UserError("Stock has not started on that date. It starts in Settings › Items and stock.");
   if ((await movesOf(tx, orgId, "stock_adjustment", adj.id)).length) return;
   const lines = await tx.select().from(L).where(eq(L.adjustmentId, adj.id)).orderBy(asc(L.position), asc(L.id));
   const items = await lockItems(tx, orgId, lines.map((l) => l.itemId));
@@ -265,11 +265,11 @@ export async function postAdjustmentDoc(tx: Tx, orgId: number, adjustmentId: num
   for (const l of lines) {
     const item = items.get(l.itemId);
     if (!item?.trackStock) throw new UserError(`Line ${l.position + 1}: that item does not track stock.`);
-    const qty = l.countedQty != null ? Math.round((l.countedQty - item.onHand) * 100) / 100 : l.qty;
+    const qty = l.countedQty != null ? roundQty(l.countedQty - item.onHand) : l.qty;
     if (l.countedQty != null && qty !== l.qty) await tx.update(L).set({ qty }).where(eq(L.id, l.id));
     if (qty > 0) {
       const unit = l.unitCost ?? item.avgCost;
-      const value = fromMinor(Math.round(toMinor(unit) * qty));
+      const value = roundMoney(unit * qty, item.dp);
       const r = await addStock(tx, { orgId, item, date: adj.date, kind: adj.kind === "opening" ? "opening" : "adjust_in", qty, value, sourceType: "stock_adjustment", sourceId: adj.id, sourceLineId: l.id, userId });
       await moveSerials(tx, orgId, item, r.moveId, l.serials, qty, "receive");
       moveIds.push(r.moveId);

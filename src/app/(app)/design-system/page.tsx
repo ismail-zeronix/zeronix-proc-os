@@ -1,18 +1,14 @@
 import { CircleDollarSign, FileText, Plus, TrendingUp, Users } from "lucide-react";
-import { AppIcon } from "@/components/app-icon";
 import { ArcRings, BlockGrid, BrandMark, DotPattern, GrowthCurves, NodeNetwork, PartialRing } from "@/components/brand/graphics";
 import { TrendPanel } from "@/components/charts/trend-panel";
 import { EmptyState } from "@/components/empty-state";
 import { Delta, KpiTile } from "@/components/kpi-tile";
-import { PortalHeader } from "@/components/portal-header";
 import { StatStrip } from "@/components/stat-strip";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { AvatarStack } from "@/components/user-avatar";
-import { appByKey } from "@/lib/apps";
 import { contrastRatio } from "@/lib/contrast";
-import { ELEVATION, REVENUE, SAAS_APPS, SCALE_STEPS, SCALES, STATUSES, SURFACES } from "./data";
-import { DsNav } from "./ds-nav";
+import { ELEVATION, REVENUE, SCALE_STEPS, SCALES, STATUSES, SURFACES } from "./data";
 import { ButtonsDemo, FeedbackDemo, FormsDemo, NavDemo, OverlaysDemo, StatusRow, SurfaceSwatch } from "./showcase";
 
 function Section({ id, title, hint, children }: { id: string; title: string; hint?: string; children: React.ReactNode }) {
@@ -39,10 +35,7 @@ const people = [
 
 export default function DesignSystemPage() {
   return (
-    <>
-      <PortalHeader />
-      <DsNav current="/design-system" />
-      <main className="mx-auto grid w-full max-w-[1400px] gap-8 p-3 pb-24 md:p-6">
+      <div className="mx-auto grid w-full max-w-[1400px] gap-8">
         <header className="relative overflow-hidden rounded-xl bg-sidebar px-6 py-8 text-white md:px-10">
           <ArcRings className="pointer-events-none absolute -top-24 -right-16 w-[26rem] text-white/70" accent="#49CA96" />
           <div className="relative max-w-xl">
@@ -114,26 +107,6 @@ export default function DesignSystemPage() {
           </Panel>
         </Section>
 
-        <Section id="apps" title="App icons" hint="Lucide glyphs on a light tint of each app's own colour; one stroke weight everywhere.">
-          <Panel>
-            <div className="grid grid-cols-3 gap-4 sm:grid-cols-5 lg:grid-cols-9">
-              {SAAS_APPS.map((k) => {
-                const a = appByKey(k);
-                return (
-                  <div key={k} className="grid justify-items-center gap-2 text-center">
-                    <AppIcon app={a} className="size-12 rounded-xl" iconClassName="size-6" />
-                    <div className="flex items-center gap-1.5">
-                      <AppIcon app={a} className="size-8 rounded-lg" iconClassName="size-4" />
-                      <AppIcon app={a} className="size-6 rounded-md" iconClassName="size-3.5" />
-                    </div>
-                    <span className="text-xs font-medium">{a.label}</span>
-                  </div>
-                );
-              })}
-            </div>
-          </Panel>
-        </Section>
-
         <Section id="type" title="Typography" hint="Plus Jakarta Sans for brand headings (login, onboarding, changelog); Inter for the app; tabular figures for money.">
           <div className="grid gap-3 lg:grid-cols-2">
             <Panel className="grid gap-3">
@@ -155,7 +128,7 @@ export default function DesignSystemPage() {
                 <span className="font-semibold text-heading">Total</span>
                 <span className="text-right font-semibold text-heading">AED 18,601.50</span>
               </div>
-              <code className="mt-1 font-mono text-xs text-muted-foreground">INV-ZRNX0117448 · ZQ-2026-0012</code>
+              <code className="mt-1 font-mono text-xs text-muted-foreground">INV-ZRNX0117448 · QT-2026-0012</code>
             </Panel>
           </div>
         </Section>
@@ -313,7 +286,6 @@ export default function DesignSystemPage() {
             ))}
           </div>
         </Section>
-      </main>
-    </>
+      </div>
   );
 }

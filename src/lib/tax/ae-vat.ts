@@ -31,6 +31,13 @@ export const aeVat: TaxRegime = {
   taxName: "VAT",
   taxIdLabel: "TRN",
   codes: CODES,
+  salesCodes: ["SR", "ZR", "EX", "OS"],
+  purchaseCodes: ["SR", "ZR", "EX", "RC", "IM", "OS"],
+  authority: "Federal Tax Authority",
+  returnName: "VAT 201",
+  returnDays: 28,
+  // boxes checked against published guides; still to be confirmed by an accountant
+  confirmed: false,
 
   code(code) {
     const c = byCode.get(code);

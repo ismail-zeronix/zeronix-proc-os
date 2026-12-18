@@ -4,6 +4,7 @@ import { db, schema } from "@/db";
 import { canSeeDeal } from "@/lib/auth/visibility";
 import { dayLabel } from "@/lib/dates";
 import { notify, resolveFor } from "./index";
+import { seesEverything } from "@/modules/role-keys";
 
 /**
  * Bell lines written the moment something is given to someone: a deal, a task, a project, a quote answer.
@@ -31,7 +32,7 @@ async function dealInfo(dealId: number) {
 async function seesAllOf(userIds: number[]): Promise<Map<number, boolean>> {
   if (!userIds.length) return new Map();
   const rows = await db.select({ id: schema.users.id, role: schema.users.role, scope: schema.users.dataScope }).from(schema.users).where(inArray(schema.users.id, userIds));
-  return new Map(rows.map((r) => [r.id, r.role === "admin" || r.scope === "all"]));
+  return new Map(rows.map((r) => [r.id, seesEverything(r.role, r.scope)]));
 }
 
 /** People newly put on a deal get "Deal assigned to you"; people taken off it lose that line. */
@@ -131,7 +132,7 @@ export function quoteDecided(quoteId: number, status: "accepted" | "rejected", a
       priority: status === "accepted" ? "high" : "normal",
       title: status === "accepted" ? `Quote ${q.number} accepted: make the order` : `Quote ${q.number} rejected`,
       body: q.company,
-      link: `/sales/quotes/${quoteId}`,
+      link: `/quotes/${quoteId}`,
       record: { type: "quote", id: quoteId },
       actorId,
       key: `quote_decided:${quoteId}`,

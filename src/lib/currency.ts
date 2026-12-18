@@ -1,19 +1,20 @@
 /** Pure currency helpers: safe to import from client components (no database). */
 
-/** AED per 1 unit of the currency. Only currencies listed here are converted. */
-export interface Fx {
-  usd: number;
+/** Decimals of a currency: two for most, three for the rials and dinars of the Gulf. */
+export type Dp = 2 | 3;
+
+/**
+ * How a currency is written: its code and how many decimals it has. Always the company's own (set by its country and
+ * locked), never a default, so a company in Oman can never get amounts rounded to two decimals.
+ */
+export interface CurrencyFormat {
+  code: string;
+  decimals: Dp;
 }
 
-export const DEFAULT_FX: Fx = { usd: 3.6725 };
+const THREE = new Set(["OMR", "BHD", "KWD", "JOD", "TND", "IQD", "LYD"]);
 
-export const CURRENCIES = ["AED", "USD", "EUR", "GBP"] as const;
+export const currencyFormat = (code: string): CurrencyFormat => ({ code, decimals: THREE.has(code) ? 3 : 2 });
 
-/** Price in AED, or null for a currency we have no rate for (it then only competes with itself). */
-export function toAed(price: number | null, currency: string, fx: Fx): number | null {
-  if (price == null) return null;
-  const c = currency.toUpperCase();
-  if (c === "AED") return price;
-  if (c === "USD") return Math.round(price * fx.usd * 100) / 100;
-  return null;
-}
+/** The platform's own currency: package prices and the console's totals. */
+export const USD: CurrencyFormat = { code: "USD", decimals: 2 };

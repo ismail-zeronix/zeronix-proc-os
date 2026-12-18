@@ -35,7 +35,7 @@ export default function ChangelogPage() {
           {RELEASES.map((r, i) => (
             <ChangelogEntry key={r.version} release={r} latest={i === 0} />
           ))}
-          <p className="pb-2 text-center text-xs text-muted-foreground">That is everything since the portal opened on 19 October 2026.</p>
+          <p className="pb-2 text-center text-xs text-muted-foreground">That is everything since we opened on 19 October 2026.</p>
         </div>
       </div>
     </div>

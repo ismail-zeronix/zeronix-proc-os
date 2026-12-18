@@ -82,7 +82,7 @@ describe.skipIf(!live)("projects (needs the dev database)", () => {
     const [deal] = await db.select().from(schema.deals).where(eq(schema.deals.id, dealId));
     expect(deal.kind).toBe("project");
     const [p] = await db.select().from(schema.projects).where(eq(schema.projects.id, projectId));
-    expect(p.number).toMatch(/^ZPJ-\d{4}-\d{4}$/);
+    expect(p.number).toMatch(/^PRJ-\d{4}-\d{4}$/);
     expect(p.typeKey).toBe("cctv");
     expect(p.managerId).toBe(seller);
     const [act] = await db.select().from(schema.activities).where(eq(schema.activities.dealId, dealId));

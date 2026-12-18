@@ -1,8 +1,10 @@
 import "dotenv/config";
 import { SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { appsForBusiness, visibleApps } from "@/lib/apps";
 import { itemFlags, lineKindOf, parseItemsCsv, partNorm } from "@/lib/items";
+import type { RoleKey } from "@/modules/roles";
+
+const UAE_CODES = ["SR", "ZR", "EX", "OS"];
 
 describe("item rules (no database)", () => {
   it("matches part numbers without case, spaces or dashes", () => {
@@ -10,40 +12,35 @@ describe("item rules (no database)", () => {
     expect(partNorm("")).toBe("");
   });
 
-  it("keeps stock and serials for a trader's goods only", () => {
-    expect(itemFlags({ kind: "goods", trackStock: true, trackSerials: true }, "trader")).toEqual({ kind: "goods", trackStock: true, trackSerials: true });
+  it("keeps stock and serials for goods only, while the company has them", () => {
+    const both = { stock: true, serials: true };
+    const none = { stock: false, serials: false };
+    expect(itemFlags({ kind: "goods", trackStock: true, trackSerials: true }, both)).toEqual({ kind: "goods", trackStock: true, trackSerials: true });
     // serials need stock
-    expect(itemFlags({ kind: "goods", trackStock: false, trackSerials: true }, "trader")).toEqual({ kind: "goods", trackStock: false, trackSerials: false });
+    expect(itemFlags({ kind: "goods", trackStock: false, trackSerials: true }, both)).toEqual({ kind: "goods", trackStock: false, trackSerials: false });
     // a service is never in stock
-    expect(itemFlags({ kind: "service", trackStock: true, trackSerials: true }, "trader")).toEqual({ kind: "service", trackStock: false, trackSerials: false });
-    // a service provider (or a company that has not said) keeps no stock at all
-    expect(itemFlags({ kind: "goods", trackStock: true, trackSerials: true }, "services").trackStock).toBe(false);
-    expect(itemFlags({ kind: "goods", trackStock: true, trackSerials: true }, null).trackStock).toBe(false);
+    expect(itemFlags({ kind: "service", trackStock: true, trackSerials: true }, both)).toEqual({ kind: "service", trackStock: false, trackSerials: false });
+    // with stock off a new item keeps none, and an item it had keeps its own, for when stock comes back
+    expect(itemFlags({ kind: "goods", trackStock: true, trackSerials: true }, none).trackStock).toBe(false);
+    expect(itemFlags({ kind: "goods", trackStock: false, trackSerials: false }, none, { kind: "goods", trackStock: true, trackSerials: true })).toEqual({ kind: "goods", trackStock: true, trackSerials: true });
+    expect(itemFlags({ kind: "goods", trackStock: true, trackSerials: true }, { stock: true, serials: false }, { kind: "goods", trackStock: true, trackSerials: false }).trackSerials).toBe(false);
     expect(lineKindOf("service")).toBe("service");
     expect(lineKindOf("goods")).toBe("product");
   });
 
   it("reads an item CSV and reports problems by line", () => {
-    const ok = parseItemsCsv('sku,name,category,sale_price,serials,kind\nL-1,"Laptop, 16 GB",Laptops,"3,450",yes,\n,Setup,,150,,service\n');
+    const ok = parseItemsCsv('sku,name,category,sale_price,serials,kind\nL-1,"Laptop, 16 GB",Laptops,"3,450",yes,\n,Setup,,150,,service\n', UAE_CODES);
     expect(ok.problems).toEqual([]);
     expect(ok.rows).toHaveLength(2);
     expect(ok.rows[0]).toMatchObject({ sku: "L-1", name: "Laptop, 16 GB", category: "Laptops", salePrice: 3450, trackStock: true, trackSerials: true, kind: "goods", unit: "pcs" });
     expect(ok.rows[1]).toMatchObject({ kind: "service", trackStock: false, unit: "job" });
-    const bad = parseItemsCsv("sku,name,sale_price,vat_code\nA,One,abc,SR\nA,Two,1,XX\nB,,1,SR\n");
+    const bad = parseItemsCsv("sku,name,sale_price,vat_code\nA,One,abc,SR\nA,Two,1,XX\nB,,1,SR\n", UAE_CODES);
     expect(bad.problems.join(" ")).toMatch(/Line 2 \(One\).*not a number/);
     expect(bad.problems.join(" ")).toMatch(/Line 3 \(Two\).*VAT code/);
     expect(bad.problems.join(" ")).toMatch(/Line 4: no name/);
-    expect(parseItemsCsv("sku,price\nA,1").problems[0]).toMatch(/name/);
+    expect(parseItemsCsv("sku,price\nA,1", UAE_CODES).problems[0]).toMatch(/name/);
   });
 
-  it("gives the Inventory app to traders only, admins included", () => {
-    expect(appsForBusiness(["sales", "inventory"], "trader")).toEqual(["sales", "inventory"]);
-    expect(appsForBusiness(["sales", "inventory"], "services")).toEqual(["sales"]);
-    expect(appsForBusiness(["sales", "inventory"], null)).toEqual(["sales"]);
-    const adminApps = appsForBusiness(["sales", "accounts", "inventory", "admin"], "services");
-    expect(visibleApps({ role: "admin", apps: adminApps }).map((a) => a.key)).not.toContain("inventory");
-    expect(visibleApps({ role: "admin", apps: ["sales", "accounts", "inventory", "admin"] }).map((a) => a.key)).toContain("inventory");
-  });
 });
 
 // The actions read the session cookie and ask Next to refresh pages. Here the cookie is ours to set, and refreshing is a no-op.
@@ -67,13 +64,13 @@ describe.skipIf(!live)("items on documents (needs the test database)", () => {
   let schema: typeof import("@/db").schema;
   let pool: typeof import("@/db").pool;
   let D: typeof import("drizzle-orm");
-  let IA: typeof import("@/app/(app)/sales/items/item-actions");
+  let IA: typeof import("@/app/(app)/items/actions");
   let S: typeof import("@/app/(app)/crm/actions");
-  let Q: typeof import("@/app/(app)/sales/quote-actions");
-  let O: typeof import("@/app/(app)/sales/order-actions");
-  let A: typeof import("@/app/(app)/accounts/actions");
-  let P: typeof import("@/app/(app)/accounts/purchase-actions");
-  let Adm: typeof import("@/app/(app)/admin/actions");
+  let Q: typeof import("@/app/(app)/quotes/actions");
+  let O: typeof import("@/app/(app)/orders/actions");
+  let A: typeof import("@/app/(app)/invoices/actions");
+  let P: typeof import("@/app/(app)/bills/actions");
+  let Adm: typeof import("@/app/(app)/settings/actions");
   let today = "";
   let seller = 0;
   let accountant = 0;
@@ -82,7 +79,7 @@ describe.skipIf(!live)("items on documents (needs the test database)", () => {
   const tag = `ZZITEM${Date.now()}`;
   let savedSeries: { key: string; value: string }[] = [];
 
-  const as = async (id: number, role: "admin" | "sales" = "sales") => {
+  const as = async (id: number, role: RoleKey = "sales") => {
     cookieValue = await new SignJWT({ name: `${tag}-${id}`, email: `${tag}-${id}@example.test`, role, sv: 1 })
       .setProtectedHeader({ alg: "HS256" })
       .setSubject(String(id))
@@ -94,31 +91,29 @@ describe.skipIf(!live)("items on documents (needs the test database)", () => {
   beforeAll(async () => {
     ({ db, schema, pool } = await import("@/db"));
     D = await import("drizzle-orm");
-    IA = await import("@/app/(app)/sales/items/item-actions");
+    IA = await import("@/app/(app)/items/actions");
     S = await import("@/app/(app)/crm/actions");
-    Q = await import("@/app/(app)/sales/quote-actions");
-    O = await import("@/app/(app)/sales/order-actions");
-    A = await import("@/app/(app)/accounts/actions");
-    P = await import("@/app/(app)/accounts/purchase-actions");
-    Adm = await import("@/app/(app)/admin/actions");
+    Q = await import("@/app/(app)/quotes/actions");
+    O = await import("@/app/(app)/orders/actions");
+    A = await import("@/app/(app)/invoices/actions");
+    P = await import("@/app/(app)/bills/actions");
+    Adm = await import("@/app/(app)/settings/actions");
     today = (await import("@/lib/dates")).dubaiToday();
-    const mk = async (name: string, apps: string[] | null, role: "admin" | "sales" = "sales") =>
-      (await db.insert(schema.users).values({ name: `${tag}-${name}`, email: `${tag}-${name}@example.test`, passwordHash: "x", role, apps }).returning({ id: schema.users.id }))[0].id;
-    seller = await mk("seller", ["crm", "sales"]);
-    accountant = await mk("accountant", ["crm", "sales", "accounts", "inventory"]);
-    admin = await mk("admin", null, "admin");
+    const mk = async (name: string, role: RoleKey) =>
+      (await db.insert(schema.users).values({ name: `${tag}-${name}`, email: `${tag}-${name}@example.test`, passwordHash: "x", role }).returning({ id: schema.users.id }))[0].id;
+    seller = await mk("seller", "sales");
+    accountant = await mk("accountant", "accountant");
+    admin = await mk("admin", "admin");
     userIds = [seller, accountant, admin];
     await db.insert(schema.attendancePunches).values(userIds.map((userId) => ({ userId, day: today })));
     savedSeries = await db.select({ key: schema.settings.key, value: schema.settings.value }).from(schema.settings).where(D.inArray(schema.settings.key, ["invoice_prefix", "invoice_next_number", "invoice_digits", "quote_trn"]));
     for (const [key, value] of [["invoice_prefix", `IT${String(Date.now()).slice(-5)}-`], ["invoice_next_number", "1"], ["invoice_digits", "3"], ["quote_trn", "100000000000003"]] as const)
       await db.insert(schema.settings).values({ key, value }).onConflictDoUpdate({ target: [schema.settings.organizationId, schema.settings.key], set: { value } });
-    await db.update(schema.organizations).set({ businessType: "trader" }).where(D.eq(schema.organizations.id, 1));
   });
 
   afterAll(async () => {
     await db.delete(schema.settings).where(D.inArray(schema.settings.key, ["invoice_prefix", "invoice_next_number", "invoice_digits", "quote_trn"]));
     if (savedSeries.length) await db.insert(schema.settings).values(savedSeries);
-    await db.update(schema.organizations).set({ businessType: "trader" }).where(D.eq(schema.organizations.id, 1));
     const companies = await db.select({ id: schema.companies.id }).from(schema.companies).where(D.like(schema.companies.name, `${tag}%`));
     const cids = companies.map((c) => c.id);
     if (cids.length) {
@@ -176,7 +171,7 @@ describe.skipIf(!live)("items on documents (needs the test database)", () => {
 
   it("imports a CSV: new SKUs added, known SKUs updated, categories made", async () => {
     await as(accountant);
-    const { rows } = parseItemsCsv(`sku,name,category,sale_price,serials\n${tag}-c1,${tag} Cam,${tag} Cameras,900,yes\n${tag}-m1,${tag} Mouse renamed,,45,\n`);
+    const { rows } = parseItemsCsv(`sku,name,category,sale_price,serials\n${tag}-c1,${tag} Cam,${tag} Cameras,900,yes\n${tag}-m1,${tag} Mouse renamed,,45,\n`, UAE_CODES);
     const r = await IA.importItems(rows);
     expect(r).toEqual({ created: 1, updated: 1 });
     const [cam] = await db.select().from(schema.items).where(D.eq(schema.items.sku, `${tag}-c1`));
@@ -187,7 +182,7 @@ describe.skipIf(!live)("items on documents (needs the test database)", () => {
   });
 
   it("carries the item from quote to order to invoice, and an invoice line follows its item's kind", async () => {
-    await as(accountant);
+    await as(admin, "admin");
     const laptop = await IA.saveItem({ name: `${tag} Laptop B`, trackStock: true, salePrice: 1000 });
     const setup = await IA.saveItem({ name: `${tag} Setup`, kind: "service", salePrice: 100 });
     const { id: dealId } = await S.createDeal({ companyName: `${tag} Buyer LLC`, emirate: "Dubai", contactName: "Sara", requirement: "laptops" });
@@ -221,16 +216,15 @@ describe.skipIf(!live)("items on documents (needs the test database)", () => {
     await expect(P.createBill({ supplierId: sup.id, supplierRef: `${tag}-B2`, billDate: today, termsDays: 30, category: "cogs", lines: [{ description: "Ghost", qty: 1, unitCost: 1, itemId: 999999999 }] })).rejects.toThrow(/no longer exists/);
   });
 
-  it("an admin sets what the company does; a service provider has no Inventory app", async () => {
+  it("the owner's switch: off for everyone at once, refused for a salesperson", async () => {
     await as(admin, "admin");
-    await Adm.setBusinessType("services");
+    expect(await Adm.switchFeature("crm", false)).toEqual({ also: [] });
     const { loadAccess } = await import("@/lib/auth/session");
     // loadAccess is cached per request in Next; in tests each call is fresh
-    const acc = await loadAccess();
-    expect(acc?.businessType).toBe("services");
-    expect(acc?.apps).not.toContain("inventory");
-    await Adm.setBusinessType("trader");
+    expect((await loadAccess())?.features.has("crm")).toBe(false);
+    await Adm.switchFeature("crm", true);
+    expect((await loadAccess())?.features.has("crm")).toBe(true);
     await as(seller);
-    await expect(Adm.setBusinessType("services")).rejects.toThrow(/Admin access/);
+    await expect(Adm.switchFeature("crm", false)).rejects.toThrow(/may not|role/i);
   });
 });

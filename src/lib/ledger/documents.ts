@@ -2,7 +2,9 @@ import "server-only";
 import { and, asc, eq, gte, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { schema } from "@/db";
-import { fromMinor, sumMinor, toMinor } from "@/lib/money";
+import type { Book } from "@/lib/book";
+import { EXACT, fromMinor, roundMoney, sumMinor, toMinor } from "@/lib/money";
+import { orgBook } from "@/lib/org";
 import { lineTotal, longDay } from "@/lib/quotation";
 import { lineCost } from "@/lib/purchases";
 import { docTax } from "@/lib/tax/doc-tax";
@@ -103,14 +105,15 @@ export async function pickPaymentAccount(tx: Tx, orgId: number, bankAccountId: n
 
 /** A document's own totals are what it says: if old lines add up a few fils differently, the first part takes the difference so the entry balances. */
 function fitToSubtotal<T extends { net: number }>(parts: T[], subtotal: number): T[] {
-  const diff = toMinor(subtotal) - sumMinor(parts.map((p) => toMinor(p.net)));
+  const diff = toMinor(subtotal, EXACT) - sumMinor(parts.map((p) => toMinor(p.net, EXACT)));
   if (diff === 0 || !parts.length) return parts;
-  return parts.map((p, i) => (i === 0 ? { ...p, net: fromMinor(toMinor(p.net) + diff) } : p));
+  return parts.map((p, i) => (i === 0 ? { ...p, net: fromMinor(toMinor(p.net, EXACT) + diff, EXACT) } : p));
 }
 
-const saleParts = (lines: { qty: number; unitPrice: number; lineKind: SalePart["lineKind"]; taxCode: string }[], subtotal: number) => fitToSubtotal(groupSaleParts(lines.map((l) => ({ lineKind: l.lineKind, code: l.taxCode, net: lineTotal(l) }))), subtotal);
+const saleParts = (lines: { qty: number; unitPrice: number; lineKind: SalePart["lineKind"]; taxCode: string }[], subtotal: number, book: Book) =>
+  fitToSubtotal(groupSaleParts(lines.map((l) => ({ lineKind: l.lineKind, code: l.taxCode, net: lineTotal(l, book.decimals) }))), subtotal);
 
-async function invoiceFacts(tx: Tx, invoiceId: number) {
+async function invoiceFacts(tx: Tx, invoiceId: number, book: Book) {
   const [i] = await tx.select().from(schema.invoices).where(eq(schema.invoices.id, invoiceId));
   if (!i) throw new UserError("That invoice no longer exists.");
   const lines = await tx.select().from(schema.invoiceItems).where(eq(schema.invoiceItems.invoiceId, invoiceId));
@@ -118,7 +121,7 @@ async function invoiceFacts(tx: Tx, invoiceId: number) {
     companyId: i.companyId,
     orderId: i.orderId,
     dealId: i.dealId,
-    parts: saleParts(lines, i.subtotal),
+    parts: saleParts(lines, i.subtotal, book),
     vatAmount: i.vatAmount,
     total: i.total,
     number: i.number,
@@ -137,12 +140,12 @@ export async function soldCostOf(tx: Tx, orgId: number, invoiceId: number): Prom
       AND ((e.purpose = ${`cogs:${invoiceId}`} AND e.source_type IN ('bill', 'expense') AND e.reversal_of_id IS NULL
             AND NOT EXISTS (SELECT 1 FROM journal_entries r WHERE r.reversal_of_id = e.id))
         OR (e.purpose = 'goods_back' AND e.source_type = 'credit_note' AND e.source_id IN (SELECT id FROM credit_notes WHERE invoice_id = ${invoiceId})))`);
-  return Math.round(Number(r.rows[0]?.cost ?? 0) * 100) / 100;
+  return roundMoney(Number(r.rows[0]?.cost ?? 0), EXACT);
 }
 
 /** A tax invoice: what the customer owes, our sale and the VAT; then its order's goods leave stock. */
 export async function postInvoiceDoc(tx: Tx, orgId: number, invoiceId: number, userId: number | null): Promise<void> {
-  const { inv, facts } = await invoiceFacts(tx, invoiceId);
+  const { inv, facts } = await invoiceFacts(tx, invoiceId, await orgBook(orgId));
   if (inv.kind !== "sale" || !posts(await ledgerStart(tx, orgId), inv.issueDate)) return;
   if (!(await liveEntry(tx, orgId, "invoice", inv.id))) {
     await postEntry(tx, { orgId, date: inv.issueDate, sourceType: "invoice", sourceId: inv.id, memo: `Invoice ${inv.number} to ${inv.customerName}`, createdBy: userId, lines: invoiceLines(facts) });
@@ -202,7 +205,8 @@ async function postLateGoods(tx: Tx, orgId: number, b: typeof schema.bills.$infe
 export async function postCreditNoteDoc(tx: Tx, orgId: number, creditNoteId: number, userId: number | null): Promise<void> {
   const [cn] = await tx.select().from(schema.creditNotes).where(eq(schema.creditNotes.id, creditNoteId));
   if (!cn) throw new UserError("That credit note no longer exists.");
-  const { inv, facts } = await invoiceFacts(tx, cn.invoiceId);
+  const book = await orgBook(orgId);
+  const { inv, facts } = await invoiceFacts(tx, cn.invoiceId, book);
   if (inv.kind !== "sale" || !posts(await ledgerStart(tx, orgId), cn.issueDate)) return;
   if (!(await liveEntry(tx, orgId, "credit_note", cn.id))) {
     await postEntry(tx, {
@@ -212,7 +216,7 @@ export async function postCreditNoteDoc(tx: Tx, orgId: number, creditNoteId: num
       sourceId: cn.id,
       memo: `Credit note ${cn.number} for invoice ${inv.number}`,
       createdBy: userId,
-      lines: creditNoteLines({ ...facts, creditNumber: cn.number, parts: saleParts(await tx.select().from(schema.creditNoteItems).where(eq(schema.creditNoteItems.creditNoteId, cn.id)), cn.subtotal), vatAmount: cn.vatAmount, total: cn.total }),
+      lines: creditNoteLines({ ...facts, creditNumber: cn.number, parts: saleParts(await tx.select().from(schema.creditNoteItems).where(eq(schema.creditNoteItems.creditNoteId, cn.id)), cn.subtotal, book), vatAmount: cn.vatAmount, total: cn.total }),
     });
   }
   // goods kept by the customer stay a cost; goods coming back are stock again until a corrected invoice is issued
@@ -337,8 +341,8 @@ export async function reversePayment(tx: Tx, orgId: number, paymentId: number, r
 }
 
 /** A document's lines as what the ledger needs per VAT code. */
-function billParts(lines: { qty: number; unitCost: number; taxCode: string }[], subtotal: number) {
-  return fitToSubtotal(docTax(lines.map((l) => ({ net: lineCost(l), code: l.taxCode }))).parts.filter((p) => p.net > 0), subtotal);
+function billParts(lines: { qty: number; unitCost: number; taxCode: string }[], subtotal: number, book: Book) {
+  return fitToSubtotal(docTax(lines.map((l) => ({ net: lineCost(l, book.decimals), code: l.taxCode })), book).parts.filter((p) => p.net > 0), subtotal);
 }
 
 
@@ -356,7 +360,8 @@ export async function postDebitNoteDoc(tx: Tx, orgId: number, debitNoteId: numbe
   const items = await tx.select().from(schema.debitNoteItems).where(eq(schema.debitNoteItems.debitNoteId, d.id));
   // lines whose units are item stock (1330) never take from the bill's Inventory (1310): that is only for goods typed by hand
   const inItems = await stockBillLineIds(tx, orgId, b.kind === "expense" ? "expense" : "bill", b.id);
-  const handTyped = fromMinor(sumMinor(items.filter((i) => i.billItemId == null || !inItems.has(i.billItemId)).map((i) => toMinor(lineCost(i)))));
+  const book = await orgBook(orgId);
+  const handTyped = fromMinor(sumMinor(items.filter((i) => i.billItemId == null || !inItems.has(i.billItemId)).map((i) => toMinor(lineCost(i, book.decimals), EXACT))), EXACT);
   await postEntry(tx, {
     orgId,
     date: d.issueDate,
@@ -372,7 +377,7 @@ export async function postDebitNoteDoc(tx: Tx, orgId: number, debitNoteId: numbe
       category: b.category,
       orderId: b.orderId,
       dealId: b.dealId,
-      parts: billParts(items, d.subtotal),
+      parts: billParts(items, d.subtotal, book),
       vatAmount: d.vatAmount,
       total: d.total,
       inStock: Math.min(await inStockOf(tx, orgId, "bill", b.id), handTyped),
@@ -398,7 +403,7 @@ export async function postBillDoc(tx: Tx, orgId: number, billId: number, userId:
     category: b.category,
     orderId: b.orderId,
     dealId: b.dealId,
-    parts: billParts(await tx.select().from(schema.billItems).where(eq(schema.billItems.billId, b.id)), b.subtotal),
+    parts: billParts(await tx.select().from(schema.billItems).where(eq(schema.billItems.billId, b.id)), b.subtotal, await orgBook(orgId)),
     vatAmount: b.vatAmount,
     total: b.total,
   };

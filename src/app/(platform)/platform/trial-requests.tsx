@@ -28,7 +28,7 @@ export function TrialRequests({ rows }: { rows: TrialRow[] }) {
   const [reason, setReason] = useState("");
   const [pending, start] = useTransition();
   return (
-    <ul className="grid gap-px overflow-hidden rounded-lg border bg-border text-sm">
+    <ul className="grid gap-px bg-border text-sm">
       {rows.map((r) => (
         <li key={r.id} className="grid gap-1 bg-card px-3 py-2">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -39,7 +39,7 @@ export function TrialRequests({ rows }: { rows: TrialRow[] }) {
               {r.teamSize ? ` · team of ${r.teamSize}` : ""}
             </span>
             <span className="text-xs text-muted-foreground tabular-nums">{when(r.createdAt)}</span>
-            <span className="ml-auto flex items-center gap-2">
+            <span className="ms-auto flex items-center gap-2">
               {r.status === "new" ? (
                 <>
                   <Button size="sm" nativeButton={false} render={<Link href={`/platform/new?request=${r.id}`} />}>

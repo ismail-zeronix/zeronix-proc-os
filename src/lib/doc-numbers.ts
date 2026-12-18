@@ -1,83 +1,179 @@
 import "server-only";
-import { eq, sql } from "drizzle-orm";
+import { desc, eq, ilike, like, sql } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
-import type { db as Db } from "@/db";
-import { schema } from "@/db";
-import { invoiceNumber } from "@/lib/invoicing";
-import { SETTING_DEFAULTS, settingsChanged } from "@/lib/settings";
+import { db, schema } from "@/db";
+import { audit } from "@/lib/audit";
+import { dubaiToday } from "@/lib/dates";
+import { formatNumber, formatProblem, seqOf, stemOf, type NumberFormat } from "@/lib/doc-number-format";
+import { fiscalYearOf } from "@/lib/org";
+import type { Tx } from "@/lib/tx";
 import { UserError } from "@/lib/user-error";
+import { numberDef, NUMBERS, type NumberKey, type NumberSeries } from "@/modules";
 
-type Tx = Parameters<Parameters<typeof Db.transaction>[0]>[0];
+/**
+ * Document numbers. Every document has its own line in Settings › Numbers: the format is in doc_series (no row = the
+ * usual one from src/modules), the running number in doc_counters. takeNumber() is the only way to get one.
+ */
 
-/** One lock key per series, so two people saving at the same moment wait for each other instead of taking the same number. */
-const LOCKS = { order: 7021, delivery: 7022, invoice: 7023, credit: 7024, debit: 7032, refund: 7033, receipt: 7025, bill: 7026, voucher: 7027, project: 7031 } as const;
+/** Where each document keeps its number: how a number that is already used is found. */
+const WHERE: Record<NumberKey, { table: PgTable; number: PgColumn; id: PgColumn; anyCase?: boolean }> = {
+  quote: { table: schema.quotes, number: schema.quotes.number, id: schema.quotes.id },
+  order: { table: schema.salesOrders, number: schema.salesOrders.number, id: schema.salesOrders.id },
+  delivery: { table: schema.salesOrders, number: schema.salesOrders.dnNumber, id: schema.salesOrders.id },
+  invoice: { table: schema.invoices, number: schema.invoices.number, id: schema.invoices.id },
+  credit_note: { table: schema.creditNotes, number: schema.creditNotes.number, id: schema.creditNotes.id },
+  receipt: { table: schema.payments, number: schema.payments.number, id: schema.payments.id },
+  refund: { table: schema.advanceRefunds, number: schema.advanceRefunds.number, id: schema.advanceRefunds.id },
+  bill: { table: schema.bills, number: schema.bills.number, id: schema.bills.id },
+  debit_note: { table: schema.debitNotes, number: schema.debitNotes.number, id: schema.debitNotes.id },
+  payout: { table: schema.supplierPayments, number: schema.supplierPayments.number, id: schema.supplierPayments.id },
+  journal: { table: schema.journalEntries, number: schema.journalEntries.number, id: schema.journalEntries.id },
+  item: { table: schema.items, number: schema.items.sku, id: schema.items.id, anyCase: true },
+  adjustment: { table: schema.stockAdjustments, number: schema.stockAdjustments.number, id: schema.stockAdjustments.id },
+  project: { table: schema.projects, number: schema.projects.number, id: schema.projects.id },
+};
 
-/** The next running number of a per-year series (orders, delivery notes, credit notes, receipts). Call inside the transaction that saves it. */
-export async function nextSeq(tx: Tx, series: keyof typeof LOCKS, table: PgTable, yearCol: PgColumn, seqCol: PgColumn, year: number): Promise<number> {
-  await tx.execute(sql`SELECT pg_advisory_xact_lock(${LOCKS[series]})`);
-  const [r] = await tx
-    .select({ n: sql<number>`coalesce(max(${seqCol}), 0)::int` })
-    .from(table)
-    .where(eq(yearCol, year));
-  return r.n + 1;
+interface Series {
+  def: NumberSeries;
+  format: NumberFormat;
+  /** The company's financial year the day falls in. */
+  fiscalYear: number;
+  /** The counter it runs on: the financial year when it starts again each year, else 0. */
+  period: number;
 }
 
-async function readSetting(tx: Tx, key: "invoice_prefix" | "invoice_next_number" | "invoice_digits"): Promise<string> {
-  const [row] = await tx.select({ value: schema.settings.value }).from(schema.settings).where(eq(schema.settings.key, key));
-  return row?.value ?? SETTING_DEFAULTS[key];
+const FORMATS = schema.docSeries;
+
+async function seriesOn(tx: Tx | typeof db, key: NumberKey, date: string): Promise<Series> {
+  const [o] = await tx
+    .select({ start: schema.organizations.fiscalYearStartMonth, prefix: FORMATS.prefix, year: FORMATS.year, digits: FORMATS.digits, yearly: FORMATS.yearly })
+    .from(schema.organizations)
+    .leftJoin(FORMATS, sql`${FORMATS.organizationId} = ${schema.organizations.id} AND ${FORMATS.key} = ${key}`)
+    .where(sql`${schema.organizations.id} = current_setting('app.org_id')::int`);
+  if (!o) throw new Error("No organisation for a document number");
+  const def = numberDef(key);
+  const format: NumberFormat = o.prefix === null ? { prefix: def.prefix, year: def.year, digits: def.digits, yearly: def.yearly } : { prefix: o.prefix, year: o.year!, digits: o.digits!, yearly: o.yearly! };
+  const fiscalYear = fiscalYearOf(date, o.start);
+  return { def, format, fiscalYear, period: format.yearly ? fiscalYear : 0 };
 }
 
-export interface SeriesSpec {
-  orgId: number;
-  /** "journal", ... one series per key per organisation. */
-  key: string;
-  /** Printed before the number: JV → JV-2026-0001 (yearly) or JV-0001 (fiscalYear 0). */
-  prefix: string;
-  /** The fiscal year the series restarts in; 0 = one running series. */
-  fiscalYear?: number;
-  digits?: number;
-}
-
-/** JV-2026-0007, or JV-0007 when the series does not restart each year. */
-export function seriesNumber(prefix: string, fiscalYear: number, seq: number, digits = 4): string {
-  const n = String(seq).padStart(digits, "0");
-  return fiscalYear ? `${prefix}-${fiscalYear}-${n}` : `${prefix}-${n}`;
+/** The first number from `from` on that no document has yet. */
+async function firstFree(tx: Tx | typeof db, s: Series, from: number): Promise<number> {
+  const { table, number, anyCase } = WHERE[s.def.key];
+  const at = (n: number) => formatNumber(s.format, s.fiscalYear, n);
+  const [hit] = await tx.select({ n: number }).from(table).where(anyCase ? sql`lower(${number}) = lower(${at(from)})` : eq(number, at(from))).limit(1);
+  if (!hit) return from;
+  const stem = stemOf(s.format, s.fiscalYear).replace(/[\\%_]/g, "\\$&");
+  const used = new Set((await tx.select({ n: number }).from(table).where(anyCase ? ilike(number, `${stem}%`) : like(number, `${stem}%`))).map((r) => (r.n as string).toLowerCase()));
+  let n = from + 1;
+  while (used.has(at(n).toLowerCase())) n++;
+  return n;
 }
 
 /**
- * The next number of a series kept in doc_series (per organisation, key and fiscal year). Call it inside the transaction
- * that saves the document: the one upsert moves the series on and row-locks it, so two saves at the same moment wait for
- * each other, and a save that fails rolls the number back (no gaps). Prefix and digits are fixed by the first use.
+ * The next number of a document dated `date`. Call it inside the transaction that saves the document: the counter row is
+ * locked, so two people saving at the same moment wait for each other, and a save that fails gives the number back. A
+ * number somebody already used is passed over, so numbering never stops a sale.
  */
-export async function takeSeriesNumber(tx: Tx, spec: SeriesSpec): Promise<{ seq: number; number: string }> {
-  const fy = spec.fiscalYear ?? 0;
-  const res = await tx.execute<{ seq: number; prefix: string; digits: number }>(sql`
-    INSERT INTO doc_series (organization_id, key, fiscal_year, prefix, next_number, digits)
-    VALUES (${spec.orgId}, ${spec.key}, ${fy}, ${spec.prefix}, 2, ${spec.digits ?? 4})
-    ON CONFLICT (organization_id, key, fiscal_year)
-    DO UPDATE SET next_number = doc_series.next_number + 1, updated_at = now()
-    RETURNING next_number - 1 AS seq, prefix, digits`);
-  const row = res.rows[0];
-  return { seq: Number(row.seq), number: seriesNumber(row.prefix, fy, Number(row.seq), Number(row.digits)) };
+export async function takeNumber(tx: Tx, key: NumberKey, date: string): Promise<string> {
+  const s = await seriesOn(tx, key, date);
+  const C = schema.docCounters;
+  const [row] = await tx
+    .insert(C)
+    .values({ key, period: s.period, nextNumber: 2 })
+    .onConflictDoUpdate({ target: [C.organizationId, C.key, C.period], set: { nextNumber: sql`${C.nextNumber} + 1`, updatedAt: new Date() } })
+    .returning({ next: C.nextNumber });
+  const n = await firstFree(tx, s, row.next - 1);
+  if (n !== row.next - 1) await tx.update(C).set({ nextNumber: n + 1 }).where(sql`${C.key} = ${key} AND ${C.period} = ${s.period}`);
+  return formatNumber(s.format, s.fiscalYear, n);
+}
+
+async function nextOf(tx: Tx | typeof db, s: Series): Promise<number> {
+  const C = schema.docCounters;
+  const [c] = await tx.select({ n: C.nextNumber }).from(C).where(sql`${C.key} = ${s.def.key} AND ${C.period} = ${s.period}`);
+  return firstFree(tx, s, c?.n ?? 1);
+}
+
+/** What the next number would be today, without taking it (forms show it). */
+export async function peekNumber(key: NumberKey): Promise<string> {
+  const s = await seriesOn(db, key, dubaiToday());
+  return formatNumber(s.format, s.fiscalYear, await nextOf(db, s));
+}
+
+export interface SeriesRow extends NumberFormat {
+  key: NumberKey;
+  label: string;
+  tax: boolean;
+  feature?: string;
+  next: number;
+  /** The financial year of today, as it is written in the number. */
+  fiscalYear: number;
+  /** The last number given, or null. */
+  last: string | null;
+}
+
+/** Every document's numbering, for Settings › Numbers. */
+export async function listSeries(): Promise<SeriesRow[]> {
+  const today = dubaiToday();
+  return Promise.all(
+    NUMBERS.map(async (def) => {
+      const s = await seriesOn(db, def.key, today);
+      const { table, number, id } = WHERE[def.key];
+      const [last] = await db.select({ n: number }).from(table).where(sql`${number} IS NOT NULL`).orderBy(desc(id)).limit(1);
+      return { key: def.key, label: def.label, tax: !!def.tax, feature: def.feature, ...s.format, next: await nextOf(db, s), fiscalYear: s.fiscalYear, last: (last?.n as string | undefined) ?? null };
+    }),
+  );
+}
+
+export interface SeriesInput extends NumberFormat {
+  next: number;
+  /** Why numbers are skipped on a tax paper. */
+  reason?: string;
 }
 
 /**
- * Takes the next invoice number from the Admin series and moves the series on by one, in the same transaction that saves
- * the invoice: if saving fails, the number is not used up, so there are no gaps.
+ * Changes how the next documents are numbered; papers already issued keep theirs. Refused only when it would be wrong: a
+ * number already used, or a yearly restart without the year. Skipping ahead on a tax paper needs a reason.
  */
-export async function takeInvoiceNumber(tx: Tx): Promise<string> {
-  await tx.execute(sql`SELECT pg_advisory_xact_lock(${LOCKS.invoice})`);
-  const prefix = await readSetting(tx, "invoice_prefix");
-  const next = Math.max(1, Math.floor(Number(await readSetting(tx, "invoice_next_number")) || 1));
-  const digits = Math.floor(Number(await readSetting(tx, "invoice_digits")) || 5);
-  const number = invoiceNumber(prefix, next, digits);
-  const [taken] = await tx.select({ id: schema.invoices.id }).from(schema.invoices).where(eq(schema.invoices.number, number));
-  if (taken) throw new UserError(`Invoice number ${number} is already used. An admin sets the next invoice number in Admin › Settings › Document numbers.`);
+export async function saveSeries(tx: Tx, key: NumberKey, input: SeriesInput, by: { id: number }): Promise<{ next: string }> {
+  const bad = formatProblem(input);
+  if (bad) throw new UserError(bad);
+  if (!Number.isInteger(input.next) || input.next < 1 || input.next > 99_999_999) throw new UserError("The next number must be between 1 and 99,999,999.");
+  const today = dubaiToday();
+  const C = schema.docCounters;
+  const old = await seriesOn(tx, key, today);
+  const oldNext = await nextOf(tx, old);
+  const format: NumberFormat = { prefix: input.prefix, year: input.year, digits: input.digits, yearly: input.yearly };
+  const now: Series = { ...old, format, period: format.yearly ? old.fiscalYear : 0 };
+  const number = formatNumber(format, now.fiscalYear, input.next);
+  const free = await firstFree(tx, now, input.next);
+  if (free !== input.next) throw new UserError(`${number} is already used. The next free number is ${free}.`);
+  const sameStem = stemOf(format, now.fiscalYear) === stemOf(old.format, old.fiscalYear);
+  const reason = (input.reason ?? "").trim();
+  if (old.def.tax && sameStem && input.next > oldNext && reason.length < 3) throw new UserError(`This skips ${input.next - oldNext} number${input.next - oldNext === 1 ? "" : "s"}. An auditor will ask about the gap, so say why.`);
   await tx
-    .insert(schema.settings)
-    .values({ key: "invoice_next_number", value: String(next + 1) })
-    .onConflictDoUpdate({ target: [schema.settings.organizationId, schema.settings.key], set: { value: String(next + 1), updatedAt: new Date() } });
-  // the Numbering page shows the next number: its cached copy goes when this transaction commits
-  await settingsChanged(tx);
-  return number;
+    .insert(FORMATS)
+    .values({ key, ...format, updatedBy: by.id })
+    .onConflictDoUpdate({ target: [FORMATS.organizationId, FORMATS.key], set: { ...format, updatedAt: new Date(), updatedBy: by.id } });
+  await tx
+    .insert(C)
+    .values({ key, period: now.period, nextNumber: input.next })
+    .onConflictDoUpdate({ target: [C.organizationId, C.key, C.period], set: { nextNumber: input.next, updatedAt: new Date() } });
+  await audit(tx, {
+    userId: by.id,
+    action: "settings.numbers",
+    entity: "settings",
+    summary: `${old.def.label}: the next number is ${number}${reason ? ` (${reason})` : ""}`,
+    before: { ...old.format, next: oldNext },
+    after: { ...format, next: input.next, ...(reason ? { reason } : {}) },
+  });
+  return { next: number };
+}
+
+/** The running number of a document number written in today's format (imports carry on after the highest one). */
+export async function highestUsed(key: NumberKey): Promise<number> {
+  const s = await seriesOn(db, key, dubaiToday());
+  const { table, number } = WHERE[key];
+  const rows = await db.select({ n: number }).from(table).where(sql`${number} IS NOT NULL`);
+  return rows.reduce((m, r) => Math.max(m, seqOf(s.format, s.fiscalYear, r.n as string) ?? 0), 0);
 }

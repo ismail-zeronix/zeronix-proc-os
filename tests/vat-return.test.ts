@@ -99,14 +99,14 @@ describe("the VAT 201 boxes", () => {
 
 describe("VAT periods", () => {
   it("finds the quarter a day falls in, whatever month the year of periods starts", () => {
-    expect(vatPeriodOf("2026-11-07", 3, 1)).toMatchObject({ from: "2026-10-01", to: "2026-12-31", due: "2027-01-28" });
-    expect(vatPeriodOf("2026-11-07", 3, 2)).toMatchObject({ from: "2026-11-01", to: "2027-01-31" });
-    expect(vatPeriodOf("2026-01-15", 3, 3)).toMatchObject({ from: "2025-12-01", to: "2026-02-28" });
-    expect(vatPeriodOf("2026-02-10", 1, 1)).toMatchObject({ from: "2026-02-01", to: "2026-02-28" });
+    expect(vatPeriodOf("2026-11-07", 3, 1, 28)).toMatchObject({ from: "2026-10-01", to: "2026-12-31", due: "2027-01-28" });
+    expect(vatPeriodOf("2026-11-07", 3, 2, 28)).toMatchObject({ from: "2026-11-01", to: "2027-01-31" });
+    expect(vatPeriodOf("2026-01-15", 3, 3, 28)).toMatchObject({ from: "2025-12-01", to: "2026-02-28" });
+    expect(vatPeriodOf("2026-02-10", 1, 1, 28)).toMatchObject({ from: "2026-02-01", to: "2026-02-28" });
   });
 
   it("lists periods newest first with no gaps", () => {
-    const list = vatPeriods("2026-11-07", 3, 1, 3);
+    const list = vatPeriods("2026-11-07", 3, 1, 28, 3);
     expect(list.map((p) => p.from)).toEqual(["2026-10-01", "2026-07-01", "2026-04-01"]);
     expect(list[1].to).toBe("2026-09-30");
   });
@@ -153,12 +153,12 @@ describe.skipIf(!live)("filing a VAT return through the real actions (throwaway 
   let db: typeof import("@/db").db;
   let schema: typeof import("@/db").schema;
   let D: typeof import("drizzle-orm");
-  let P: typeof import("@/app/(app)/accounts/purchase-actions");
-  let A: typeof import("@/app/(app)/accounts/actions");
-  let N: typeof import("@/app/(app)/accounts/note-actions");
-  let V: typeof import("@/app/(app)/accounts/vat-actions");
-  let O: typeof import("@/app/(app)/accounts/opening-actions");
-  let SA: typeof import("@/app/(app)/accounts/settings-actions");
+  let P: typeof import("@/app/(app)/bills/actions");
+  let A: typeof import("@/app/(app)/invoices/actions");
+  let N: typeof import("@/app/(app)/invoices/note-actions");
+  let V: typeof import("@/app/(app)/vat/actions");
+  let O: typeof import("@/app/(app)/settings/opening-actions");
+  let SA: typeof import("@/app/(app)/settings/book-actions");
   let L: typeof import("@/lib/ledger/vat");
   let AD: typeof import("@/lib/accounts-data");
   let orgId = 0, accountant = 0, supplierId = 0, companyId = 0, savedTrn: string | null = null;
@@ -166,7 +166,7 @@ describe.skipIf(!live)("filing a VAT return through the real actions (throwaway 
   let ref = 0;
   const today = new Date(Date.now() + 4 * 3600_000).toISOString().slice(0, 10);
   // a whole past month, with monthly periods, and the month before it for the cut-over
-  const period = vatPeriodOf(new Date(Date.parse(`${today.slice(0, 7)}-01`) - 86400_000).toISOString().slice(0, 10), 1, 1);
+  const period = vatPeriodOf(new Date(Date.parse(`${today.slice(0, 7)}-01`) - 86400_000).toISOString().slice(0, 10), 1, 1, 28);
   const mid = `${period.from.slice(0, 8)}15`;
 
   const balance = async (key: string) =>
@@ -176,12 +176,12 @@ describe.skipIf(!live)("filing a VAT return through the real actions (throwaway 
   beforeAll(async () => {
     ({ db, schema } = await import("@/db"));
     D = await import("drizzle-orm");
-    P = await import("@/app/(app)/accounts/purchase-actions");
-    A = await import("@/app/(app)/accounts/actions");
-    N = await import("@/app/(app)/accounts/note-actions");
-    V = await import("@/app/(app)/accounts/vat-actions");
-    O = await import("@/app/(app)/accounts/opening-actions");
-    SA = await import("@/app/(app)/accounts/settings-actions");
+    P = await import("@/app/(app)/bills/actions");
+    A = await import("@/app/(app)/invoices/actions");
+    N = await import("@/app/(app)/invoices/note-actions");
+    V = await import("@/app/(app)/vat/actions");
+    O = await import("@/app/(app)/settings/opening-actions");
+    SA = await import("@/app/(app)/settings/book-actions");
     L = await import("@/lib/ledger/vat");
     AD = await import("@/lib/accounts-data");
     const S = await import("@/lib/ledger/setup");
@@ -189,7 +189,7 @@ describe.skipIf(!live)("filing a VAT return through the real actions (throwaway 
     await S.ledgerReady(orgId);
     mockOrg.id = orgId;
     await db.update(schema.accountingSettings).set({ vatPeriodMonths: 1, vatPeriodStartMonth: 1 }).where(D.eq(schema.accountingSettings.organizationId, orgId));
-    accountant = (await db.insert(schema.users).values({ name: tag, email: `${tag}@example.test`, passwordHash: "x", role: "sales", apps: ["accounts"], isAccountant: true }).returning({ id: schema.users.id }))[0].id;
+    accountant = (await db.insert(schema.users).values({ name: tag, email: `${tag}@example.test`, passwordHash: "x", role: "accountant" }).returning({ id: schema.users.id }))[0].id;
     await db.insert(schema.attendancePunches).values({ userId: accountant, day: today });
     supplierId = (await db.insert(schema.suppliers).values({ name: `${tag} Supplier`, trn: "100000000000003" }).returning({ id: schema.suppliers.id }))[0].id;
     const [t] = await db.select().from(schema.settings).where(D.eq(schema.settings.key, "quote_trn"));
@@ -239,7 +239,7 @@ describe.skipIf(!live)("filing a VAT return through the real actions (throwaway 
 
   it("refuses to file a period that is not ours, or one that has not ended", async () => {
     await expect(V.fileVatReturn({ from: period.from, to: mid })).rejects.toThrow(/not one of our VAT periods/);
-    const next = vatPeriodOf(today, 1, 1);
+    const next = vatPeriodOf(today, 1, 1, 28);
     await expect(V.fileVatReturn({ from: next.from, to: next.to })).rejects.toThrow(/has not ended/);
   });
 
@@ -283,8 +283,8 @@ describe.skipIf(!live)("filing a VAT return through the real actions (throwaway 
   it("makes an audit file that agrees with the documents", async () => {
     const csv = await L.fafFile(orgId, period.from, period.to);
     expect(csv).toContain(`${tag} Supplier`);
-    expect(csv).toContain("ZDB-");
-    expect(csv).toContain("ZCN-");
+    expect(csv).toContain("DBN-");
+    expect(csv).toContain("CN-");
     expect(csv).toContain("-200.00,-10.00,SR");
     expect(csv).toContain("-1000.00,-50.00,SR");
   });

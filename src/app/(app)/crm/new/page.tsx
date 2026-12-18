@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { requireApp } from "@/lib/auth/session";
+import { requirePage } from "@/lib/access/guard";
 import { companyVisible, viewerOf } from "@/lib/auth/visibility";
 import { projectTypes } from "@/lib/projects-data";
 import { salesUsers } from "@/lib/sales-data";
@@ -9,7 +9,7 @@ import { DealForm } from "./deal-form";
 export const metadata = { title: "New deal" };
 
 export default async function NewDealPage({ searchParams }: PageProps<"/crm/new">) {
-  const access = await requireApp("crm");
+  const access = await requirePage("leads.make");
   const { user, seesAll } = access;
   const sp = await searchParams;
   const companyId = Number(Array.isArray(sp.company) ? sp.company[0] : sp.company);

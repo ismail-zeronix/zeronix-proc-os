@@ -4,7 +4,7 @@
  * natural side: an income figure is positive when it is income, a liability when it is owed.
  */
 import { ageBucket, AGE_BUCKETS } from "@/lib/invoicing";
-import { fromMinor, sumMinor, toMinor } from "@/lib/money";
+import { fromMilli, sumMinor, toMilli } from "@/lib/money";
 import type { Cell, Report, ReportTable } from "@/lib/reports";
 import { debitNormal, type AccountType } from "../coa-templates";
 
@@ -26,8 +26,8 @@ export interface Move extends AccountRow {
   credit: number;
 }
 
-const m = toMinor;
-const fm = fromMinor;
+const m = toMilli;
+const fm = fromMilli;
 const add = (xs: readonly number[]) => fm(sumMinor(xs.map(m)));
 const net = (r: Pick<Move, "debit" | "credit">) => fm(m(r.debit) - m(r.credit));
 
@@ -149,7 +149,7 @@ export function buildProfitLoss(p: { moves: readonly Move[]; compare?: readonly 
   return {
     table: {
       title: "Profit and loss",
-      columns: compare ? [{ label: "" }, { label: "This period", kind: "money" }, { label: p.compareTitle ?? "Compared", kind: "money" }, { label: "Change", kind: "money" }] : [{ label: "" }, { label: "AED", kind: "money" }],
+      columns: compare ? [{ label: "" }, { label: "This period", kind: "money" }, { label: p.compareTitle ?? "Compared", kind: "money" }, { label: "Change", kind: "money" }] : [{ label: "" }, { label: "Amount", kind: "money" }],
       rows,
       strong,
       levels,
@@ -260,7 +260,7 @@ export function buildBalanceSheet(p: { now: BsInput; then?: BsInput; thenTitle?:
   return {
     table: {
       title: "Balance sheet",
-      columns: compare ? [{ label: "" }, { label: "AED", kind: "money" }, { label: p.thenTitle ?? "Compared", kind: "money" }] : [{ label: "" }, { label: "AED", kind: "money" }],
+      columns: compare ? [{ label: "" }, { label: "Amount", kind: "money" }, { label: p.thenTitle ?? "Compared", kind: "money" }] : [{ label: "" }, { label: "Amount", kind: "money" }],
       rows,
       strong,
       levels,
@@ -324,7 +324,7 @@ export function buildCashFlow(p: { moves: readonly Move[]; openingCash: number; 
   push("Net change in cash", change, { bold: true });
   push("Cash at the start", p.openingCash);
   return {
-    table: { title: "Cash flow", columns: [{ label: "" }, { label: "AED", kind: "money" }], rows, strong, levels, links, total: ["Cash at the end", p.closingCash] },
+    table: { title: "Cash flow", columns: [{ label: "" }, { label: "Amount", kind: "money" }], rows, strong, levels, links, total: ["Cash at the end", p.closingCash] },
     operating,
     investing: inv,
     financing: fin,
@@ -355,7 +355,7 @@ export function buildAccountLedger(a: Pick<AccountRow, "code" | "name" | "type">
     bal += (m(l.debit) - m(l.credit)) * side;
     d += m(l.debit);
     c += m(l.credit);
-    links[rows.length] = `/accounts/journals/${l.entryId}`;
+    links[rows.length] = `/journals/${l.entryId}`;
     rows.push([l.date, l.number, [l.memo, l.description && !(l.memo ?? "").includes(l.description) ? l.description : "", l.party ?? ""].filter(Boolean).join(" · "), l.debit || null, l.credit || null, fm(bal)]);
   }
   return {

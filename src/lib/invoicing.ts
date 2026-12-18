@@ -2,17 +2,8 @@
  * Order-to-cash rules in one place (pure, no database): document numbers, credit terms, due dates, what an invoice's
  * status is today, and how old an unpaid amount is. Shared by the pages, the server actions and the tests.
  */
-import { addDays, round2 } from "@/lib/quotation";
-
-/** ZSO-2026-0001 style numbers for documents numbered per year inside the portal. */
-export function yearNumber(prefix: "ZSO" | "ZDN" | "ZCN" | "ZDB" | "ZRF" | "ZRV" | "ZBL" | "ZPV", year: number, seq: number): string {
-  return `${prefix}-${year}-${String(seq).padStart(4, "0")}`;
-}
-
-/** Invoice numbers follow the Admin series so they can continue the numbers used before (e.g. INV-000124). */
-export function invoiceNumber(prefix: string, n: number, digits: number): string {
-  return `${prefix}${String(n).padStart(Math.max(1, Math.min(10, digits)), "0")}`;
-}
+import { exact, fitsCurrency, money, type CurrencyFormat } from "@/lib/money";
+import { addDays } from "@/lib/quotation";
 
 /** Credit terms offered on an order. 0 = cash or payment on delivery. */
 export const TERMS_OPTIONS = [0, 7, 15, 30, 45, 60] as const;
@@ -56,8 +47,8 @@ export interface InvoiceState {
  * be overdue too: the label says both).
  */
 export function invoiceState(inv: { status: string; total: number; creditedTotal: number; dueDate: string }, paid: number, today: string): InvoiceState {
-  const p = round2(paid);
-  const balance = inv.status === "cancelled" ? 0 : round2(Math.max(0, inv.total - inv.creditedTotal - p));
+  const p = exact(paid);
+  const balance = inv.status === "cancelled" ? 0 : exact(Math.max(0, inv.total - inv.creditedTotal - p));
   const daysToDue = daysBetween(today, inv.dueDate);
   const base = { paid: p, balance, daysOverdue: 0, daysToDue };
   if (inv.status === "cancelled") return { ...base, key: "cancelled", label: "Cancelled" };
@@ -87,10 +78,11 @@ export function ageBucket(daysOverdue: number): AgeBucket {
   return "d90plus";
 }
 
-/** A payment must be positive and cannot be more than what is still owed. */
-export function checkPaymentAmount(amount: number, balance: number): string | null {
+/** A payment must be positive, in the currency's decimals, and cannot be more than what is still owed. */
+export function checkPaymentAmount(amount: number, balance: number, c: CurrencyFormat): string | null {
   if (!(amount > 0)) return "Enter an amount above zero.";
-  if (round2(amount) > round2(balance)) return `That is more than the AED ${balance.toLocaleString("en-US", { maximumFractionDigits: 2 })} still owed.`;
+  if (!fitsCurrency(amount, c.decimals)) return `${c.code} amounts have ${c.decimals} decimals.`;
+  if (exact(amount) > exact(balance)) return `That is more than the ${money(balance, c)} still owed.`;
   return null;
 }
 
@@ -121,12 +113,12 @@ export function buildStatement(
 ): { lines: StatementLine[]; closing: number } {
   const order = { invoice: 0, credit: 1, payment: 2, refund: 3 } as const;
   const sorted = [...entries].sort((a, b) => a.date.localeCompare(b.date) || order[a.kind] - order[b.kind] || a.number.localeCompare(b.number));
-  let bal = round2(opening);
+  let bal = exact(opening);
   const lines = sorted.map((e) => {
     const adds = e.kind === "invoice" || e.kind === "refund";
-    const debit = adds ? round2(e.amount) : 0;
-    const credit = adds ? 0 : round2(e.amount);
-    bal = round2(bal + debit - credit);
+    const debit = adds ? exact(e.amount) : 0;
+    const credit = adds ? 0 : exact(e.amount);
+    bal = exact(bal + debit - credit);
     return { date: e.date, kind: e.kind, number: e.number, debit, credit, balance: bal, note: e.note };
   });
   return { lines, closing: bal };

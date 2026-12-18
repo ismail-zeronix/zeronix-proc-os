@@ -3,7 +3,7 @@ import { and, asc, desc, eq, ilike, inArray, ne, or, sql, type SQL } from "drizz
 import { cache } from "react";
 import { alias } from "drizzle-orm/pg-core";
 import { db, schema } from "@/db";
-import { allowedApps } from "@/lib/apps";
+import { peopleWhoCan } from "@/lib/access/people";
 import { companyVisible, dealVisible, type Viewer } from "@/lib/auth/visibility";
 import { normName, temperature, type Checks, type StageKey, type Temperature } from "@/lib/sales";
 
@@ -334,26 +334,11 @@ export async function dealTasks(dealId: number) {
     .orderBy(asc(schema.tasks.status), sql`${schema.tasks.dueDate} NULLS LAST`);
 }
 
-/** Active people who can use the Sales app, so a deal is only ever given to someone who can open it. */
-export async function salesUsers() {
-  const rows = await db
-    .select({ id: schema.users.id, name: schema.users.name, role: schema.users.role, apps: schema.users.apps })
-    .from(schema.users)
-    .where(eq(schema.users.isActive, true))
-    .orderBy(asc(schema.users.name));
-  return rows.filter((u) => allowedApps(u).includes("crm")).map((u) => ({ id: u.id, name: u.name }));
-}
+/** Active people who work on deals, so a deal is only ever given to someone who can open it. */
+export const salesUsers = () => peopleWhoCan("leads.make");
 
-/** People who can look after a customer: anyone active with CRM or Sales. */
-export async function customerOwnerUsers() {
-  const rows = await db
-    .select({ id: schema.users.id, name: schema.users.name, role: schema.users.role, apps: schema.users.apps })
-    .from(schema.users)
-    .where(eq(schema.users.isActive, true))
-    .orderBy(asc(schema.users.name));
-  return rows.filter((u) => allowedApps(u).some((a) => a === "crm" || a === "sales")).map((u) => ({ id: u.id, name: u.name }));
-}
-
+/** People who can look after a customer. */
+export const customerOwnerUsers = () => peopleWhoCan("leads.make", "quotes.make");
 
 export interface StageTotal {
   stage: StageKey;
@@ -419,16 +404,8 @@ export const salesPulse = cache(async (userId: number, seesAll: boolean) => {
   };
 });
 
-/** Active people who use Sales: who a quote can be in the name of. */
-export async function salesPeople() {
-  const rows = await db
-    .select({ id: schema.users.id, name: schema.users.name, role: schema.users.role, apps: schema.users.apps })
-    .from(schema.users)
-    .where(eq(schema.users.isActive, true))
-    .orderBy(asc(schema.users.name));
-  // Accounts can make quotes too, in their own name
-  return rows.filter((u) => allowedApps(u).includes("sales") || allowedApps(u).includes("accounts")).map((u) => ({ id: u.id, name: u.name }));
-}
+/** Who a quote can be in the name of. */
+export const salesPeople = () => peopleWhoCan("quotes.make");
 
 /** A company with the same name (ignoring case and punctuation), to stop the same customer being added twice. */
 export async function duplicateCompany(name: string, exceptId?: number) {

@@ -5,15 +5,16 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { markDealWon, moveDeal, wonCheck } from "@/app/(app)/crm/actions";
 import { Textarea } from "@/components/ui/textarea";
-import { money, quoteStatusLabel } from "@/lib/quotation";
+import { quoteStatusLabel } from "@/lib/quotation";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { LOST_REASONS, STAGES } from "@/lib/sales";
+import { STAGES } from "@/lib/sales";
 import { errorText } from "@/lib/user-error";
+import { useLists, useMoney } from "@/components/app/company-context";
 
 /**
  * Change a deal's stage. `variant="select"` is a drop-down showing the stage (lists, deal page);
@@ -35,7 +36,8 @@ export function StageMenu({
 }) {
   const [pending, start] = useTransition();
   const [asking, setAsking] = useState(false);
-  const [reason, setReason] = useState<string>(LOST_REASONS[0]);
+  const { lostReasons } = useLists();
+  const [reason, setReason] = useState<string>(lostReasons[0] ?? "Other");
   const [other, setOther] = useState("");
 
   const move = (to: string, why = "") =>
@@ -89,7 +91,7 @@ export function StageMenu({
             <div className="grid gap-1.5">
               <Label htmlFor={`lost-reason-${dealId}`}>Reason</Label>
               <NativeSelect id={`lost-reason-${dealId}`} value={reason} onChange={(e) => setReason(e.target.value)}>
-                {LOST_REASONS.map((r) => (
+                {lostReasons.map((r) => (
                   <NativeSelectOption key={r} value={r}>
                     {r}
                   </NativeSelectOption>
@@ -125,6 +127,7 @@ type Check = Awaited<ReturnType<typeof wonCheck>>;
  * the owner gets a follow-up task, and the invoice waits for the details it needs.
  */
 function WonDialog({ dealId, onClose }: { dealId: number; onClose: () => void }) {
+  const { money } = useMoney();
   const [check, setCheck] = useState<Check | null>(null);
   const [quoteId, setQuoteId] = useState<string>("");
   const [terms, setTerms] = useState("");
@@ -154,7 +157,7 @@ function WonDialog({ dealId, onClose }: { dealId: number; onClose: () => void })
           <DialogTitle className="flex items-center gap-2">
             <Trophy className="size-4 text-success-fg" /> Mark as won
           </DialogTitle>
-          <DialogDescription>The company becomes a customer in Sales. Nothing is copied.</DialogDescription>
+          <DialogDescription>The company becomes a customer. Nothing is copied.</DialogDescription>
         </DialogHeader>
         {!check ? (
           <p className="text-sm text-muted-foreground">Checking the customer…</p>
@@ -173,7 +176,7 @@ function WonDialog({ dealId, onClose }: { dealId: number; onClose: () => void })
                     {q.number} · {quoteStatusLabel(q.status)} · {money(q.total)}
                   </NativeSelectOption>
                 ))}
-                <NativeSelectOption value="">No quote in the portal: write what was agreed</NativeSelectOption>
+                <NativeSelectOption value="">No quote here: write what was agreed</NativeSelectOption>
               </NativeSelect>
             </div>
             {!quoteId && (

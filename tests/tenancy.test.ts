@@ -60,7 +60,7 @@ describe.skipIf(!live)("two organisations never see each other (needs the test d
       A.company = (await db.insert(schema.companies).values({ name: `${tag} Acme`, nameNorm: `${tag.toLowerCase()} acme`, ownerId: A.user }).returning({ id: schema.companies.id }))[0].id;
       A.deal = (await db.insert(schema.deals).values({ title: `${tag} secret deal`, companyId: A.company, ownerId: A.user }).returning({ id: schema.deals.id }))[0].id;
       await db.insert(schema.dealAssignees).values({ dealId: A.deal, userId: A.user });
-      A.quote = (await db.insert(schema.quotes).values({ year: 2099, seq: 1, number: "ZQ-2099-0001", validUntil: "2099-12-31", companyId: A.company, dealId: A.deal, subtotal: 1000, vatAmount: 50, total: 1050 }).returning({ id: schema.quotes.id }))[0].id;
+      A.quote = (await db.insert(schema.quotes).values({ number: "ZQ-2099-0001", validUntil: "2099-12-31", companyId: A.company, dealId: A.deal, subtotal: 1000, vatAmount: 50, total: 1050 }).returning({ id: schema.quotes.id }))[0].id;
       A.invoice = (
         await db
           .insert(schema.invoices)
@@ -141,7 +141,7 @@ describe.skipIf(!live)("two organisations never see each other (needs the test d
     // a record of B that points at a record of A is refused by the database itself: links include the company number
     const mine = (await db.insert(schema.companies).values({ name: `${tag} Link`, nameNorm: `${tag.toLowerCase()} link` }).returning({ id: schema.companies.id }))[0].id;
     await expect(db.insert(schema.deals).values({ title: "linked", companyId: A.company })).rejects.toThrow();
-    await expect(db.insert(schema.quotes).values({ year: 2099, seq: 9, number: "ZQ-2099-0009", validUntil: "2099-12-31", companyId: mine, dealId: A.deal })).rejects.toThrow();
+    await expect(db.insert(schema.quotes).values({ number: "ZQ-2099-0009", validUntil: "2099-12-31", companyId: mine, dealId: A.deal })).rejects.toThrow();
     const open = await adminQuery<{ name: string }>(`SELECT k.conrelid::regclass || '.' || k.conname AS name FROM pg_constraint k WHERE k.contype = 'f' AND cardinality(k.conkey) = 1
       AND EXISTS (SELECT 1 FROM pg_attribute o WHERE o.attrelid = k.conrelid AND o.attname = 'organization_id')
       AND EXISTS (SELECT 1 FROM pg_attribute o WHERE o.attrelid = k.confrelid AND o.attname = 'organization_id')`);
@@ -162,10 +162,10 @@ describe.skipIf(!live)("two organisations never see each other (needs the test d
   it("each organisation numbers its own documents from 0001", async () => {
     await signIn(B.user, B.org);
     const company = (await db.insert(schema.companies).values({ name: `${tag} Bee`, nameNorm: `${tag.toLowerCase()} bee` }).returning({ id: schema.companies.id }))[0].id;
-    const q = await db.insert(schema.quotes).values({ year: 2099, seq: 1, number: "ZQ-2099-0001", validUntil: "2099-12-31", companyId: company }).returning({ id: schema.quotes.id });
+    const q = await db.insert(schema.quotes).values({ number: "ZQ-2099-0001", validUntil: "2099-12-31", companyId: company }).returning({ id: schema.quotes.id });
     expect(q).toHaveLength(1);
     // and inside one organisation the number is still unique
-    await expect(db.insert(schema.quotes).values({ year: 2099, seq: 2, number: "ZQ-2099-0001", validUntil: "2099-12-31", companyId: company })).rejects.toThrow();
+    await expect(db.insert(schema.quotes).values({ number: "ZQ-2099-0001", validUntil: "2099-12-31", companyId: company })).rejects.toThrow();
     // the same supplier name in two organisations
     await db.insert(schema.suppliers).values({ name: `${tag} Shared Supplier` });
     await runAsOrg(A.org, () => db.insert(schema.suppliers).values({ name: `${tag} Shared Supplier` }));

@@ -1,7 +1,7 @@
 import "server-only";
 import { asc, eq, sql } from "drizzle-orm";
 import { schema } from "@/db";
-import { currentOrgId, orgProfile, withOrg } from "@/lib/org";
+import { companyBook, currentOrgId, orgProfile, withOrg } from "@/lib/org";
 import { longDay } from "@/lib/quotation";
 import { compareLabel, compareRange, fiscalYearStart, reportQuery, type ReportParams } from "@/lib/report-centre";
 import { monthLabel, monthsBetween, pct, type Report, type ReportTable } from "@/lib/reports";
@@ -10,6 +10,7 @@ import { ledgerStart } from "../documents";
 import { amount } from "../journal";
 import { ensureLedger } from "../setup";
 import { buildAccountLedger, buildBalanceSheet, buildCashFlow, buildPlByMonth, buildProfitLoss, buildTrialBalance, type AccountRow, type LedgerLine, type Move } from "./build";
+import { exact } from "@/lib/money";
 
 /** Long ledgers are cut here: on screen and on paper a report this size is a sign the period is too wide. */
 export const LEDGER_ROW_LIMIT = 5000;
@@ -17,7 +18,7 @@ export const LEDGER_ROW_LIMIT = 5000;
 const EXPORT_ROW_LIMIT = 200_000;
 const capOf = (p: ReportParams) => (p.full ? EXPORT_ROW_LIMIT : LEDGER_ROW_LIMIT);
 
-const NOT_ON = "The ledger is not switched on yet, so this report is empty. An accountant can set the cut-over date and bring in the opening balances from Zoho in Settings › Opening balances.";
+const NOT_ON = "The books have not started yet, so this report is empty. Choose the day they start and bring in the opening balances in Journals › Start of the books.";
 
 async function accountsOf(tx: Tx, orgId: number): Promise<AccountRow[]> {
   const a = schema.ledgerAccounts;
@@ -58,7 +59,7 @@ async function balancesAt(tx: Tx, orgId: number, day: string): Promise<Map<numbe
   return new Map(res.rows.map((r) => [Number(r.id), Number(r.b)]));
 }
 
-const glLink = (p: ReportParams) => (accountId: number) => `/accounts/reports?${reportQuery({ ...p, key: "gl", compare: "none", periodKey: "custom", account: null, party: null }, { account: String(accountId) })}`;
+const glLink = (p: ReportParams) => (accountId: number) => `/reports?${reportQuery({ ...p, key: "gl", compare: "none", periodKey: "custom", account: null, party: null }, { account: String(accountId) })}`;
 
 async function profitLoss(tx: Tx, orgId: number, p: ReportParams, start: string | null): Promise<Report> {
   const moves = await movesBetween(tx, orgId, p.from, p.to);
@@ -73,10 +74,10 @@ async function profitLoss(tx: Tx, orgId: number, p: ReportParams, start: string 
   const months = monthsBetween(p.from, p.to);
   const tables: ReportTable[] = [table];
   if (months.length > 1) tables.push(buildPlByMonth(monthly.rows.map((r) => ({ ...r, debit: Number(r.debit), credit: Number(r.credit) })), months, monthLabel));
-  const openingNote = start && p.from < start && p.to >= start ? ` Zoho's figures up to ${longDay(start)} are included as the opening entry, all on one day.` : "";
+  const openingNote = start && p.from < start && p.to >= start ? ` The old system's figures up to ${longDay(start)} are included as the opening entry, all on one day.` : "";
   if (range) table.note = `${compareLabel(p.compare)}: ${longDay(range.from)} to ${longDay(range.to)}.${openingNote}`;
   else if (openingNote) table.note = openingNote.trim();
-  const expenses = Math.round((totals.opex + totals.tax) * 100) / 100;
+  const expenses = exact(totals.opex + totals.tax);
   return {
     title: "Profit and loss",
     period: p.label,
@@ -115,9 +116,9 @@ async function balanceSheet(tx: Tx, orgId: number, p: ReportParams, start: strin
     now,
     then,
     thenTitle: thenDay ? longDay(thenDay) : undefined,
-    glHref: (id) => `/accounts/reports?r=gl&account=${id}&from=${glFrom}&to=${p.to}`,
+    glHref: (id) => `/reports?r=gl&account=${id}&from=${glFrom}&to=${p.to}`,
   });
-  const notes = [b.difference ? `Assets and liabilities plus equity differ by ${amount(b.difference)}: please tell whoever looks after the system.` : "", b.openingEquity ? `Opening balance equity still holds ${amount(b.openingEquity)}: the opening balances are not fully matched.` : ""].filter(Boolean);
+  const notes = [b.difference ? `Assets and liabilities plus equity differ by ${amount(b.difference, await companyBook())}: please tell whoever looks after the system.` : "", b.openingEquity ? `Opening balance equity still holds ${amount(b.openingEquity, await companyBook())}: the opening balances are not fully matched.` : ""].filter(Boolean);
   if (notes.length) b.table.note = notes.join(" ");
   return {
     title: "Balance sheet",
@@ -148,7 +149,7 @@ async function cashFlow(tx: Tx, orgId: number, p: ReportParams, start: string | 
     FROM journal_lines l JOIN journal_entries e ON e.id = l.entry_id JOIN accounts a ON a.id = l.account_id
     WHERE l.organization_id = ${orgId} AND a.subtype IN ('cash', 'bank')`);
   const c = buildCashFlow({ moves, openingCash: Number(cash.rows[0].opening), closingCash: Number(cash.rows[0].closing), glHref: glLink(p) });
-  if (c.difference) c.table.note = `The statement differs from the cash accounts by ${amount(c.difference)}: please tell whoever looks after the system.`;
+  if (c.difference) c.table.note = `The statement differs from the cash accounts by ${amount(c.difference, await companyBook())}: please tell whoever looks after the system.`;
   return {
     title: "Cash flow",
     period: p.label,
@@ -214,8 +215,8 @@ async function generalLedger(tx: Tx, orgId: number, p: ReportParams, start: stri
     kpis: [
       { label: "Accounts", value: chosen.length, kind: "int" },
       { label: "Lines", value: kept.length, kind: "int" },
-      { label: "Debits", value: Math.round(debit * 100) / 100, kind: "money" },
-      { label: "Credits", value: Math.round(credit * 100) / 100, kind: "money" },
+      { label: "Debits", value: exact(debit), kind: "money" },
+      { label: "Credits", value: exact(credit), kind: "money" },
     ],
     tables: tables.length ? tables : [{ title: "General ledger", columns: [{ label: "Date", kind: "date" }, { label: "Entry" }, { label: "Details" }, { label: "Debit", kind: "money" }, { label: "Credit", kind: "money" }, { label: "Balance", kind: "money" }], rows: [] }],
   };
@@ -233,7 +234,7 @@ async function dayBook(tx: Tx, orgId: number, p: ReportParams, start: string | n
   const links: Record<number, string> = {};
   const strong: number[] = [];
   rows.forEach((r, i) => {
-    links[i] = `/accounts/journals/${r.entryId}`;
+    links[i] = `/journals/${r.entryId}`;
     if (i === 0 || rows[i - 1].entryId !== r.entryId) strong.push(i);
   });
   const debit = rows.reduce((s, r) => s + r.debit, 0);
@@ -246,8 +247,8 @@ async function dayBook(tx: Tx, orgId: number, p: ReportParams, start: string | n
     landscape: true,
     kpis: [
       { label: "Entries", value: entries, kind: "int" },
-      { label: "Debits", value: Math.round(debit * 100) / 100, kind: "money" },
-      { label: "Credits", value: Math.round(credit * 100) / 100, kind: "money" },
+      { label: "Debits", value: exact(debit), kind: "money" },
+      { label: "Credits", value: exact(credit), kind: "money" },
     ],
     tables: [
       {
@@ -255,7 +256,7 @@ async function dayBook(tx: Tx, orgId: number, p: ReportParams, start: string | n
         columns: [{ label: "Date", kind: "date" }, { label: "Entry" }, { label: "Account" }, { label: "Details" }, { label: "Debit", kind: "money" }, { label: "Credit", kind: "money" }],
         rows: rows.map((r) => [r.date, r.number, `${r.code} ${r.name}`, r.description || r.memo, r.debit || null, r.credit || null]),
         links,
-        total: ["Total", null, null, null, Math.round(debit * 100) / 100, Math.round(credit * 100) / 100],
+        total: ["Total", null, null, null, exact(debit), exact(credit)],
         note: cut ? `Only the first ${capOf(p).toLocaleString("en-US")} lines are shown: pick a shorter period.` : undefined,
       },
     ],
@@ -305,7 +306,7 @@ export async function ledgerBalanceOf(systemKey: string, side: 1 | -1, day: stri
       SELECT coalesce(sum(l.debit - l.credit), 0)::float AS b
       FROM journal_lines l JOIN journal_entries e ON e.id = l.entry_id JOIN accounts a ON a.id = l.account_id
       WHERE l.organization_id = ${orgId} AND a.system_key = ${systemKey} AND e.date <= ${day}`);
-    return Math.round(Number(r.rows[0].b) * side * 100) / 100 || 0;
+    return exact(Number(r.rows[0].b) * side) || 0;
   });
 }
 

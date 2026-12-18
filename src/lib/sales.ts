@@ -1,5 +1,7 @@
 /** Sales rules and lists in one place: stages, sources, the genuine-lead checklist and its Hot / Warm / Cold label. */
-import { aeVat } from "@/lib/tax/ae-vat";
+import type { Book } from "@/lib/book";
+import { wordsOf } from "@/lib/countries/words";
+import { regimeFor } from "@/lib/tax/regime";
 
 export const STAGES = [
   { key: "new", label: "New", hint: "Just arrived, not yet contacted" },
@@ -51,7 +53,6 @@ export const INDUSTRIES = [
   "Other",
 ] as const;
 
-export const EMIRATES = ["Dubai", "Abu Dhabi", "Sharjah", "Ajman", "Ras Al Khaimah", "Fujairah", "Umm Al Quwain", "Outside UAE"] as const;
 
 export const LOST_REASONS = [
   "Price too high",
@@ -112,7 +113,7 @@ export const CHECKS = [
   { key: "timing", group: "ask", label: "Has a date", help: "Delivery or decision date, a project" },
   { key: "emailDomain", group: "verify", label: "Email matches their website", help: "Not only a free Gmail or Yahoo address" },
   { key: "licence", group: "verify", label: "Trade licence checked", help: "Number checked with the licensing authority" },
-  { key: "trn", group: "verify", label: "TRN verified", help: "Checked on the Federal Tax Authority site" },
+  { key: "trn", group: "verify", label: "Tax number verified", help: "Checked on the tax authority's site" },
   { key: "redFlag", group: "flag", label: "Something feels wrong", help: "Rushing, odd payment request, details do not match" },
 ] as const;
 
@@ -144,21 +145,6 @@ export function normName(name: string): string {
     .replace(/[^a-z0-9؀-ۿ]+/g, "");
 }
 
-export function aed(value: number | null | undefined): string {
-  if (value == null) return "No value yet";
-  return `AED ${value.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
-}
-
-/** Short money for tight spaces: AED 950, AED 12.5k, AED 1.2M. */
-export function aedShort(value: number | null | undefined): string {
-  if (value == null) return "-";
-  const abs = Math.abs(value);
-  const trim = (n: number, digits: number) => n.toFixed(digits).replace(/\.0$/, "");
-  if (abs >= 1_000_000) return `AED ${trim(value / 1_000_000, abs >= 10_000_000 ? 0 : 1)}M`;
-  if (abs >= 1_000) return `AED ${trim(value / 1_000, abs >= 100_000 ? 0 : 1)}k`;
-  return `AED ${Math.round(value)}`;
-}
-
 /** Short labels for tabs. */
 export const STAGE_SHORT: Record<string, string> = {
   new: "New",
@@ -176,8 +162,8 @@ export function daysSince(d: Date | string, now = new Date()): number {
   return Math.max(0, Math.floor((now.getTime() - new Date(d).getTime()) / 86400_000));
 }
 
-/** A UAE TRN is 15 digits (spaces and dashes allowed when typed). Empty = the customer is not VAT-registered. */
-export const trnProblem = (trn: string): string | null => aeVat.validateTaxId(trn);
+/** Null when the tax number is fine (or empty) for the company's country. */
+export const trnProblem = (trn: string, book: Pick<Book, "tax">): string | null => regimeFor(book.tax).validateTaxId(trn);
 
 export interface CustomerGap {
   key: "address" | "trn" | "trnFormat" | "contact" | "contactReach";
@@ -187,11 +173,12 @@ export interface CustomerGap {
 }
 
 /** What is missing on a customer before documents go out. Winning the deal is never blocked by it. */
-export function customerGaps(c: { trn: string; address: string; emirate: string }, contact: { email: string; phone: string; whatsapp: string } | null): CustomerGap[] {
+export function customerGaps(c: { trn: string; address: string; emirate: string }, book: Pick<Book, "tax" | "country" | "code">, contact: { email: string; phone: string; whatsapp: string } | null): CustomerGap[] {
   const gaps: CustomerGap[] = [];
   if (!c.address.trim() && !c.emirate.trim()) gaps.push({ key: "address", label: "Billing address", blocksInvoice: true });
-  if (!c.trn.trim()) gaps.push({ key: "trn", label: "TRN (if they are VAT-registered)", blocksInvoice: false });
-  else if (trnProblem(c.trn)) gaps.push({ key: "trnFormat", label: "TRN must be 15 digits", blocksInvoice: true });
+  const w = wordsOf(book);
+  if (!c.trn.trim()) gaps.push({ key: "trn", label: `${w.taxId} (if they are VAT-registered)`, blocksInvoice: false });
+  else if (trnProblem(c.trn, book)) gaps.push({ key: "trnFormat", label: `${w.taxId}: ${w.taxIdHint}`, blocksInvoice: true });
   if (!contact) gaps.push({ key: "contact", label: "Primary contact person", blocksInvoice: false });
   else if (!contact.email.trim() && !contact.phone.trim() && !contact.whatsapp.trim()) gaps.push({ key: "contactReach", label: "Contact email or phone", blocksInvoice: false });
   return gaps;

@@ -1,17 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { ageBucket, buildStatement, checkPaymentAmount, daysBetween, dueDateFor, invoiceNumber, invoiceState, termsLabel, yearNumber } from "@/lib/invoicing";
+import { ageBucket, buildStatement, checkPaymentAmount, daysBetween, dueDateFor, invoiceState, termsLabel } from "@/lib/invoicing";
 
-describe("document numbers", () => {
-  it("numbers per year with four digits", () => {
-    expect(yearNumber("ZSO", 2026, 1)).toBe("ZSO-2026-0001");
-    expect(yearNumber("ZRV", 2026, 12345)).toBe("ZRV-2026-12345");
-  });
-  it("continues an invoice series with the admin prefix and padding", () => {
-    expect(invoiceNumber("INV-", 124, 5)).toBe("INV-00124");
-    expect(invoiceNumber("INV-", 124, 6)).toBe("INV-000124");
-    expect(invoiceNumber("ZX/", 7, 0)).toBe("ZX/7");
-  });
-});
+/** Amounts of these tests are UAE dirhams: two decimals, UAE VAT. */
+const AED_BOOK = { code: "AED", decimals: 2, tax: "AE_VAT", country: "AE" } as const;
 
 describe("credit terms and due dates", () => {
   it("adds the credit days to the invoice date", () => {
@@ -46,10 +37,10 @@ describe("invoice state", () => {
 
 describe("payments", () => {
   it("must be above zero and not more than what is owed", () => {
-    expect(checkPaymentAmount(0, 100)).toMatch(/above zero/);
-    expect(checkPaymentAmount(100.01, 100)).toMatch(/more than/);
-    expect(checkPaymentAmount(100, 100)).toBeNull();
-    expect(checkPaymentAmount(0.1 + 0.2, 0.3)).toBeNull();
+    expect(checkPaymentAmount(0, 100, AED_BOOK)).toMatch(/above zero/);
+    expect(checkPaymentAmount(100.01, 100, AED_BOOK)).toMatch(/more than/);
+    expect(checkPaymentAmount(100, 100, AED_BOOK)).toBeNull();
+    expect(checkPaymentAmount(0.1 + 0.2, 0.3, AED_BOOK)).toBeNull();
   });
 });
 
@@ -75,12 +66,12 @@ describe("statement of account", () => {
 });
 
 describe("amount in words", async () => {
-  const { aedInWords } = await import("@/lib/words");
+  const { amountInWords } = await import("@/lib/words");
   it("writes dirhams and fils", () => {
-    expect(aedInWords(2625.5)).toBe("UAE Dirhams Two Thousand Six Hundred Twenty-Five and Fifty Fils Only");
-    expect(aedInWords(1000000)).toBe("UAE Dirhams One Million Only");
-    expect(aedInWords(0.05)).toBe("UAE Dirhams Zero and Five Fils Only");
-    expect(aedInWords(115)).toBe("UAE Dirhams One Hundred Fifteen Only");
-    expect(aedInWords(1234567.89)).toBe("UAE Dirhams One Million Two Hundred Thirty-Four Thousand Five Hundred Sixty-Seven and Eighty-Nine Fils Only");
+    expect(amountInWords(2625.5, AED_BOOK)).toBe("UAE Dirhams Two Thousand Six Hundred Twenty-Five and Fifty Fils Only");
+    expect(amountInWords(1000000, AED_BOOK)).toBe("UAE Dirhams One Million Only");
+    expect(amountInWords(0.05, AED_BOOK)).toBe("UAE Dirhams Zero and Five Fils Only");
+    expect(amountInWords(115, AED_BOOK)).toBe("UAE Dirhams One Hundred Fifteen Only");
+    expect(amountInWords(1234567.89, AED_BOOK)).toBe("UAE Dirhams One Million Two Hundred Thirty-Four Thousand Five Hundred Sixty-Seven and Eighty-Nine Fils Only");
   });
 });

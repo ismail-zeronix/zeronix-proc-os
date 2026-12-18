@@ -2,7 +2,8 @@ import "server-only";
 import { and, eq, inArray, ne } from "drizzle-orm";
 import { type db, schema } from "@/db";
 import { audit } from "@/lib/audit";
-import { money } from "@/lib/quotation";
+import { money } from "@/lib/money";
+import { companyBook } from "@/lib/org";
 import { stageLabel } from "@/lib/sales";
 import type { Tx } from "@/lib/tx";
 import { UserError } from "@/lib/user-error";
@@ -15,7 +16,7 @@ import { UserError } from "@/lib/user-error";
  */
 export async function acceptQuote(
   tx: Tx,
-  opts: { quoteId: number; userId: number; /** How it was accepted, for the timeline: "order ZSO-2026-0004", "invoice ZINV-12". */ via?: string; /** Added to the stage line, e.g. missing customer details. */ note?: string; /** The status menu may take back a rejection; making an order or invoice may not. */ allowRejected?: boolean },
+  opts: { quoteId: number; userId: number; /** How it was accepted, for the timeline: "order SO-2026-0004", "invoice INV-12". */ via?: string; /** Added to the stage line, e.g. missing customer details. */ note?: string; /** The status menu may take back a rejection; making an order or invoice may not. */ allowRejected?: boolean },
 ): Promise<{ changed: boolean; dealId: number | null; number: string }> {
   const [q] = await tx.select().from(schema.quotes).where(eq(schema.quotes.id, opts.quoteId)).for("update");
   if (!q) throw new UserError("That quote no longer exists.");
@@ -49,7 +50,7 @@ export async function acceptQuote(
       await tx.update(schema.deals).set({ stage: "won", stageChangedAt: now, closedAt: now, lostReason: "", valueAed: q.subtotal }).where(eq(schema.deals.id, q.dealId));
       await tx.insert(schema.activities).values({
         type: "stage",
-        body: `Moved from ${stageLabel(deal.stage)} to ${stageLabel("won")} with quote ${q.number} (${money(q.total)})${opts.via ? `, ${opts.via}` : ""}.${opts.note ? ` ${opts.note}` : ""}`,
+        body: `Moved from ${stageLabel(deal.stage)} to ${stageLabel("won")} with quote ${q.number} (${money(q.total, await companyBook())})${opts.via ? `, ${opts.via}` : ""}.${opts.note ? ` ${opts.note}` : ""}`,
         dealId: q.dealId,
         companyId: q.companyId,
         userId: opts.userId,

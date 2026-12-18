@@ -1,5 +1,3 @@
-import type { AppKey } from "@/lib/apps";
-
 export { LATEST_RELEASE } from "@/lib/changelog-version";
 
 /**
@@ -12,8 +10,21 @@ export { LATEST_RELEASE } from "@/lib/changelog-version";
 
 export type ChangeKind = "new" | "improved" | "fixed";
 
-/** An app from lib/apps.ts, "portal" for things across the whole portal, "account" for the organisation's account. */
-export type ChangeArea = AppKey | "portal" | "account";
+/** The part of the system a change is in, as it was called then: the name and colour of its tag. */
+export const CHANGE_AREAS = {
+  crm: { label: "CRM", color: "var(--app-crm)" },
+  sales: { label: "Sales", color: "var(--app-sales)" },
+  projects: { label: "Projects", color: "var(--app-projects)" },
+  tasks: { label: "Tasks", color: "var(--app-tasks)" },
+  chat: { label: "Chat", color: "var(--app-chat)" },
+  files: { label: "Files", color: "var(--app-files)" },
+  accounts: { label: "Accounts", color: "var(--app-accounts)" },
+  inventory: { label: "Inventory", color: "var(--app-inventory)" },
+  admin: { label: "Admin", color: "var(--app-admin)" },
+  portal: { label: "Everywhere", color: "var(--muted-foreground)" },
+  account: { label: "Account", color: "var(--muted-foreground)" },
+} as const;
+export type ChangeArea = keyof typeof CHANGE_AREAS;
 
 export interface ChangeItem {
   kind: ChangeKind;

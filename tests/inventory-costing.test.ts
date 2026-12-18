@@ -6,21 +6,21 @@ import { stockAdjustLines, stockBackLines, stockOutLines, stockReceiptLines } fr
 describe("weighted average cost", () => {
   it("takes units out at the average, and the last units take exactly what is left", () => {
     let s: StockState = { qty: 0, value: 0 };
-    s = putIn(s, 3, 1000).next; // 333.33...
-    const a = takeOut(s, 1);
+    s = putIn(s, 3, 1000, 2).next; // 333.33...
+    const a = takeOut(s, 1, 2);
     expect(a).toMatchObject({ costed: 1, uncosted: 0, value: 333.33 });
-    const b = takeOut(a.next, 2);
+    const b = takeOut(a.next, 2, 2);
     expect(b.value).toBe(666.67);
     expect(b.next).toEqual({ qty: 0, value: 0 });
   });
 
   it("sells beyond stock as uncosted units, and the next units in give them their cost", () => {
     let s: StockState = { qty: 1, value: 100 };
-    const out = takeOut(s, 3);
+    const out = takeOut(s, 3, 2);
     expect(out).toMatchObject({ costed: 1, uncosted: 2, value: 100 });
     s = out.next;
     expect(s).toEqual({ qty: -2, value: 0 });
-    const inn = putIn(s, 5, 600);
+    const inn = putIn(s, 5, 600, 2);
     expect(inn).toMatchObject({ settled: 2, settledValue: 240 });
     expect(inn.next).toEqual({ qty: 3, value: 360 });
     expect(avgCost(inn.next)).toBe(120);
@@ -31,8 +31,8 @@ describe("weighted average cost", () => {
   it("splits uncosted units over sales oldest first", () => {
     expect(settleOrder(3, [{ id: 1, uncosted: 2 }, { id: 2, uncosted: 2 }])).toEqual([{ id: 1, qty: 2 }, { id: 2, qty: 1 }]);
     expect(settleOrder(1, [])).toEqual([]);
-    expect(shareOf(100, 1, 3)).toBe(33.33);
-    expect(shareOf(100, 3, 3)).toBe(100);
+    expect(shareOf(100, 1, 3, 2)).toBe(33.33);
+    expect(shareOf(100, 3, 3, 2)).toBe(100);
   });
 
   it("keeps its promises over any mix of moves (value never negative, zero units zero value, short = uncosted)", () => {
@@ -46,11 +46,11 @@ describe("weighted average cost", () => {
         const qty = 1 + Math.floor(rnd() * 5);
         if (rnd() < 0.5) {
           const value = Math.round(rnd() * 100000) / 100;
-          const r = putIn(s, qty, value);
+          const r = putIn(s, qty, value, 2);
           uncosted = Math.round((uncosted - r.settled) * 100) / 100;
           s = r.next;
         } else {
-          const r = takeOut(s, qty);
+          const r = takeOut(s, qty, 2);
           expect(r.value).toBeGreaterThanOrEqual(0);
           uncosted = Math.round((uncosted + r.uncosted) * 100) / 100;
           s = r.next;

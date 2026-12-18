@@ -8,16 +8,16 @@ import { TaskDialog, TaskItem } from "@/components/task-ui";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/user-avatar";
 import { db, schema } from "@/db";
-import { requireApp } from "@/lib/auth/session";
+import { requirePage } from "@/lib/access/guard";
 import { groupOpen, listTasks, type TaskRow } from "@/lib/tasks";
 
 export const metadata = { title: "Tasks" };
 
 /** One list grouped by when things are due. Admins can switch to everyone's tasks, or one person's (avatars). */
 export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
-  const { user } = await requireApp("tasks");
+  const { user } = await requirePage("tasks.see");
   const isAdmin = user.role === "admin";
-  const who = (await searchParams).who;
+  const { who, new: fresh } = await searchParams;
   // admins can look at everyone's tasks or one person's; everybody else sees their own
   const viewAll = isAdmin && who === "all";
   const viewId = isAdmin && who && who !== "all" && Number.isInteger(Number(who)) ? Number(who) : null;
@@ -77,6 +77,7 @@ export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
         )}
         <TaskDialog
           people={people}
+          defaultOpen={fresh === "1"}
           trigger={
             <Button variant="outline" size="icon-sm" aria-label="Add a task" title="Add a task">
               <Plus />

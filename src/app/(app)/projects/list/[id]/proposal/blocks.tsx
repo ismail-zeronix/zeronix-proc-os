@@ -8,10 +8,11 @@ import { PaymentTable, PriceTable, type PriceLine, priceTotals } from "@/compone
 import { BankTable, type CoverInfo, onDarkAccent, type ProposalBrand, QuoteHeader, SignatureBlock } from "@/components/proposal/proposal-document";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { type Block, type BlockOf, docText, type RichDoc, splitByPercent, standardTerms } from "@/lib/proposal";
-import { longDay, money } from "@/lib/quotation";
+import { longDay } from "@/lib/quotation";
 import { deleteTermsText, saveTermsText } from "../../../proposal-actions";
 import { RichText } from "./rich-text";
 import { errorText } from "@/lib/user-error";
+import { useMoney } from "@/components/app/company-context";
 
 /** What the blocks show besides their own data: the project, the customer and references, the BOQ and our brand. */
 export interface ProposalContext {
@@ -68,7 +69,7 @@ function Cover({ b, onChange, ctx }: { b: BlockOf<"cover">; onChange: Change<"co
       ) : (
         <div className="text-2xl font-bold tracking-wide">
           {ctx.brand.company}
-          <span className="ml-2 align-middle text-[10px] font-normal text-neutral-300">(upload a white logo in Admin, Settings, Documents)</span>
+          <span className="ml-2 align-middle text-[10px] font-normal text-neutral-300">(upload a light logo in Settings › Company)</span>
         </div>
       )}
       <div className="flex-1" />
@@ -90,7 +91,7 @@ function Cover({ b, onChange, ctx }: { b: BlockOf<"cover">; onChange: Change<"co
               aria-label="Customer address"
               rows={2}
               className={`${onDark} field-sizing-content resize-none text-neutral-300`}
-              placeholder="Customer address (building, office, area, emirate)"
+              placeholder="Customer address (building, office, area, city)"
               value={b.data.customerAddress}
               onChange={(e) => onChange({ ...b.data, customerAddress: e.target.value })}
             />
@@ -164,7 +165,7 @@ function Bank({ b, onChange, ctx }: { b: BlockOf<"bank">; onChange: Change<"bank
       {ctx.cover.bank ? (
         <BankTable bank={ctx.cover.bank} title="" accent={ctx.brand.color} />
       ) : (
-        <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">No bank details yet. An admin adds them in Admin, Settings, Documents; until then this block does not print.</p>
+        <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">No bank details yet. An admin adds them in Settings › Accounting, Bank and cash; until then this block does not print.</p>
       )}
     </div>
   );
@@ -264,15 +265,16 @@ function Pricing({ b, onChange, ctx }: { b: BlockOf<"pricing">; onChange: Change
           Change the prices in the BOQ
         </Link>
       </div>
-      <PriceTable lines={ctx.boq.lines} sections={ctx.boq.sections} vatPct={ctx.boq.vatPct} display={b.data.display} showOptional={b.data.showOptional} accent={ctx.brand.color} />
+      <PriceTable c={ctx.brand.book} lines={ctx.boq.lines} sections={ctx.boq.sections} vatPct={ctx.boq.vatPct} display={b.data.display} showOptional={b.data.showOptional} accent={ctx.brand.color} />
     </div>
   );
 }
 
 function Payment({ b, onChange, ctx }: { b: BlockOf<"payment">; onChange: Change<"payment">; ctx: ProposalContext }) {
-  const total = priceTotals(ctx.boq.lines, ctx.boq.vatPct).total;
+  const { money } = useMoney();
+  const total = priceTotals(ctx.boq.lines, ctx.boq.vatPct, ctx.brand.book.decimals).total;
   const sum = b.data.rows.reduce((s, r) => s + r.percent, 0);
-  const amounts = splitByPercent(total, b.data.rows.map((r) => r.percent));
+  const amounts = splitByPercent(total, b.data.rows.map((r) => r.percent), ctx.brand.book.decimals);
   const setRow = (i: number, over: Partial<{ label: string; percent: number }>) => onChange({ ...b.data, rows: b.data.rows.map((r, j) => (j === i ? { ...r, ...over } : r)) });
   return (
     <div>
@@ -327,7 +329,7 @@ function Payment({ b, onChange, ctx }: { b: BlockOf<"payment">; onChange: Change
         </div>
       </div>
       <div className="hidden print:block">
-        <PaymentTable rows={b.data.rows} total={total} accent={ctx.brand.color} />
+        <PaymentTable c={ctx.brand.book} rows={b.data.rows} total={total} accent={ctx.brand.color} />
       </div>
     </div>
   );
@@ -447,7 +449,7 @@ function Signature({ b, onChange, ctx }: { b: BlockOf<"signature">; onChange: Ch
         <SignatureBlock ourLabel={b.data.ourLabel} customerLabel={b.data.customerLabel} note="" brand={ctx.brand} />
       </div>
       <input aria-label="Note under the signatures" placeholder="A note under the signatures (optional)" className={`${bare} text-[12px] text-neutral-600`} value={b.data.note} onChange={(e) => onChange({ ...b.data, note: e.target.value })} />
-      {missing.length > 0 && <p className="text-xs text-amber-700 print:hidden">No {missing.join(" or ")} image yet: an admin uploads them in Admin, Settings, Documents.</p>}
+      {missing.length > 0 && <p className="text-xs text-amber-700 print:hidden">No {missing.join(" or ")} image yet: an admin uploads them in Settings › Company.</p>}
     </div>
   );
 }

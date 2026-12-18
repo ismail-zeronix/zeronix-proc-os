@@ -97,30 +97,45 @@ describe.skipIf(!live)("the platform console (needs the test database)", () => {
     expect((await loadPlatformAdmin())?.id).toBe(adminId);
   });
 
-  it("creates an organisation that is ready to use, and its first admin joins by link", async () => {
+  it("makes an Omani company in rials, with Oman VAT, and refuses a UAE tax number for it", async () => {
     const { createTenantAction } = await import("@/app/(platform)/platform/actions");
-    const r = await createTenantAction({ name: `${tag} Trading LLC`, trn: "100000000000077", adminName: "Fatima", adminEmail: `${tag.toLowerCase()}-first@example.test` });
+    expect(await createTenantAction({ country: "OM", name: `${tag} Muscat Co`, trn: "100000000000077", adminName: "Salim", adminEmail: `${tag.toLowerCase()}-om0@example.test` })).toMatchObject({ ok: false, error: expect.stringMatching(/VATIN/) });
+    const r = await createTenantAction({ country: "OM", name: `${tag} Muscat Co`, trn: "OM1100012345", region: "Dhofar", adminName: "Salim", adminEmail: `${tag.toLowerCase()}-om@example.test` });
+    if (!r.ok) throw new Error(r.error);
+    const [o] = await adminQuery<{ country: string; base_currency: string; tax_regime: string; timezone: string; emirate: string }>("SELECT country, base_currency, tax_regime, timezone, emirate FROM organizations WHERE id = $1", [r.id]);
+    expect(o).toEqual({ country: "OM", base_currency: "OMR", tax_regime: "OM_VAT", timezone: "Asia/Muscat", emirate: "dhofar" });
+    await adminQuery("DELETE FROM invites WHERE organization_id = $1", [r.id]).catch(() => {});
+  });
+
+  it("creates an organisation that is ready to use, with its package, and its owner joins by link", async () => {
+    const { createTenantAction } = await import("@/app/(platform)/platform/actions");
+    const r = await createTenantAction({ country: "AE", name: `${tag} Trading LLC`, trn: "100000000000077", adminName: "Fatima", adminEmail: `${tag.toLowerCase()}-first@example.test` });
     if (!r.ok) throw new Error(r.error);
     orgId = r.id;
     expect(r.inviteUrl).toMatch(/^http:\/\/demo\.test\/invite\/[A-Za-z0-9_-]{40,}$/);
     inviteToken = r.inviteUrl.split("/invite/")[1];
-    const [org] = await adminQuery<{ enabled_apps: string[]; status: string }>("SELECT enabled_apps, status FROM organizations WHERE id = $1", [orgId]);
+    const [org] = await adminQuery<{ status: string }>("SELECT status FROM organizations WHERE id = $1", [orgId]);
     expect(org.status).toBe("active");
-    expect(org.enabled_apps).toEqual(["crm", "sales", "projects", "tasks", "chat", "files", "accounts", "inventory"]);
+    const { FIRST_PACKAGES, DEFAULT_PACKAGE } = await import("@/modules/packages");
+    const [access] = await adminQuery<{ package: string; features: string[]; user_limit: number | null }>("SELECT package, features, user_limit FROM org_access WHERE organization_id = $1", [orgId]);
+    const trade = FIRST_PACKAGES.find((p) => p.key === DEFAULT_PACKAGE)!;
+    expect(access).toEqual({ package: DEFAULT_PACKAGE, features: [...trade.features], user_limit: trade.userLimit });
     const [brand] = await adminQuery<{ company: string }>("SELECT company FROM brand_profile WHERE organization_id = $1", [orgId]);
     expect(brand.company).toBe(`${tag} Trading LLC`);
     const [types] = await adminQuery<{ n: number }>("SELECT count(*)::int AS n FROM project_types WHERE organization_id = $1", [orgId]);
     expect(types.n).toBe(4); // the general set (lib/project-templates.ts)
     const [tasks] = await adminQuery<{ n: number }>("SELECT count(*)::int AS n FROM project_task_templates WHERE organization_id = $1", [orgId]);
     expect(tasks.n).toBeGreaterThan(20);
+    const [cur] = await adminQuery<{ country: string; base_currency: string; tax_regime: string; timezone: string; emirate: string }>("SELECT country, base_currency, tax_regime, timezone, emirate FROM organizations WHERE id = $1", [orgId]);
+    expect(cur).toEqual({ country: "AE", base_currency: "AED", tax_regime: "AE_VAT", timezone: "Asia/Dubai", emirate: "abu_dhabi" });
     // the same name twice is refused
-    const again = await createTenantAction({ name: `${tag} Trading LLC`, adminName: "X", adminEmail: `${tag.toLowerCase()}-x@example.test` });
+    const again = await createTenantAction({ country: "AE", name: `${tag} Trading LLC`, adminName: "X", adminEmail: `${tag.toLowerCase()}-x@example.test` });
     expect(again).toMatchObject({ ok: false });
 
     const { lookupInvite, acceptInvite } = await import("@/lib/invites");
-    expect(await lookupInvite(inviteToken)).toMatchObject({ orgId, orgName: `${tag} Trading LLC`, role: "admin", problem: null });
+    expect(await lookupInvite(inviteToken)).toMatchObject({ orgId, orgName: `${tag} Trading LLC`, role: "owner", problem: null });
     const u = await acceptInvite(inviteToken, { name: "Fatima", password: "fatima-password" });
-    expect(u).toMatchObject({ orgId, role: "admin" });
+    expect(u).toMatchObject({ orgId, role: "owner" });
     expect((await lookupInvite(inviteToken))?.problem).toMatch(/already used/);
     await expect(acceptInvite(inviteToken, { name: "Again", password: "fatima-password" })).rejects.toThrow(/already used/);
     // a made-up token is nothing
@@ -128,11 +143,61 @@ describe.skipIf(!live)("the platform console (needs the test database)", () => {
   });
 
   it("keeps the user limit", async () => {
-    const { setPlanAction } = await import("@/app/(platform)/platform/actions");
-    expect(await setPlanAction(orgId, { apps: ["crm", "sales", "accounts", "projects", "tasks", "files", "chat"], userLimit: 1 })).toEqual({ ok: true });
+    const { setAccessAction } = await import("@/app/(platform)/platform/actions");
+    expect(await setAccessAction(orgId, { userLimit: 1, reason: "test" })).toEqual({ ok: true });
     const { createInvite } = await import("@/lib/invites");
-    await expect(createInvite(orgId, { email: `${tag.toLowerCase()}-2@example.test`, role: "sales", createdBy: null })).rejects.toThrow(/allows 1 active user/);
-    await setPlanAction(orgId, { apps: ["crm", "sales", "accounts", "projects", "tasks", "files", "chat"], userLimit: null });
+    await expect(createInvite(orgId, { email: `${tag.toLowerCase()}-2@example.test`, role: "sales", createdBy: null })).rejects.toThrow(/allows 1 person/);
+    expect(await setAccessAction(orgId, { userLimit: null, reason: "" })).toMatchObject({ ok: false, error: expect.stringMatching(/Say why/) });
+    await setAccessAction(orgId, { userLimit: null, reason: "test over" });
+  });
+
+  it("gives one company more or less than its package; the company cannot change that itself", async () => {
+    const A = await import("@/app/(platform)/platform/actions");
+    const { runAsOrg } = await import("@/db");
+    const { companyFeatures, orgPlan } = await import("@/lib/access/plan");
+    const working = async () => new Set((await runAsOrg(orgId, () => companyFeatures(orgId))).filter((f) => f.on).map((f) => f.key));
+    expect((await working()).has("crm")).toBe(false);
+    // a trial of CRM until a day, and delivery notes taken away
+    expect(await A.setAccessAction(orgId, { exceptions: { crm: { to: "on", until: "2099-12-31" }, delivery: { to: "off" } }, reason: "trial" })).toEqual({ ok: true });
+    const on = await working();
+    expect(on.has("crm")).toBe(true);
+    expect(on.has("delivery")).toBe(false);
+    expect((await runAsOrg(orgId, () => companyFeatures(orgId))).find((f) => f.key === "crm")).toMatchObject({ why: "trial", until: "2099-12-31" });
+    // a trial that ended counts no more
+    await A.setAccessAction(orgId, { exceptions: { crm: { to: "on", until: "2000-01-01" } }, reason: "trial over" });
+    expect((await working()).has("crm")).toBe(false);
+    // a fixed setting: the company reads the platform's value and cannot save its own
+    expect(await A.setAccessAction(orgId, { locks: { quote_valid_days: { value: "21" }, quote_margin_pct: { hidden: true } }, reason: "house rule" })).toEqual({ ok: true });
+    const { getSettings } = await import("@/lib/settings");
+    expect((await runAsOrg(orgId, () => getSettings())).quote_valid_days).toBe("21");
+    expect((await runAsOrg(orgId, () => orgPlan(orgId))).locks.quote_margin_pct).toEqual({ hidden: true });
+    // the app's own database role may read what it was given, never write it
+    await expect(runAsOrg(orgId, () => db.update(schema.orgAccess).set({ features: ["crm"] }))).rejects.toThrow();
+    await expect(runAsOrg(orgId, () => db.insert(schema.platformPackages).values({ key: "free_for_me", name: "Mine" }))).rejects.toThrow();
+    // a bad value is refused, and the history says what changed and why
+    expect(await A.setAccessAction(orgId, { locks: { quote_valid_days: { value: "nine" } }, reason: "x y z" })).toMatchObject({ ok: false });
+    const [said] = await adminQuery<{ summary: string; reason: string }>("SELECT summary, reason FROM platform_audit_log WHERE organization_id = $1 AND action = 'access.change' ORDER BY id DESC LIMIT 1", [orgId]);
+    expect(said).toMatchObject({ reason: "house rule", summary: expect.stringMatching(/fixed to 21/) });
+    await A.setAccessAction(orgId, { exceptions: {}, locks: {}, reason: "back to the package" });
+  });
+
+  it("packages: made, changed for the companies that have them or only for new ones, removed when unused", async () => {
+    const A = await import("@/app/(platform)/platform/actions");
+    const made = await A.savePackageAction({ key: "", name: `${tag} Pack`, hint: "", price: 12.5, features: ["serials"], userLimit: 2, storageMb: null, emailsPerDay: null, isActive: true, forAll: true });
+    // serial numbers need stock
+    expect(made).toMatchObject({ ok: false, error: expect.stringMatching(/needs Stock/) });
+    const ok = await A.savePackageAction({ key: "", name: `${tag} Pack`, hint: "", price: 12.5, features: ["stock", "serials"], userLimit: 2, storageMb: null, emailsPerDay: null, isActive: true, forAll: true });
+    if (!ok.ok) throw new Error(ok.error);
+    expect(await A.movePackageAction([orgId], ok.key, "test")).toEqual({ ok: true, moved: 1 });
+    await A.savePackageAction({ key: ok.key, name: `${tag} Pack`, hint: "", price: 12.5, features: ["stock"], userLimit: 3, storageMb: null, emailsPerDay: null, isActive: true, forAll: false });
+    const [kept] = await adminQuery<{ features: string[] }>("SELECT features FROM org_access WHERE organization_id = $1", [orgId]);
+    expect(kept.features).toEqual(["stock", "serials"]);
+    await A.savePackageAction({ key: ok.key, name: `${tag} Pack`, hint: "", price: 12.5, features: ["stock"], userLimit: 3, storageMb: null, emailsPerDay: null, isActive: true, forAll: true });
+    const [now] = await adminQuery<{ features: string[]; user_limit: number }>("SELECT features, user_limit FROM org_access WHERE organization_id = $1", [orgId]);
+    expect(now).toEqual({ features: ["stock"], user_limit: 3 });
+    expect(await A.deletePackageAction(ok.key)).toMatchObject({ ok: false, error: expect.stringMatching(/still have/) });
+    await A.movePackageAction([orgId], "trade", "back");
+    expect(await A.deletePackageAction(ok.key)).toEqual({ ok: true });
   });
 
   it("starts a 30-day trial; a recorded payment moves paid-until on and reactivates a company paused for being unpaid", async () => {
@@ -167,7 +232,7 @@ describe.skipIf(!live)("the platform console (needs the test database)", () => {
     const reqEmail = `${tag.toLowerCase()}-req@example.test`;
     const a = await submitTrialRequest({ company: `${tag} Request Co`, contactName: "Sara Ali", email: reqEmail, phone: "", teamSize: "6-20", message: "" }, "10.1.1.1");
     expect(a.isNew).toBe(true);
-    const r = await createTenantAction({ name: `${tag} Request Co`, adminName: "Sara Ali", adminEmail: reqEmail, requestId: a.id });
+    const r = await createTenantAction({ country: "AE", name: `${tag} Request Co`, adminName: "Sara Ali", adminEmail: reqEmail, requestId: a.id });
     if (!r.ok) throw new Error(r.error);
     expect(await adminQuery("SELECT status, org_id, decided_by FROM trial_requests WHERE id = $1", [a.id])).toEqual([{ status: "approved", org_id: r.id, decided_by: adminId }]);
     const b = await submitTrialRequest({ company: `${tag} Spam Co`, contactName: "X Y", email: `${tag.toLowerCase()}-spam@example.test`, phone: "", teamSize: "", message: "" }, "10.1.1.1");
@@ -179,11 +244,11 @@ describe.skipIf(!live)("the platform console (needs the test database)", () => {
   it("enters read only: the banner's flag is set, and neither the app nor the database accepts a change", async () => {
     const { enterAction } = await import("@/app/(platform)/platform/actions");
     await expect(enterAction(orgId, true, "")).rejects.toThrow(/redirect:\//);
-    const { loadAccess, assertApp } = await import("@/lib/auth/session");
+    const { loadAccess } = await import("@/lib/auth/session");
+    const { assertCan } = await import("@/lib/access/guard");
     const access = await loadAccess();
-    expect(access).toMatchObject({ orgId, support: { adminId, readOnly: true } });
-    expect(access?.apps).not.toContain("procurement");
-    await expect(assertApp("crm")).rejects.toThrow(/read-only support view/);
+    expect(access).toMatchObject({ orgId, role: { key: "owner" }, support: { adminId, readOnly: true } });
+    await expect(assertCan("customers.make")).rejects.toThrow(/read-only support view/);
     // the database itself refuses: the connection is in read-only mode for this request
     await expect(db.insert(schema.companies).values({ name: `${tag} sneaky`, nameNorm: "sneaky" })).rejects.toThrow();
     const n = await db.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM companies`);
@@ -199,9 +264,10 @@ describe.skipIf(!live)("the platform console (needs the test database)", () => {
     const { enterAction } = await import("@/app/(platform)/platform/actions");
     expect(await enterAction(orgId, false, "")).toMatchObject({ ok: false, error: expect.stringMatching(/Say why/) });
     await expect(enterAction(orgId, false, "ticket 12: fix the TRN")).rejects.toThrow(/redirect:\//);
-    const { loadAccess, assertApp } = await import("@/lib/auth/session");
+    const { loadAccess } = await import("@/lib/auth/session");
+    const { assertCan } = await import("@/lib/access/guard");
     expect((await loadAccess())?.support).toMatchObject({ readOnly: false });
-    await expect(assertApp("crm")).resolves.toBeTruthy();
+    await expect(assertCan("customers.make")).resolves.toBeTruthy();
     await db.insert(schema.companies).values({ name: `${tag} fixed`, nameNorm: `${tag.toLowerCase()} fixed` });
     // but never the person's own account
     const { signOutEverywhere } = await import("@/app/(app)/account/actions");
@@ -209,8 +275,6 @@ describe.skipIf(!live)("the platform console (needs the test database)", () => {
   });
 
   it("the company sees every visit and cannot change or remove the record", async () => {
-    const { SupportVisits } = await import("@/app/(app)/admin/users/support-visits");
-    expect(SupportVisits).toBeTypeOf("function");
     const rows = await db.select().from(schema.platformAuditLog);
     expect(rows.every((r) => r.organizationId === orgId)).toBe(true);
     expect(rows.map((r) => r.action)).toEqual(expect.arrayContaining(["tenant.create", "support.enter", "support.changes"]));
@@ -234,7 +298,7 @@ describe.skipIf(!live)("the platform console (needs the test database)", () => {
   it("closes an organisation: paused, scheduled, then deleted for good; the platform's record stays", async () => {
     const A = await import("@/app/(platform)/platform/actions");
     const name = `${tag} Closing Co`;
-    const made = await A.createTenantAction({ name, adminName: "Zaid", adminEmail: `${tag.toLowerCase()}-close@example.test` });
+    const made = await A.createTenantAction({ country: "AE", name, adminName: "Zaid", adminEmail: `${tag.toLowerCase()}-close@example.test` });
     if (!made.ok) throw new Error(made.error);
     const cid = made.id;
     // someone joined and worked in it, so it cannot be deleted at once
@@ -274,6 +338,6 @@ describe.skipIf(!live)("the platform console (needs the test database)", () => {
   it("the console refuses anyone without a platform sign-in", async () => {
     jar.clear();
     const { createTenantAction } = await import("@/app/(platform)/platform/actions");
-    expect(await createTenantAction({ name: `${tag} nope`, adminName: "N", adminEmail: "n@example.test" })).toMatchObject({ ok: false, error: expect.stringMatching(/sign in/i) });
+    expect(await createTenantAction({ country: "AE", name: `${tag} nope`, adminName: "N", adminEmail: "n@example.test" })).toMatchObject({ ok: false, error: expect.stringMatching(/sign in/i) });
   });
 });

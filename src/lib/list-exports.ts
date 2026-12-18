@@ -4,12 +4,15 @@ import { db } from "@/db";
 import { methodLabel, orderStatusLabel, termsLabel } from "@/lib/invoicing";
 import { billKindLabel, categoryLabel } from "@/lib/purchases";
 import { quoteStatusLabel } from "@/lib/quotation";
+import { canAny, type Access } from "@/lib/auth/session";
+import { companyVisible, invoiceVisible, orderVisible, quoteVisible, type Viewer } from "@/lib/auth/visibility";
 import { currentOrgId } from "@/lib/org";
 import type { Cell, Column, Report } from "@/lib/reports";
+import type { Right } from "@/modules";
 
 /**
- * Ticked rows of an Accounts list as a report, so Excel, CSV and print all work as they do in the report centre. Every
- * list here is reached with the Accounts app, which sees every record.
+ * Ticked rows of a list as a report, so Excel, CSV and print all work as they do in the report centre. Each list asks
+ * for the right to download that kind of record, and leaves out rows the person may not see.
  */
 type Row = Record<string, unknown>;
 const rows = async <T extends Row>(q: ReturnType<typeof sql>) => (await db.execute<T>(q)).rows;
@@ -28,7 +31,7 @@ const BUILDERS: Record<string, (ids: number[]) => Promise<Report>> = {
       SELECT c.name, c.trn, c.emirate, c.address, c.phone,
         coalesce((SELECT sum(i.total - i.credited_total - coalesce((SELECT sum(a.amount) FROM payment_allocations a WHERE a.invoice_id = i.id AND a.voided_at IS NULL), 0)) FROM invoices i WHERE i.company_id = c.id AND i.status <> 'cancelled'), 0)::float AS owed
       FROM companies c WHERE c.id IN ${IN(ids)} ORDER BY c.name`);
-    return table("Customers", [text("Customer"), text("TRN"), text("Emirate"), text("Address"), text("Phone"), money("Owes")], list.map((r) => [r.name, r.trn, r.emirate, r.address, r.phone, r.owed]));
+    return table("Customers", [text("Customer"), text("Tax number"), text("Region"), text("Address"), text("Phone"), money("Owes")], list.map((r) => [r.name, r.trn, r.emirate, r.address, r.phone, r.owed]));
   },
   quotes: async (ids) => {
     const list = await rows<{ number: string; customer: string; status: string; date: string; valid: string; net: number; total: number }>(sql`
@@ -49,7 +52,7 @@ const BUILDERS: Record<string, (ids: number[]) => Promise<Report>> = {
       FROM invoices i WHERE i.id IN ${IN(ids)} ORDER BY i.issue_date DESC, i.id DESC`);
     return table(
       "Invoices",
-      [text("Invoice"), date("Date"), date("Due"), text("Customer"), text("TRN"), money("Before VAT"), money("VAT"), money("Total"), money("Paid"), text("Status")],
+      [text("Invoice"), date("Date"), date("Due"), text("Customer"), text("Tax number"), money("Before VAT"), money("VAT"), money("Total"), money("Paid"), text("Status")],
       list.map((r) => [r.number, r.date, r.due, r.name, r.trn, r.net, r.vat, r.gross, r.paid, r.status === "cancelled" ? "Cancelled" : "Issued"]),
     );
   },
@@ -77,7 +80,7 @@ const BUILDERS: Record<string, (ids: number[]) => Promise<Report>> = {
       SELECT s.name, s.trn, s.terms_days AS terms, s.iban,
         coalesce((SELECT sum(b.total - b.credited_total - coalesce((SELECT sum(a.amount) FROM supplier_payment_allocations a WHERE a.bill_id = b.id AND a.voided_at IS NULL), 0)) FROM bills b WHERE b.supplier_id = s.id AND b.status <> 'void'), 0)::float AS owed
       FROM suppliers s WHERE s.id IN ${IN(ids)} ORDER BY s.name`);
-    return table("Suppliers", [text("Supplier"), text("TRN"), text("Terms"), text("IBAN"), money("We owe")], list.map((r) => [r.name, r.trn, termsLabel(r.terms), r.iban, r.owed]));
+    return table("Suppliers", [text("Supplier"), text("Tax number"), text("Terms"), text("IBAN"), money("We owe")], list.map((r) => [r.name, r.trn, termsLabel(r.terms), r.iban, r.owed]));
   },
   bills: async (ids) => {
     const list = await rows<{ number: string; date: string; due: string; name: string; ref: string; category: string; kind: string; net: number; vat: number; gross: number; paid: number; status: string }>(sql`
@@ -110,11 +113,47 @@ const BUILDERS: Record<string, (ids: number[]) => Promise<Report>> = {
   },
 };
 
-/** Lists only an accountant may take out. */
-const ACCOUNTANT_ONLY = new Set(["journals"]);
+/** What a person must be allowed to take out, per list. */
+const NEEDS: Record<string, Right[]> = {
+  customers: ["customers.export"],
+  quotes: ["quotes.export"],
+  orders: ["orders.export"],
+  invoices: ["invoices.export"],
+  "credit-notes": ["invoices.export"],
+  "debit-notes": ["bills.export"],
+  receipts: ["receipts.export"],
+  suppliers: ["suppliers.export"],
+  bills: ["bills.export", "expenses.export"],
+  vouchers: ["payouts.export"],
+  journals: ["reports.export"],
+};
+
+/** Of these ids, the ones the person may see (people who see every record keep them all). */
+async function visibleIds(v: Viewer, key: string, ids: number[]): Promise<number[]> {
+  if (v.seesAll || !ids.length) return ids;
+  const pick = async (table: ReturnType<typeof sql>, ok: ReturnType<typeof sql>) => (await rows<{ id: number }>(sql`SELECT x.id FROM ${table} x WHERE x.id IN ${IN(ids)} AND ${ok}`)).map((r) => r.id);
+  const company = companyVisible(v, sql`x.company_id`);
+  switch (key) {
+    case "customers":
+      return pick(sql`companies`, companyVisible(v, sql`x.id`));
+    case "quotes":
+      return pick(sql`quotes`, quoteVisible(v, { dealId: sql`x.deal_id`, ownerId: sql`x.owner_id`, createdBy: sql`x.created_by` }));
+    case "orders":
+      return pick(sql`sales_orders`, orderVisible(v, { dealId: sql`x.deal_id`, quoteId: sql`x.quote_id` }));
+    case "invoices":
+      return pick(sql`invoices`, invoiceVisible(v, sql`x.id`));
+    case "credit-notes":
+      return pick(sql`credit_notes`, invoiceVisible(v, sql`x.invoice_id`));
+    case "receipts":
+      return pick(sql`payments`, company);
+    default:
+      // purchases and journals are not split by salesperson
+      return ids;
+  }
+}
 
 export const isExportList = (key: string) => key in BUILDERS;
-export const canExportList = (key: string, access: { finance: boolean; accountant: boolean }) => access.finance && (!ACCOUNTANT_ONLY.has(key) || access.accountant);
+export const canExportList = (key: string, access: Access) => canAny(access, ...(NEEDS[key] ?? []));
 
 /** "1,2,3" as ids. A page holds 100 rows at most, so a longer list than that is not a page of a list. */
 export function parseIds(s: string | null | undefined): number[] {
@@ -122,6 +161,7 @@ export function parseIds(s: string | null | undefined): number[] {
   return [...new Set(ids)].slice(0, 100);
 }
 
-export async function listReport(key: string, ids: number[]): Promise<Report> {
+export async function listReport(key: string, asked: number[], v: Viewer): Promise<Report> {
+  const ids = await visibleIds(v, key, asked);
   return BUILDERS[key](ids.length ? ids : [0]);
 }

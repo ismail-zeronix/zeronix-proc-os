@@ -2,10 +2,11 @@
  * The system alert rules: what each one watches, its default time limits and the priority of each step.
  * Every alert goes through up to three steps, each fired once: a heads-up before the deadline ("warn"), the deadline
  * passed ("due"), and still not done well after it ("late", the critical one). Admins change the numbers and switch
- * rules off in Admin › Settings › Notifications (stored as JSON in the `notify_rules` setting).
+ * rules off in Settings › Alerts (stored as JSON in the `notify_rules` setting).
  * Pure code: the database part is in scan.ts.
  */
 import type { WorkHours } from "@/lib/attendance";
+import type { FeatureKey } from "@/modules";
 import type { Priority } from "./types";
 import { addWorkMinutes, dayAt, shiftDay, workDayMinutes } from "./work-time";
 
@@ -40,6 +41,8 @@ export interface RuleDef {
   priority: Record<Step, Priority>;
   /** Who gets it, for the admin screen. */
   to: string;
+  /** Only where this feature works. */
+  feature?: FeatureKey;
 }
 
 export const RULES = [
@@ -52,6 +55,7 @@ export const RULES = [
     defaults: { enabled: true, limit: 4, warn: 1, escalate: 10 },
     priority: { warn: "high", due: "high", late: "critical" },
     to: "Deal team",
+    feature: "crm",
   },
   {
     key: "deal_no_quote",
@@ -62,6 +66,7 @@ export const RULES = [
     defaults: { enabled: true, limit: 2, warn: 4, escalate: 1 },
     priority: { warn: "normal", due: "high", late: "critical" },
     to: "Deal team",
+    feature: "crm",
   },
   {
     key: "quote_no_reply",
@@ -92,6 +97,7 @@ export const RULES = [
     defaults: { enabled: true, limit: 0, warn: 1, escalate: 10 },
     priority: { warn: "high", due: "high", late: "critical" },
     to: "Deal team",
+    feature: "crm",
   },
   {
     key: "deal_quiet",
@@ -102,6 +108,7 @@ export const RULES = [
     defaults: { enabled: true, limit: 5, warn: 0, escalate: 5 },
     priority: { warn: "normal", due: "normal", late: "high" },
     to: "Deal team",
+    feature: "crm",
   },
   {
     key: "deal_close_passed",
@@ -112,6 +119,7 @@ export const RULES = [
     defaults: { enabled: true, limit: 0, warn: 2, escalate: 7 },
     priority: { warn: "normal", due: "high", late: "high" },
     to: "Deal team",
+    feature: "crm",
   },
   {
     key: "task_overdue",
@@ -122,6 +130,7 @@ export const RULES = [
     defaults: { enabled: true, limit: 0, warn: 0, escalate: 2 },
     priority: { warn: "normal", due: "high", late: "critical" },
     to: "Task assignee",
+    feature: "tasks",
   },
   {
     key: "project_past_target",
@@ -132,6 +141,7 @@ export const RULES = [
     defaults: { enabled: true, limit: 0, warn: 3, escalate: 7 },
     priority: { warn: "normal", due: "high", late: "critical" },
     to: "Project manager",
+    feature: "projects",
   },
 ] as const satisfies readonly RuleDef[];
 

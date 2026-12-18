@@ -4,13 +4,16 @@ import { and, asc, desc, eq, gte, isNull, sql, ilike, or } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { ownersJson, type Owner } from "@/lib/company-owners";
 import { dubaiToday } from "@/lib/dates";
+import { peekNumber } from "@/lib/doc-numbers";
 import { ageBucket, AGE_BUCKETS, buildStatement, invoiceState, type AgeBucket, type InvoiceState } from "@/lib/invoicing";
 import { paidByInvoice } from "@/lib/orders-data";
 import { likeOf, type ListState } from "@/lib/list-params";
-import { lineTotal, longDay, round2 } from "@/lib/quotation";
+import { lineTotal, longDay } from "@/lib/quotation";
+import { exact } from "@/lib/money";
 import { printedBank } from "@/lib/printed-bank";
 import { getSettings } from "@/lib/settings";
-import { companyVisible, dealVisible, quoteVisible, type Viewer } from "@/lib/auth/visibility";
+import { companyVisible, dealVisible, invoiceVisible, quoteVisible, type Viewer } from "@/lib/auth/visibility";
+import { companyBook } from "@/lib/org";
 
 export interface InvoiceRow {
   id: number;
@@ -31,8 +34,8 @@ export interface InvoiceRow {
   state: InvoiceState;
 }
 
-/** Every invoice with today's state (paid, part paid, due, overdue, cancelled), newest first. */
-export async function listInvoices(opts: { companyId?: number } = {}): Promise<InvoiceRow[]> {
+/** Every invoice with today's state (paid, part paid, due, overdue, cancelled), newest first. With `v`: only what they may see. */
+export async function listInvoices(opts: { companyId?: number; v?: Viewer } = {}): Promise<InvoiceRow[]> {
   const rows = await db
     .select({
       id: schema.invoices.id,
@@ -53,7 +56,7 @@ export async function listInvoices(opts: { companyId?: number } = {}): Promise<I
     .from(schema.invoices)
     .leftJoin(schema.deals, eq(schema.deals.id, schema.invoices.dealId))
     .leftJoin(schema.users, eq(schema.users.id, schema.deals.ownerId))
-    .where(opts.companyId ? eq(schema.invoices.companyId, opts.companyId) : undefined)
+    .where(and(opts.companyId ? eq(schema.invoices.companyId, opts.companyId) : undefined, opts.v && !opts.v.seesAll ? invoiceVisible(opts.v, schema.invoices.id) : undefined))
     .orderBy(desc(schema.invoices.issueDate), desc(schema.invoices.id));
   const paid = await paidByInvoice(rows.map((r) => r.id));
   const today = dubaiToday();
@@ -65,7 +68,7 @@ export const INVOICE_SORT_KEYS = Object.keys(INVOICE_SORTS);
 const INVOICE_VIEWS: Record<string, string[]> = { open: ["unpaid", "part", "overdue"], overdue: ["overdue"], paid: ["paid"], cancelled: ["cancelled"] };
 
 /** One page of invoices for the list: filtered and sorted in the database, with how many are in each state. */
-export async function invoicePage(view: string, l: ListState): Promise<{ rows: InvoiceRow[]; total: number; counts: Record<string, number> }> {
+export async function invoicePage(view: string, l: ListState, v: Viewer): Promise<{ rows: InvoiceRow[]; total: number; counts: Record<string, number>; amounts: Record<string, number> }> {
   const today = dubaiToday();
   const base = sql`
     SELECT i.id, i.number, i.company_id AS "companyId", i.customer_name AS "customerName", i.order_id AS "orderId", i.kind, i.deal_id AS "dealId",
@@ -77,16 +80,18 @@ export async function invoicePage(view: string, l: ListState): Promise<{ rows: I
     LEFT JOIN (SELECT invoice_id, sum(amount) AS paid FROM payment_allocations WHERE voided_at IS NULL GROUP BY 1) p ON p.invoice_id = i.id
     LEFT JOIN deals d ON d.id = i.deal_id
     LEFT JOIN users u ON u.id = d.owner_id
-    ${l.q ? sql`WHERE (i.number ILIKE ${likeOf(l.q)} OR i.customer_name ILIKE ${likeOf(l.q)} OR i.customer_ref ILIKE ${likeOf(l.q)})` : sql``}`;
+    WHERE ${invoiceVisible(v, sql`i.id`)}
+    ${l.q ? sql`AND (i.number ILIKE ${likeOf(l.q)} OR i.customer_name ILIKE ${likeOf(l.q)} OR i.customer_ref ILIKE ${likeOf(l.q)})` : sql``}`;
   const states = INVOICE_VIEWS[view];
   const where = states ? sql`WHERE x.state IN (${sql.join(states.map((s) => sql`${s}`), sql`, `)})` : sql``;
   const order = sql.raw(`${INVOICE_SORTS[l.sort] ?? '"issueDate"'} ${l.dir === "asc" ? "ASC" : "DESC"}, id DESC`);
   type Raw = Omit<InvoiceRow, "state"> & { paid: number; owed: number; state: string };
   const [page, groups] = await Promise.all([
     db.execute<Raw>(sql`SELECT * FROM (${base}) x ${where} ORDER BY ${order} LIMIT ${l.size} OFFSET ${l.offset}`),
-    db.execute<{ state: string; n: number }>(sql`SELECT x.state, count(*)::int AS n FROM (${base}) x GROUP BY 1`),
+    db.execute<{ state: string; n: number; owed: number; net: number }>(sql`SELECT x.state, count(*)::int AS n, coalesce(sum(x.owed), 0)::float AS owed, coalesce(sum(x.total - x."creditedTotal"), 0)::float AS net FROM (${base}) x GROUP BY 1`),
   ]);
   const by = new Map(groups.rows.map((g) => [g.state, Number(g.n)]));
+  const sumOf = (list: string[], k: "owed" | "net") => exact(groups.rows.filter((g) => list.includes(g.state)).reduce((s, g) => s + Number(g[k]), 0));
   const inStates = (list: string[]) => list.reduce((s, k) => s + (by.get(k) ?? 0), 0);
   const all = [...by.values()].reduce((s, n) => s + n, 0);
   const counts = { all, ...Object.fromEntries(Object.entries(INVOICE_VIEWS).map(([k, v]) => [k, inStates(v)])) };
@@ -94,6 +99,8 @@ export async function invoicePage(view: string, l: ListState): Promise<{ rows: I
     rows: page.rows.map((r) => ({ ...r, id: Number(r.id), state: invoiceState(r, r.paid, today) })),
     total: states ? inStates(states) : all,
     counts,
+    // what is owed in the open views, what was sold in the others
+    amounts: { open: sumOf(INVOICE_VIEWS.open, "owed"), overdue: sumOf(INVOICE_VIEWS.overdue, "owed"), paid: sumOf(["paid"], "net"), all: sumOf(["unpaid", "part", "overdue", "paid"], "net") },
   };
 }
 
@@ -153,11 +160,12 @@ async function getInvoiceUncached(id: number) {
     db.select({ phone: schema.companies.phone }).from(schema.companies).where(eq(schema.companies.id, inv.companyId)),
     inv.createdBy ? db.select({ name: schema.users.name }).from(schema.users).where(eq(schema.users.id, inv.createdBy)).then((r) => r[0] ?? null) : Promise.resolve(null),
   ]);
-  const paid = round2(pays.filter((p) => !p.voidedAt).reduce((s, p) => s + p.amount, 0));
+  const paid = exact(pays.filter((p) => !p.voidedAt).reduce((s, p) => s + p.amount, 0));
+  const dp = (await companyBook()).decimals;
   const noteLines = creditItems.map((c) => c.item);
   const credits = creditRows.map((c) => ({ ...c, items: noteLines.filter((l) => l.creditNoteId === c.id) }));
   // what each line still has to give back
-  const lines = items.map((i) => ({ ...i, left: round2(lineTotal(i) - noteLines.filter((l) => l.invoiceItemId === i.id).reduce((s, l) => s + lineTotal(l), 0)) }));
+  const lines = items.map((i) => ({ ...i, left: exact(lineTotal(i, dp) - noteLines.filter((l) => l.invoiceItemId === i.id).reduce((s, l) => s + lineTotal(l, dp), 0)) }));
   return { ...inv, items, lines, payments: pays, credits, order, companyPhone: company?.phone ?? "", author, state: invoiceState(inv, paid, dubaiToday()) };
 }
 
@@ -180,7 +188,7 @@ export async function receivables(): Promise<Receivables> {
   const buckets = AGE_BUCKETS.map((b) => ({ ...b, amount: 0, count: 0 }));
   for (const i of open) {
     const b = buckets.find((x) => x.key === ageBucket(i.state.daysOverdue))!;
-    b.amount = round2(b.amount + i.state.balance);
+    b.amount = exact(b.amount + i.state.balance);
     b.count++;
   }
   const monthStart = today.slice(0, 8) + "01";
@@ -190,10 +198,10 @@ export async function receivables(): Promise<Receivables> {
     .where(and(isNull(schema.payments.voidedAt), gte(schema.payments.paidOn, monthStart)));
   return {
     open,
-    owed: round2(open.reduce((s, i) => s + i.state.balance, 0)),
-    overdue: round2(open.filter((i) => i.state.key === "overdue").reduce((s, i) => s + i.state.balance, 0)),
-    dueSoon: round2(open.filter((i) => i.state.key !== "overdue" && i.state.daysToDue <= 7).reduce((s, i) => s + i.state.balance, 0)),
-    collectedThisMonth: round2(c.s),
+    owed: exact(open.reduce((s, i) => s + i.state.balance, 0)),
+    overdue: exact(open.filter((i) => i.state.key === "overdue").reduce((s, i) => s + i.state.balance, 0)),
+    dueSoon: exact(open.filter((i) => i.state.key !== "overdue" && i.state.daysToDue <= 7).reduce((s, i) => s + i.state.balance, 0)),
+    collectedThisMonth: exact(c.s),
     buckets,
   };
 }
@@ -205,11 +213,13 @@ const receiptDocuments = sql<{ id: number; number: string; amount: number }[]>`(
   WHERE a.payment_id = payments.id AND (a.voided_at IS NULL OR a.voided_at = payments.voided_at)
 )`;
 
-/** Receipts, newest first, with the invoices each paid and what is left of it as an advance. */
+/** Money received belongs to its customer: whoever may see the customer. */
+const seenBy = (v?: Viewer) => (v && !v.seesAll ? companyVisible(v, schema.payments.companyId) : undefined);
 const paymentSearch = (q?: string) =>
   q ? or(ilike(schema.payments.number, likeOf(q)), ilike(schema.companies.name, likeOf(q)), ilike(schema.payments.reference, likeOf(q))) : undefined;
 
-export async function listPayments(opts: { limit?: number; offset?: number; companyId?: number; q?: string; sort?: "date" | "amount" | "number" | "customer"; dir?: "asc" | "desc" } = {}) {
+/** Receipts, newest first, with the invoices each paid and what is left of it as an advance. */
+export async function listPayments(opts: { limit?: number; offset?: number; companyId?: number; q?: string; sort?: "date" | "amount" | "number" | "customer"; dir?: "asc" | "desc"; v?: Viewer } = {}) {
   const by = { date: schema.payments.paidOn, amount: schema.payments.amount, number: schema.payments.number, customer: schema.companies.name }[opts.sort ?? "date"];
   const rows = await db
     .select({
@@ -228,15 +238,15 @@ export async function listPayments(opts: { limit?: number; offset?: number; comp
     .from(schema.payments)
     .innerJoin(schema.companies, eq(schema.companies.id, schema.payments.companyId))
     .leftJoin(schema.users, eq(schema.users.id, schema.payments.createdBy))
-    .where(and(opts.companyId ? eq(schema.payments.companyId, opts.companyId) : undefined, paymentSearch(opts.q)))
+    .where(and(opts.companyId ? eq(schema.payments.companyId, opts.companyId) : undefined, paymentSearch(opts.q), seenBy(opts.v)))
     .orderBy(opts.dir === "asc" ? asc(by) : desc(by), desc(schema.payments.id))
     .limit(opts.limit ?? 500)
     .offset(opts.offset ?? 0);
-  return rows.map((r) => ({ ...r, advance: r.voidedAt ? 0 : round2(r.amount - r.documents.reduce((s, d) => s + d.amount, 0)) }));
+  return rows.map((r) => ({ ...r, advance: r.voidedAt ? 0 : exact(r.amount - r.documents.reduce((s, d) => s + d.amount, 0)) }));
 }
 
 /** How many receipts there are, and what came in (voided ones left out), for the list's heading. */
-export async function paymentTotals(q?: string) {
+export async function paymentTotals(q?: string, v?: Viewer) {
   const [r] = await db
     .select({
       n: sql<number>`count(*)::int`,
@@ -246,7 +256,7 @@ export async function paymentTotals(q?: string) {
     })
     .from(schema.payments)
     .innerJoin(schema.companies, eq(schema.companies.id, schema.payments.companyId))
-    .where(paymentSearch(q));
+    .where(and(paymentSearch(q), seenBy(v)));
   return r;
 }
 
@@ -282,7 +292,7 @@ export async function getPayment(id: number) {
     WHERE a.payment_id = ${id} AND (a.voided_at IS NULL OR a.voided_at = p.voided_at)
     ORDER BY a.id`);
   const documents = docs.rows;
-  return { ...p, documents, advance: p.voidedAt ? 0 : round2(p.amount - documents.reduce((s, d) => s + d.amount, 0)) };
+  return { ...p, documents, advance: p.voidedAt ? 0 : exact(p.amount - documents.reduce((s, d) => s + d.amount, 0)) };
 }
 
 /** What is left of a customer's receipts, not yet set against an invoice, oldest first. */
@@ -359,18 +369,14 @@ export async function companyBalance(companyId: number) {
   const open = rows.filter((r) => r.state.balance > 0);
   return {
     invoices: rows.length,
-    owed: round2(open.reduce((s, r) => s + r.state.balance, 0)),
-    overdue: round2(open.filter((r) => r.state.key === "overdue").reduce((s, r) => s + r.state.balance, 0)),
+    owed: exact(open.reduce((s, r) => s + r.state.balance, 0)),
+    overdue: exact(open.filter((r) => r.state.key === "overdue").reduce((s, r) => s + r.state.balance, 0)),
   };
 }
 
 
 /** The number the next invoice will get (for the "Make invoice" dialog). */
-export async function nextInvoiceNumber(): Promise<string> {
-  const s = await getSettings();
-  const { invoiceNumber } = await import("@/lib/invoicing");
-  return invoiceNumber(s.invoice_prefix, Math.max(1, Math.floor(Number(s.invoice_next_number)) || 1), Math.floor(Number(s.invoice_digits)) || 5);
-}
+export const nextInvoiceNumber = (): Promise<string> => peekNumber("invoice");
 
 /**
  * Numbers for the Accounts sidebar badges, in one query: orders to invoice, overdue invoices, and bills overdue or due
@@ -467,8 +473,8 @@ export async function listCustomers(v: Viewer): Promise<CustomerRow[]> {
     const c = byId.get(i.companyId);
     if (!c || !ids.has(i.companyId)) continue;
     if (i.status !== "cancelled") c.invoices++;
-    c.owed = round2(c.owed + i.state.balance);
-    if (i.state.key === "overdue") c.overdue = round2(c.overdue + i.state.balance);
+    c.owed = exact(c.owed + i.state.balance);
+    if (i.state.key === "overdue") c.overdue = exact(c.overdue + i.state.balance);
   }
   for (const p of payments) {
     const c = byId.get(p.companyId);

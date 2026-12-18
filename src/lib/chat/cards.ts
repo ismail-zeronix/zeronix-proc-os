@@ -1,12 +1,14 @@
 import "server-only";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
-import type { Access } from "@/lib/auth/session";
-import { canSeeCompany, canSeeDeal, canSeeOrder, canSeeQuote, financeViewerOf, viewerOf } from "@/lib/auth/visibility";
+import { can, canAny, type Access } from "@/lib/auth/session";
+import { canSeeCompany, canSeeDeal, canSeeInvoice, canSeeOrder, canSeeQuote, viewerOf } from "@/lib/auth/visibility";
 import { dayLabel, dubaiToday } from "@/lib/dates";
 import { invoiceState, orderStatusLabel } from "@/lib/invoicing";
 import { quoteStatusLabel } from "@/lib/quotation";
-import { aed, stageLabel, temperature, TEMPERATURE_LABEL } from "@/lib/sales";
+import { stageLabel, temperature, TEMPERATURE_LABEL } from "@/lib/sales";
+import { companyMoney } from "@/lib/org";
+import { seesEverything } from "@/modules/roles";
 import type { CardTone, CardView } from "./types";
 
 /** Record types a card can show. */
@@ -32,11 +34,13 @@ export function parseRef(ref: string): { type: CardType; id: number } | null {
 
 /**
  * Reads records for cards, as the given person may see them: deals (and their quotes and orders) by the deal rules,
- * companies by the company rules, invoices for Accounts or the deal's team, tasks for
- * their assignee, creator, admins and anyone mentioned in them, chat messages for people in that conversation.
+ * companies by the company rules, invoices by theirs, each only when the person's role lets them see that kind of
+ * record; tasks for their assignee, creator, admins and anyone mentioned in them, chat messages for people in that
+ * conversation.
  */
 export async function resolveCards(access: Access, refs: string[]): Promise<CardView[]> {
   const v = viewerOf(access);
+  const { whole: aed } = await companyMoney();
   const today = dubaiToday();
   const out: CardView[] = [];
   for (const ref of [...new Set(refs)].slice(0, 40)) {
@@ -64,7 +68,7 @@ export async function resolveCards(access: Access, refs: string[]): Promise<Card
           .leftJoin(schema.projects, eq(schema.projects.dealId, schema.deals.id))
           .where(eq(schema.deals.id, id));
         if (!d) return missing(type, id);
-        if (!(await canSeeDeal(v, id))) return restricted(type, id);
+        if (!canAny(a, "leads.see", "projects.see") || !(await canSeeDeal(v, id))) return restricted(type, id);
         const people = await db
           .select({ id: schema.users.id, name: schema.users.name })
           .from(schema.dealAssignees)
@@ -78,12 +82,12 @@ export async function resolveCards(access: Access, refs: string[]): Promise<Card
           id,
           title: d.title,
           subtitle: d.company,
-          href: d.projectId && a.apps.includes("projects") && !a.apps.includes("crm") ? `/projects/list/${d.projectId}` : `/crm/deals/${id}`,
+          href: d.projectId && !can(a, "leads.see") ? `/projects/list/${d.projectId}` : `/crm/deals/${id}`,
           status: { label: stageLabel(d.stage), tone: STAGE_TONE[d.stage] ?? "blue" },
           amount: d.valueAed != null ? aed(d.valueAed) : undefined,
           facts: [`${TEMPERATURE_LABEL[temp]} lead`],
           people,
-          actions: a.apps.includes("tasks") && a.apps.includes("crm") ? [{ key: "followup", label: "Follow-up task" }] : [],
+          actions: can(a, "tasks.make") && can(a, "leads.see") ? [{ key: "followup", label: "Follow-up task" }] : [],
         };
       }
       case "quote": {
@@ -94,18 +98,18 @@ export async function resolveCards(access: Access, refs: string[]): Promise<Card
           .innerJoin(schema.companies, eq(schema.companies.id, schema.quotes.companyId))
           .where(eq(schema.quotes.id, id));
         if (!q) return missing(type, id);
-        if (!(await canSeeQuote(financeViewerOf(a), id))) return restricted(type, id);
+        if (!can(a, "quotes.see") || !(await canSeeQuote(v, id))) return restricted(type, id);
         return {
           ref,
           type,
           id,
           title: q.number,
           subtitle: `${q.company} · ${q.title}`,
-          href: `/sales/quotes/${id}`,
+          href: `/quotes/${id}`,
           status: { label: quoteStatusLabel(q.status), tone: QUOTE_TONE[q.status] ?? "slate" },
           amount: aed(q.total),
           facts: q.validUntil && (q.status === "draft" || q.status === "sent") ? [`Valid until ${dayLabel(q.validUntil, today)}`] : [],
-          actions: !a.apps.includes("sales")
+          actions: !can(a, "quotes.edit")
             ? []
             : q.status === "draft"
               ? [{ key: "sent", label: "Mark sent" }]
@@ -124,18 +128,18 @@ export async function resolveCards(access: Access, refs: string[]): Promise<Card
           .innerJoin(schema.companies, eq(schema.companies.id, schema.salesOrders.companyId))
           .where(eq(schema.salesOrders.id, id));
         if (!o) return missing(type, id);
-        if (!(await canSeeOrder(financeViewerOf(a), id))) return restricted(type, id);
+        if (!can(a, "orders.see") || !(await canSeeOrder(v, id))) return restricted(type, id);
         return {
           ref,
           type,
           id,
           title: o.number,
           subtitle: o.company,
-          href: `/sales/orders/${id}`,
+          href: `/orders/${id}`,
           status: { label: orderStatusLabel(o.status), tone: ORDER_TONE[o.status] ?? "blue" },
           amount: aed(o.total),
           facts: o.dn ? [`Delivery note ${o.dn}`] : [],
-          actions: a.apps.includes("sales") && o.status === "open" ? [{ key: "delivered", label: "Mark delivered today" }] : [],
+          actions: can(a, "deliveries.make") && o.status === "open" ? [{ key: "delivered", label: "Mark delivered today" }] : [],
         };
       }
       case "invoice": {
@@ -144,8 +148,7 @@ export async function resolveCards(access: Access, refs: string[]): Promise<Card
           .from(schema.invoices)
           .where(eq(schema.invoices.id, id));
         if (!i) return missing(type, id);
-        const finance = a.seesAll || a.finance;
-        if (!finance && !(i.dealId && (await canSeeDeal(v, i.dealId)))) return restricted(type, id);
+        if (!can(a, "invoices.see") || !(await canSeeInvoice(v, id))) return restricted(type, id);
         const [paid] = await db
           .select({ s: sql<number>`coalesce(sum(${schema.paymentAllocations.amount}), 0)::float` })
           .from(schema.paymentAllocations)
@@ -157,7 +160,7 @@ export async function resolveCards(access: Access, refs: string[]): Promise<Card
           id,
           title: i.number,
           subtitle: i.customer,
-          href: a.finance ? `/accounts/invoices/${id}` : `/print/invoice/${id}`,
+          href: `/invoices/${id}`,
           status: { label: st.label, tone: INVOICE_TONE[st.key] ?? "blue" },
           amount: aed(i.total),
           facts: st.balance > 0 && st.paid > 0 ? [`${aed(st.balance)} still owed`] : [],
@@ -170,14 +173,14 @@ export async function resolveCards(access: Access, refs: string[]): Promise<Card
           .leftJoin(schema.users, eq(schema.users.id, schema.companies.ownerId))
           .where(eq(schema.companies.id, id));
         if (!c) return missing(type, id);
-        if (!(await canSeeCompany(v, id))) return restricted(type, id);
+        if (!canAny(a, "customers.see", "leads.see") || !(await canSeeCompany(v, id))) return restricted(type, id);
         return {
           ref,
           type,
           id,
           title: c.name,
           subtitle: [c.industry, c.emirate].filter(Boolean).join(" · ") || "Company",
-          href: `/crm/companies/${id}`,
+          href: can(a, "customers.see") ? `/customers/${id}` : `/crm/companies/${id}`,
           facts: c.owner ? [`Owner: ${c.owner}`] : [],
         };
       }
@@ -189,7 +192,7 @@ export async function resolveCards(access: Access, refs: string[]): Promise<Card
           .where(eq(schema.tasks.id, id));
         if (!t) return missing(type, id);
         const mentioned = t.notes.includes(`](user:${a.user.id})`);
-        if (a.user.role !== "admin" && t.assignedTo !== a.user.id && t.createdBy !== a.user.id && !mentioned) return restricted(type, id);
+        if (!a.admin && t.assignedTo !== a.user.id && t.createdBy !== a.user.id && !mentioned) return restricted(type, id);
         const done = t.status === "done";
         const overdue = !done && !!t.dueDate && t.dueDate < today;
         return {
@@ -204,7 +207,7 @@ export async function resolveCards(access: Access, refs: string[]): Promise<Card
           people: [{ id: t.assignedTo, name: t.assignee }],
           // only the people who may change the task (as on the Tasks page)
           actions:
-            a.apps.includes("tasks") && (a.user.role === "admin" || t.assignedTo === a.user.id || t.createdBy === a.user.id)
+            can(a, "tasks.make") && (a.admin || t.assignedTo === a.user.id || t.createdBy === a.user.id)
               ? [done ? { key: "reopen", label: "Reopen" } : { key: "done", label: "Mark done" }]
               : [],
         };
@@ -232,12 +235,12 @@ export async function resolveCards(access: Access, refs: string[]): Promise<Card
 export async function whoCanSee(record: { type: CardType; id: number }, userIds: number[]): Promise<Set<number>> {
   if (!userIds.length) return new Set();
   const users = await db
-    .select({ id: schema.users.id, role: schema.users.role, dataScope: schema.users.dataScope, apps: schema.users.apps })
+    .select({ id: schema.users.id, role: schema.users.role, dataScope: schema.users.dataScope })
     .from(schema.users)
     .where(inArray(schema.users.id, userIds));
   const ok = new Set<number>();
   for (const u of users) {
-    const v = { id: u.id, seesAll: u.role === "admin" || u.dataScope === "all" };
+    const v = { id: u.id, seesAll: seesEverything(u.role, u.dataScope) };
     let can = false;
     if (record.type === "deal") can = await canSeeDeal(v, record.id);
     else if (record.type === "company") can = await canSeeCompany(v, record.id);

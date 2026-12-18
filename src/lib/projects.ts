@@ -40,11 +40,6 @@ export function projectPhase(dealStage: string, status: string): Phase {
 
 export const phaseLabel = (k: string) => PHASES.find((p) => p.key === k)?.label ?? k;
 
-/** ZPJ-2026-0001 */
-export function projectNumber(year: number, seq: number): string {
-  return `ZPJ-${year}-${String(seq).padStart(4, "0")}`;
-}
-
 /** The checklist of a project, in three groups. Survey dates count from the day the project was opened; the others from its start date. */
 export const CHECKLIST_GROUPS = [
   { key: "survey", label: "Survey & proposal", from: "opened" },

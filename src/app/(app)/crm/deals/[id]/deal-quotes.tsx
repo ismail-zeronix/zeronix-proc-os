@@ -4,7 +4,8 @@ import { QuoteStatusBadge } from "@/components/quote-bits";
 import { Button } from "@/components/ui/button";
 import { dayLabel } from "@/lib/dates";
 import { ago } from "@/lib/format";
-import { lineTotal, money } from "@/lib/quotation";
+import { lineTotal } from "@/lib/quotation";
+import { companyMoney } from "@/lib/org";
 import type { QuoteSummary, quoteLines } from "@/lib/quotes-data";
 import { PhoneCards } from "@/components/phone-cards";
 
@@ -14,7 +15,7 @@ type Line = Awaited<ReturnType<typeof quoteLines>>[number];
  * The deal's Quotes tab: what was quoted, read only. Quotes are built and sent in Sales › Quotes (products) or from the
  * BOQ in Projects (projects); this tab shows them and links there, so the selling side never edits prices.
  */
-export function DealQuotes({
+export async function DealQuotes({
   dealId,
   quotes,
   lines,
@@ -30,6 +31,7 @@ export function DealQuotes({
   canAccounts: boolean;
   canProjects: boolean;
 }) {
+  const { money, currency } = await companyMoney();
   const latest = quotes[0];
   // one quote in play per deal: change the open one; once one is accepted there is nothing more to quote
   const open = quotes.find((q) => q.status === "draft" || q.status === "sent");
@@ -40,7 +42,7 @@ export function DealQuotes({
         <p className="min-w-0 flex-1 text-xs text-muted-foreground">
           {project
             ? "A project is priced as a BOQ in the Projects app; the quote is made there."
-            : "Quotes are made and sent in Sales › Quotes, with Find price for supplier prices."}
+            : "Quotes are made and sent in Quotes."}
         </p>
         {project
           ? canProjects && (
@@ -50,7 +52,7 @@ export function DealQuotes({
             )
           : canAccounts &&
             !accepted && (
-              <Button size="sm" variant="outline" nativeButton={false} render={<AppLink href={open ? `/sales/quotes/${open.id}/edit` : `/sales/quotes/new?deal=${dealId}`} />}>
+              <Button size="sm" variant="outline" nativeButton={false} render={<AppLink href={open ? `/quotes/${open.id}/edit` : `/quotes/new?deal=${dealId}`} />}>
                 <FilePlus2 /> {open ? `Edit ${open.number}` : "Make quote"}
               </Button>
             )}
@@ -73,7 +75,7 @@ export function DealQuotes({
             return (
               <li key={q.id}>
                 {canAccounts ? (
-                  <AppLink href={`/sales/quotes/${q.id}`} className={`${cls} hover:bg-muted`} title="Open the quote">
+                  <AppLink href={`/quotes/${q.id}`} className={`${cls} hover:bg-muted`} title="Open the quote">
                     {row}
                   </AppLink>
                 ) : (
@@ -112,7 +114,7 @@ export function DealQuotes({
                   </td>
                   <td className="px-3 py-1.5 text-right tabular-nums">{l.qty}</td>
                   <td className="hidden px-3 py-1.5 text-right tabular-nums sm:table-cell">{money(l.unitPrice)}</td>
-                  <td className="px-3 py-1.5 text-right tabular-nums">{money(lineTotal(l))}</td>
+                  <td className="px-3 py-1.5 text-right tabular-nums">{money(lineTotal(l, currency.decimals))}</td>
                 </tr>
               ))}
             </tbody>

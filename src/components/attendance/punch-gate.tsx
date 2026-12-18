@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { toast } from "sonner";
-import { OPEN_PUNCH_EVENT } from "@/components/attendance/header-clock";
+import { OPEN_PUNCH_EVENT } from "@/components/frame/clock-button";
 
 /** What still works before punching in: the switch and clock, the reason dialog, toasts, the home link, theme and the user menu (to sign out). */
 const ALLOWED = [

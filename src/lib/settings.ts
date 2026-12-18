@@ -1,9 +1,15 @@
+import { sql } from "drizzle-orm";
 import { cache } from "react";
 import { db, schema } from "@/db";
 import type { Tx } from "@/lib/tx";
-import { DEFAULT_HOURS } from "@/lib/attendance";
+import { DEFAULT_HOURS, EARLY_REASONS, LATE_REASONS } from "@/lib/attendance";
 import { DEFAULT_MARGIN_PCT, DEFAULT_TERMS, DEFAULT_VALID_DAYS, DEFAULT_VAT_PCT } from "@/lib/quotation";
+import { TERMS_OPTIONS } from "@/lib/invoicing";
+import { GOODS_UNITS, SERVICE_UNITS } from "@/lib/items";
+import { INDUSTRIES, LOST_REASONS, SOURCES } from "@/lib/sales";
+import { UserError } from "@/lib/user-error";
 import { DEFAULT_QUOTE_EMAIL_BODY, DEFAULT_QUOTE_EMAIL_SUBJECT } from "@/lib/quote-email";
+import { FEATURES, type FeatureKey } from "@/modules";
 
 export const SETTING_DEFAULTS = {
   /** Quotes: margin added on top of cost when a price is picked, how long a quote stays valid, VAT, terms, and our tax number. */
@@ -21,18 +27,21 @@ export const SETTING_DEFAULTS = {
   work_break_start: DEFAULT_HOURS.breakStart,
   work_break_end: DEFAULT_HOURS.breakEnd,
   work_off_days: DEFAULT_HOURS.offDays,
-  /** Tax invoices: prefix + running number, padded to this many digits (INV-00124). Set the next number to continue an older series. */
-  invoice_prefix: "INV-",
-  invoice_next_number: "1",
-  invoice_digits: "5",
+  /** "on": people must punch in before they change anything. */
+  work_must_punch: "off",
   /** Credit terms a new order starts with, in days (0 = cash / on delivery). */
   default_terms_days: "30",
-  /** Printed on invoices so customers know where to pay. */
-  bank_name: "",
-  bank_account_name: "",
-  bank_account_number: "",
-  bank_iban: "",
-  bank_swift: "",
+  /** Days we usually get from suppliers: what a new bill starts with. */
+  supplier_terms_days: "30",
+  /** The company's own lists (JSON arrays of words), offered in the forms; what is saved on a record is the word itself. */
+  "list.terms": JSON.stringify(TERMS_OPTIONS.map(String)),
+  "list.units": JSON.stringify(GOODS_UNITS),
+  "list.service_units": JSON.stringify(SERVICE_UNITS),
+  "list.lead_sources": JSON.stringify(SOURCES),
+  "list.lost_reasons": JSON.stringify(LOST_REASONS),
+  "list.customer_industries": JSON.stringify(INDUSTRIES),
+  "list.late_reasons": JSON.stringify(LATE_REASONS),
+  "list.early_reasons": JSON.stringify(EARLY_REASONS),
   /** Look of the customer documents (lib/doc-style.ts): JSON {all, quote?}; "" = Classic in the brand colour. */
   doc_style: "",
   /** Notification rules (lib/notifications/rules.ts): JSON {ruleKey: {enabled, limit, warn, escalate}}; "{}" = the defaults. */
@@ -43,7 +52,12 @@ export const SETTING_DEFAULTS = {
   notify_digest_day: "",
 } as const;
 
-export type SettingKey = keyof typeof SETTING_DEFAULTS;
+/** The owner's switch for each feature (Settings › Features): "on" or "off", inside what the platform allows. */
+type FeatureSwitch = `feature.${FeatureKey}`;
+const FEATURE_SWITCHES = Object.fromEntries(FEATURES.map((f) => [`feature.${f.key}`, "on"])) as Record<FeatureSwitch, string>;
+
+export type SettingKey = keyof typeof SETTING_DEFAULTS | FeatureSwitch;
+export const ALL_DEFAULTS: Readonly<Record<SettingKey, string>> = { ...SETTING_DEFAULTS, ...FEATURE_SWITCHES };
 
 // The cache and the organisation are loaded when first used, so modules that only need SETTING_DEFAULTS (parsers,
 // pure helpers and their tests) do not pull server-only code in.
@@ -60,8 +74,8 @@ export async function configOrg(): Promise<number | null> {
 }
 
 async function readSettings(): Promise<Record<SettingKey, string>> {
-  const rows = await db.select().from(schema.settings);
-  const out = { ...SETTING_DEFAULTS } as Record<SettingKey, string>;
+  const rows = await db.select({ key: schema.settings.key, value: schema.settings.value }).from(schema.settings);
+  const out: Record<SettingKey, string> = { ...ALL_DEFAULTS };
   for (const r of rows) if (r.key in out) out[r.key as SettingKey] = r.value;
   return out;
 }
@@ -71,7 +85,15 @@ async function readSettings(): Promise<Record<SettingKey, string>> {
  * Keyed by the organisation even within a request: work inside runAsOrg() (the platform console, jobs) reads another
  * organisation than the signed-in user's, and the rows it reads are that organisation's (row-level security).
  */
-const settingsOf = cache(async (orgId: number | null): Promise<Readonly<Record<SettingKey, string>>> => (orgId ? (await orgConfig()).orgCached(orgId, "settings", readSettings) : readSettings()));
+const settingsOf = cache(async (orgId: number | null): Promise<Readonly<Record<SettingKey, string>>> => {
+  if (!orgId) return readSettings();
+  const { orgCached } = await orgConfig();
+  const { orgPlan } = await import("@/lib/access/plan");
+  const [own, { locks }] = await Promise.all([orgCached(orgId, "settings", readSettings), orgPlan(orgId)]);
+  // a value the platform fixed counts, whatever the company saved before
+  const fixed = Object.entries(locks).filter(([k, l]) => l.value !== undefined && k in own);
+  return fixed.length ? { ...own, ...Object.fromEntries(fixed.map(([k, l]) => [k, l.value!])) } : own;
+});
 const settingsMap = async () => settingsOf(await configOrg());
 
 export async function getSetting(key: SettingKey): Promise<string> {
@@ -82,12 +104,25 @@ export async function getSettings(): Promise<Record<SettingKey, string>> {
   return { ...(await settingsMap()) };
 }
 
-export async function setSetting(key: SettingKey, value: string) {
-  await db
+/** Saves one setting of the current company. Refused when the platform fixed it. */
+export async function setSetting(key: SettingKey, value: string, by: number | null = null) {
+  await setSettings({ [key]: value }, by);
+}
+
+/** Saves several settings together. Refused when the platform fixed or hid one of them, also when the server is called directly. */
+export async function setSettings(values: Partial<Record<SettingKey, string>>, by: number | null = null, tx?: Tx): Promise<void> {
+  const entries = Object.entries(values) as [SettingKey, string][];
+  if (!entries.length) return;
+  const orgId = await configOrg();
+  if (orgId) {
+    const { locks } = await (await import("@/lib/access/plan")).orgPlan(orgId);
+    if (entries.some(([k]) => locks[k])) throw new UserError("This setting is fixed by ZeronixOS.");
+  }
+  await (tx ?? db)
     .insert(schema.settings)
-    .values({ key, value })
-    .onConflictDoUpdate({ target: [schema.settings.organizationId, schema.settings.key], set: { value, updatedAt: new Date() } });
-  await settingsChanged();
+    .values(entries.map(([key, value]) => ({ key, value, updatedBy: by })))
+    .onConflictDoUpdate({ target: [schema.settings.organizationId, schema.settings.key], set: { value: sql`excluded.value`, updatedAt: new Date(), updatedBy: by } });
+  await settingsChanged(tx);
 }
 
 /** Call after writing the settings table directly (with `tx`, inside that transaction). */

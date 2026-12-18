@@ -1,15 +1,14 @@
-import { AppShell } from "@/components/app-shell";
+import { requirePage } from "@/lib/access/guard";
 import { punchState } from "@/lib/attendance-data";
-import { requireAccess } from "@/lib/auth/session";
-import { unreadTotal } from "@/lib/chat/channels";
+import { mustPunchIn } from "@/lib/auth/session";
 
-/** The Chat app: team chats, full width and full height. */
+/** The team chat on its own page: from edge to edge, as high as the screen. */
 export default async function ChatLayout({ children }: LayoutProps<"/chat">) {
-  const { user } = await requireAccess();
-  const [{ punchedIn }, chatUnread] = await Promise.all([punchState(user.id), unreadTotal(user.id)]);
+  const access = await requirePage("chat.see");
+  const ready = !(await mustPunchIn(access)) || (await punchState(access.user.id)).punchedIn;
   return (
-    <AppShell app="chat" fill badges={{ chatUnread }}>
-      {punchedIn ? children : <p className="p-8 text-center text-sm text-muted-foreground">Punch in to use the chat: click the clock at the top of the page.</p>}
-    </AppShell>
+    <div className="-m-3 -mb-[calc(var(--mobile-nav-h)+1rem)] flex h-[calc(100svh-var(--frame-top,0px)-var(--header-h)-var(--mobile-nav-h))] min-h-0 flex-col p-2 md:-m-4 md:-mb-20 md:p-3">
+      {ready ? children : <p className="p-8 text-center text-sm text-muted-foreground">Punch in to use the chat: the clock is at the top of the page.</p>}
+    </div>
   );
 }

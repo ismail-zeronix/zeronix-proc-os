@@ -5,9 +5,15 @@ import { db, runAsOrg, schema } from "@/db";
 import { resolveOrgId } from "@/db/org-context";
 import { UserError } from "@/lib/user-error";
 import { getBrandRow } from "@/lib/brand";
+import type { Book } from "@/lib/book";
+import type { CountryCode } from "@/lib/countries";
+import { currencyFormat, type CurrencyFormat } from "@/lib/currency";
+import { printersOf, type Printers } from "@/lib/money";
+import { wordsOf, type Words } from "@/lib/countries/words";
 import { orgCached } from "@/lib/org-config";
 import { getSetting } from "@/lib/settings";
 import type { Tx } from "@/lib/tx";
+import { type TaxRegimeKey } from "@/lib/tax/regime";
 
 /**
  * Organisations (tenants). Every table carries organization_id with the org_isolation row-level-security
@@ -47,7 +53,7 @@ export interface OrgProfile {
   legalName: string;
   country: string;
   baseCurrency: string;
-  taxRegime: "AE_VAT" | "IN_GST";
+  taxRegime: TaxRegimeKey;
   emirate: string;
   fiscalYearStartMonth: number;
   timezone: string;
@@ -81,6 +87,24 @@ export const orgProfile = cache(async (orgId?: number): Promise<OrgProfile> => {
     tradeLicense: brand?.tradeLicense ?? "",
   };
 });
+
+/** A company's currency and tax (lib/book.ts): every amount of its books is rounded and written this way. */
+export const bookOf = (o: Pick<OrgProfile, "baseCurrency" | "taxRegime" | "country">): Book => ({ ...currencyFormat(o.baseCurrency), tax: o.taxRegime, country: o.country as CountryCode });
+
+/** The book of an organisation: for ledger posting and jobs, which know the organisation they work for. */
+export const orgBook = cache(async (orgId: number): Promise<Book> => bookOf(await orgProfile(orgId)));
+
+/** The book of the current company (a page, an action). */
+export const companyBook = cache(async (): Promise<Book> => bookOf(await orgProfile()));
+
+/** Money printers in the current company's currency, for a server page: `const { money } = await companyMoney();` */
+export const companyMoney = cache(async (): Promise<Printers> => printersOf(await companyBook()));
+
+/** What the current company's screens call the tax number, the regions and the country (lib/countries/words.ts). */
+export const companyWords = cache(async (): Promise<Words> => wordsOf(await companyBook()));
+
+/** The company's own currency: every amount of its books is in it. */
+export const companyCurrency = cache(async (): Promise<CurrencyFormat> => companyBook());
 
 /** The fiscal year a day falls in, named by the calendar year it starts in (India: 2026-05-10 → 2026, 2027-02-01 → 2026). */
 export function fiscalYearOf(day: string, startMonth: number): number {

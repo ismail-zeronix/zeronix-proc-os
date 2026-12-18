@@ -1,5 +1,5 @@
 import { type NextRequest } from "next/server";
-import { loadAccess } from "@/lib/auth/session";
+import { allowed } from "@/lib/access/guard";
 import { dubaiToday, TZ } from "@/lib/dates";
 import { reportToXlsx } from "@/lib/export/xlsx";
 import { orgProfile } from "@/lib/org";
@@ -7,10 +7,10 @@ import { isKnownReport, parseReportParams, reportDef } from "@/lib/report-centre
 import { canOpenReport, runCentreReport } from "@/lib/report-run";
 import { reportToCsv } from "@/lib/reports";
 
-/** The report on screen as a file for the accountant: real Excel, or CSV (same period and numbers as the page). Accounts team only. */
+/** The report on screen as a file for the accountant: real Excel, or CSV (same period and numbers as the page). */
 export async function GET(req: NextRequest) {
-  const access = await loadAccess();
-  if (!access?.finance) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const access = await allowed("reports.export");
+  if (!access) return Response.json({ error: "Unauthorized" }, { status: 401 });
   const sp = req.nextUrl.searchParams;
   const asked = sp.get("r");
   const p = parseReportParams((k) => sp.get(k), dubaiToday());

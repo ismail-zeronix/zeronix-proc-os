@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { type NextRequest, NextResponse } from "next/server";
-import { loadAccess } from "@/lib/auth/session";
+import { allowed } from "@/lib/access/guard";
 import { SESSION_COOKIE } from "@/lib/auth/token";
 import { dubaiToday } from "@/lib/dates";
 import { orgProfile } from "@/lib/org";
@@ -8,10 +8,10 @@ import { printPageToPdf } from "@/lib/pdf";
 import { isKnownReport, parseReportParams, reportDef, reportQuery } from "@/lib/report-centre";
 import { canOpenReport } from "@/lib/report-run";
 
-/** The report on screen as a PDF: the print page turned into a file, with page numbers. Accounts team only. */
+/** The report on screen as a PDF: the print page turned into a file, with page numbers. */
 export async function GET(req: NextRequest) {
-  const access = await loadAccess();
-  if (!access?.finance) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const access = await allowed("reports.export");
+  if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const sp = req.nextUrl.searchParams;
   const asked = sp.get("r");
   if (asked && !isKnownReport(asked)) return NextResponse.json({ error: "Unknown report" }, { status: 400 });

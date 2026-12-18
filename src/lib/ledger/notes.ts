@@ -2,11 +2,15 @@ import "server-only";
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { schema } from "@/db";
 import { audit } from "@/lib/audit";
-import { nextSeq } from "@/lib/doc-numbers";
-import { yearNumber } from "@/lib/invoicing";
-import { fromMinor, sumMinor, toMinor } from "@/lib/money";
+import { takeNumber } from "@/lib/doc-numbers";
+import { EXACT, exact, fromMinor as fromMinorIn, money, roundQty, sumMinor, toMinor as toMinorIn } from "@/lib/money";
+import { orgBook } from "@/lib/org";
 import { lineCost } from "@/lib/purchases";
-import { lineTotal, money, round2 } from "@/lib/quotation";
+import { lineTotal } from "@/lib/quotation";
+
+// what is left, given back and released here is always added up from amounts already in the currency: exact at three decimals
+const toMinor = (n: number) => toMinorIn(n, EXACT);
+const fromMinor = (n: number) => fromMinorIn(n, EXACT);
 import { noteVat } from "@/lib/tax/doc-tax";
 import type { Tx } from "@/lib/tx";
 import { UserError } from "@/lib/user-error";
@@ -66,11 +70,13 @@ export interface CreditNoteResult {
  * beyond the new value of the invoice comes off it and stays with the customer as an advance.
  */
 export async function writeCreditNote(tx: Tx, orgId: number, userId: number, inv: Invoice, d: { date: string; eventDate?: string; reason: string; goodsBack: boolean; goodsCost?: number | null; lines: NoteLineInput[] | null }): Promise<CreditNoteResult> {
-  const items = (await tx.select().from(schema.invoiceItems).where(eq(schema.invoiceItems.invoiceId, inv.id)).orderBy(asc(schema.invoiceItems.position), asc(schema.invoiceItems.id))).map((i) => ({ ...i, net: lineTotal(i) }));
+  const book = await orgBook(orgId);
+  const m = (n: number) => money(n, book);
+  const items = (await tx.select().from(schema.invoiceItems).where(eq(schema.invoiceItems.invoiceId, inv.id)).orderBy(asc(schema.invoiceItems.position), asc(schema.invoiceItems.id))).map((i) => ({ ...i, net: lineTotal(i, book.decimals) }));
   const n = schema.creditNotes;
   const earlier = await tx.select({ id: n.id, vat: n.vatAmount }).from(n).where(eq(n.invoiceId, inv.id));
   const cItems = schema.creditNoteItems;
-  const credited = (await tx.select({ itemId: cItems.invoiceItemId, qty: cItems.qty, unitPrice: cItems.unitPrice, code: cItems.taxCode }).from(cItems).innerJoin(n, eq(n.id, cItems.creditNoteId)).where(eq(n.invoiceId, inv.id))).map((c) => ({ ...c, net: lineTotal(c) }));
+  const credited = (await tx.select({ itemId: cItems.invoiceItemId, qty: cItems.qty, unitPrice: cItems.unitPrice, code: cItems.taxCode }).from(cItems).innerJoin(n, eq(n.id, cItems.creditNoteId)).where(eq(n.invoiceId, inv.id))).map((c) => ({ ...c, net: lineTotal(c, book.decimals) }));
   const left = leftPerLine(items, credited);
   const wanted = (d.lines ?? wholeRest(items, left)).filter((l) => l.qty > 0 && l.unitPrice > 0);
   if (!wanted.length) throw new UserError("Pick at least one line with a quantity and a price.");
@@ -78,32 +84,30 @@ export async function writeCreditNote(tx: Tx, orgId: number, userId: number, inv
   const lines = wanted.map((w) => {
     const item = items.find((i) => i.id === w.itemId);
     if (!item) throw new UserError("That line is not on this invoice.");
-    const net = lineTotal({ qty: w.qty, unitPrice: w.unitPrice });
-    if (toMinor(net) > (left.get(item.id) ?? 0)) throw new UserError(`"${item.description}" has ${money(fromMinor(left.get(item.id) ?? 0))} left to credit, less than the ${money(net)} on this note.`);
+    const net = lineTotal({ qty: w.qty, unitPrice: w.unitPrice }, book.decimals);
+    if (toMinor(net) > (left.get(item.id) ?? 0)) throw new UserError(`"${item.description}" has ${m(fromMinor(left.get(item.id) ?? 0))} left to credit, less than the ${m(net)} on this note.`);
     left.set(item.id, (left.get(item.id) ?? 0) - toMinor(net));
-    return { item, qty: w.qty, unitPrice: round2(w.unitPrice), net };
+    return { item, qty: w.qty, unitPrice: exact(w.unitPrice), net };
   });
 
   const cleared = [...left.values()].every((v) => v <= 0);
   const standardItems = items.filter((i) => i.taxCode === "SR");
   const remainingStandard = fromMinor(sumMinor(standardItems.map((i) => toMinor(i.net))) - sumMinor(credited.filter((c) => c.code === "SR").map((c) => toMinor(c.net))));
-  const vatLeft = round2(inv.vatAmount - earlier.reduce((s, e) => s + e.vat, 0));
-  const vat = cleared ? vatLeft : noteVat(lines.map((l) => ({ net: l.net, code: l.item.taxCode })), { standardNet: remainingStandard, vat: vatLeft });
+  const vatLeft = exact(inv.vatAmount - earlier.reduce((s, e) => s + e.vat, 0));
+  const vat = cleared ? vatLeft : noteVat(lines.map((l) => ({ net: l.net, code: l.item.taxCode })), { standardNet: remainingStandard, vat: vatLeft }, book);
   // clearing the invoice gives back exactly its own totals, whatever old lines add up to
-  const subtotal = cleared ? round2(inv.subtotal - inv.creditedNet) : fromMinor(sumMinor(lines.map((l) => toMinor(l.net))));
-  const total = round2(subtotal + vat);
+  const subtotal = cleared ? exact(inv.subtotal - inv.creditedNet) : fromMinor(sumMinor(lines.map((l) => toMinor(l.net))));
+  const total = exact(subtotal + vat);
 
   if (d.goodsCost != null) {
     const sold = await soldCostOf(tx, orgId, inv.id);
-    if (d.goodsBack && round2(d.goodsCost) > sold) throw new UserError(`Only ${money(sold)} of this sale's cost is in cost of goods sold, less than the ${money(d.goodsCost)} entered as coming back.`);
+    if (d.goodsBack && exact(d.goodsCost) > sold) throw new UserError(`Only ${m(sold)} of this sale's cost is in cost of goods sold, less than the ${m(d.goodsCost)} entered as coming back.`);
   }
 
-  const year = Number(d.date.slice(0, 4));
-  const seq = await nextSeq(tx, "credit", n, n.year, n.seq, year);
-  const number = yearNumber("ZCN", year, seq);
+  const number = await takeNumber(tx, "credit_note", d.date);
   // a note cancelling a whole untouched invoice sends every cost back; otherwise only what is said to be coming back
-  const goodsCost = d.goodsBack ? (d.goodsCost != null ? round2(d.goodsCost) : cleared && !earlier.length ? null : await soldCostOf(tx, orgId, inv.id)) : null;
-  const [cn] = await tx.insert(n).values({ year, seq, number, invoiceId: inv.id, issueDate: d.date, eventDate: d.eventDate ?? d.date, reason: d.reason, subtotal, vatAmount: vat, total, goodsBack: d.goodsBack, goodsCost, createdBy: userId }).returning({ id: n.id });
+  const goodsCost = d.goodsBack ? (d.goodsCost != null ? exact(d.goodsCost) : cleared && !earlier.length ? null : await soldCostOf(tx, orgId, inv.id)) : null;
+  const [cn] = await tx.insert(n).values({ number, invoiceId: inv.id, issueDate: d.date, eventDate: d.eventDate ?? d.date, reason: d.reason, subtotal, vatAmount: vat, total, goodsBack: d.goodsBack, goodsCost, createdBy: userId }).returning({ id: n.id });
   // stock items coming back: on a note cancelling the rest, every unit not yet back (and its serials); otherwise what the
   // line says. The stock engine (lib/ledger/stock-docs.ts) caps it at what the invoice line really sold.
   const before = await tx.select({ line: cItems.invoiceItemId, qtyBack: cItems.qtyBack, serials: cItems.serials }).from(cItems).innerJoin(n, eq(n.id, cItems.creditNoteId)).where(eq(n.invoiceId, inv.id));
@@ -112,7 +116,7 @@ export async function writeCreditNote(tx: Tx, orgId: number, userId: number, inv
     const done = before.filter((b) => b.line === l.item.id);
     if (!d.lines) {
       const gone = new Set(done.flatMap((b) => b.serials));
-      return { qtyBack: round2(l.item.qty - done.reduce((s, b) => s + (b.qtyBack ?? 0), 0)), serials: l.item.serials.filter((s) => !gone.has(s)) };
+      return { qtyBack: roundQty(l.item.qty - done.reduce((s, b) => s + (b.qtyBack ?? 0), 0)), serials: l.item.serials.filter((s) => !gone.has(s)) };
     }
     return { qtyBack: input?.qtyBack ?? l.qty, serials: input?.serials ?? [] };
   };
@@ -121,17 +125,17 @@ export async function writeCreditNote(tx: Tx, orgId: number, userId: number, inv
   );
   await tx
     .update(schema.invoices)
-    .set({ creditedNet: round2(inv.creditedNet + subtotal), creditedTotal: round2(inv.creditedTotal + total), ...(cleared ? { status: "cancelled" } : {}) })
+    .set({ creditedNet: exact(inv.creditedNet + subtotal), creditedTotal: exact(inv.creditedTotal + total), ...(cleared ? { status: "cancelled" } : {}) })
     .where(eq(schema.invoices.id, inv.id));
   await postCreditNoteDoc(tx, orgId, cn.id, userId);
 
-  const toAdvance = await releaseCustomerMoney(tx, orgId, userId, inv, round2(inv.total - inv.creditedTotal - total), d.date, number);
+  const toAdvance = await releaseCustomerMoney(tx, orgId, userId, inv, exact(inv.total - inv.creditedTotal - total), d.date, number);
 
   if (cleared) {
     // back to where it was before the invoice: Delivered if it has a delivery note, otherwise Confirmed
     if (inv.orderId) await tx.update(schema.salesOrders).set({ status: sql`CASE WHEN ${schema.salesOrders.dnNumber} IS NULL THEN 'open' ELSE 'delivered' END` }).where(eq(schema.salesOrders.id, inv.orderId));
     await tx.delete(schema.tasks).where(and(eq(schema.tasks.status, "open"), eq(schema.tasks.title, collectTitle(inv.number))));
-  } else if (round2(inv.total - inv.creditedTotal - total) <= (await paidOn(tx, inv.id))) {
+  } else if (exact(inv.total - inv.creditedTotal - total) <= (await paidOn(tx, inv.id))) {
     await tx.update(schema.tasks).set({ status: "done", doneAt: new Date() }).where(and(eq(schema.tasks.status, "open"), eq(schema.tasks.title, collectTitle(inv.number))));
   }
   return { id: cn.id, number, subtotal, vat, total, cleared, toAdvance };
@@ -162,7 +166,7 @@ async function releaseCustomerMoney(tx: Tx, orgId: number, userId: number, inv: 
       await postAllocationDoc(tx, orgId, again.id, userId);
     }
   }
-  await audit(tx, { userId, action: "payment.unapply", entity: "invoice", entityId: inv.id, summary: `${money(fromMinor(released))} already paid on ${inv.number} is now an advance (${noteNumber})`, after: { noteNumber, amount: fromMinor(released) } });
+  await audit(tx, { userId, action: "payment.unapply", entity: "invoice", entityId: inv.id, summary: `${money(fromMinor(released), await orgBook(orgId))} already paid on ${inv.number} is now an advance (${noteNumber})`, after: { noteNumber, amount: fromMinor(released) } });
   return fromMinor(released);
 }
 
@@ -177,37 +181,37 @@ export interface DebitNoteResult {
 
 /** Writes a supplier debit note and posts it. What was already paid beyond the new value of the bill becomes an advance with the supplier. */
 export async function writeDebitNote(tx: Tx, orgId: number, userId: number, b: Bill, d: { date: string; reason: string; supplierRef: string; lines: NoteLineInput[]; /** Stock items go back to the supplier (they leave stock); false: only the price came down. */ goodsBack?: boolean }): Promise<DebitNoteResult> {
-  const items = (await tx.select().from(schema.billItems).where(eq(schema.billItems.billId, b.id)).orderBy(asc(schema.billItems.position), asc(schema.billItems.id))).map((i) => ({ ...i, net: lineCost(i) }));
+  const book = await orgBook(orgId);
+  const m = (n: number) => money(n, book);
+  const items = (await tx.select().from(schema.billItems).where(eq(schema.billItems.billId, b.id)).orderBy(asc(schema.billItems.position), asc(schema.billItems.id))).map((i) => ({ ...i, net: lineCost(i, book.decimals) }));
   const n = schema.debitNotes;
   const cItems = schema.debitNoteItems;
   const earlier = await tx.select({ vat: n.vatAmount }).from(n).where(eq(n.billId, b.id));
-  const credited = (await tx.select({ itemId: cItems.billItemId, qty: cItems.qty, unitCost: cItems.unitCost, code: cItems.taxCode }).from(cItems).innerJoin(n, eq(n.id, cItems.debitNoteId)).where(eq(n.billId, b.id))).map((c) => ({ ...c, net: lineCost(c) }));
+  const credited = (await tx.select({ itemId: cItems.billItemId, qty: cItems.qty, unitCost: cItems.unitCost, code: cItems.taxCode }).from(cItems).innerJoin(n, eq(n.id, cItems.debitNoteId)).where(eq(n.billId, b.id))).map((c) => ({ ...c, net: lineCost(c, book.decimals) }));
   const left = leftPerLine(items, credited);
   const wanted = d.lines.filter((l) => l.qty > 0 && l.unitPrice > 0);
   if (!wanted.length) throw new UserError("Pick at least one line with a quantity and a price.");
   const lines = wanted.map((w) => {
     const item = items.find((i) => i.id === w.itemId);
     if (!item) throw new UserError("That line is not on this bill.");
-    const net = lineCost({ qty: w.qty, unitCost: w.unitPrice });
-    if (toMinor(net) > (left.get(item.id) ?? 0)) throw new UserError(`"${item.description}" has ${money(fromMinor(left.get(item.id) ?? 0))} left to take back, less than the ${money(net)} on this note.`);
+    const net = lineCost({ qty: w.qty, unitCost: w.unitPrice }, book.decimals);
+    if (toMinor(net) > (left.get(item.id) ?? 0)) throw new UserError(`"${item.description}" has ${m(fromMinor(left.get(item.id) ?? 0))} left to take back, less than the ${m(net)} on this note.`);
     left.set(item.id, (left.get(item.id) ?? 0) - toMinor(net));
-    return { item, qty: w.qty, unitCost: round2(w.unitPrice), net };
+    return { item, qty: w.qty, unitCost: exact(w.unitPrice), net };
   });
   const cleared = [...left.values()].every((v) => v <= 0);
-  const vatLeft = round2(b.vatAmount - earlier.reduce((s, e) => s + e.vat, 0));
+  const vatLeft = exact(b.vatAmount - earlier.reduce((s, e) => s + e.vat, 0));
   const remainingStandard = fromMinor(sumMinor(items.filter((i) => i.taxCode === "SR").map((i) => toMinor(i.net))) - sumMinor(credited.filter((c) => c.code === "SR").map((c) => toMinor(c.net))));
-  const vat = cleared ? vatLeft : noteVat(lines.map((l) => ({ net: l.net, code: l.item.taxCode })), { standardNet: remainingStandard, vat: vatLeft });
-  const subtotal = cleared ? round2(b.subtotal - b.creditedNet) : fromMinor(sumMinor(lines.map((l) => toMinor(l.net))));
-  const total = round2(subtotal + vat);
+  const vat = cleared ? vatLeft : noteVat(lines.map((l) => ({ net: l.net, code: l.item.taxCode })), { standardNet: remainingStandard, vat: vatLeft }, book);
+  const subtotal = cleared ? exact(b.subtotal - b.creditedNet) : fromMinor(sumMinor(lines.map((l) => toMinor(l.net))));
+  const total = exact(subtotal + vat);
 
-  const year = Number(d.date.slice(0, 4));
-  const seq = await nextSeq(tx, "debit", n, n.year, n.seq, year);
-  const number = yearNumber("ZDB", year, seq);
-  const [dn] = await tx.insert(n).values({ organizationId: orgId, year, seq, number, billId: b.id, issueDate: d.date, reason: d.reason, supplierRef: d.supplierRef, goodsBack: !!d.goodsBack, subtotal, vatAmount: vat, total, createdBy: userId }).returning({ id: n.id });
+  const number = await takeNumber(tx, "debit_note", d.date);
+  const [dn] = await tx.insert(n).values({ organizationId: orgId, number, billId: b.id, issueDate: d.date, reason: d.reason, supplierRef: d.supplierRef, goodsBack: !!d.goodsBack, subtotal, vatAmount: vat, total, createdBy: userId }).returning({ id: n.id });
   await tx.insert(cItems).values(lines.map((l, position) => ({ organizationId: orgId, debitNoteId: dn.id, billItemId: l.item.id, position, description: l.item.description, qty: l.qty, unitCost: l.unitCost, taxCode: l.item.taxCode, itemId: l.item.itemId, serials: d.goodsBack ? (d.lines.find((x) => x.itemId === l.item.id)?.serials ?? []) : [] })));
-  await tx.update(schema.bills).set({ creditedNet: round2(b.creditedNet + subtotal), creditedTotal: round2(b.creditedTotal + total) }).where(eq(schema.bills.id, b.id));
+  await tx.update(schema.bills).set({ creditedNet: exact(b.creditedNet + subtotal), creditedTotal: exact(b.creditedTotal + total) }).where(eq(schema.bills.id, b.id));
   await postDebitNoteDoc(tx, orgId, dn.id, userId);
-  const toAdvance = await releaseSupplierMoney(tx, orgId, userId, b, round2(b.total - b.creditedTotal - total), d.date, number);
+  const toAdvance = await releaseSupplierMoney(tx, orgId, userId, b, exact(b.total - b.creditedTotal - total), d.date, number);
   return { id: dn.id, number, subtotal, vat, total, toAdvance };
 }
 
@@ -229,6 +233,6 @@ async function releaseSupplierMoney(tx: Tx, orgId: number, userId: number, b: Bi
       await postSupplierAllocationDoc(tx, orgId, again.id, userId);
     }
   }
-  await audit(tx, { userId, action: "supplier_payment.unapply", entity: "bill", entityId: b.id, summary: `${money(fromMinor(released))} already paid on ${b.number} is now an advance (${noteNumber})`, after: { noteNumber, amount: fromMinor(released) } });
+  await audit(tx, { userId, action: "supplier_payment.unapply", entity: "bill", entityId: b.id, summary: `${money(fromMinor(released), await orgBook(orgId))} already paid on ${b.number} is now an advance (${noteNumber})`, after: { noteNumber, amount: fromMinor(released) } });
   return fromMinor(released);
 }

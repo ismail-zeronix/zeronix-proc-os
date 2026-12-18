@@ -109,7 +109,6 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-sans);
   --font-mono: var(--font-geist-mono);
-  --font-digital: var(--font-dseg);
   --font-heading: var(--font-heading-face);
   /* design tokens beyond shadcn's: headings, hover of the main button, selected rows, the sidebar's active marker */
   --color-heading: var(--heading);
@@ -282,6 +281,12 @@
   --app-newsletter: var(--series-4);
   --app-website: var(--series-3);
   --app-admin: var(--series-8);
+  --app-purchases: var(--series-1);
+  --app-inventory: var(--series-5);
+  --app-projects: var(--series-2);
+  --app-chat: var(--series-4);
+  --app-attendance: var(--series-7);
+  --app-reports: var(--series-3);
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.52 0.16 257);

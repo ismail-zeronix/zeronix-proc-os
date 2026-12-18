@@ -5,6 +5,7 @@
  * sections, bordered quotation table, signature and stamp).
  */
 import { z } from "zod";
+import type { Dp } from "@/lib/money";
 
 /** Tiptap's JSON document (rich text). Checked loosely here; the editor and the print renderer only know a fixed set of nodes. */
 export type RichDoc = { type: "doc"; content?: unknown[] };
@@ -192,13 +193,14 @@ export const PAYMENT_DEFAULT = [
 ];
 
 /** Splits a total by percentages, rounding each part to fils so the parts add up to the total exactly. */
-export function splitByPercent(total: number, percents: number[]): number[] {
-  const cents = Math.round(total * 100);
+export function splitByPercent(total: number, percents: number[], dp: Dp = 2): number[] {
+  const per = dp === 3 ? 1000 : 100;
+  const cents = Math.round(total * per);
   const parts = percents.map((p) => Math.floor((cents * p) / 100));
   const sumPct = percents.reduce((s, p) => s + p, 0);
   // only when the schedule adds up to 100% does the remainder go to the last line
   if (Math.abs(sumPct - 100) < 1e-9 && parts.length) parts[parts.length - 1] += cents - parts.reduce((s, p) => s + p, 0);
-  return parts.map((c) => c / 100);
+  return parts.map((c) => c / per);
 }
 
 // ---------- built-in texts ----------
@@ -214,7 +216,7 @@ const EXCLUSIONS = [
 
 function conditions(company: string, validDays: number, typeKey: string): string[] {
   return [
-    "All prices are quoted in UAE Dirhams (AED). VAT at 5% is shown in the quotation table.",
+    "All prices exclude VAT; the VAT is shown in the quotation table.",
     `This quotation is valid for ${validDays} days from the date of issue.`,
     "Payment terms are as per the payment schedule above.",
     "The delivery and installation schedule will be confirmed on receipt of the purchase order and advance payment, and is subject to stock availability.",

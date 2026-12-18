@@ -1,21 +1,13 @@
 import "server-only";
-import { and, eq, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { cache } from "react";
 import { db, schema } from "@/db";
-import { round2 } from "@/lib/quotation";
-import { cleanLayout, type WidgetPlacement } from "@/lib/dashboard-widgets";
+import { exact } from "@/lib/money";
 
-/** The figures behind the Accounts overview. Each widget asks only for what it shows, and a page asks once (cache). */
+/** The figures behind the home page, from the documents and the ledger. A page asks for each once (cache). */
 
 type Row = Record<string, unknown>;
 const rows = async <T extends Row>(q: ReturnType<typeof sql>) => (await db.execute<T>(q)).rows;
-
-/** Someone's saved overview, or the usual one. */
-export async function dashboardLayout(userId: number, accountant: boolean): Promise<WidgetPlacement[]> {
-  const d = schema.dashboardLayouts;
-  const [row] = await db.select({ layout: d.layout }).from(d).where(and(eq(d.userId, userId), eq(d.dashboard, "accounts")));
-  return cleanLayout(row?.layout, accountant);
-}
 
 /** Is the ledger switched on, and what is locked? */
 export const booksState = cache(async (orgId: number) => {
@@ -33,10 +25,10 @@ export const ledgerBalances = cache(async (orgId: number) => {
     GROUP BY 1, 2`);
   const byKey = (k: string) => Number(list.find((r) => r.key === k)?.b ?? 0);
   return {
-    cash: round2(list.filter((r) => r.subtype === "cash" || r.subtype === "bank").reduce((s, r) => s + Number(r.b), 0)),
-    stock: round2(byKey("inventory")),
-    customerAdvances: round2(-byKey("customer_advances")),
-    supplierAdvances: round2(byKey("supplier_advances")),
+    cash: exact(list.filter((r) => r.subtype === "cash" || r.subtype === "bank").reduce((s, r) => s + Number(r.b), 0)),
+    stock: exact(byKey("inventory")),
+    customerAdvances: exact(-byKey("customer_advances")),
+    supplierAdvances: exact(byKey("supplier_advances")),
   };
 });
 
@@ -47,11 +39,11 @@ export const ledgerResult = cache(async (orgId: number, from: string, to: string
     FROM journal_lines l JOIN journal_entries e ON e.id = l.entry_id JOIN accounts a ON a.id = l.account_id
     WHERE l.organization_id = ${orgId} AND e.date BETWEEN ${from} AND ${to} AND e.source_type <> 'opening' AND a.type IN ('income', 'expense')
     GROUP BY 1, 2`);
-  const sum = (f: (r: { type: string; subtype: string }) => boolean) => round2(list.filter(f).reduce((s, r) => s + Number(r.net), 0));
+  const sum = (f: (r: { type: string; subtype: string }) => boolean) => exact(list.filter(f).reduce((s, r) => s + Number(r.net), 0));
   const income = sum((r) => r.type === "income");
   const cost = -sum((r) => r.type === "expense" && r.subtype === "cogs");
   const expenses = -sum((r) => r.type === "expense" && r.subtype !== "cogs");
-  return { income, cost, gross: round2(income - cost), expenses, profit: round2(income - cost - expenses) };
+  return { income, cost, gross: exact(income - cost), expenses, profit: exact(income - cost - expenses) };
 });
 
 /** VAT in a period from the ledger: on sales, on purchases, and what is left to pay (below zero: to reclaim). */
@@ -61,9 +53,9 @@ export const ledgerVat = cache(async (orgId: number, from: string, to: string) =
     FROM journal_lines l JOIN journal_entries e ON e.id = l.entry_id JOIN accounts a ON a.id = l.account_id
     WHERE l.organization_id = ${orgId} AND e.date BETWEEN ${from} AND ${to} AND e.source_type <> 'opening' AND a.system_key IN ('vat_output', 'vat_input')
     GROUP BY 1`);
-  const output = round2(Number(list.find((r) => r.key === "vat_output")?.net ?? 0));
-  const input = round2(-Number(list.find((r) => r.key === "vat_input")?.net ?? 0));
-  return { output, input, net: round2(output - input) };
+  const output = exact(Number(list.find((r) => r.key === "vat_output")?.net ?? 0));
+  const input = exact(-Number(list.find((r) => r.key === "vat_input")?.net ?? 0));
+  return { output, input, net: exact(output - input) };
 });
 
 /** Sales before VAT in a period, from the documents: invoices issued less credit notes. */
@@ -73,7 +65,7 @@ export const salesBetween = cache(async (from: string, to: string) => {
       (coalesce((SELECT sum(subtotal) FROM invoices WHERE kind = 'sale' AND issue_date BETWEEN ${from} AND ${to}), 0)
         - coalesce((SELECT sum(c.subtotal) FROM credit_notes c JOIN invoices i ON i.id = c.invoice_id WHERE i.kind = 'sale' AND c.issue_date BETWEEN ${from} AND ${to}), 0))::float AS net,
       (SELECT count(*)::int FROM invoices WHERE kind = 'sale' AND status <> 'cancelled' AND issue_date BETWEEN ${from} AND ${to}) AS n`);
-  return { net: round2(Number(r.net)), count: Number(r.n) };
+  return { net: exact(Number(r.net)), count: Number(r.n) };
 });
 
 /** Money in and out in a period, from the receipts and vouchers. */
@@ -84,7 +76,7 @@ export const moneyBetween = cache(async (from: string, to: string) => {
         + coalesce((SELECT sum(amount) FROM advance_refunds WHERE party = 'supplier' AND voided_at IS NULL AND refunded_on BETWEEN ${from} AND ${to}), 0))::float AS inn,
       (coalesce((SELECT sum(amount) FROM supplier_payments WHERE voided_at IS NULL AND paid_on BETWEEN ${from} AND ${to}), 0)
         + coalesce((SELECT sum(amount) FROM advance_refunds WHERE party = 'customer' AND voided_at IS NULL AND refunded_on BETWEEN ${from} AND ${to}), 0))::float AS out`);
-  return { in: round2(Number(r.inn)), out: round2(Number(r.out)) };
+  return { in: exact(Number(r.inn)), out: exact(Number(r.out)) };
 });
 
 export const salesByMonth = (from: string, to: string) =>

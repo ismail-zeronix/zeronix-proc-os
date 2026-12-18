@@ -3,14 +3,15 @@ import { notFound } from "next/navigation";
 import { PrintPage } from "@/components/print-page";
 import { SalesDocument } from "@/components/sales-document";
 import { Button } from "@/components/ui/button";
-import { requireAnyApp } from "@/lib/auth/any-app";
-import { financeViewerOf } from "@/lib/auth/visibility";
+import { requirePage } from "@/lib/access/guard";
+import { viewerOf } from "@/lib/auth/visibility";
 import { deliveryDoc, proformaDoc } from "@/lib/doc-views";
 import { getOrder } from "@/lib/orders-data";
 import { quoteBrand } from "@/lib/quote-view";
+import { companyWords } from "@/lib/org";
 
 export async function generateMetadata({ params, searchParams }: PageProps<"/print/order/[id]">) {
-  const o = await getOrder(Number((await params).id), financeViewerOf(await requireAnyApp("sales", "accounts"))).catch(() => null);
+  const o = await getOrder(Number((await params).id), viewerOf(await requirePage("orders.see"))).catch(() => null);
   const dn = (await searchParams).doc === "delivery";
   return { title: o ? (dn ? `Delivery note ${o.dnNumber ?? o.number}` : `Proforma ${o.number}`) : "Sales order" };
 }
@@ -32,18 +33,18 @@ function DeliveryChoice({ id, plain }: { id: number; plain: boolean }) {
 
 /** Proforma invoice (default) or delivery note (?doc=delivery, &plain=1 for the version without our details) of an order. */
 export default async function PrintOrder({ params, searchParams }: PageProps<"/print/order/[id]">) {
-  const access = await requireAnyApp("sales", "accounts");
+  const access = await requirePage("orders.see");
   const id = Number((await params).id);
   if (!Number.isInteger(id) || id < 1) notFound();
-  const o = await getOrder(id, financeViewerOf(access));
+  const o = await getOrder(id, viewerOf(access));
   if (!o) notFound();
   const sp = await searchParams;
   const dn = sp.doc === "delivery";
   if (dn && !o.dnNumber) notFound();
   const plain = dn && sp.plain === "1";
-  const [brand, d] = await Promise.all([quoteBrand(), dn ? deliveryDoc(o, plain) : proformaDoc(o)]);
+  const [brand, d] = await Promise.all([quoteBrand(), dn ? companyWords().then((w) => deliveryDoc(o, w, plain)) : proformaDoc(o)]);
   return (
-    <PrintPage back={`${access.apps.includes("sales") ? "/sales" : "/accounts"}/orders/${o.id}`} number={d.number} options={dn ? <DeliveryChoice id={o.id} plain={plain} /> : undefined}>
+    <PrintPage back={`/orders/${o.id}`} number={d.number} options={dn ? <DeliveryChoice id={o.id} plain={plain} /> : undefined}>
       <SalesDocument d={d} brand={plain ? { ...brand, plain: true } : brand} />
     </PrintPage>
   );

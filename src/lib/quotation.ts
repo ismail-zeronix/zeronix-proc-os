@@ -1,5 +1,5 @@
 /** Quote rules in one place (pure, no database): numbers, prices, totals, statuses and the WhatsApp text. */
-import { fromMinor, pctOf, toMinor } from "@/lib/money";
+import { fromMinor, money, pctOf, roundMoney, toMinor, type CurrencyFormat, type Dp } from "@/lib/money";
 
 export const QUOTE_STATUSES = [
   { key: "draft", label: "Draft", hint: "Made, not yet sent to the customer" },
@@ -14,30 +14,23 @@ export type QuoteStatus = (typeof QUOTE_STATUSES)[number]["key"];
 export const isQuoteStatus = (k: string): k is QuoteStatus => QUOTE_STATUSES.some((s) => s.key === k);
 export const quoteStatusLabel = (k: string) => QUOTE_STATUSES.find((s) => s.key === k)?.label ?? k;
 
-/** UAE standard VAT, used when nothing else is saved in Admin. */
+/** The VAT rate of a new company in the UAE and Oman, until it sets its own. */
 export const DEFAULT_VAT_PCT = 5;
 export const DEFAULT_MARGIN_PCT = 10;
 export const DEFAULT_VALID_DAYS = 7;
 export const DEFAULT_TERMS = [
-  "Prices are in UAE dirhams (AED) and exclude VAT unless shown.",
+  "Prices exclude VAT unless shown.",
   "Subject to stock availability at the time of order.",
   "Payment: as agreed on the confirmed order.",
 ].join("\n");
 
 /**
- * To the fil, half away from zero, through the same minor-unit rounding the ledger and VAT use (lib/money.ts), so a
- * figure rounds the same everywhere: 2.135 → 2.14 (plain float maths gave 2.13 here and 2.14 in the ledger).
+ * Selling price per unit for a cost and a margin added on top of it: a whole unit from 100 up (3,599.64 → 3,600), to
+ * the currency's decimals below that, so cheap goods keep their fils or baisa (1.925).
  */
-export const round2 = (n: number) => (Number.isFinite(n) ? fromMinor(toMinor(n)) : n);
-
-/** ZQ-2026-0001 */
-export function quoteNumber(year: number, seq: number): string {
-  return `ZQ-${year}-${String(seq).padStart(4, "0")}`;
-}
-
-/** Selling price per unit for a cost and a margin added on top of it, rounded to a whole dirham. */
-export function sellPrice(cost: number, marginPct: number): number {
-  return Math.round(cost * (1 + marginPct / 100));
+export function sellPrice(cost: number, marginPct: number, dp: Dp): number {
+  const p = cost * (1 + marginPct / 100);
+  return p >= 100 ? Math.round(p) : roundMoney(p, dp);
 }
 
 /** The margin (added on top of cost) that a selling price gives, to one decimal. Null when there is no cost to compare with. */
@@ -53,7 +46,8 @@ export interface Line {
   cost?: number | null;
 }
 
-export const lineTotal = (l: Pick<Line, "qty" | "unitPrice">) => round2(l.qty * l.unitPrice);
+/** Quantity times price, rounded to the currency. */
+export const lineTotal = (l: Pick<Line, "qty" | "unitPrice">, dp: Dp) => roundMoney(l.qty * l.unitPrice, dp);
 
 export interface Totals {
   subtotal: number;
@@ -67,20 +61,21 @@ export interface Totals {
   unpriced: number;
 }
 
-export function totals(lines: Line[], vatPct: number): Totals {
-  const subtotal = round2(lines.reduce((s, l) => s + lineTotal(l), 0));
-  // the same VAT rule as invoices (lib/tax/doc-tax.ts): the rate on the subtotal in fils, half away from zero
-  const vat = fromMinor(pctOf(toMinor(subtotal), vatPct));
+export function totals(lines: Line[], vatPct: number, dp: Dp): Totals {
+  const r = (n: number) => roundMoney(n, dp);
+  const subtotal = r(lines.reduce((s, l) => s + lineTotal(l, dp), 0));
+  // the same VAT rule as invoices (lib/tax/doc-tax.ts): the rate on the subtotal in fils or baisa, half away from zero
+  const vat = fromMinor(pctOf(toMinor(subtotal, dp), vatPct), dp);
   const withCost = lines.filter((l) => l.cost != null);
-  const cost = withCost.length ? round2(withCost.reduce((s, l) => s + l.qty * (l.cost as number), 0)) : null;
-  const soldWithCost = round2(withCost.reduce((s, l) => s + lineTotal(l), 0));
+  const cost = withCost.length ? r(withCost.reduce((s, l) => s + l.qty * (l.cost as number), 0)) : null;
+  const soldWithCost = r(withCost.reduce((s, l) => s + lineTotal(l, dp), 0));
   return {
     subtotal,
     vat,
-    total: round2(subtotal + vat),
+    total: r(subtotal + vat),
     cost,
     soldWithCost,
-    profit: cost == null ? null : round2(soldWithCost - cost),
+    profit: cost == null ? null : r(soldWithCost - cost),
     unpriced: lines.length - withCost.length,
   };
 }
@@ -104,11 +99,11 @@ export interface Profit {
  * Profit of a quote or order from its saved columns. Never subtotal - cost: a AED 10,000 quote with one AED 6,000 line
  * costing 5,000 and one AED 4,000 line with no cost made AED 1,000 on what we know, not 5,000.
  */
-export function profitOf(r: { subtotal: number; costTotal: number | null; soldWithCost?: number | null; uncostedLines?: number | null }): Profit {
+export function profitOf(r: { subtotal: number; costTotal: number | null; soldWithCost?: number | null; uncostedLines?: number | null }, dp: Dp): Profit {
   const uncostedLines = r.uncostedLines ?? 0;
   if (r.costTotal == null) return { profit: null, soldWithCost: 0, partial: false, uncostedLines };
   const soldWithCost = r.soldWithCost ?? r.subtotal;
-  return { profit: round2(soldWithCost - r.costTotal), soldWithCost, partial: uncostedLines > 0, uncostedLines };
+  return { profit: roundMoney(soldWithCost - r.costTotal, dp), soldWithCost, partial: uncostedLines > 0, uncostedLines };
 }
 
 /** "valid until" day a number of days after a YYYY-MM-DD day. */
@@ -121,9 +116,6 @@ export function effectiveStatus(status: string, validUntil: string, today: strin
   return status === "sent" && validUntil < today ? "expired" : status;
 }
 
-// whole dirhams stay short (AED 4,525); anything with fils always shows two decimals (AED 6,701.10, not 6,701.1)
-const num = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: Math.round(n * 100) % 100 ? 2 : 0, maximumFractionDigits: 2 });
-export const money = (n: number) => `AED ${num(n)}`;
 
 function longDay(day: string): string {
   return new Date(day + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
@@ -145,18 +137,19 @@ export interface QuoteDoc {
 }
 
 /** Plain text for WhatsApp or an email body. */
-export function quoteWhatsApp(q: QuoteDoc): string {
+export function quoteWhatsApp(q: QuoteDoc, c: CurrencyFormat): string {
+  const m = (n: number) => money(n, c);
   const lines = [`*Quotation ${q.number}* - ${q.brand}`, `For: ${q.company}${q.contact ? ` (${q.contact})` : ""}`, ""];
   q.items.forEach((i, n) => {
     // project quotes: a heading each time the BOQ section changes
     if (i.section && i.section !== q.items[n - 1]?.section) lines.push(`*${i.section}*`);
     lines.push(`${n + 1}. ${i.description}`);
-    lines.push(`   ${i.qty}${i.unit ? ` ${i.unit}` : ""} x ${money(i.unitPrice)} = ${money(lineTotal(i))}`);
+    lines.push(`   ${i.qty}${i.unit ? ` ${i.unit}` : ""} x ${m(i.unitPrice)} = ${m(lineTotal(i, c.decimals))}`);
   });
   lines.push("");
-  lines.push(`Subtotal: ${money(q.subtotal)}`);
-  lines.push(q.vatPct > 0 ? `VAT ${num(q.vatPct)}%: ${money(q.vatAmount)}` : "VAT 0% (zero-rated)");
-  lines.push(`*Total: ${money(q.total)}*`);
+  lines.push(`Subtotal: ${m(q.subtotal)}`);
+  lines.push(q.vatPct > 0 ? `VAT ${q.vatPct}%: ${m(q.vatAmount)}` : "VAT 0% (zero-rated)");
+  lines.push(`*Total: ${m(q.total)}*`);
   lines.push("");
   lines.push(`Valid until ${longDay(q.validUntil)}. Subject to stock.`);
   if (q.preparedBy) lines.push(`Prepared by ${q.preparedBy}`);

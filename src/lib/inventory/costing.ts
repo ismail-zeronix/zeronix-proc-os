@@ -2,12 +2,13 @@
  * Weighted average cost, in saving order. Pure (no database), so every rule is easy to test; lib/inventory/engine.ts
  * keeps the state on the item row and writes one stock_moves row per change.
  *
- * Money is kept in fils (integers) so values never drift: taking the last unit out takes exactly what is left.
+ * Money is kept in minor units (fils, baisa: integers) so values never drift: taking the last unit out takes exactly what
+ * is left. Every function is given the currency's decimals; quantities keep three decimals.
  * Selling more than is in stock leaves "uncosted" units: stock goes below zero with no value, and the next units that
  * come in give those sales their cost (settle). So while stock is below zero its value is zero, and the uncosted units
  * of an item always add up to how far below zero it is.
  */
-import { fromMinor, toMinor } from "@/lib/money";
+import { fromMinor as fromMinorIn, roundQty, toMinor as toMinorIn, type Dp } from "@/lib/money";
 
 export const MOVE_KINDS = ["opening", "purchase", "sale", "sale_return", "purchase_return", "adjust_in", "adjust_out", "settle", "void"] as const;
 export type MoveKind = (typeof MOVE_KINDS)[number];
@@ -24,16 +25,16 @@ export const moveKindLabel: Record<MoveKind, string> = {
   void: "Voided",
 };
 
-/** An item's stock: units (may be below zero) and their value in AED. */
+/** An item's stock: units (may be below zero) and their value in the company's currency. */
 export interface StockState {
   qty: number;
   value: number;
 }
 
-const q2 = (n: number) => Math.round(n * 100) / 100;
+const q2 = roundQty;
 
 /** Average cost per unit, or the last known one when nothing is in stock. */
-export const avgCost = (s: StockState, last = 0) => (s.qty > 0 ? Math.round((s.value / s.qty) * 10000) / 10000 : last);
+export const avgCost = (s: StockState, last = 0) => (s.qty > 0 ? Math.round((s.value / s.qty) * 1e6) / 1e6 : last);
 
 export interface Out {
   /** Units taken out that had a cost. */
@@ -46,7 +47,9 @@ export interface Out {
 }
 
 /** Takes `qty` units out at average cost. Beyond what is in stock they are uncosted (stock goes below zero, value 0). */
-export function takeOut(s: StockState, qty: number): Out {
+export function takeOut(s: StockState, qty: number, dp: Dp): Out {
+  const toMinor = (n: number) => toMinorIn(n, dp);
+  const fromMinor = (n: number) => fromMinorIn(n, dp);
   if (!(qty > 0)) throw new Error("takeOut needs a quantity above zero");
   const available = Math.max(s.qty, 0);
   const costed = q2(Math.min(qty, available));
@@ -68,7 +71,9 @@ export interface In {
  * Puts `qty` units worth `value` in. If stock is below zero, the first units cover the sales made without stock: their
  * share of the value goes to those sales (settledValue), the rest stays in stock.
  */
-export function putIn(s: StockState, qty: number, value: number): In {
+export function putIn(s: StockState, qty: number, value: number, dp: Dp): In {
+  const toMinor = (n: number) => toMinorIn(n, dp);
+  const fromMinor = (n: number) => fromMinorIn(n, dp);
   if (!(qty > 0)) throw new Error("putIn needs a quantity above zero");
   if (value < 0) throw new Error("putIn needs a value of zero or more");
   const short = s.qty < 0 ? q2(-s.qty) : 0;
@@ -77,11 +82,11 @@ export function putIn(s: StockState, qty: number, value: number): In {
   return { settled, settledValue, next: { qty: q2(s.qty + qty), value: fromMinor(toMinor(s.value) + toMinor(value) - toMinor(settledValue)) } };
 }
 
-/** How much of `value` belongs to `part` of `whole` units (fils rounding, the last part takes the rest). */
-export function shareOf(value: number, part: number, whole: number): number {
+/** How much of `value` belongs to `part` of `whole` units (rounded to the currency, the last part takes the rest). */
+export function shareOf(value: number, part: number, whole: number, dp: Dp): number {
   if (!(whole > 0)) return 0;
   if (part >= whole) return value;
-  return fromMinor(Math.round((toMinor(value) * part) / whole));
+  return fromMinorIn(Math.round((toMinorIn(value, dp) * part) / whole), dp);
 }
 
 /** Splits `qty` uncosted units over sales oldest first: how many each one gets. */

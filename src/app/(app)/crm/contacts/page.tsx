@@ -4,7 +4,7 @@ import { DataTable } from "@/components/data-table";
 import { LIST_PAGE } from "@/components/list-page";
 import { PAGE_SIZE, Pager, pageParam } from "@/components/pager";
 import { Input } from "@/components/ui/input";
-import { requireApp } from "@/lib/auth/session";
+import { requirePage } from "@/lib/access/guard";
 import { viewerOf } from "@/lib/auth/visibility";
 import { listContacts } from "@/lib/sales-data";
 import { ContactBulkActions } from "../bulk-actions";
@@ -12,7 +12,7 @@ import { ContactBulkActions } from "../bulk-actions";
 export const metadata = { title: "Contacts" };
 
 export default async function ContactsPage({ searchParams }: PageProps<"/crm/contacts">) {
-  const access = await requireApp("crm");
+  const access = await requirePage("leads.see");
   const sp = await searchParams;
   const q = String((Array.isArray(sp.q) ? sp.q[0] : sp.q) ?? "").trim();
   const page = pageParam(sp.page);

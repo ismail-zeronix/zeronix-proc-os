@@ -1,4 +1,5 @@
 import "server-only";
+import { can, type Access } from "@/lib/auth/session";
 import { LEDGER_REPORTS, runLedgerReport } from "@/lib/ledger/reports/data";
 import { registerRunner } from "@/lib/ledger/reports/registers";
 import { reportDef, type ReportParams } from "@/lib/report-centre";
@@ -14,5 +15,8 @@ export async function runCentreReport(p: ReportParams): Promise<Report> {
   throw new Error(`Unknown report ${p.key}`);
 }
 
-/** May this person open this report? Audit-type reports need the Accountant switch. */
-export const canOpenReport = (key: string, access: { finance: boolean; accountant: boolean }) => access.finance && (!reportDef(key)?.accountant || access.accountant);
+/** May this person open this report? Some need a further right, or a feature the company has. */
+export function canOpenReport(key: string, access: Access): boolean {
+  const r = reportDef(key);
+  return can(access, "reports.see") && (!r?.right || can(access, r.right)) && (!r?.feature || access.features.has(r.feature));
+}

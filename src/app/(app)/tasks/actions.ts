@@ -4,12 +4,13 @@ import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db, schema } from "@/db";
-import { assertApp } from "@/lib/auth/session";
+import { assertCan } from "@/lib/access/guard";
 import { assertDeal } from "@/lib/auth/visibility";
 import { notifyMentions } from "@/lib/chat/mentions";
 import { parseMentions } from "@/lib/chat/text";
 import { taskAssigned } from "@/lib/notifications/events";
 import { parseInput, UserError } from "@/lib/user-error";
+import { isAdmin } from "@/modules/role-keys";
 
 const taskSchema = z.object({
   title: z.string().trim().min(1, "Write what needs doing").max(200),
@@ -31,19 +32,17 @@ export type TaskInput = z.input<typeof taskSchema>;
 
 function refresh() {
   revalidatePath("/tasks");
-  revalidatePath("/crm", "layout");
-  revalidatePath("/projects", "layout");
-  revalidatePath("/");
+  revalidatePath("/", "layout");
 }
 
 export async function createTask(input: TaskInput) {
-  const me = await assertApp("tasks");
+  const me = await assertCan("tasks.make");
   const d = parseInput(taskSchema, input);
-  if (d.assignedTo && d.assignedTo !== me.id && me.role !== "admin") {
+  if (d.assignedTo && d.assignedTo !== me.id && !isAdmin(me.role)) {
     throw new UserError("Only an admin can give a task to someone else.");
   }
   if (d.related) {
-    await assertApp("crm");
+    await assertCan("leads.see");
     await assertDeal(d.related.id);
     const [deal] = await db.select({ id: schema.deals.id }).from(schema.deals).where(eq(schema.deals.id, d.related.id));
     if (!deal) throw new UserError("That deal no longer exists.");
@@ -69,10 +68,10 @@ export async function createTask(input: TaskInput) {
 
 /** Loads a task and checks the signed-in user may change it (assignee, creator or admin). */
 async function ownTask(id: number) {
-  const me = await assertApp("tasks");
+  const me = await assertCan("tasks.make");
   const [task] = await db.select().from(schema.tasks).where(eq(schema.tasks.id, id));
   if (!task) throw new UserError("That task no longer exists.");
-  if (me.role !== "admin" && task.assignedTo !== me.id && task.createdBy !== me.id) {
+  if (!isAdmin(me.role) && task.assignedTo !== me.id && task.createdBy !== me.id) {
     throw new UserError("This task belongs to someone else.");
   }
   return { me, task };
@@ -88,7 +87,7 @@ export async function updateTask(id: number, input: TaskInput) {
     priority: d.priority,
   };
   if (d.assignedTo) {
-    if (me.role !== "admin" && d.assignedTo !== me.id) throw new UserError("Only an admin can give a task to someone else.");
+    if (!isAdmin(me.role) && d.assignedTo !== me.id) throw new UserError("Only an admin can give a task to someone else.");
     set.assignedTo = d.assignedTo;
   }
   await db.update(schema.tasks).set(set).where(eq(schema.tasks.id, id));

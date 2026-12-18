@@ -4,12 +4,13 @@ import { and, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db, schema } from "@/db";
-import { assertApp } from "@/lib/auth/session";
+import { assertCan } from "@/lib/access/guard";
 import { assertDeal } from "@/lib/auth/visibility";
 import { groupBoq } from "@/lib/boq";
 import { getBrand } from "@/lib/brand";
 import { type Block, blocksSchema, cloneBlock, defaultProposal, displayCompany } from "@/lib/proposal";
 import { parseInput, UserError } from "@/lib/user-error";
+import { isAdmin } from "@/modules/role-keys";
 
 /**
  * The proposal of a project. The editor saves the whole document a second after the last change (autosave). Each save
@@ -19,7 +20,7 @@ import { parseInput, UserError } from "@/lib/user-error";
 const pid = z.number().int().positive();
 
 async function projectFor(projectId: number) {
-  const me = await assertApp("projects");
+  const me = await assertCan("projects.edit");
   const [p] = await db
     .select({
       id: schema.projects.id,
@@ -159,17 +160,17 @@ export async function saveAsTemplate(proposalId: number, name: string, forType: 
   const [prop] = await db.select({ blocks: schema.proposals.blocks }).from(schema.proposals).where(eq(schema.proposals.id, id));
   const blocks = parseInput(blocksSchema, prop.blocks);
   await db.insert(schema.proposalTemplates).values({ name: n, typeKey: forType ? p.typeKey : null, blocks, createdBy: me.id });
-  revalidatePath("/projects", "layout");
+  revalidatePath("/", "layout");
 }
 
 /** Removes a template: the person who saved it, or an admin. */
 export async function deleteProposalTemplate(templateId: number) {
-  const me = await assertApp("projects");
+  const me = await assertCan("projects.edit");
   const [t] = await db.select({ createdBy: schema.proposalTemplates.createdBy }).from(schema.proposalTemplates).where(eq(schema.proposalTemplates.id, pid.parse(templateId)));
   if (!t) return;
-  if (me.role !== "admin" && t.createdBy !== me.id) throw new UserError("Only the person who saved this template, or an admin, can remove it.");
+  if (!isAdmin(me.role) && t.createdBy !== me.id) throw new UserError("Only the person who saved this template, or an admin, can remove it.");
   await db.delete(schema.proposalTemplates).where(eq(schema.proposalTemplates.id, templateId));
-  revalidatePath("/projects", "layout");
+  revalidatePath("/", "layout");
 }
 
 const termsSchema = z.object({
@@ -179,19 +180,19 @@ const termsSchema = z.object({
 
 /** Keeps a terms block's text in the library, so every proposal can insert it. */
 export async function saveTermsText(input: z.input<typeof termsSchema>) {
-  const me = await assertApp("projects");
+  const me = await assertCan("projects.edit");
   const d = parseInput(termsSchema, input);
   if (JSON.stringify(d.doc).length > 100_000) throw new UserError("This text is too long for the library.");
   const [row] = await db.insert(schema.termsLibrary).values({ title: d.title, doc: d.doc, createdBy: me.id }).returning({ id: schema.termsLibrary.id });
-  revalidatePath("/projects", "layout");
+  revalidatePath("/", "layout");
   return { id: row.id };
 }
 
 export async function deleteTermsText(id: number) {
-  const me = await assertApp("projects");
+  const me = await assertCan("projects.edit");
   const [t] = await db.select({ createdBy: schema.termsLibrary.createdBy }).from(schema.termsLibrary).where(eq(schema.termsLibrary.id, pid.parse(id)));
   if (!t) return;
-  if (me.role !== "admin" && t.createdBy !== me.id) throw new UserError("Only the person who saved this text, or an admin, can remove it.");
+  if (!isAdmin(me.role) && t.createdBy !== me.id) throw new UserError("Only the person who saved this text, or an admin, can remove it.");
   await db.delete(schema.termsLibrary).where(eq(schema.termsLibrary.id, id));
-  revalidatePath("/projects", "layout");
+  revalidatePath("/", "layout");
 }

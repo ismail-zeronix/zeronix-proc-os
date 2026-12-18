@@ -201,3 +201,13 @@ ALTER TABLE "trial_requests" FORCE ROW LEVEL SECURITY;
 --> statement-breakpoint
 -- a company sees its own row only, for the table owner too
 ALTER TABLE "organizations" FORCE ROW LEVEL SECURITY;
+
+--> statement-breakpoint
+-- packages and the platform's settings are the console's alone, like the two tables above
+ALTER TABLE "platform_packages" ENABLE ROW LEVEL SECURITY;
+--> statement-breakpoint
+ALTER TABLE "platform_packages" FORCE ROW LEVEL SECURITY;
+--> statement-breakpoint
+ALTER TABLE "platform_settings" ENABLE ROW LEVEL SECURITY;
+--> statement-breakpoint
+ALTER TABLE "platform_settings" FORCE ROW LEVEL SECURITY;

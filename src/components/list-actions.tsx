@@ -11,10 +11,10 @@ export function ExportActions({ list }: { list: string }) {
   const q = `list=${encodeURIComponent(list)}&ids=${ids.join(",")}`;
   return (
     <>
-      <ExportButton variant="outline" size="sm" url={`/api/accounts/export?${q}&format=xlsx`} label={`${ids.length} selected (Excel)`}>
+      <ExportButton variant="outline" size="sm" url={`/api/lists?${q}&format=xlsx`} label={`${ids.length} selected (Excel)`}>
         <FileSpreadsheet /> Excel
       </ExportButton>
-      <ExportButton variant="outline" size="sm" url={`/api/accounts/export?${q}&format=csv`} label={`${ids.length} selected (CSV)`}>
+      <ExportButton variant="outline" size="sm" url={`/api/lists?${q}&format=csv`} label={`${ids.length} selected (CSV)`}>
         <FileText /> CSV
       </ExportButton>
       <Button variant="outline" size="sm" nativeButton={false} render={<a href={`/print/list/${encodeURIComponent(list)}?ids=${ids.join(",")}`} target="_blank" rel="noopener" />}>

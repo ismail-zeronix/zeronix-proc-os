@@ -12,11 +12,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import { ACTIVITY_TYPES, type CallOutcome, type Checks, CHECKS, SOURCES } from "@/lib/sales";
+import { ACTIVITY_TYPES, type CallOutcome, type Checks, CHECKS } from "@/lib/sales";
 import type { WorkHours } from "@/lib/attendance";
 import { formatFollowUp, needsNextStep, type NextStep, NextStepPicker, nextStepTime, OutcomeChips, takesOutcome } from "@/components/quick-log";
 import { deleteDeal, logActivity, setAssignees, setChecks, setDealKind, updateDeal } from "../../actions";
 import { errorText } from "@/lib/user-error";
+import { useLists } from "@/components/app/company-context";
 
 function useRun() {
   const [pending, start] = useTransition();
@@ -196,6 +197,7 @@ export function DetailsPanel({
   deal: { id: number; title: string; valueAed: number | null; expectedClose: string | null; followUpAt: string | null; source: string; contactId: number | null };
   contacts: { id: number; name: string; jobTitle: string }[];
 }) {
+  const { leadSources } = useLists();
   const [f, setF] = useState({
     title: deal.title,
     value: deal.valueAed != null ? String(deal.valueAed) : "",
@@ -219,7 +221,7 @@ export function DetailsPanel({
         <Input id="d-title" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
       </div>
       <div className="grid gap-1.5">
-        <Label htmlFor="d-value">Value (AED)</Label>
+        <Label htmlFor="d-value">Value</Label>
         <Input id="d-value" inputMode="decimal" value={f.value} onChange={(e) => setF({ ...f, value: e.target.value })} />
       </div>
       <div className="grid gap-1.5">
@@ -227,7 +229,7 @@ export function DetailsPanel({
         <Input id="d-close" type="date" value={f.expectedClose} onChange={(e) => setF({ ...f, expectedClose: e.target.value })} />
       </div>
       <div className="grid gap-1.5">
-        <Label htmlFor="d-follow">Next follow-up (UAE time)</Label>
+        <Label htmlFor="d-follow">Next follow-up (local time)</Label>
         <Input id="d-follow" type="datetime-local" value={f.followUp} onChange={(e) => setF({ ...f, followUp: e.target.value })} />
         <span className="text-xs text-muted-foreground">You get an alert before it. Logging a call, message, email or meeting clears it.</span>
       </div>
@@ -247,7 +249,7 @@ export function DetailsPanel({
         <Label htmlFor="d-source">Source</Label>
         <NativeSelect className="w-full" id="d-source" value={f.source} onChange={(e) => setF({ ...f, source: e.target.value })}>
           <NativeSelectOption value="">Not sure</NativeSelectOption>
-          {SOURCES.map((s) => (
+          {leadSources.map((s) => (
             <NativeSelectOption key={s} value={s}>
               {s}
             </NativeSelectOption>
@@ -264,7 +266,7 @@ export function DetailsPanel({
 }
 
 /**
- * Product or project deal. Making it a project opens its project in the Projects app (ZPJ-…), where the site work,
+ * Product or project deal. Making it a project opens its project in the Projects app (PRJ-…), where the site work,
  * proposal and handover are tracked; the deal itself stays in this pipeline.
  */
 export function KindPanel({

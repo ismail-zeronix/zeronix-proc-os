@@ -7,7 +7,7 @@ import { UserError } from "@/lib/user-error";
 /**
  * Who can see which sales records (the "Own / All" data scope used by most CRMs).
  *
- * - Admins, and users the admin set to "All data", see everything.
+ * - Every role but Sales, and sales people set to "All", see everything (lib/auth/session.ts works out seesAll).
  * - Everybody else sees the deals they are assigned to. Several people on one deal all see it and work on it together.
  * - Everything that hangs off a deal follows the deal: its timeline, tasks, lines, quotes, orders and invoices.
  * - A company is visible to its owners and to anyone with a deal there; its contacts follow the company.
@@ -24,7 +24,6 @@ export interface Viewer {
  * once when a page and its title both ask for the same record.
  */
 const viewers = new WeakMap<Access, Viewer>();
-const financeViewers = new WeakMap<Access, Viewer>();
 
 export const viewerOf = (a: Access): Viewer => {
   let v = viewers.get(a);
@@ -32,18 +31,11 @@ export const viewerOf = (a: Access): Viewer => {
   return v;
 };
 
-/** Accounts at the finance level works on every order and invoice, so it sees all of them and their files, whoever the deal belongs to. */
-export const financeViewerOf = (a: Access): Viewer => {
-  let v = financeViewers.get(a);
-  if (!v) financeViewers.set(a, (v = { id: a.user.id, seesAll: a.seesAll || a.finance }));
-  return v;
-};
-
-/** The signed-in person as a Viewer (for server actions and route handlers). `finance`: Accounts at the finance level sees every record. */
-export async function currentViewer(finance = false): Promise<Viewer> {
+/** The signed-in person as a Viewer (for server actions and route handlers). */
+export async function currentViewer(): Promise<Viewer> {
   const access = await loadAccess();
   if (!access) throw new UserError("You are not signed in");
-  return finance ? financeViewerOf(access) : viewerOf(access);
+  return viewerOf(access);
 }
 
 /** SQL condition: the deal with this id is one the viewer may see. */
@@ -76,15 +68,17 @@ export function orderVisible(v: Viewer, o: { dealId: SQLWrapper; quoteId: SQLWra
 }
 
 /**
- * SQL condition: an invoice the viewer may see. It follows its deal; without one, the order it was made from; a direct
- * invoice from an instant quote follows that quote's salesperson. Opening balances: the accounts team only (who see all).
+ * SQL condition: the invoice with this id is one the viewer may see. It follows its deal; without one, the order it was
+ * made from; without that, the salesperson of its quote. One typed directly is for whoever made it and for the people of
+ * its customer.
  */
-export function invoiceVisible(v: Viewer, i: { dealId: SQLWrapper; orderId: SQLWrapper; quoteId?: SQLWrapper }): SQL {
+export function invoiceVisible(v: Viewer, invoiceId: SQLWrapper): SQL {
   if (v.seesAll) return sql`TRUE`;
-  const byQuote = i.quoteId
-    ? sql` OR (${i.dealId} IS NULL AND ${i.orderId} IS NULL AND EXISTS (SELECT 1 FROM quotes viq WHERE viq.id = ${i.quoteId} AND (viq.owner_id = ${v.id} OR viq.created_by = ${v.id})))`
-    : sql``;
-  return sql`((${i.dealId} IS NOT NULL AND ${dealVisible(v, i.dealId)}) OR (${i.dealId} IS NULL AND EXISTS (SELECT 1 FROM sales_orders vo WHERE vo.id = ${i.orderId} AND ${orderVisible(v, { dealId: sql`vo.deal_id`, quoteId: sql`vo.quote_id` })}))${byQuote})`;
+  return sql`EXISTS (SELECT 1 FROM invoices vi WHERE vi.id = ${invoiceId} AND CASE
+    WHEN vi.deal_id IS NOT NULL THEN ${dealVisible(v, sql`vi.deal_id`)}
+    WHEN vi.order_id IS NOT NULL THEN EXISTS (SELECT 1 FROM sales_orders vo WHERE vo.id = vi.order_id AND ${orderVisible(v, { dealId: sql`vo.deal_id`, quoteId: sql`vo.quote_id` })})
+    WHEN vi.quote_id IS NOT NULL THEN EXISTS (SELECT 1 FROM quotes viq WHERE viq.id = vi.quote_id AND (viq.owner_id = ${v.id} OR viq.created_by = ${v.id}))
+    ELSE vi.created_by = ${v.id} OR ${companyVisible(v, sql`vi.company_id`)} END)`;
 }
 
 /** SQL condition for a file: unlinked files are shared with everyone; linked ones follow their company / deal / order / invoice. */
@@ -94,7 +88,7 @@ export function fileVisible(v: Viewer, relatedType: SQLWrapper, relatedId: SQLWr
     OR (${relatedType} = 'company' AND ${companyVisible(v, relatedId)})
     OR (${relatedType} = 'deal' AND ${dealVisible(v, relatedId)})
     OR (${relatedType} = 'order' AND EXISTS (SELECT 1 FROM sales_orders fo WHERE fo.id = ${relatedId} AND ${orderVisible(v, { dealId: sql`fo.deal_id`, quoteId: sql`fo.quote_id` })}))
-    OR (${relatedType} = 'invoice' AND EXISTS (SELECT 1 FROM invoices fi WHERE fi.id = ${relatedId} AND ${invoiceVisible(v, { dealId: sql`fi.deal_id`, orderId: sql`fi.order_id`, quoteId: sql`fi.quote_id` })})))`;
+    OR (${relatedType} = 'invoice' AND ${invoiceVisible(v, relatedId)}))`;
 }
 
 /**
@@ -133,7 +127,7 @@ export async function canSeeOrder(v: Viewer, orderId: number): Promise<boolean> 
 
 export async function canSeeInvoice(v: Viewer, invoiceId: number): Promise<boolean> {
   if (v.seesAll) return inMyOrg("invoices", invoiceId);
-  const r = await db.execute(sql`SELECT 1 FROM invoices i WHERE i.id = ${invoiceId} AND ${invoiceVisible(v, { dealId: sql`i.deal_id`, orderId: sql`i.order_id`, quoteId: sql`i.quote_id` })}`);
+  const r = await db.execute(sql`SELECT 1 WHERE ${invoiceVisible(v, sql`${invoiceId}::int`)}`);
   return r.rows.length > 0;
 }
 
@@ -168,16 +162,30 @@ export async function canSeeCompany(v: Viewer, companyId: number): Promise<boole
 const GONE = "That record does not exist or is not assigned to you.";
 
 /** For server actions: throws unless the signed-in person may see (and so work on) this deal. */
-export async function assertDeal(dealId: number, finance = false): Promise<Viewer> {
-  const v = await currentViewer(finance);
+export async function assertDeal(dealId: number): Promise<Viewer> {
+  const v = await currentViewer();
   if (!(await canSeeDeal(v, dealId))) throw new UserError(GONE);
   return v;
 }
 
-export async function assertCompany(companyId: number, finance = false): Promise<Viewer> {
-  const v = await currentViewer(finance);
+export async function assertCompany(companyId: number): Promise<Viewer> {
+  const v = await currentViewer();
   if (!(await canSeeCompany(v, companyId))) throw new UserError(GONE);
   return v;
+}
+
+/** For actions on an invoice: throws unless the signed-in person may see it. */
+export async function assertInvoice(invoiceId: number): Promise<Viewer> {
+  const v = await currentViewer();
+  if (!(await canSeeInvoice(v, invoiceId))) throw new UserError(GONE);
+  return v;
+}
+
+/** For actions on money received: it belongs to its customer, so whoever may see the customer. */
+export async function assertReceipt(paymentId: number): Promise<Viewer> {
+  const r = await db.execute<{ company_id: number }>(sql`SELECT company_id FROM payments WHERE id = ${paymentId}`);
+  if (!r.rows[0]) throw new UserError(GONE);
+  return assertCompany(r.rows[0].company_id);
 }
 
 /** The deal a quote / order / deal line belongs to, so actions on them can check the deal. */
@@ -190,12 +198,12 @@ export async function dealOf(table: "quotes" | "sales_orders" | "deal_items", id
  * For actions on a quote, order or deal line: throws unless the viewer may work on it. With a deal it follows the deal;
  * an instant quote (and the order made from it) follows its salesperson and whoever typed it.
  */
-export async function assertDealOf(table: "quotes" | "sales_orders" | "deal_items", id: number, finance = false): Promise<Viewer> {
+export async function assertDealOf(table: "quotes" | "sales_orders" | "deal_items", id: number): Promise<Viewer> {
   const exists = await db.execute(sql`SELECT 1 FROM ${sql.identifier(table)} WHERE id = ${id}`);
   if (!exists.rows.length) throw new UserError(GONE);
   const dealId = await dealOf(table, id);
-  if (dealId != null) return assertDeal(dealId, finance);
-  const v = await currentViewer(finance);
+  if (dealId != null) return assertDeal(dealId);
+  const v = await currentViewer();
   if (v.seesAll) return v;
   const cond =
     table === "quotes"

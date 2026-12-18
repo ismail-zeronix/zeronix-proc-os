@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { setCustomerOwners } from "@/app/(app)/sales/customer-actions";
+import { setCustomerOwners } from "@/app/(app)/customers/actions";
 import { ContextMenuCheckboxItem } from "@/components/ui/context-menu";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { AvatarStack, UserAvatar } from "@/components/user-avatar";

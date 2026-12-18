@@ -6,7 +6,7 @@ import { PRODUCT } from "@/lib/product";
 
 const POINTS = [
   { icon: Layers, text: "CRM, sales, accounts, projects and inventory share one set of records" },
-  { icon: BarChart3, text: "UAE VAT, a real ledger and reports built from your documents" },
+  { icon: BarChart3, text: "VAT for the UAE and Oman, a real ledger and reports built from your documents" }, // country-ok
   { icon: ShieldCheck, text: "Your company's data is kept apart, backed up and exportable" },
 ];
 

@@ -1,15 +1,6 @@
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { appByKey, type AppKey } from "@/lib/apps";
-import { CHANGE_KINDS, releaseDates, releaseId, type ChangeArea, type Release } from "@/lib/changelog";
-
-/** The small tag in front of a change: the app's name in its colour, or Portal / Account. */
-function areaTag(area: ChangeArea): { label: string; color: string } {
-  if (area === "portal") return { label: "Portal", color: "var(--muted-foreground)" };
-  if (area === "account") return { label: "Account", color: "var(--muted-foreground)" };
-  const app = appByKey(area as AppKey);
-  return { label: app.label, color: app.color };
-}
+import { CHANGE_AREAS, CHANGE_KINDS, releaseDates, releaseId, type Release } from "@/lib/changelog";
 
 /** One release on /changelog: title, version and dates, a one-line summary, then its changes under New, Improved and Fixed. */
 export function ChangelogEntry({ release, latest }: { release: Release; latest?: boolean }) {
@@ -42,7 +33,7 @@ export function ChangelogEntry({ release, latest }: { release: Release; latest?:
               </h3>
               <ul className="grid gap-1.5">
                 {items.map((item, i) => {
-                  const tag = areaTag(item.area);
+                  const tag = CHANGE_AREAS[item.area];
                   return (
                     <li key={i} className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-baseline gap-2 text-sm max-sm:grid-cols-1 max-sm:gap-0.5">
                       <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">

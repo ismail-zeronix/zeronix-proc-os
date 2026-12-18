@@ -3,6 +3,7 @@ import { db, schema } from "@/db";
 import { billingState, supportEmail, type BillingState } from "@/lib/billing";
 import { dubaiToday } from "@/lib/dates";
 import { PRODUCT } from "@/lib/product";
+import { FrameStrip } from "@/components/frame/strip";
 
 /** The signed-in organisation's plan (its own row, row-level security) and where it stands today. */
 async function orgBilling(): Promise<{ state: BillingState; priceMonthly: number | null } | null> {
@@ -14,45 +15,20 @@ async function orgBilling(): Promise<{ state: BillingState; priceMonthly: number
 }
 
 /**
- * A slim line across the top for an organisation's admins in the last week of the trial or paid period, and once it is
+ * A slim line across the top for the owner and admins in the last week of the trial or paid period, and once it is
  * past. Nothing otherwise.
  */
-export async function BillingBanner({ isAdmin }: { isAdmin: boolean }) {
-  if (!isAdmin) return null;
+export async function BillingBanner({ show }: { show: boolean }) {
+  if (!show) return null;
   const b = await orgBilling().catch(() => null);
   if (!b || b.state.tone === "ok") return null;
-  const bad = b.state.tone === "bad";
   return (
-    <div role="status" className={`px-3 py-1.5 text-center text-xs ${bad ? "bg-destructive text-white" : "bg-warning-subtle text-warning-fg"}`}>
-      {b.state.label}. To keep using {PRODUCT.name}, write to{" "}
-      <a href={`mailto:${supportEmail()}`} className="font-medium underline">
-        {supportEmail()}
+    <FrameStrip tone={b.state.tone === "bad" ? "danger" : "warning"}>
+      <span className="truncate">{b.state.label}</span>
+      <a href={`mailto:${supportEmail()}`} className="shrink-0 underline">
+        Renew {PRODUCT.name}
       </a>
-      .
-    </div>
+    </FrameStrip>
   );
 }
 
-/** Admin overview: the organisation's plan, its dates and how to renew */
-export async function PlanCard() {
-  const b = await orgBilling();
-  if (!b) return null;
-  const { state } = b;
-  const color = state.tone === "bad" ? "text-destructive" : state.tone === "warn" ? "text-warning-fg" : "";
-  const plan = state.plan === "trial" ? "Free trial" : state.plan === "paid" ? "Subscription" : "Free";
-  return (
-    <section aria-label="Your plan" className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border bg-card px-3 py-2 text-sm">
-      <span className="font-medium">{plan}</span>
-      <span className={color}>{state.label}</span>
-      {b.priceMonthly != null && <span className="text-muted-foreground">AED {b.priceMonthly.toLocaleString("en-US", { minimumFractionDigits: 2 })} a month before VAT</span>}
-      {state.plan !== "free" && (
-        <span className="text-muted-foreground sm:ml-auto">
-          To renew or change the plan:{" "}
-          <a href={`mailto:${supportEmail()}`} className="font-medium text-foreground underline">
-            {supportEmail()}
-          </a>
-        </span>
-      )}
-    </section>
-  );
-}

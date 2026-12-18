@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { hasApp, loadAccess } from "@/lib/auth/session";
+import { allowed } from "@/lib/access/guard";
 import { SESSION_COOKIE } from "@/lib/auth/token";
 import { viewerOf } from "@/lib/auth/visibility";
 import { printPageToPdf } from "@/lib/pdf";
@@ -11,11 +11,11 @@ import { getQuote } from "@/lib/quotes-data";
 
 /** Downloads a quote as the customer gets it: a project quote as its frozen proposal, a product quote as the quotation. */
 export async function GET(_req: Request, ctx: RouteContext<"/api/quotes/[id]/pdf">) {
-  if (!(await hasApp("sales")) && !(await hasApp("accounts")) && !(await hasApp("projects"))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const access = await allowed("quotes.see", "projects.see");
+  if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const id = Number((await ctx.params).id);
-  const access = await loadAccess();
   // a quote on someone else's deal reads like one that does not exist
-  const q = Number.isInteger(id) && id > 0 && access ? await getQuote(id, viewerOf(access)) : null;
+  const q = Number.isInteger(id) && id > 0 ? await getQuote(id, viewerOf(access)) : null;
   if (!q) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const session = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!session) return NextResponse.json({ error: "Sign in again" }, { status: 401 });

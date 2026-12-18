@@ -9,6 +9,7 @@
     "lint": "eslint",
     "worker": "tsx src/worker/standalone.ts",
     "check:colors": "node scripts/check-colors.mjs",
+    "check:hardcoded": "node scripts/check-hardcoded.mjs",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.ts",
     "platform-admin": "tsx scripts/platform-admin.ts",

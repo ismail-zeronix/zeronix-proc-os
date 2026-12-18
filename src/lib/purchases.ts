@@ -1,6 +1,7 @@
 /** Purchases rules in one place: what money goes out on (categories), bill states and line totals. No database here. */
 import { invoiceState, type InvoiceState } from "@/lib/invoicing";
-import { round2 } from "@/lib/quotation";
+import type { Book } from "@/lib/book";
+import { roundMoney, type Dp } from "@/lib/money";
 import { docTax } from "@/lib/tax/doc-tax";
 
 /**
@@ -12,7 +13,7 @@ export const CATEGORIES = [
   { key: "services", label: "Services and subcontractors", hint: "Work bought in for a customer: installers, repairs, licences for a job" },
   { key: "rent", label: "Rent", hint: "Office, warehouse, parking" },
   { key: "salaries", label: "Salaries and wages", hint: "Pay, commission, end-of-service" },
-  { key: "visa", label: "Visa and labour", hint: "Visas, Emirates ID, insurance, labour card" },
+  { key: "visa", label: "Visa and labour", hint: "Visas, ID cards, insurance, labour cards" },
   { key: "utilities", label: "Utilities", hint: "DEWA / SEWA / ADDC, chiller" },
   { key: "telecom", label: "Telephone and internet", hint: "Mobiles, internet, phone lines" },
   { key: "transport", label: "Fuel and transport", hint: "Fuel, Salik, parking, delivery, taxis" },
@@ -49,10 +50,10 @@ export interface BillLine {
   unitCost: number;
 }
 
-export const lineCost = (l: Pick<BillLine, "qty" | "unitCost">) => round2(l.qty * l.unitCost);
+export const lineCost = (l: Pick<BillLine, "qty" | "unitCost">, dp: Dp) => roundMoney(l.qty * l.unitCost, dp);
 
 /**
  * Subtotal, VAT and total of a bill, per VAT code. If the supplier's invoice shows another VAT amount (`vatAmount`, e.g. a
  * few fils of rounding) theirs is used, since that is what we pay and can reclaim.
  */
-export const billTax = (lines: readonly { qty: number; unitCost: number; taxCode: string }[], vatAmount?: number | null) => docTax(lines.map((l) => ({ net: lineCost(l), code: l.taxCode })), vatAmount);
+export const billTax = (lines: readonly { qty: number; unitCost: number; taxCode: string }[], book: Book, vatAmount?: number | null) => docTax(lines.map((l) => ({ net: lineCost(l, book.decimals), code: l.taxCode })), book, vatAmount);

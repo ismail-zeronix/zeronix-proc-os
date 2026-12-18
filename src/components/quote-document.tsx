@@ -2,7 +2,8 @@ import { Fragment } from "react";
 import { amt, cell, DocFooter, DocHeader, DocSheet, Label, LinesTable, MetaStrip, NumberedList, Parties, Party, type QuoteBrand, rowClass, safeColor, SignOff, styleOf, tint, TotalsBlock, withNumbers, zebra } from "@/components/doc-parts";
 import { dubaiToday } from "@/lib/dates";
 import { lineTotal, longDay } from "@/lib/quotation";
-import { aedInWords } from "@/lib/words";
+import { amountInWords } from "@/lib/words";
+import { regionAddress, wordsOf } from "@/lib/countries/words";
 
 export { type QuoteBrand, safeColor, tint };
 
@@ -36,8 +37,8 @@ export function QuoteDocument({ q, brand }: { q: QuoteDocData; brand: QuoteBrand
     { label: "#", className: "w-9" },
     { label: "Item & description" },
     { label: "Qty", className: "w-16 text-right" },
-    { label: "Rate (AED)", className: "w-28 text-right" },
-    { label: "Amount (AED)", className: "w-28 text-right" },
+    { label: `Rate (${brand.book.code})`, className: "w-28 text-right" },
+    { label: `Amount (${brand.book.code})`, className: "w-28 text-right" },
   ]);
   return (
     <DocSheet label={`Quotation ${q.number}`} brand={brand}>
@@ -59,9 +60,9 @@ export function QuoteDocument({ q, brand }: { q: QuoteDocData; brand: QuoteBrand
           label="Quotation for"
           name={q.company.name}
           lines={[
-            q.company.address || (q.company.emirate ? `${q.company.emirate}, UAE` : ""),
+            q.company.address || regionAddress(q.company.emirate, wordsOf(brand.book)),
             q.company.phone && `Tel: ${q.company.phone}`,
-            q.company.trn && `TRN: ${q.company.trn}`,
+            q.company.trn && `${wordsOf(brand.book).taxId}: ${q.company.trn}`,
           ]}
         />
         {q.contact && <Party s={s} label="Attention" name={q.contact.name} lines={[q.contact.jobTitle, q.contact.email, q.contact.phone]} />}
@@ -72,7 +73,7 @@ export function QuoteDocument({ q, brand }: { q: QuoteDocData; brand: QuoteBrand
           const section = i.section ?? "";
           // a project quote is grouped: a heading row each time the section changes, with that section's subtotal
           const heading = section && section !== (q.items[n - 1]?.section ?? "");
-          const sectionTotal = heading ? q.items.filter((x) => x.section === section).reduce((s, x) => s + lineTotal({ qty: x.qty, unitPrice: x.unitPrice }), 0) : 0;
+          const sectionTotal = heading ? q.items.filter((x) => x.section === section).reduce((s, x) => s + lineTotal({ qty: x.qty, unitPrice: x.unitPrice }, brand.book.decimals), 0) : 0;
           return (
             <Fragment key={i.id}>
               {heading && (
@@ -82,7 +83,7 @@ export function QuoteDocument({ q, brand }: { q: QuoteDocData; brand: QuoteBrand
                     {section}
                   </td>
                   <td className="border-b px-2.5 pt-3 pb-1.5 text-right font-bold tabular-nums" style={{ borderColor: tint(accent, 35) }}>
-                    {amt(sectionTotal)}
+                    {amt(sectionTotal, brand.book)}
                   </td>
                 </tr>
               )}
@@ -93,8 +94,8 @@ export function QuoteDocument({ q, brand }: { q: QuoteDocData; brand: QuoteBrand
                   {i.qty}
                   {i.unit ? <span className="text-neutral-500"> {i.unit}</span> : null}
                 </td>
-                <td className={`${cell} text-right tabular-nums`}>{amt(i.unitPrice)}</td>
-                <td className={`${cell} text-right font-semibold text-neutral-900 tabular-nums`}>{amt(lineTotal({ qty: i.qty, unitPrice: i.unitPrice }))}</td>
+                <td className={`${cell} text-right tabular-nums`}>{amt(i.unitPrice, brand.book)}</td>
+                <td className={`${cell} text-right font-semibold text-neutral-900 tabular-nums`}>{amt(lineTotal({ qty: i.qty, unitPrice: i.unitPrice }, brand.book.decimals), brand.book)}</td>
               </tr>
             </Fragment>
           );
@@ -103,12 +104,13 @@ export function QuoteDocument({ q, brand }: { q: QuoteDocData; brand: QuoteBrand
 
       <TotalsBlock
         s={s}
-        words={aedInWords(q.total)}
-        total={amt(q.total)}
+        code={brand.book.code}
+        words={amountInWords(q.total, brand.book)}
+        total={amt(q.total, brand.book)}
         rows={[
-          ["Subtotal", amt(q.subtotal)],
+          ["Subtotal", amt(q.subtotal, brand.book)],
           // a zero-rated supply still says so on the document
-          [q.vatPct > 0 ? `VAT (${q.vatPct}%)` : "VAT 0% (zero-rated)", amt(q.vatAmount)],
+          [q.vatPct > 0 ? `VAT (${q.vatPct}%)` : "VAT 0% (zero-rated)", amt(q.vatAmount, brand.book)],
         ]}
       />
 

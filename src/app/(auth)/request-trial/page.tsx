@@ -14,7 +14,7 @@ export default function RequestTrialPage() {
       <Card className="relative w-full max-w-md">
         <CardHeader>
           <CardTitle className="brand-heading text-xl">Try {PRODUCT.name} free for 30 days</CardTitle>
-          <CardDescription>CRM, quotes, invoices with UAE VAT, projects, tasks and team chat in one place. No card needed.</CardDescription>
+          <CardDescription>CRM, quotes, invoices with VAT for the UAE and Oman, projects, tasks and team chat in one place. No card needed.</CardDescription> {/* country-ok */}
         </CardHeader>
         <CardContent className="grid gap-4">
           <TrialForm />

@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { adminQuery, createTestOrg } from "./helpers/orgs";
+import { createTestOrg } from "./helpers/orgs";
 
 let cookieValue: string | undefined;
 vi.mock("server-only", () => ({}));
@@ -30,10 +30,10 @@ describe.skipIf(!live)("item stock moves with bills, invoices and notes (throwaw
   let db: typeof import("@/db").db;
   let schema: typeof import("@/db").schema;
   let D: typeof import("drizzle-orm");
-  let P: typeof import("@/app/(app)/accounts/purchase-actions");
-  let A: typeof import("@/app/(app)/accounts/actions");
-  let N: typeof import("@/app/(app)/accounts/note-actions");
-  let IA: typeof import("@/app/(app)/sales/items/item-actions");
+  let P: typeof import("@/app/(app)/bills/actions");
+  let A: typeof import("@/app/(app)/invoices/actions");
+  let N: typeof import("@/app/(app)/invoices/note-actions");
+  let IA: typeof import("@/app/(app)/items/actions");
   let E: typeof import("@/lib/inventory/engine");
   const tag = `ZZSTK${Date.now()}`;
   let orgId = 0;
@@ -73,20 +73,21 @@ describe.skipIf(!live)("item stock moves with bills, invoices and notes (throwaw
   beforeAll(async () => {
     ({ db, schema } = await import("@/db"));
     D = await import("drizzle-orm");
-    P = await import("@/app/(app)/accounts/purchase-actions");
-    A = await import("@/app/(app)/accounts/actions");
-    N = await import("@/app/(app)/accounts/note-actions");
-    IA = await import("@/app/(app)/sales/items/item-actions");
+    P = await import("@/app/(app)/bills/actions");
+    A = await import("@/app/(app)/invoices/actions");
+    N = await import("@/app/(app)/invoices/note-actions");
+    IA = await import("@/app/(app)/items/actions");
     E = await import("@/lib/inventory/engine");
     const S = await import("@/lib/ledger/setup");
     today = (await import("@/lib/dates")).dubaiToday();
     orgId = (await createTestOrg({ name: tag }))[0].id;
-    await adminQuery("UPDATE organizations SET business_type = 'trader' WHERE id = $1", [orgId]);
     mockOrg.id = orgId;
     await S.ledgerReady(orgId);
+    // a new company stops sales beyond stock; this file checks the other way first (the block has its own test below)
+    await db.update(schema.accountingSettings).set({ negativeStock: "allow" }).where(D.eq(schema.accountingSettings.organizationId, orgId));
     await db.update(schema.accountingSettings).set({ cutoverDate: today }).where(D.eq(schema.accountingSettings.organizationId, orgId));
     mockOrg.id = orgId;
-    accountant = (await db.insert(schema.users).values({ name: `${tag}-acc`, email: `${tag}-acc@example.test`, passwordHash: "x", role: "sales", apps: ["accounts", "inventory", "sales"] }).returning({ id: schema.users.id }))[0].id;
+    accountant = (await db.insert(schema.users).values({ name: `${tag}-acc`, email: `${tag}-acc@example.test`, passwordHash: "x", role: "accountant" }).returning({ id: schema.users.id }))[0].id;
     await db.insert(schema.attendancePunches).values({ userId: accountant, day: today });
     supplierId = (await db.insert(schema.suppliers).values({ organizationId: orgId, name: `${tag} Supplier`, termsDays: 30 }).returning({ id: schema.suppliers.id }))[0].id;
     companyId = (await db.insert(schema.companies).values({ name: `${tag} Customer`, nameNorm: `${tag.toLowerCase()} customer`, emirate: "Dubai" }).returning({ id: schema.companies.id }))[0].id;
@@ -242,11 +243,11 @@ describe.skipIf(!live)("item stock moves with bills, invoices and notes (throwaw
   });
 
   it("an adjustment counts stock in and writes it off, against stock adjustments", async () => {
-    const { takeSeriesNumber } = await import("@/lib/doc-numbers");
+    const { takeNumber } = await import("@/lib/doc-numbers");
     const SD = await import("@/lib/ledger/stock-docs");
     const adj0 = await balance("stock_adjustments");
     await db.transaction(async (tx) => {
-      const { number } = await takeSeriesNumber(tx, { orgId, key: "stock_adjustment", prefix: "SA" });
+      const number = await takeNumber(tx, "adjustment", today);
       const [a] = await tx.insert(schema.stockAdjustments).values({ organizationId: orgId, number, date: today, kind: "count", reason: "test" }).returning({ id: schema.stockAdjustments.id });
       // counted 5 where 3 are on hand: 2 more, at the average
       await tx.insert(schema.stockAdjustmentLines).values({ organizationId: orgId, adjustmentId: a.id, itemId: laptop, qty: 0, countedQty: 5 });

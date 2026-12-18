@@ -5,7 +5,11 @@
  * Tax codes and taxable amounts sit on the line that carries the supply (the sale or the cost), and again on the VAT
  * line with its tax, so the VAT return can add up both from the ledger.
  */
-import { fromMinor, sumMinor, toMinor } from "@/lib/money";
+import { allocate, EXACT, fromMinor as fromMinorIn, sumMinor, toMinor as toMinorIn } from "@/lib/money";
+
+// the rules only add up and take away document amounts: exact at three decimals, whatever the currency
+const toMinor = (n: number) => toMinorIn(n, EXACT);
+const fromMinor = (n: number) => fromMinorIn(n, EXACT);
 import { categorySystemKey } from "./coa-templates";
 import type { PostLine } from "./post";
 
@@ -147,9 +151,20 @@ export interface BillFacts {
   orderId: number | null;
   dealId: number | null;
   /** Net per VAT code, with VAT we account for ourselves on reverse charge and imports. */
-  parts: { code: string; net: number; selfAssessed: number }[];
+  parts: { code: string; net: number; selfAssessed: number; /** VAT charged on this code's lines (the return box follows the code). */ tax?: number }[];
   vatAmount: number;
   total: number;
+}
+
+/**
+ * The bill's VAT split over the codes that charged it (by what each charged), so VAT on imports or fixed assets is
+ * reported in its own return box; with no code charging any, it is standard-rated (SR).
+ */
+function vatByCode(parts: BillFacts["parts"], vatAmount: number): { code: string; amount: number }[] {
+  const charged = parts.filter((p) => (p.tax ?? 0) > 0);
+  if (charged.length <= 1) return [{ code: charged[0]?.code ?? "SR", amount: vatAmount }];
+  const shares = allocate(toMinor(vatAmount), charged.map((p) => toMinor(p.tax as number)));
+  return charged.map((p, i) => ({ code: p.code, amount: fromMinor(shares[i]) }));
 }
 
 /**
@@ -165,7 +180,7 @@ export function billCostAccount(b: Pick<BillFacts, "category">): string {
 function costAndVatLines(b: BillFacts): PostLine[] {
   const dims = { orderId: b.orderId, dealId: b.dealId };
   const lines: PostLine[] = b.parts.map((p) => ({ account: billCostAccount(b), debit: p.net, taxCode: p.code, taxBase: p.net, description: b.number, ...dims }));
-  if (b.vatAmount > 0) lines.push({ account: "vat_input", debit: b.vatAmount, taxCode: "SR", description: b.number, ...dims });
+  if (b.vatAmount > 0) for (const v of vatByCode(b.parts, b.vatAmount)) if (v.amount > 0) lines.push({ account: "vat_input", debit: v.amount, taxCode: v.code, description: b.number, ...dims });
   for (const p of b.parts) {
     if (p.selfAssessed <= 0) continue;
     lines.push({ account: "vat_input_rc", debit: p.selfAssessed, taxCode: p.code, description: b.number, ...dims });
@@ -212,7 +227,7 @@ export function debitNoteLines(d: DebitNoteFacts): PostLine[] {
     if (fromStock > 0) lines.push({ account: "inventory", credit: fromMinor(fromStock), taxBase: fromMinor(-fromStock), ...taxed });
     if (net > fromStock) lines.push({ account: d.category === "cogs" ? "cogs" : billCostAccount(d), credit: fromMinor(net - fromStock), taxBase: fromMinor(fromStock - net), ...taxed });
   }
-  if (d.vatAmount > 0) lines.push({ account: "vat_input", credit: d.vatAmount, taxCode: "SR", description, ...dims });
+  if (d.vatAmount > 0) for (const v of vatByCode(d.parts, d.vatAmount)) if (v.amount > 0) lines.push({ account: "vat_input", credit: v.amount, taxCode: v.code, description, ...dims });
   for (const p of d.parts) {
     if (p.selfAssessed <= 0) continue;
     lines.push({ account: "vat_output_rc", debit: p.selfAssessed, taxCode: p.code, description, ...dims });

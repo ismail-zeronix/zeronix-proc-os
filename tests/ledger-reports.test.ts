@@ -79,7 +79,7 @@ describe("report periods", () => {
     const keys = REPORT_GROUPS.flatMap((g) => g.reports.map((r) => r.key));
     expect(new Set(keys).size).toBe(keys.length);
     for (const k of keys) expect(k).toMatch(/^[a-z-]+$/);
-    expect(reportDef("audit")?.accountant).toBe(true);
+    expect(reportDef("audit")?.right).toBe("history.see");
   });
 });
 
@@ -166,7 +166,7 @@ describe("financial statements", () => {
     const asset = buildAccountLedger(bank, 100, [line(50, 0, "JV-1"), line(0, 30, "JV-2")]);
     expect(asset.rows.map((r) => r[5])).toEqual([100, 150, 120]);
     expect(asset.total).toEqual(["Closing balance", null, null, 50, 30, 120]);
-    expect(asset.links?.[1]).toBe("/accounts/journals/9");
+    expect(asset.links?.[1]).toBe("/journals/9");
     const liability = buildAccountLedger(ap, -100, [line(0, 50, "JV-3")]);
     expect(liability.rows.map((r) => r[5])).toEqual([100, 150]);
   });
@@ -251,7 +251,7 @@ describe("Excel export", () => {
 describe("PDF allow-list", () => {
   it("takes our print pages and reports, and nothing else", async () => {
     const { printPageToPdf } = await import("@/lib/pdf");
-    for (const bad of ["/admin/users", "/print/invoice/abc", "/print/invoice/1/../../admin", "/print/report/pl?x=<script>", "/print/report/PL", "//evil.test/print/invoice/1", "/print/report/pl?next=https://evil.test"]) {
+    for (const bad of ["/settings/people", "/print/invoice/abc", "/print/invoice/1/../../admin", "/print/report/pl?x=<script>", "/print/report/PL", "//evil.test/print/invoice/1", "/print/report/pl?next=https://evil.test"]) {
       expect(() => printPageToPdf(bad, "s"), bad).toThrow(/Only print pages/);
     }
   });
@@ -387,7 +387,7 @@ describe.skipIf(!live)("reports on a real ledger (throwaway organisation)", () =
     expect(gl.tables).toHaveLength(1);
     expect(gl.tables[0].rows[0][5]).toBe(50000);
     expect(gl.tables[0].total?.[5]).toBe(54500);
-    expect(gl.tables[0].links?.[1]).toMatch(/^\/accounts\/journals\/\d+$/);
+    expect(gl.tables[0].links?.[1]).toMatch(/^\/journals\/\d+$/);
     const all = await R.runCentreReport(params("r=gl&from=2099-01-01&to=2099-03-31"));
     expect(all.tables.length).toBeGreaterThan(5);
     const book = await R.runCentreReport(params("r=daybook&from=2099-01-01&to=2099-03-31"));
@@ -400,7 +400,7 @@ describe.skipIf(!live)("reports on a real ledger (throwaway organisation)", () =
       .insert(schema.invoices)
       .values({ number: `${tag}-I1`, kind: "opening", companyId, issueDate: "2098-11-01", supplyDate: "2098-11-01", termsDays: 30, dueDate: "2098-12-01", customerName: `${tag} Customer`, vatPct: 0, subtotal: 10000, vatAmount: 0, total: 10000 })
       .returning({ id: schema.invoices.id });
-    const [p1] = await db.insert(schema.payments).values({ year: 2099, seq: 99000 + (Date.now() % 900), number: `${tag}-P1`, companyId, paidOn: "2099-03-02", amount: 5000, method: "bank" }).returning({ id: schema.payments.id });
+    const [p1] = await db.insert(schema.payments).values({ number: `${tag}-P1`, companyId, paidOn: "2099-03-02", amount: 5000, method: "bank" }).returning({ id: schema.payments.id });
     await db.insert(schema.paymentAllocations).values({ paymentId: p1.id, invoiceId: inv.id, amount: 5000, appliedOn: "2099-03-02" });
     const before = await R.runCentreReport(params("r=aged-ar&to=2099-02-01"));
     const row = (r: import("@/lib/reports").Report) => r.tables[1].rows.find((x) => x[0] === `${tag}-I1`);
@@ -423,17 +423,20 @@ describe.skipIf(!live)("reports on a real ledger (throwaway organisation)", () =
     }
   });
 
-  it("keeps audit reports to accountants", () => {
-    expect(R.canOpenReport("audit", { finance: true, accountant: false })).toBe(false);
-    expect(R.canOpenReport("audit", { finance: true, accountant: true })).toBe(true);
-    expect(R.canOpenReport("pl", { finance: true, accountant: false })).toBe(true);
-    expect(R.canOpenReport("pl", { finance: false, accountant: true })).toBe(false);
+  it("opens a report only with its own right, and a feature's report only with the feature", () => {
+    const who = (rights: string[], features: string[] = []) => ({ rights: new Set(rights), features: new Set(features) }) as unknown as Parameters<typeof R.canOpenReport>[1];
+    expect(R.canOpenReport("audit", who(["reports.see"]))).toBe(false);
+    expect(R.canOpenReport("audit", who(["reports.see", "history.see"]))).toBe(true);
+    expect(R.canOpenReport("pl", who(["reports.see"]))).toBe(true);
+    expect(R.canOpenReport("pl", who(["history.see"]))).toBe(false);
+    expect(R.canOpenReport("project-profit", who(["reports.see", "margin.see"]))).toBe(false);
+    expect(R.canOpenReport("project-profit", who(["reports.see", "margin.see"], ["projects"]))).toBe(true);
   });
 
   it("says so plainly when the ledger is off", async () => {
     await db.update(schema.accountingSettings).set({ cutoverDate: null }).where(D.eq(schema.accountingSettings.organizationId, orgId));
     const r = await R.runCentreReport(params("r=pl"));
-    expect(r.notice).toMatch(/not switched on/);
+    expect(r.notice).toMatch(/not started yet/);
     await db.update(schema.accountingSettings).set({ cutoverDate: "2099-01-01" }).where(D.eq(schema.accountingSettings.organizationId, orgId));
   });
 });

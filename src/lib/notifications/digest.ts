@@ -7,6 +7,7 @@ import { PRODUCT } from "@/lib/product";
 import { getSetting } from "@/lib/settings";
 import { notify } from "./index";
 import { dueText, PRIORITY_LABEL, PRIORITY_RANK, type Priority } from "./types";
+import { isAdmin } from "@/modules/role-keys";
 
 /**
  * The morning emails, once a working day at the start of work:
@@ -83,8 +84,8 @@ export async function sendDigests(day: string): Promise<{ emails: number; summar
     }
 
     // the admins' team summary: what is critical or high across everyone else
-    const team = lines.filter((l) => (l.priority === "critical" || l.priority === "high") && users.find((u) => u.id === l.userId)?.role !== "admin");
-    const admins = users.filter((u) => u.role === "admin");
+    const team = lines.filter((l) => (l.priority === "critical" || l.priority === "high") && !isAdmin(users.find((u) => u.id === l.userId)?.role));
+    const admins = users.filter((u) => isAdmin(u.role));
     if (team.length && admins.length) {
       const critical = team.filter((l) => l.priority === "critical").length;
       const people = [...new Set(team.map((l) => l.userId))];

@@ -140,6 +140,12 @@
   --app-newsletter-tint: #ffeaca;
   --app-website: #137653;
   --app-website-tint: #d5f5e7;
+  --app-purchases: #1d4ed8;
+  --app-purchases-tint: #dbeafe;
+  --app-attendance: #be185d;
+  --app-attendance-tint: #fce7f3;
+  --app-reports: #6d28d9;
+  --app-reports-tint: #ede9fe;
 
   /* the indigo sidebar */
   --sidebar: #292886;
@@ -252,6 +258,9 @@
   --app-prospecting: #feb0aa;
   --app-newsletter: #fdd698;
   --app-website: #7dddb5;
+  --app-purchases: #93c5fd;
+  --app-attendance: #f9a8d4;
+  --app-reports: #c4b5fd;
   --app-crm-tint: color-mix(in oklab, #7775c4 24%, #11151f);
   --app-sales-tint: color-mix(in oklab, #23b27d 20%, #11151f);
   --app-accounts-tint: color-mix(in oklab, #23877d 26%, #11151f);
@@ -267,6 +276,9 @@
   --app-prospecting-tint: color-mix(in oklab, #f16d68 20%, #11151f);
   --app-newsletter-tint: color-mix(in oklab, #e09e0b 18%, #11151f);
   --app-website-tint: color-mix(in oklab, #23b27d 20%, #11151f);
+  --app-purchases-tint: color-mix(in oklab, #3b82f6 20%, #11151f);
+  --app-attendance-tint: color-mix(in oklab, #ec4899 18%, #11151f);
+  --app-reports-tint: color-mix(in oklab, #8b5cf6 22%, #11151f);
 
   /* a deep indigo sidebar beside the neutral page: the brand's one large colour field in dark mode */
   --sidebar: #131238;
@@ -294,27 +306,6 @@
 /* The header: a white bar over the workspace (the card colour in dark mode). */
 [data-theme="saas"] [data-app-header] {
   background: var(--card);
-}
-
-/* The header clock: a quiet inset pill with the time in the heading colour and the punch state as a coloured word. */
-[data-theme="saas"] [data-lcd] {
-  background: var(--surface-sunken);
-  box-shadow: inset 0 0 0 1px var(--border);
-  color: var(--heading);
-}
-[data-theme="saas"] [data-lcd] [data-lcd-lit] {
-  text-shadow: none !important;
-}
-[data-theme="saas"] [data-lcd] [data-lcd-ghost] {
-  color: color-mix(in oklab, var(--heading) 7%, transparent);
-}
-[data-theme="saas"] [data-lcd="in"] > span:last-child > span:last-child {
-  color: var(--success-fg);
-  opacity: 1;
-}
-[data-theme="saas"] [data-lcd="out"] > span:last-child > span:last-child {
-  color: var(--pending-fg);
-  opacity: 1;
 }
 
 /* ---------- the indigo sidebar ---------- */

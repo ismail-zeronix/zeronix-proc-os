@@ -6,6 +6,9 @@ import { drCr, journalProblem, journalTotals, sourceHref } from "@/lib/ledger/jo
 import { CATEGORIES } from "@/lib/purchases";
 import { aeVat } from "@/lib/tax/ae-vat";
 
+/** Amounts of these tests are UAE dirhams: two decimals, UAE VAT. */
+const AED_BOOK = { code: "AED", decimals: 2, tax: "AE_VAT", country: "AE" } as const;
+
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => new Headers() }));
 const mockOrg = vi.hoisted(() => ({ id: 0 }));
@@ -66,10 +69,10 @@ describe("journal rules", () => {
 
   it("totals and shows sides", () => {
     expect(journalTotals([{ debit: 0.1 }, { debit: 0.2 }, { credit: 0.25 }])).toEqual({ debit: 0.3, credit: 0.25, difference: 0.05 });
-    expect(drCr(1200)).toBe("1,200.00 Dr");
-    expect(drCr(-350.5)).toBe("350.50 Cr");
-    expect(drCr(0.001)).toBe("0.00");
-    expect(sourceHref("invoice", 7)).toBe("/accounts/invoices/7");
+    expect(drCr(1200, AED_BOOK)).toBe("1,200.00 Dr");
+    expect(drCr(-350.5, AED_BOOK)).toBe("350.50 Cr");
+    expect(drCr(0.001, AED_BOOK)).toBe("0.00");
+    expect(sourceHref("invoice", 7)).toBe("/invoices/7");
     expect(sourceHref("manual", null)).toBeNull();
   });
 });
@@ -125,6 +128,7 @@ describe.skipIf(!live)("ledger in the database (a throwaway organisation)", () =
       await tx.execute(D.sql`DELETE FROM accounts WHERE organization_id = ${o}`);
       await tx.execute(D.sql`DELETE FROM accounting_settings WHERE organization_id = ${o}`);
       await tx.execute(D.sql`DELETE FROM doc_series WHERE organization_id = ${o}`);
+      await tx.execute(D.sql`DELETE FROM doc_counters WHERE organization_id = ${o}`);
       await tx.execute(D.sql`DELETE FROM audit_log WHERE organization_id = ${o}`);
       await tx.execute(D.sql`DELETE FROM organizations WHERE id = ${o}`);
     });

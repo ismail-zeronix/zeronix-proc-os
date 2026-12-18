@@ -35,11 +35,11 @@ import { Button } from "@/components/ui/button";
 import { RecordChat } from "@/components/chat/record-chat";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { db, schema } from "@/db";
-import { requireApp } from "@/lib/auth/session";
+import { requirePage } from "@/lib/access/guard";
 import { viewerOf } from "@/lib/auth/visibility";
 import { dayLabel, dubaiToday } from "@/lib/dates";
 import { ago } from "@/lib/format";
-import { aed, daysSince, isLeadStage, isOpen, outcomeLabel, REACHED_OUTCOMES, stageLabel, type CallOutcome } from "@/lib/sales";
+import { daysSince, isLeadStage, isOpen, outcomeLabel, REACHED_OUTCOMES, stageLabel, type CallOutcome } from "@/lib/sales";
 import { workHours } from "@/lib/attendance-data";
 import { contactsOfCompany, dealActivities, dealTasks, getDeal, salesUsers } from "@/lib/sales-data";
 import { listOrders } from "@/lib/orders-data";
@@ -49,6 +49,8 @@ import { quoteLines, quotesOfDeal } from "@/lib/quotes-data";
 import { type TaskRow } from "@/lib/tasks";
 import { DealQuotes } from "./deal-quotes";
 import { ActivityForm, ChecklistPanel, DeleteDealButton, DetailsPanel, KindPanel, RequirementPanel } from "./deal-panels";
+import { can } from "@/lib/auth/session";
+import { companyMoney } from "@/lib/org";
 
 const ICON: Record<string, typeof Phone> = {
   call: Phone,
@@ -64,15 +66,18 @@ const ICON: Record<string, typeof Phone> = {
 const LABEL: Record<string, string> = { call: "Call", whatsapp: "WhatsApp", email: "Email", meeting: "Meeting", note: "Note", stage: "Stage", created: "Created", owner: "Owner", task: "Follow-up" };
 
 export async function generateMetadata({ params }: PageProps<"/crm/deals/[id]">) {
-  const deal = await getDeal(Number((await params).id), viewerOf(await requireApp("crm"))).catch(() => null);
+  const deal = await getDeal(Number((await params).id), viewerOf(await requirePage("leads.see"))).catch(() => null);
   return { title: `${deal?.title ?? "Deal"}` };
 }
 
 const TABS = ["timeline", "chat", "requirement", "quote", "check", "details"];
 
 export default async function DealPage({ params, searchParams }: PageProps<"/crm/deals/[id]">) {
-  const access = await requireApp("crm");
-  const { user, apps, seesAll } = access;
+  const access = await requirePage("leads.see");
+  const { whole: aed } = await companyMoney();
+  const { user, seesAll } = access;
+  const canQuotes = can(access, "quotes.see");
+  const canOrders = can(access, "orders.see");
   const tab = (await searchParams).tab;
   const id = Number((await params).id);
   if (!Number.isInteger(id) || id < 1) notFound();
@@ -95,13 +100,12 @@ export default async function DealPage({ params, searchParams }: PageProps<"/crm
   const lines = quotes[0] ? await quoteLines(quotes[0].id) : [];
   const today = dubaiToday();
   const openTasks = tasks.filter((t) => t.status === "open") as TaskRow[];
-  // quote and order numbers named in an activity become links to their records in Sales
-  const docs = new Map<string, string>([...quotes.map((q) => [q.number, `/sales/quotes/${q.id}`] as const), ...orders.map((o) => [o.number, `/sales/orders/${o.id}`] as const)]);
-  const docsIn = (body: string) =>
-    apps.includes("sales") ? [...new Set(body.match(/Z(?:Q|SO)-d{4}-d{3,}/g) ?? [])].flatMap((n) => (docs.has(n) ? [{ number: n, href: docs.get(n)! }] : [])) : [];
+  // quote and order numbers named in an activity become links to their records (whatever the company's numbers look like)
+  const docs = [...(canQuotes ? quotes.map((q) => ({ number: q.number, href: `/quotes/${q.id}` })) : []), ...(canOrders ? orders.map((o) => ({ number: o.number, href: `/orders/${o.id}` })) : [])];
+  const docsIn = (body: string) => docs.filter((d) => body.includes(d.number));
   // tasks come soonest first
   const nextTask = openTasks[0] ?? null;
-  const canDelete = user.role === "admin" || deal.assignees.some((a) => a.id === user.id);
+  const canDelete = can(access, "leads.cancel") && (access.admin || deal.assignees.some((a) => a.id === user.id));
   const mailTo = contact?.email ? `mailto:${contact.email}?subject=${encodeURIComponent(deal.title)}` : "";
   const meta = "inline-flex items-center gap-1.5 [&_svg]:size-3.5 [&_svg]:shrink-0";
 
@@ -174,7 +178,7 @@ export default async function DealPage({ params, searchParams }: PageProps<"/crm
         </span>
         {deal.stage === "lost" && deal.lostReason && <span className="font-medium text-destructive">Lost: {deal.lostReason}</span>}
         {project &&
-          (apps.includes("projects") ? (
+          (can(access, "projects.see") ? (
             <AppLink href={`/projects/list/${project.id}`} className={`${meta} font-medium text-foreground hover:underline`} title="Open the project">
               <FolderKanban /> {project.number}
             </AppLink>
@@ -184,7 +188,7 @@ export default async function DealPage({ params, searchParams }: PageProps<"/crm
             </span>
           ))}
         {orders.map((o) => (
-          <AppLink key={o.id} href={`/sales/orders/${o.id}`} can={apps.includes("sales")} className="inline-flex items-center gap-1.5 hover:text-foreground" title="Sales order">
+          <AppLink key={o.id} href={`/orders/${o.id}`} can={canOrders} className="inline-flex items-center gap-1.5 hover:text-foreground" title="Sales order">
             <span className="font-mono font-medium text-foreground hover:underline">{o.number}</span>
             <OrderStatusBadge status={o.status} />
             {o.invoice && <InvoiceStateBadge state={o.invoice.state} />}
@@ -249,13 +253,13 @@ export default async function DealPage({ params, searchParams }: PageProps<"/crm
               </ol>
             </TabsContent>
             <TabsContent value="chat" className="pt-1">
-              <RecordChat dealId={id} me={{ id: user.id, name: user.name, isAdmin: user.role === "admin" }} />
+              <RecordChat dealId={id} me={{ id: user.id, name: user.name, isAdmin: access.admin }} />
             </TabsContent>
             <TabsContent value="requirement" className="pt-1">
               <RequirementPanel dealId={deal.id} requirement={deal.requirement} />
             </TabsContent>
             <TabsContent value="quote" className="pt-1">
-              <DealQuotes dealId={deal.id} quotes={quotes} lines={lines} project={project} canAccounts={apps.includes("sales")} canProjects={apps.includes("projects")} />
+              <DealQuotes dealId={deal.id} quotes={quotes} lines={lines} project={project} canAccounts={canQuotes} canProjects={can(access, "projects.see")} />
             </TabsContent>
             <TabsContent value="check" className="pt-1">
               <ChecklistPanel dealId={deal.id} checks={deal.checks} />
@@ -278,7 +282,7 @@ export default async function DealPage({ params, searchParams }: PageProps<"/crm
               </h2>
               <TaskDialog
                 related={{ type: "deal", id: deal.id }}
-                people={user.role === "admin" ? users : undefined}
+                people={access.admin ? users : undefined}
                 trigger={
                   <Button variant="ghost" size="icon-sm" aria-label="Add a task" title="Add a task">
                     <Plus />

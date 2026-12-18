@@ -12,9 +12,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import { EMIRATES, INDUSTRIES, SOURCES } from "@/lib/sales";
 import { addCompanyNote, createCompany, createContact, deleteCompany, deleteContact, updateCompany, updateContact } from "../actions";
 import { errorText } from "@/lib/user-error";
+import { useLists, useWords } from "@/components/app/company-context";
 
 function useRun() {
   const [pending, start] = useTransition();
@@ -65,8 +65,10 @@ function Select({ id, label, value, onChange, options }: { id: string; label: st
 
 /** Add a company, or edit one when `company` is given. */
 export function CompanyDialog({ company, trigger }: { company?: CompanyData; trigger: React.ReactElement }) {
+  const words = useWords();
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const lists = useLists();
   const [f, setF] = useState<CompanyData>(company ?? blankCompany);
   const [pending, run] = useRun();
   const set = (k: keyof CompanyData) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
@@ -108,8 +110,8 @@ export function CompanyDialog({ company, trigger }: { company?: CompanyData; tri
             <Input id="co-name" autoFocus value={f.name} onChange={set("name")} />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Select id="co-ind" label="Industry" value={f.industry} onChange={(v) => setF({ ...f, industry: v })} options={INDUSTRIES} />
-            <Select id="co-em" label="Emirate" value={f.emirate} onChange={(v) => setF({ ...f, emirate: v })} options={EMIRATES} />
+            <Select id="co-ind" label="Industry" value={f.industry} onChange={(v) => setF({ ...f, industry: v })} options={lists.customerIndustries} />
+            <Select id="co-em" label={words.region} value={f.emirate} onChange={(v) => setF({ ...f, emirate: v })} options={words.regions} />
             <div className="grid gap-1.5">
               <Label htmlFor="co-web">Website</Label>
               <Input id="co-web" value={f.website} onChange={set("website")} placeholder="www.example.ae" />
@@ -123,7 +125,7 @@ export function CompanyDialog({ company, trigger }: { company?: CompanyData; tri
               <Input id="co-lic" value={f.tradeLicenseNo} onChange={set("tradeLicenseNo")} />
             </div>
             <div className="grid gap-1.5">
-              <Label htmlFor="co-trn">TRN</Label>
+              <Label htmlFor="co-trn">{words.taxId}</Label>
               <Input id="co-trn" value={f.trn} onChange={set("trn")} />
             </div>
           </div>
@@ -131,7 +133,7 @@ export function CompanyDialog({ company, trigger }: { company?: CompanyData; tri
             <Label htmlFor="co-addr">Billing address</Label>
             <Textarea id="co-addr" rows={2} value={f.address} onChange={set("address")} placeholder="Office, building, street, area, city" />
           </div>
-          <Select id="co-src" label="Where did we find them?" value={f.source} onChange={(v) => setF({ ...f, source: v })} options={SOURCES} />
+          <Select id="co-src" label="Where did we find them?" value={f.source} onChange={(v) => setF({ ...f, source: v })} options={lists.leadSources} />
           <div className="grid gap-1.5">
             <Label htmlFor="co-notes">Notes</Label>
             <Textarea id="co-notes" value={f.notes} onChange={set("notes")} />

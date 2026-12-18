@@ -6,8 +6,8 @@ import { db, schema } from "@/db";
 import type { db as Db } from "@/db";
 import { dealVisible, type Viewer } from "@/lib/auth/visibility";
 import { dubaiToday } from "@/lib/dates";
-import { nextSeq } from "@/lib/doc-numbers";
-import { checklistDue, projectNumber, projectPhase, type Phase } from "@/lib/projects";
+import { takeNumber } from "@/lib/doc-numbers";
+import { checklistDue, projectPhase, type Phase } from "@/lib/projects";
 import type { StageKey } from "@/lib/sales";
 import { UserError } from "@/lib/user-error";
 
@@ -68,7 +68,7 @@ export async function seedChecklist(
 }
 
 /**
- * Makes sure a project deal has its project row (numbered ZPJ-YYYY-NNNN, with the type's BOQ sections and checklist), or
+ * Makes sure a project deal has its project row (numbered PRJ-YYYY-NNNN, with the type's BOQ sections and checklist), or
  * updates its type. Call inside the transaction that creates the deal or switches it to "project".
  */
 export async function ensureProject(tx: Tx, dealId: number, typeKey: string, managerId: number | null, actorId: number): Promise<{ id: number; number: string; created: boolean }> {
@@ -89,10 +89,8 @@ export async function ensureProject(tx: Tx, dealId: number, typeKey: string, man
     }
     return { id: existing.id, number: existing.number, created: false };
   }
-  const year = Number(dubaiToday().slice(0, 4));
-  const seq = await nextSeq(tx, "project", schema.projects, schema.projects.year, schema.projects.seq, year);
-  const number = projectNumber(year, seq);
-  const [row] = await tx.insert(schema.projects).values({ year, seq, number, dealId, typeKey, managerId, boqSections: type.sections }).returning({ id: schema.projects.id });
+  const number = await takeNumber(tx, "project", dubaiToday());
+  const [row] = await tx.insert(schema.projects).values({ number, dealId, typeKey, managerId, boqSections: type.sections }).returning({ id: schema.projects.id });
   await seedChecklist(tx, { id: row.id, typeKey, openedDay: dubaiToday(), startDate: null }, managerId ?? actorId, actorId);
   return { id: row.id, number, created: true };
 }

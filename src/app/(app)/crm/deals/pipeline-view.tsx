@@ -1,4 +1,5 @@
 import { CalendarClock, ChevronDown, FolderKanban, Kanban, List } from "lucide-react";
+import { companyMoney } from "@/lib/org";
 import Link from "next/link";
 import { AssignPopover } from "@/components/assign-popover";
 import { DataTable } from "@/components/data-table";
@@ -7,11 +8,11 @@ import { PAGE_SIZE, Pager, pageParam } from "@/components/pager";
 import { SourceBadge, TempBadge } from "@/components/sales-bits";
 import { Segmented } from "@/components/segmented";
 import { QualifyButton, StageMenu } from "@/components/stage-menu";
-import { requireApp } from "@/lib/auth/session";
+import { requirePage } from "@/lib/access/guard";
 import { viewerOf } from "@/lib/auth/visibility";
 import { dayLabel, dubaiToday } from "@/lib/dates";
 import { ago } from "@/lib/format";
-import { aed, aedShort, daysSince, isLeadStage, OPEN_STAGES, STAGE_SHORT, STAGES, type StageKey } from "@/lib/sales";
+import { daysSince, isLeadStage, OPEN_STAGES, STAGE_SHORT, STAGES, type StageKey } from "@/lib/sales";
 import { projectTypes } from "@/lib/projects-data";
 import { type DealRow, dealStageStats, listDeals, salesUsers } from "@/lib/sales-data";
 import { DealBulkActions } from "../bulk-actions";
@@ -31,10 +32,11 @@ const BOARD_MAX = 500;
  * (?page=), and each board column loads its newest cards with a "Show more" (?more_<stage>=) for the rest.
  */
 export async function PipelineView({ mode, searchParams }: { mode: "leads" | "deals"; searchParams: Record<string, string | string[] | undefined> }) {
+  const { short: aedShort, whole: aed } = await companyMoney();
   const base = mode === "leads" ? "/crm/leads" : "/crm/deals";
   const stages = STAGES.filter((s) => (mode === "leads" ? isLeadStage(s.key) : !isLeadStage(s.key)));
   const columns = OPEN_STAGES.filter((s) => (mode === "leads" ? isLeadStage(s.key) : !isLeadStage(s.key)));
-  const access = await requireApp("crm");
+  const access = await requirePage("leads.see");
   const { user, seesAll } = access;
   const viewer = viewerOf(access);
   const sp = searchParams;
@@ -261,7 +263,8 @@ function FollowUp({ due }: { due: string | null }) {
 }
 
 /** A board card: title and the stage switch on top, so the footer only carries the team and the dates. */
-function DealCard({ d, users, canAssign }: { d: DealRow; users: Person[]; canAssign: boolean }) {
+async function DealCard({ d, users, canAssign }: { d: DealRow; users: Person[]; canAssign: boolean }) {
+  const { short: aedShort } = await companyMoney();
   return (
     <article className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 overflow-hidden rounded-lg border bg-card p-2.5 shadow-xs">
       <div className="flex min-w-0 items-start gap-1">
@@ -302,7 +305,8 @@ function DealCard({ d, users, canAssign }: { d: DealRow; users: Person[]; canAss
 }
 
 /** The list row as a small card for phones (the list puts the tick box beside it). */
-function DealListCard({ d, users, canAssign }: { d: DealRow; users: Person[]; canAssign: boolean }) {
+async function DealListCard({ d, users, canAssign }: { d: DealRow; users: Person[]; canAssign: boolean }) {
+  const { short: aedShort } = await companyMoney();
   return (
     <div className="grid gap-1.5">
       <div className="flex items-start justify-between gap-2">

@@ -6,7 +6,8 @@ import { dubaiToday } from "@/lib/dates";
 import { ageBucket, AGE_BUCKETS, type AgeBucket, type InvoiceState } from "@/lib/invoicing";
 import { likeOf, type ListState } from "@/lib/list-params";
 import { billState, lineCost } from "@/lib/purchases";
-import { round2 } from "@/lib/quotation";
+import { exact } from "@/lib/money";
+import { companyBook } from "@/lib/org";
 
 export interface BillRow {
   id: number;
@@ -92,7 +93,7 @@ export const BILL_SORT_KEYS = Object.keys(BILL_SORTS);
 const BILL_VIEWS: Record<string, string[]> = { topay: ["unpaid", "part", "overdue"], overdue: ["overdue"], paid: ["paid"], void: ["void"] };
 
 /** One page of supplier bills for the list: filtered and sorted in the database, with how many are in each state and what is owed. */
-export async function billPage(view: string, l: ListState): Promise<{ rows: BillRow[]; total: number; counts: Record<string, number>; owed: number }> {
+export async function billPage(view: string, l: ListState): Promise<{ rows: BillRow[]; total: number; counts: Record<string, number>; owed: number; amounts: Record<string, number> }> {
   const today = dubaiToday();
   const base = sql`
     SELECT b.id, b.number, b.kind, b.supplier_id AS "supplierId", coalesce(s.name, b.paid_to) AS payee, b.supplier_ref AS "supplierRef", b.bill_date::text AS "billDate", b.due_date::text AS "dueDate",
@@ -112,7 +113,7 @@ export async function billPage(view: string, l: ListState): Promise<{ rows: Bill
   type Raw = Omit<BillRow, "state"> & { paid: number; owed: number; state: string };
   const [page, groups] = await Promise.all([
     db.execute<Raw>(sql`SELECT * FROM (${base}) x ${where} ORDER BY ${order} LIMIT ${l.size} OFFSET ${l.offset}`),
-    db.execute<{ state: string; n: number; owed: number }>(sql`SELECT x.state, count(*)::int AS n, coalesce(sum(x.owed), 0)::float AS owed FROM (${base}) x GROUP BY 1`),
+    db.execute<{ state: string; n: number; owed: number; net: number }>(sql`SELECT x.state, count(*)::int AS n, coalesce(sum(x.owed), 0)::float AS owed, coalesce(sum(x.total - x."creditedTotal"), 0)::float AS net FROM (${base}) x GROUP BY 1`),
   ]);
   const by = new Map(groups.rows.map((g) => [g.state, Number(g.n)]));
   const inStates = (list: string[]) => list.reduce((s, k) => s + (by.get(k) ?? 0), 0);
@@ -121,7 +122,10 @@ export async function billPage(view: string, l: ListState): Promise<{ rows: Bill
     rows: page.rows.map((r) => ({ ...r, id: Number(r.id), state: billState(r, r.paid, today) })),
     total: states ? inStates(states) : all,
     counts: { all, ...Object.fromEntries(Object.entries(BILL_VIEWS).map(([k, v]) => [k, inStates(v)])) },
-    owed: round2(groups.rows.reduce((s, g) => s + Number(g.owed), 0)),
+    owed: exact(groups.rows.reduce((s, g) => s + Number(g.owed), 0)),
+    amounts: Object.fromEntries(
+      Object.entries({ topay: ["unpaid", "part", "overdue"], overdue: ["overdue"], paid: ["paid"], all: ["unpaid", "part", "overdue", "paid"] }).map(([k, list]) => [k, exact(groups.rows.filter((g) => list.includes(g.state)).reduce((s, g) => s + Number(k === "topay" || k === "overdue" ? g.owed : g.net), 0))]),
+    ),
   };
 }
 
@@ -170,7 +174,7 @@ async function getBillUncached(id: number) {
       : Promise.resolve(null),
     b.createdBy ? db.select({ name: schema.users.name }).from(schema.users).where(eq(schema.users.id, b.createdBy)).then((r) => r[0]?.name ?? "") : Promise.resolve(""),
   ]);
-  const paid = round2(pays.filter((p) => !p.voidedAt).reduce((s, p) => s + p.amount, 0));
+  const paid = exact(pays.filter((p) => !p.voidedAt).reduce((s, p) => s + p.amount, 0));
   const [noteRows, noteItems] = await Promise.all([
     db.select().from(schema.debitNotes).where(eq(schema.debitNotes.billId, id)).orderBy(schema.debitNotes.id),
     db
@@ -182,7 +186,8 @@ async function getBillUncached(id: number) {
   ]);
   const noteLines = noteItems.map((n) => n.item);
   const debitNotes = noteRows.map((n) => ({ ...n, items: noteLines.filter((l) => l.debitNoteId === n.id) }));
-  const lines = items.map((i) => ({ ...i, left: round2(lineCost(i) - noteLines.filter((l) => l.billItemId === i.id).reduce((s, l) => s + lineCost(l), 0)) }));
+  const dp = (await companyBook()).decimals;
+  const lines = items.map((i) => ({ ...i, left: exact(lineCost(i, dp) - noteLines.filter((l) => l.billItemId === i.id).reduce((s, l) => s + lineCost(l, dp), 0)) }));
   return { ...b, items, lines, payments: pays, debitNotes, supplier, order, invoice, author, payee: supplier?.name ?? b.paidTo, state: billState(b, paid, dubaiToday()) };
 }
 
@@ -229,7 +234,7 @@ export async function listSupplierPayments(opts: { supplierId?: number; from?: s
     .orderBy(opts.dir === "asc" ? asc(by) : desc(by), desc(schema.supplierPayments.id))
     .limit(opts.limit ?? 1000)
     .offset(opts.offset ?? 0);
-  return rows.map((r) => ({ ...r, isExpense: r.documents.some((d) => d.kind === "expense"), advance: r.voidedAt ? 0 : round2(r.amount - r.documents.reduce((s, d) => s + d.amount, 0)) }));
+  return rows.map((r) => ({ ...r, isExpense: r.documents.some((d) => d.kind === "expense"), advance: r.voidedAt ? 0 : exact(r.amount - r.documents.reduce((s, d) => s + d.amount, 0)) }));
 }
 
 /** How many vouchers there are and what went out this month, for the list's heading. */
@@ -278,7 +283,7 @@ export async function getSupplierPayment(id: number) {
     WHERE a.payment_id = ${id} AND (a.voided_at IS NULL OR a.voided_at = p.voided_at)
     ORDER BY a.id`);
   const documents = docs.rows;
-  return { ...p, documents, advance: p.voidedAt ? 0 : round2(p.amount - documents.reduce((s, d) => s + d.amount, 0)) };
+  return { ...p, documents, advance: p.voidedAt ? 0 : exact(p.amount - documents.reduce((s, d) => s + d.amount, 0)) };
 }
 
 /** What is left of a supplier's vouchers, not yet set against a bill, oldest first. */
@@ -319,7 +324,7 @@ export async function payables(): Promise<Payables> {
   const buckets = AGE_BUCKETS.map((b) => ({ ...b, amount: 0, count: 0 }));
   for (const b of open) {
     const x = buckets.find((k) => k.key === ageBucket(b.state.daysOverdue))!;
-    x.amount = round2(x.amount + b.state.balance);
+    x.amount = exact(x.amount + b.state.balance);
     x.count++;
   }
   const [p] = await db
@@ -328,10 +333,10 @@ export async function payables(): Promise<Payables> {
     .where(and(isNull(schema.supplierPayments.voidedAt), gte(schema.supplierPayments.paidOn, today.slice(0, 8) + "01")));
   return {
     open,
-    owed: round2(open.reduce((s, b) => s + b.state.balance, 0)),
-    overdue: round2(open.filter((b) => b.state.key === "overdue").reduce((s, b) => s + b.state.balance, 0)),
-    dueSoon: round2(open.filter((b) => b.state.key !== "overdue" && b.state.daysToDue <= 7).reduce((s, b) => s + b.state.balance, 0)),
-    paidThisMonth: round2(p.s),
+    owed: exact(open.reduce((s, b) => s + b.state.balance, 0)),
+    overdue: exact(open.filter((b) => b.state.key === "overdue").reduce((s, b) => s + b.state.balance, 0)),
+    dueSoon: exact(open.filter((b) => b.state.key !== "overdue" && b.state.daysToDue <= 7).reduce((s, b) => s + b.state.balance, 0)),
+    paidThisMonth: exact(p.s),
     buckets,
   };
 }
@@ -363,14 +368,14 @@ export async function supplierBalances(): Promise<SupplierBalance[]> {
     const s = b.supplierId ? byId.get(b.supplierId) : undefined;
     if (!s) continue;
     s.bills++;
-    s.owed = round2(s.owed + b.state.balance);
-    if (b.state.key === "overdue") s.overdue = round2(s.overdue + b.state.balance);
+    s.owed = exact(s.owed + b.state.balance);
+    if (b.state.key === "overdue") s.overdue = exact(s.overdue + b.state.balance);
     if (!s.lastBill || b.billDate > s.lastBill) s.lastBill = b.billDate;
   }
   for (const p of pays) {
     const s = p.supplierId ? byId.get(p.supplierId) : undefined;
     if (s && !p.voidedAt && (!s.lastPaid || p.paidOn > s.lastPaid)) s.lastPaid = p.paidOn;
-    if (s) s.advance = round2(s.advance + p.advance);
+    if (s) s.advance = exact(s.advance + p.advance);
   }
   const active = new Set(suppliers.filter((s) => s.isActive).map((s) => s.id));
   return [...byId.values()]
@@ -387,13 +392,13 @@ export async function billsDueCount(): Promise<number> {
 /** What a customer order really cost: the bills bought for it (before VAT, voids left out). */
 export async function orderCosts(orderId: number) {
   const rows = await listBills({ orderId, withVoid: false });
-  return { bills: rows, cost: round2(rows.reduce((s, b) => s + b.subtotal - b.creditedNet, 0)) };
+  return { bills: rows, cost: exact(rows.reduce((s, b) => s + b.subtotal - b.creditedNet, 0)) };
 }
 
 /** What a direct invoice (no order) really cost. */
 export async function invoiceCosts(invoiceId: number) {
   const rows = await listBills({ invoiceId, withVoid: false });
-  return { bills: rows, cost: round2(rows.reduce((s, b) => s + b.subtotal - b.creditedNet, 0)) };
+  return { bills: rows, cost: exact(rows.reduce((s, b) => s + b.subtotal - b.creditedNet, 0)) };
 }
 
 /** Suppliers to pick from on a bill or expense (active ones, A to Z). */

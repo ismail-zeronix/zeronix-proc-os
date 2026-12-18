@@ -23,10 +23,10 @@ describe.skipIf(!live)("error log (needs the dev database)", () => {
     const { logServerError, recentErrors } = await import("@/lib/error-log");
     userId = (await db.insert(schema.users).values({ name: `${tag}-u`, email: `${tag}@example.test`, passwordHash: "x" }).returning({ id: schema.users.id }))[0].id;
     const token = await new SignJWT({ name: "u", email: "u@example.test", role: "sales" }).setProtectedHeader({ alg: "HS256" }).setSubject(String(userId)).setIssuedAt().setExpirationTime("1h").sign(new TextEncoder().encode(process.env.AUTH_SECRET));
-    await logServerError(new Error(`${tag} boom`), { path: "/accounts/bills?view=all", method: "GET", headers: { cookie: `theme=dark; zp_session=${token}` } }, { routeType: "render", routePath: "/accounts/bills" });
+    await logServerError(new Error(`${tag} boom`), { path: "/bills?view=all", method: "GET", headers: { cookie: `theme=dark; zp_session=${token}` } }, { routeType: "render", routePath: "/bills" });
     await logServerError("not even an Error", { path: "/x", method: "POST", headers: {} }, {});
     const [e] = (await recentErrors(20)).filter((r) => r.message === `${tag} boom`);
-    expect(e).toMatchObject({ path: "/accounts/bills?view=all", routeType: "render", userName: `${tag}-u` });
+    expect(e).toMatchObject({ path: "/bills?view=all", routeType: "render", userName: `${tag}-u` });
     expect(e.stack).toContain("boom");
     await db.delete(schema.errorLog).where((await import("drizzle-orm")).eq(schema.errorLog.message, "not even an Error"));
   });

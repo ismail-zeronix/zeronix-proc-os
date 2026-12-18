@@ -5,15 +5,29 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1797470026597,
+      "when": 1797514802011,
       "tag": "0000_start",
       "breakpoints": true
     },
     {
       "idx": 1,
       "version": "7",
-      "when": 1797470029732,
+      "when": 1797514805266,
       "tag": "0001_functions",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797550068210,
+      "tag": "0002_money_three_decimals",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797551657688,
+      "tag": "0003_monthly_target",
       "breakpoints": true
     }
   ]

@@ -11,7 +11,7 @@ import {
   updateSupplierBilling,
   voidBill,
   voidSupplierPayment,
-} from "@/app/(app)/accounts/purchase-actions";
+} from "@/app/(app)/bills/actions";
 import { AccountPicker, pickedAccount, type BankOption } from "@/components/account-picker";
 import { ItemChip, ItemPickButton, SerialsField, serialList, type PickedItem } from "@/components/item-picker";
 import { NewSupplierDialog } from "@/components/party-pickers";
@@ -22,11 +22,12 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { dubaiToday } from "@/lib/dates";
-import { dueDateFor, PAYMENT_METHODS, termsLabel, TERMS_OPTIONS } from "@/lib/invoicing";
+import { dueDateFor, PAYMENT_METHODS, termsLabel } from "@/lib/invoicing";
 import { billTax, CATEGORIES, lineCost } from "@/lib/purchases";
-import { PURCHASE_TAX_CODES, taxCodeOptions } from "@/lib/tax/doc-tax";
-import { longDay, money } from "@/lib/quotation";
+import { purchaseCodes, taxCodeOptions } from "@/lib/tax/doc-tax";
+import { longDay } from "@/lib/quotation";
 import { errorText } from "@/lib/user-error";
+import { termsWith, useCompany, useLists, useMoney, useBook, TaxId } from "@/components/app/company-context";
 
 function useRun() {
   const router = useRouter();
@@ -84,7 +85,7 @@ function MethodToggle({ value, onChange }: { value: "cash" | "bank"; onChange: (
 }
 
 function TermsSelect({ id, value, onChange }: { id: string; value: number; onChange: (v: number) => void }) {
-  const options: number[] = TERMS_OPTIONS.includes(value as (typeof TERMS_OPTIONS)[number]) ? [...TERMS_OPTIONS] : [...TERMS_OPTIONS, value].sort((a, b) => a - b);
+  const options = termsWith(useLists().terms, value);
   return (
     <NativeSelect id={id} value={String(value)} onChange={(e) => onChange(Number(e.target.value))}>
       {options.map((t) => (
@@ -155,10 +156,11 @@ function SupplierSelect({ id, value, onChange, suppliers, allowNone }: { id: str
 }
 
 type Line = { description: string; qty: string; unitCost: string; taxCode: string; itemId?: number | null; itemSku?: string | null; trackSerials?: boolean; serials?: string };
-type PurchaseCode = (typeof PURCHASE_TAX_CODES)[number];
-const TAX_OPTIONS = taxCodeOptions(PURCHASE_TAX_CODES);
+type PurchaseCode = string;
 
 function TaxCodeSelect({ value, onChange, id }: { value: string; onChange: (v: string) => void; id?: string }) {
+  const book = useBook();
+  const TAX_OPTIONS = taxCodeOptions(purchaseCodes(book), book);
   return (
     <NativeSelect id={id} aria-label="VAT code" title={TAX_OPTIONS.find((o) => o.code === value)?.hint} value={value} onChange={(e) => onChange(e.target.value)}>
       {TAX_OPTIONS.map((o) => (
@@ -172,13 +174,16 @@ function TaxCodeSelect({ value, onChange, id }: { value: string; onChange: (v: s
 
 /** The new-bill page: who, their invoice number, dates, the lines, VAT, and the sale it was bought for. */
 export function BillForm({ suppliers, orders, invoices, preset }: { suppliers: SupplierOption[]; orders: OrderOption[]; invoices: OrderOption[]; preset: { orderId?: number; invoiceId?: number; supplierId?: number; kind?: "bill" | "opening"; /** What a new bill starts as: goods for a trader, services for a service provider. */ category?: string } }) {
+  const { money } = useMoney();
+  const book = useBook();
   const [pending, run, router] = useRun();
   const today = dubaiToday();
   const [kind, setKind] = useState<"bill" | "opening">(preset.kind ?? "bill");
   const [supplierId, setSupplierId] = useState(preset.supplierId ? String(preset.supplierId) : "");
   const [supplierRef, setSupplierRef] = useState("");
   const [billDate, setBillDate] = useState(today);
-  const [termsDays, setTermsDays] = useState(suppliers.find((s) => s.id === preset.supplierId)?.termsDays ?? 30);
+  const { supplierTerms } = useCompany();
+  const [termsDays, setTermsDays] = useState(suppliers.find((s) => s.id === preset.supplierId)?.termsDays ?? supplierTerms);
   const [sale, setSale] = useState(preset.orderId ? `o${preset.orderId}` : preset.invoiceId ? `i${preset.invoiceId}` : "");
   const [category, setCategory] = useState(preset.orderId || preset.invoiceId ? "cogs" : (preset.category ?? "cogs"));
   const [vatOverride, setVatOverride] = useState("");
@@ -188,7 +193,7 @@ export function BillForm({ suppliers, orders, invoices, preset }: { suppliers: S
   const parsed = lines
     .map((l) => ({ description: l.description.trim(), qty: num(l.qty), unitCost: num(l.unitCost), taxCode: (opening ? "OS" : l.taxCode) as PurchaseCode, itemId: opening ? null : (l.itemId ?? null), serials: !opening && l.itemId && l.trackSerials ? serialList(l.serials ?? "") : [] }))
     .filter((l) => l.description && l.qty > 0);
-  const t = billTax(parsed, !opening && vatOverride.trim() ? num(vatOverride) : null);
+  const t = billTax(parsed, book, !opening && vatOverride.trim() ? num(vatOverride) : null);
   const charged = parsed.some((l) => l.taxCode === "SR");
   const set = (i: number, k: keyof Line, v: string) => setLines(lines.map((l, j) => (j === i ? { ...l, [k]: v } : l)));
   // a line from the item list: its name, last purchase price and VAT code; goods make it a goods bill
@@ -219,7 +224,7 @@ export function BillForm({ suppliers, orders, invoices, preset }: { suppliers: S
               notes,
             }),
           "Bill saved",
-          (r) => router.replace(`/accounts/bills/${(r as { id: number }).id}`),
+          (r) => router.replace(`/bills/${(r as { id: number }).id}`),
         );
       }}
     >
@@ -310,8 +315,8 @@ export function BillForm({ suppliers, orders, invoices, preset }: { suppliers: S
               </span>
             )}
             <Input aria-label="Quantity" inputMode="decimal" className="text-right" value={l.qty} onChange={(e) => set(i, "qty", e.target.value)} />
-            <Input aria-label="Unit cost before VAT" inputMode="decimal" className="text-right" value={l.unitCost} onChange={(e) => set(i, "unitCost", e.target.value)} placeholder="AED" />
-            <span className="hidden text-right text-sm tabular-nums sm:block">{money(lineCost({ qty: num(l.qty), unitCost: num(l.unitCost) }))}</span>
+            <Input aria-label="Unit cost before VAT" inputMode="decimal" className="text-right" value={l.unitCost} onChange={(e) => set(i, "unitCost", e.target.value)} placeholder="0.00" />
+            <span className="hidden text-right text-sm tabular-nums sm:block">{money(lineCost({ qty: num(l.qty), unitCost: num(l.unitCost) }, book.decimals))}</span>
             <Button type="button" variant="ghost" size="icon-sm" aria-label="Remove line" disabled={lines.length === 1} onClick={() => setLines(lines.filter((_, j) => j !== i))}>
               <Trash2 />
             </Button>
@@ -359,12 +364,14 @@ export function BillForm({ suppliers, orders, invoices, preset }: { suppliers: S
 
 /** Money spent on the spot: the expense and its payment in one step. */
 export function ExpenseDialog({ suppliers, orders, invoices, defaultOpen = false, accounts = [] }: { suppliers: SupplierOption[]; orders: OrderOption[]; invoices: OrderOption[]; defaultOpen?: boolean; accounts?: BankOption[] }) {
+  const { money } = useMoney();
+  const book = useBook();
   const [open, setOpen] = useState(defaultOpen);
   const [pending, run] = useRun();
   const blank = { paidOn: dubaiToday(), category: "transport", supplierId: "", paidTo: "", description: "", amount: "", taxCode: "OS", method: "cash" as "cash" | "bank", reference: "", orderId: "", notes: "" };
   const [f, setF] = useState(blank);
   const [bankAccountId, setBankAccountId] = useState<number | null>(null);
-  const t = billTax([{ qty: 1, unitCost: num(f.amount), taxCode: f.taxCode }]);
+  const t = billTax([{ qty: 1, unitCost: num(f.amount), taxCode: f.taxCode }], book);
   const can = num(f.amount) > 0 && f.description.trim().length >= 2 && (!!f.supplierId || !!f.paidTo.trim()) && (f.method === "cash" || !!f.reference.trim());
   return (
     <Dialog
@@ -408,7 +415,7 @@ export function ExpenseDialog({ suppliers, orders, invoices, defaultOpen = false
         <div className="grid grid-cols-2 gap-3">
           <div className="grid gap-1.5">
             <Label htmlFor="ex-amt">Amount before VAT</Label>
-            <Input id="ex-amt" inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} placeholder="AED" />
+            <Input id="ex-amt" inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} placeholder="Amount" />
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="ex-vat">VAT on the receipt</Label>
@@ -465,6 +472,7 @@ export function ExpenseDialog({ suppliers, orders, invoices, defaultOpen = false
 }
 
 export function PayBillDialog({ billId, number, balance, billDate, accounts = [] }: { billId: number; number: string; balance: number; billDate: string; accounts?: BankOption[] }) {
+  const { money } = useMoney();
   const [open, setOpen] = useState(false);
   const [pending, run] = useRun();
   const [f, setF] = useState({ paidOn: dubaiToday(), amount: String(balance), method: "bank" as "cash" | "bank", reference: "", notes: "" });
@@ -496,7 +504,7 @@ export function PayBillDialog({ billId, number, balance, billDate, accounts = []
         </DialogHeader>
         <div className="grid grid-cols-2 gap-3">
           <div className="grid gap-1.5">
-            <Label htmlFor="pb-amount">Amount (AED)</Label>
+            <Label htmlFor="pb-amount">Amount</Label>
             <Input id="pb-amount" inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} />
           </div>
           <div className="grid gap-1.5">
@@ -595,7 +603,7 @@ export function SupplierBillingDialog({ supplier }: { supplier: SupplierBilling 
     >
       <DialogTrigger
         render={
-          <Button variant="outline" size="sm" title="TRN, address, credit terms and bank details">
+          <Button variant="outline" size="sm" title="Tax number, address, credit terms and bank details">
             <Pencil /> Billing details
           </Button>
         }
@@ -607,7 +615,9 @@ export function SupplierBillingDialog({ supplier }: { supplier: SupplierBilling 
         </DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="grid gap-1.5">
-            <Label htmlFor="sb-trn">TRN</Label>
+            <Label htmlFor="sb-trn">
+              <TaxId />
+            </Label>
             <Input id="sb-trn" value={f.trn} onChange={set("trn")} maxLength={30} />
           </div>
           <div className="grid gap-1.5">

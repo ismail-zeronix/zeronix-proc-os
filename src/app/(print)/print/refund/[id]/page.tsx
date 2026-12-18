@@ -1,7 +1,9 @@
 import { notFound } from "next/navigation";
 import { PrintPage } from "@/components/print-page";
 import { SalesDocument } from "@/components/sales-document";
-import { requireFinance } from "@/lib/auth/session";
+import { requirePage } from "@/lib/access/guard";
+import { can } from "@/lib/auth/session";
+import { canSeeCompany, viewerOf } from "@/lib/auth/visibility";
 import { methodLabel } from "@/lib/invoicing";
 import { longDay } from "@/lib/quotation";
 import { quoteBrand } from "@/lib/quote-view";
@@ -11,14 +13,15 @@ export const metadata = { title: "Refund voucher" };
 
 /** A refund of an advance: to a customer, or received back from a supplier. */
 export default async function PrintRefund({ params }: PageProps<"/print/refund/[id]">) {
-  await requireFinance();
+  const access = await requirePage("receipts.see", "payouts.see");
   const id = Number((await params).id);
   if (!Number.isInteger(id) || id < 1) notFound();
   const r = await getRefund(id);
-  if (!r) notFound();
+  if (!r || !can(access, r.party === "customer" ? "receipts.see" : "payouts.see")) notFound();
+  if (r.companyId && !(await canSeeCompany(viewerOf(access), r.companyId))) notFound();
   const brand = await quoteBrand();
   const customer = r.party === "customer";
-  const back = customer ? `/accounts/customers/${r.companyId}` : `/accounts/suppliers/${r.supplierId}`;
+  const back = customer ? `/customers/${r.companyId}` : `/suppliers/${r.supplierId}`;
   return (
     <PrintPage back={back} number={r.number} pdfHref={`/api/documents/refund/${r.id}/pdf`}>
       <SalesDocument

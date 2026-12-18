@@ -4,19 +4,20 @@ import { HBarPanel } from "@/components/charts/hbar-panel";
 import { TrendPanel } from "@/components/charts/trend-panel";
 import { Delta, KpiTile } from "@/components/kpi-tile";
 import { Segmented } from "@/components/segmented";
-import { requireApp } from "@/lib/auth/session";
+import { requirePage } from "@/lib/access/guard";
 import { viewerOf } from "@/lib/auth/visibility";
 import { dayLabel } from "@/lib/dates";
 import { phaseLabel } from "@/lib/projects";
 import { projectsOverview } from "@/lib/projects-data";
-import { aedShort } from "@/lib/sales";
+import { companyMoney } from "@/lib/org";
 
 export const metadata = { title: "Overview" };
 
 const monthLabel = (iso: string) => new Date(iso + "T00:00:00Z").toLocaleDateString("en-GB", { month: "short", year: "2-digit", timeZone: "UTC" });
 
 export default async function ProjectsOverviewPage({ searchParams }: PageProps<"/projects">) {
-  const access = await requireApp("projects");
+  const access = await requirePage("projects.see");
+  const { short: aedShort } = await companyMoney();
   const sp = await searchParams;
   // people who only see their own deals have no team view
   const mine = !access.seesAll || sp.who === "mine";
@@ -59,7 +60,7 @@ export default async function ProjectsOverviewPage({ searchParams }: PageProps<"
             hint="Leads, quoted, won and the work on site"
             views={[
               { key: "count", label: "Projects", unit: "projects", format: "count", empty: "No projects yet.", data: o.phases.map((p) => ({ label: phaseLabel(p.phase), value: p.count, note: aedShort(p.value) })) },
-              { key: "value", label: "Value", unit: "AED", format: "aed", empty: "No projects yet.", data: o.phases.map((p) => ({ label: phaseLabel(p.phase), value: p.value, note: n(p.count, "project") })) },
+              { key: "value", label: "Value", unit: "Value", format: "aed", empty: "No projects yet.", data: o.phases.map((p) => ({ label: phaseLabel(p.phase), value: p.value, note: n(p.count, "project") })) },
             ]}
           />
         </div>
@@ -67,7 +68,7 @@ export default async function ProjectsOverviewPage({ searchParams }: PageProps<"
           title="Open projects by type"
           hint="Leads to work in progress"
           views={[
-            { key: "value", label: "Value", unit: "AED", format: "aed", empty: "No open projects.", data: o.types.map((t) => ({ label: t.label, value: t.value, note: n(t.count, "project") })) },
+            { key: "value", label: "Value", unit: "Value", format: "aed", empty: "No open projects.", data: o.types.map((t) => ({ label: t.label, value: t.value, note: n(t.count, "project") })) },
             { key: "count", label: "Projects", unit: "projects", format: "count", empty: "No open projects.", data: o.types.map((t) => ({ label: t.label, value: t.count })) },
           ]}
         />

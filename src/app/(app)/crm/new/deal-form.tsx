@@ -11,9 +11,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import { EMIRATES, INDUSTRIES, SOURCES, stageLabel } from "@/lib/sales";
+import { stageLabel } from "@/lib/sales";
 import { createDeal } from "../actions";
 import { errorText } from "@/lib/user-error";
+import { useLists, useWords } from "@/components/app/company-context";
 
 interface Co {
   id: number;
@@ -54,6 +55,7 @@ export function DealForm({
   projectTypes?: { key: string; label: string }[];
   kind?: "product" | "project";
 }) {
+  const words = useWords();
   const router = useRouter();
   const goBack = useGoBack("/crm/deals");
   const [pending, start] = useTransition();
@@ -64,6 +66,7 @@ export function DealForm({
   const [team, setTeam] = useState<number[]>([meId]);
   const [kind, setKind] = useState<"product" | "project">(projectTypes.length ? initialKind : "product");
   const [projectType, setProjectType] = useState("");
+  const lists = useLists();
   const [f, setF] = useState({
     emirate: "",
     industry: "",
@@ -84,13 +87,13 @@ export function DealForm({
 
   const found = useQuery<{ companies: Co[] }>({
     queryKey: ["sales-company-search", debounced],
-    queryFn: () => fetch(`/api/sales/search?kind=company&q=${encodeURIComponent(debounced)}`).then((r) => r.json()),
+    queryFn: () => fetch(`/api/search?kind=company&q=${encodeURIComponent(debounced)}`).then((r) => r.json()),
     enabled: !company && debounced.length >= 2,
     staleTime: 10_000,
   });
   const people = useQuery<{ contacts: Person[] }>({
     queryKey: ["sales-company-contacts", company?.id],
-    queryFn: () => fetch(`/api/sales/contacts?companyId=${company!.id}`).then((r) => r.json()),
+    queryFn: () => fetch(`/api/contacts?companyId=${company!.id}`).then((r) => r.json()),
     enabled: !!company,
     staleTime: 10_000,
   });
@@ -194,9 +197,9 @@ export function DealForm({
               ) : null}
               {typed.trim().length >= 2 && !exact && (
                 <div className="grid grid-cols-2 gap-2">
-                  <NativeSelect className="w-full" aria-label="Emirate" value={f.emirate} onChange={set("emirate")}>
-                    <NativeSelectOption value="">Emirate</NativeSelectOption>
-                    {EMIRATES.map((x) => (
+                  <NativeSelect className="w-full" aria-label={words.region} value={f.emirate} onChange={set("emirate")}>
+                    <NativeSelectOption value="">{words.region}</NativeSelectOption>
+                    {words.regions.map((x) => (
                       <NativeSelectOption key={x} value={x}>
                         {x}
                       </NativeSelectOption>
@@ -204,7 +207,7 @@ export function DealForm({
                   </NativeSelect>
                   <NativeSelect className="w-full" aria-label="Industry" value={f.industry} onChange={set("industry")}>
                     <NativeSelectOption value="">Industry</NativeSelectOption>
-                    {INDUSTRIES.map((x) => (
+                    {lists.customerIndustries.map((x) => (
                       <NativeSelectOption key={x} value={x}>
                         {x}
                       </NativeSelectOption>
@@ -292,13 +295,13 @@ export function DealForm({
         <div className="grid gap-2 sm:grid-cols-[1fr_1fr_1.2fr]">
           <NativeSelect className="w-full" aria-label="Source" value={f.source} onChange={set("source")}>
             <NativeSelectOption value="">Source…</NativeSelectOption>
-            {SOURCES.map((x) => (
+            {lists.leadSources.map((x) => (
               <NativeSelectOption key={x} value={x}>
                 {x}
               </NativeSelectOption>
             ))}
           </NativeSelect>
-          <Input aria-label="Estimated value in AED" inputMode="decimal" placeholder="Value (AED)" value={f.value} onChange={set("value")} />
+          <Input aria-label="Estimated value" inputMode="decimal" placeholder={`Value (${words.currency})`} value={f.value} onChange={set("value")} />
           <Input aria-label="Deal title (optional)" placeholder="Title (optional)" value={f.title} onChange={set("title")} />
         </div>
         <div className="flex flex-wrap items-center gap-3">

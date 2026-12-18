@@ -1,10 +1,11 @@
 /**
- * The Accounts report centre, the parts with no database: which reports exist, how they are grouped, and how a report's
+ * The report centre, the parts with no database: which reports exist, how they are grouped, and how a report's
  * period and filters travel in the URL (the page, the print page, PDF, Excel and CSV all read the same parameters, so
  * they always show the same numbers).
  */
 import { addDays, longDay } from "@/lib/quotation";
 import { periodRange } from "@/lib/reports";
+import type { FeatureKey, Right } from "@/modules";
 
 export interface ReportDef {
   key: string;
@@ -16,8 +17,10 @@ export interface ReportDef {
   compare?: boolean;
   /** Needs an account, customer or supplier picked. */
   pick?: "account" | "customer" | "supplier";
-  /** Only with the Accountant switch. */
-  accountant?: boolean;
+  /** A right it needs besides seeing reports. */
+  right?: Right;
+  /** Only where this feature works. */
+  feature?: FeatureKey;
 }
 
 export const REPORT_GROUPS: readonly { label: string; reports: readonly ReportDef[] }[] = [
@@ -65,7 +68,7 @@ export const REPORT_GROUPS: readonly { label: string; reports: readonly ReportDe
     reports: [
       { key: "vat-return", label: "VAT return (VAT 201)", hint: "Every box of the return, from the ledger" },
       { key: "vat", label: "VAT summary", hint: "VAT charged minus VAT paid, document by document" },
-      { key: "vat-check", label: "Tax invoice checks", hint: "Documents the FTA could question" },
+      { key: "vat-check", label: "Tax invoice checks", hint: "Documents a tax inspector could question" },
     ],
   },
   {
@@ -75,8 +78,8 @@ export const REPORT_GROUPS: readonly { label: string; reports: readonly ReportDe
   {
     label: "Management",
     reports: [
-      { key: "profit", label: "Profit per sale", hint: "What each sale really made" },
-      { key: "project-profit", label: "Profit per project", hint: "Sales against costs for each project" },
+      { key: "profit", label: "Profit per sale", hint: "What each sale really made", right: "margin.see" },
+      { key: "project-profit", label: "Profit per project", hint: "Sales against costs for each project", right: "margin.see", feature: "projects" },
       { key: "expenses", label: "Expenses by category", hint: "Each category, month by month" },
       { key: "uninvoiced", label: "Sold without a cost", hint: "Invoices with no supplier bill yet: a month-end accrual prompt" },
       { key: "pnl", label: "Profit from documents", hint: "Quick profit from invoices and bills, without the ledger" },
@@ -85,7 +88,7 @@ export const REPORT_GROUPS: readonly { label: string; reports: readonly ReportDe
   {
     label: "Audit",
     reports: [
-      { key: "audit", label: "Audit trail", hint: "Who did what, with the values before and after", accountant: true },
+      { key: "audit", label: "Audit trail", hint: "Who did what, with the values before and after", right: "history.see" },
       { key: "voided", label: "Voided and cancelled", hint: "Everything taken back, with the reason" },
     ],
   },

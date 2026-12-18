@@ -2,8 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import ChangelogPage from "@/app/(app)/changelog/page";
-import { isAppKey } from "@/lib/apps";
-import { isoWeek, LATEST_RELEASE, RELEASES, releaseDates, releaseId } from "@/lib/changelog";
+import { CHANGE_AREAS, isoWeek, LATEST_RELEASE, RELEASES, releaseDates, releaseId } from "@/lib/changelog";
 
 /** Zeronix's own apps (lib/edition.ts): never on the SaaS install's changelog. */
 const ZERONIX_ONLY_APPS = ["procurement", "mail", "knowledge", "prospecting", "newsletter", "website"];
@@ -32,7 +31,7 @@ describe("changelog", () => {
       expect(r.items.length).toBeGreaterThan(0);
       for (const item of r.items) {
         expect(item.text.trim()).not.toBe("");
-        expect(item.area === "portal" || item.area === "account" || isAppKey(item.area)).toBe(true);
+        expect(item.area in CHANGE_AREAS).toBe(true);
         expect(ZERONIX_ONLY_APPS).not.toContain(item.area);
       }
     }

@@ -6,9 +6,9 @@ import { aeVat } from "@/lib/tax/ae-vat";
 import { regimeFor } from "@/lib/tax/regime";
 
 describe("UAE VAT regime", () => {
-  it("is the regime for AE_VAT; India is not available yet", () => {
+  it("is the regime for AE_VAT, and Oman has its own", () => {
     expect(regimeFor("AE_VAT")).toBe(aeVat);
-    expect(() => regimeFor("IN_GST")).toThrow(/not available yet/);
+    expect(regimeFor("OM_VAT").key).toBe("OM_VAT");
   });
 
   it("gives the same VAT as today's document totals for one code", () => {
@@ -18,12 +18,12 @@ describe("UAE VAT regime", () => {
     for (let doc = 0; doc < 200; doc++) {
       const lines = Array.from({ length: 1 + Math.floor(rnd() * 6) }, () => ({ qty: 1 + Math.floor(rnd() * 9), unitPrice: Math.round(rnd() * 500000) / 100 }));
       for (const pct of [5, 0]) {
-        const old = totals(lines, pct);
+        const old = totals(lines, pct, 2);
         const code = aeVat.codeForRate(pct);
-        const r = aeVat.compute(lines.map((l) => ({ net: toMinor(lineTotal(l)), code })));
-        expect(fromMinor(r.net)).toBe(old.subtotal);
-        expect(fromMinor(r.tax)).toBe(old.vat);
-        expect(fromMinor(r.total)).toBe(old.total);
+        const r = aeVat.compute(lines.map((l) => ({ net: toMinor(lineTotal(l, 2), 2), code })));
+        expect(fromMinor(r.net, 2)).toBe(old.subtotal);
+        expect(fromMinor(r.tax, 2)).toBe(old.vat);
+        expect(fromMinor(r.total, 2)).toBe(old.total);
       }
     }
   });
@@ -57,6 +57,6 @@ describe("UAE VAT regime", () => {
     expect(aeVat.validateTaxId("")).toBeNull();
     expect(aeVat.validateTaxId("100-2345-6789-0123")).toBeNull();
     expect(aeVat.validateTaxId("12345")).toMatch(/not 15 digits/);
-    expect(trnProblem("12345")).toBe(aeVat.validateTaxId("12345"));
+    expect(trnProblem("12345", { tax: "AE_VAT" })).toBe(aeVat.validateTaxId("12345"));
   });
 });

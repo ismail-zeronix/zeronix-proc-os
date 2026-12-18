@@ -8,7 +8,7 @@ export function dmKey(a: number, b: number): string {
   return a < b ? `${a}:${b}` : `${b}:${a}`;
 }
 
-/** Message text as people read it: `@[Ali](user:3)` becomes "@Ali", `#[ZQ-2026-0012](quote:4)` becomes "ZQ-2026-0012". */
+/** Message text as people read it: `@[Ali](user:3)` becomes "@Ali", `#[QT-2026-0012](quote:4)` becomes "QT-2026-0012". */
 export function tokensToText(body: string): string {
   return body.replace(/([@#])\[([^\]]+)\]\([a-z]+:\d+\)/g, (_m, sign: string, label: string) => (sign === "@" ? `@${label}` : label));
 }
@@ -32,7 +32,7 @@ export function parseMentions(body: string): number[] {
   return ids;
 }
 
-/** The records linked in a text (`#[ZQ-2026-0012](quote:4)` → "quote:4"), each once, in order. */
+/** The records linked in a text (`#[QT-2026-0012](quote:4)` → "quote:4"), each once, in order. */
 export function parseRecordRefs(body: string): string[] {
   const refs: string[] = [];
   for (const m of body.matchAll(/#\[[^\]]+\]\(([a-z]+:\d+)\)/g)) if (!refs.includes(m[1])) refs.push(m[1]);

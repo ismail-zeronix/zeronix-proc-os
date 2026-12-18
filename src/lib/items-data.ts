@@ -2,6 +2,7 @@ import "server-only";
 import { and, asc, count, eq, ilike, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { partNorm } from "@/lib/items";
+import type { FeatureKey } from "@/modules";
 
 const I = schema.items;
 const C = schema.itemCategories;
@@ -85,7 +86,7 @@ export interface PickedItem {
  * Items for a line picker: the SKU, part number, name or brand typed (an exact SKU or part number first). Active items
  * only. Purchase prices only with `costs`.
  */
-export async function searchItems(q: string, opts: { costs: boolean; limit?: number }): Promise<PickedItem[]> {
+export async function searchItems(q: string, opts: { costs: boolean; /** Selling prices too. */ prices?: boolean; limit?: number }): Promise<PickedItem[]> {
   const t = q.trim();
   if (!t) return [];
   const pn = partNorm(t);
@@ -110,7 +111,7 @@ export async function searchItems(q: string, opts: { costs: boolean; limit?: num
     .where(and(eq(I.isActive, true), or(ilike(I.sku, like(t)), ilike(I.name, like(t)), ilike(I.brand, like(t)), pn.length >= 3 ? sql`${I.partNorm} LIKE ${`%${pn}%`}` : sql`false`)))
     .orderBy(sql`CASE WHEN lower(${I.sku}) = lower(${t}) OR (${pn} <> '' AND ${I.partNorm} = ${pn}) THEN 0 ELSE 1 END`, asc(sql`lower(${I.name})`))
     .limit(opts.limit ?? 12);
-  return rows.map((r) => ({ ...r, purchasePrice: opts.costs ? r.purchasePrice : null }));
+  return rows.map((r) => ({ ...r, purchasePrice: opts.costs ? r.purchasePrice : null, salePrice: opts.prices === false ? null : r.salePrice }));
 }
 
 /** How many document lines use an item (an item in use can be switched off, never deleted). */
@@ -120,8 +121,12 @@ export async function itemUsage(itemId: number): Promise<number> {
   return counts.reduce((s, [r]) => s + Number(r?.n ?? 0), 0);
 }
 
-/** The company's business type (organizations.business_type), read for forms and actions. */
-export async function businessTypeOf(orgId: number) {
-  const [o] = await db.select({ t: schema.organizations.businessType }).from(schema.organizations).where(eq(schema.organizations.id, orgId));
-  return o?.t ?? null;
+/** What a typed line usually is here: goods where the company keeps stock, else what most of its items are. */
+export async function usualLineKind(features: ReadonlySet<FeatureKey>): Promise<"product" | "service"> {
+  if (features.has("stock")) return "product";
+  const [r] = await db
+    .select({ goods: sql<number>`count(*) filter (where ${schema.items.kind} = 'goods')::int`, services: sql<number>`count(*) filter (where ${schema.items.kind} = 'service')::int` })
+    .from(schema.items)
+    .where(eq(schema.items.isActive, true));
+  return r.services > r.goods ? "service" : "product";
 }

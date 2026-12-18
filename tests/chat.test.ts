@@ -136,7 +136,9 @@ describe.skipIf(!live)("chat (needs the dev database)", () => {
     await expect(A.sendMessage({ channelId: channelIds[0], body: "   " })).rejects.toThrow();
     await expect(A.sendMessage({ channelId: channelIds[0], body: "x".repeat(4001) })).rejects.toThrow();
     await as(idle);
+    await db.insert(schema.settings).values({ key: "work_must_punch", value: "on" }).onConflictDoUpdate({ target: [schema.settings.organizationId, schema.settings.key], set: { value: "on" } });
     await expect(A.startDm(ali)).rejects.toThrow(/Punch in/);
+    await db.update(schema.settings).set({ value: "off" }).where((await import("drizzle-orm")).eq(schema.settings.key, "work_must_punch"));
   });
 });
 

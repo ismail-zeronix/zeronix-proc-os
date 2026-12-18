@@ -24,7 +24,7 @@ const dark = { ...light, ...block(':root.dark[data-theme="saas"],') };
 
 type Pair = [fg: string, bg: string, min: number];
 const STATUS = ["success", "warning", "danger", "info", "pending", "ai", "analytics"];
-const APPS = ["crm", "sales", "accounts", "projects", "inventory", "tasks", "files", "chat", "admin"];
+const APPS = ["crm", "sales", "accounts", "projects", "inventory", "tasks", "files", "chat", "admin", "purchases", "attendance", "reports"];
 
 const common: Pair[] = [
   ["foreground", "background", 4.5],

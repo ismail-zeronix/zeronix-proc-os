@@ -6,6 +6,7 @@ import { withOrg } from "@/lib/org";
 import type { Tx } from "@/lib/tx";
 import { debitNormal, type AccountType } from "./coa-templates";
 import { ensureLedger } from "./setup";
+import { exact } from "@/lib/money";
 
 export interface ChartRow {
   id: number;
@@ -62,7 +63,7 @@ export function chartOfAccounts(orgId: number): Promise<ChartRow[]> {
         const at = out.length;
         out.push({ ...r, depth, natural: 0 });
         const under = walk(r.id, depth + 1);
-        const balance = Math.round((r.balance + under) * 100) / 100;
+        const balance = exact(r.balance + under);
         out[at].balance = balance;
         out[at].natural = debitNormal(r.type) ? balance : -balance;
         sum += balance;
@@ -142,7 +143,7 @@ export async function inventoryBalance(tx: Tx, orgId: number, day: string): Prom
     SELECT coalesce(sum(l.debit - l.credit), 0)::float AS b
     FROM journal_lines l JOIN journal_entries e ON e.id = l.entry_id JOIN accounts a ON a.id = l.account_id
     WHERE l.organization_id = ${orgId} AND a.system_key = 'inventory' AND e.date <= ${day}`);
-  return Math.round(Number(res.rows[0].b) * 100) / 100;
+  return exact(Number(res.rows[0].b));
 }
 
 export const JOURNALS_PAGE = 50;

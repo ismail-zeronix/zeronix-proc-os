@@ -1,9 +1,9 @@
 import "server-only";
 import { and, eq, inArray } from "drizzle-orm";
 import { schema } from "@/db";
-import { takeSeriesNumber } from "@/lib/doc-numbers";
-import { fromMinor, sumMinor, toMinor } from "@/lib/money";
-import { fiscalYearOf } from "@/lib/org";
+import { takeNumber } from "@/lib/doc-numbers";
+import { currencyFormat } from "@/lib/currency";
+import { fitsCurrency, fromMinor, sumMinor, toMinor } from "@/lib/money";
 import { addDays, longDay } from "@/lib/quotation";
 import type { Tx } from "@/lib/tx";
 import { journalProblem } from "./journal";
@@ -90,9 +90,14 @@ export async function postEntry(tx: Tx, input: PostInput): Promise<Posted> {
   );
   for (const c of codes) if (!taxIds.has(c)) throw new UserError(`Unknown tax code ${c}.`);
 
-  const [o] = await tx.select({ fy: schema.organizations.fiscalYearStartMonth, currency: schema.organizations.baseCurrency }).from(schema.organizations).where(eq(schema.organizations.id, orgId));
-  const { number } = await takeSeriesNumber(tx, { orgId, key: "journal", prefix: "JV", fiscalYear: fiscalYearOf(input.date, o.fy) });
-  const total = fromMinor(sumMinor(input.lines.map((l) => toMinor(l.debit ?? 0))));
+  const [o] = await tx.select({ currency: schema.organizations.baseCurrency }).from(schema.organizations).where(eq(schema.organizations.id, orgId));
+  const number = await takeNumber(tx, "journal", input.date);
+  // every amount in the company's currency, to its own decimals: a fraction of a fil or baisa never reaches the books
+  const dp = currencyFormat(o.currency).decimals;
+  for (const [i, l] of input.lines.entries()) {
+    if (!fitsCurrency(l.debit ?? 0, dp) || !fitsCurrency(l.credit ?? 0, dp)) throw new UserError(`Line ${i + 1}: ${o.currency} amounts have ${dp} decimals.`);
+  }
+  const total = fromMinor(sumMinor(input.lines.map((l) => toMinor(l.debit ?? 0, dp))), dp);
 
   const [entry] = await tx
     .insert(schema.journalEntries)
@@ -117,14 +122,14 @@ export async function postEntry(tx: Tx, input: PostInput): Promise<Posted> {
       entryId: entry.id,
       lineNo: i + 1,
       accountId: resolve(pointed(l.account)),
-      debit: fromMinor(toMinor(l.debit ?? 0)),
-      credit: fromMinor(toMinor(l.credit ?? 0)),
+      debit: fromMinor(toMinor(l.debit ?? 0, dp), dp),
+      credit: fromMinor(toMinor(l.credit ?? 0, dp), dp),
       currency: o.currency,
       description: l.description ?? "",
       partyType: l.partyType ?? null,
       partyId: l.partyId ?? null,
       taxCodeId: l.taxCode ? taxIds.get(l.taxCode) : null,
-      taxBase: l.taxBase == null ? null : fromMinor(toMinor(l.taxBase)),
+      taxBase: l.taxBase == null ? null : fromMinor(toMinor(l.taxBase, dp), dp),
       orderId: l.orderId ?? null,
       dealId: l.dealId ?? null,
       projectId: l.projectId ?? null,

@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { ProposalDocument } from "@/components/proposal/proposal-document";
 import { ProposalPrintFrame } from "@/components/proposal/proposal-print";
 import { db, schema } from "@/db";
-import { requireApp } from "@/lib/auth/session";
+import { requirePage } from "@/lib/access/guard";
 import { viewerOf } from "@/lib/auth/visibility";
 import { dubaiToday } from "@/lib/dates";
 import { getProject } from "@/lib/projects-data";
@@ -20,7 +20,7 @@ async function projectOfProposal(proposalId: number) {
 }
 
 export async function generateMetadata({ params }: PageProps<"/print/proposal/[id]">) {
-  const access = await requireApp("projects");
+  const access = await requirePage("projects.see");
   const projectId = await projectOfProposal(Number((await params).id)).catch(() => null);
   const p = projectId ? await getProject(projectId, viewerOf(access)) : null;
   return { title: p ? `Proposal ${p.number} - ${p.companyName}` : "Proposal" };
@@ -31,7 +31,7 @@ export async function generateMetadata({ params }: PageProps<"/print/proposal/[i
  * the customer gets (see /print/quote/[id]).
  */
 export default async function PrintProposal({ params }: PageProps<"/print/proposal/[id]">) {
-  const access = await requireApp("projects");
+  const access = await requirePage("projects.see");
   const id = Number((await params).id);
   if (!Number.isInteger(id) || id < 1) notFound();
   const projectId = await projectOfProposal(id);

@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { Bar, BarChart, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { aedShort } from "@/lib/sales";
 import { DataTable, TipBox, ViewSwitch } from "./chart-bits";
+import { useMoney } from "@/components/app/company-context";
 
 export interface BarRow {
   label: string;
@@ -23,13 +23,14 @@ export interface BarView {
   empty: string;
 }
 
-const fmt = (n: number, f: "count" | "aed") => (f === "aed" ? aedShort(n) : n.toLocaleString("en-US"));
 
 /**
  * Horizontal bars for one or more datasets (switch with the tabs). One colour, since the bars are one measure.
  * Bars are thin with a rounded tip, the value sits at the tip, and the same data is available as a table.
  */
 export function HBarPanel({ title, hint, views, color = "var(--series-1)" }: { title: string; hint?: string; views: BarView[]; color?: string }) {
+  const { short } = useMoney();
+  const fmt = (n: number, f: "count" | "aed") => (f === "aed" ? short(n) : n.toLocaleString("en-US"));
   const [active, setActive] = useState(views[0].key);
   const [table, setTable] = useState(false);
   const view = views.find((v) => v.key === active) ?? views[0];

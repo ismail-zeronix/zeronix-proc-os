@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { RoleKey } from "@/modules/roles";
 
 // The actions read the session cookie and ask Next to refresh pages. Here the cookie is ours to set, and refreshing is a no-op.
 let cookieValue: string | undefined;
@@ -27,7 +28,7 @@ describe.skipIf(!live)("project BOQ (needs the dev database)", () => {
   let inArray: typeof import("drizzle-orm").inArray;
   let and: typeof import("drizzle-orm").and;
   let S: typeof import("@/app/(app)/crm/actions");
-  let Q: typeof import("@/app/(app)/sales/quote-actions");
+  let Q: typeof import("@/app/(app)/quotes/actions");
   let B: typeof import("@/app/(app)/projects/boq-actions");
   let D: typeof import("@/lib/projects-data");
   let userIds: number[] = [];
@@ -58,14 +59,15 @@ describe.skipIf(!live)("project BOQ (needs the dev database)", () => {
     ({ db, schema, pool } = await import("@/db"));
     ({ eq, asc, inArray, and } = await import("drizzle-orm"));
     S = await import("@/app/(app)/crm/actions");
-    Q = await import("@/app/(app)/sales/quote-actions");
+    Q = await import("@/app/(app)/quotes/actions");
     B = await import("@/app/(app)/projects/boq-actions");
     D = await import("@/lib/projects-data");
-    const mk = async (name: string, apps: string[] | null) =>
-      (await db.insert(schema.users).values({ name: `${tag}-${name}`, email: `${tag}-${name}@example.test`, passwordHash: "x", role: "sales", apps }).returning({ id: schema.users.id }))[0].id;
-    seller = await mk("seller", null);
-    other = await mk("other", null);
-    projectsOnly = await mk("projects-only", ["projects"]);
+    const mk = async (name: string, role: RoleKey) =>
+      (await db.insert(schema.users).values({ name: `${tag}-${name}`, email: `${tag}-${name}@example.test`, passwordHash: "x", role }).returning({ id: schema.users.id }))[0].id;
+    seller = await mk("seller", "sales");
+    other = await mk("other", "sales");
+    const [own] = await db.insert(schema.roles).values({ name: `${tag} Estimator`, base: "sales", changes: { "leads.make": false } }).returning({ id: schema.roles.id });
+    projectsOnly = (await db.insert(schema.users).values({ name: `${tag}-projects-only`, email: `${tag}-projects-only@example.test`, passwordHash: "x", role: "sales", roleId: own.id }).returning({ id: schema.users.id }))[0].id;
     userIds = [seller, other, projectsOnly];
     const { dubaiToday } = await import("@/lib/dates");
     await db.insert(schema.attendancePunches).values(userIds.map((userId) => ({ userId, day: dubaiToday() })));
@@ -149,10 +151,10 @@ describe.skipIf(!live)("project BOQ (needs the dev database)", () => {
   });
 
   it("makes a quote in section order, with units, without optional extras", async () => {
-    // someone with only the Projects app can make the quote from the BOQ
+    // a role of the company's own (Sales without making deals) still makes the quote from the BOQ
     await db.insert(schema.dealAssignees).values({ dealId, userId: projectsOnly, position: 5 });
     await as(projectsOnly, "projects-only");
-    await expect(S.createDeal({ companyName: `${tag} Nope`, requirement: "x" })).rejects.toThrow(/access/);
+    await expect(S.createDeal({ companyName: `${tag} Nope`, requirement: "x" })).rejects.toThrow(/may not/);
     const q = await Q.createQuote(dealId);
     const items = await db.select().from(schema.quoteItems).where(eq(schema.quoteItems.quoteId, q.id)).orderBy(asc(schema.quoteItems.position));
     expect(items.map((i) => i.section)).toEqual(["Cameras & recording", "Cameras & recording", "Cabling & accessories", "Installation", "Alarm system"]);

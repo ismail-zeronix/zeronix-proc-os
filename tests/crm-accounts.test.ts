@@ -1,9 +1,9 @@
 import "dotenv/config";
 import { SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { MOVED_FROM_SALES } from "../next.config";
-import { navFor, searchPages } from "@/lib/app-nav";
+import { OLD_ADDRESSES } from "../next.config";
 import { customerGaps, trnProblem } from "@/lib/sales";
+import type { RoleKey } from "@/modules/roles";
 
 let cookieValue: string | undefined;
 vi.mock("server-only", () => ({}));
@@ -20,7 +20,7 @@ vi.mock("next/navigation", () => ({
 
 /** Where Next sends a path: the first rule whose source matches (":path*" = the rest of the path). */
 function redirected(path: string): string | null {
-  for (const r of MOVED_FROM_SALES) {
+  for (const r of OLD_ADDRESSES) {
     const [src, query] = [r.source, r.destination];
     if (src.endsWith("/:path*")) {
       const base = src.slice(0, -"/:path*".length);
@@ -30,44 +30,49 @@ function redirected(path: string): string | null {
   return null;
 }
 
-describe("Sales became CRM, money moved to Accounts", () => {
-  it("sends old Sales links to their new homes", () => {
+describe("old addresses", () => {
+  it("send old Sales, Accounts, Inventory and Admin links to their new homes", () => {
     expect(redirected("/sales/deals/12")).toBe("/crm/deals/12");
     expect(redirected("/sales/pipeline")).toBe("/crm/deals");
     expect(redirected("/sales/companies/3")).toBe("/crm/companies/3");
-    expect(redirected("/sales/contacts")).toBe("/crm/contacts");
-    // Sales owns these again: no redirect
-    expect(redirected("/sales/quotes/7")).toBeNull();
-    expect(redirected("/sales/orders/9")).toBeNull();
-    expect(redirected("/sales")).toBeNull();
-    // the day they spent under Accounts
-    // since 2026-11-07 Accounts has these pages itself, over the same records
-    expect(redirected("/accounts/quotes/7")).toBeNull();
-    expect(redirected("/accounts/orders")).toBeNull();
-    expect(redirected("/accounts/customers/5")).toBeNull();
-    expect(redirected("/accounts/to-invoice")).toBeNull();
-    expect(redirected("/salesforce")).toBeNull();
-  });
-
-  it("splits the work: Sales has an overview, customers, quotes and sales orders; Accounts has the money", () => {
-    expect(navFor("sales").flatMap((g) => g.items.map((i) => i.href))).toEqual(["/sales", "/sales/customers", "/sales/quotes", "/sales/orders", "/sales/items"]);
-    const money = navFor("accounts").flatMap((g) => g.items.map((i) => i.href));
-    expect(money).toEqual(expect.arrayContaining(["/accounts", "/accounts/to-invoice", "/accounts/invoices", "/accounts/payments", "/accounts/bills", "/accounts/reports"]));
-    expect(money.some((h) => h.startsWith("/sales"))).toBe(false);
-    expect(searchPages(["sales"]).some((p) => p.href === "/accounts/invoices")).toBe(false);
+    expect(redirected("/sales/quotes/7")).toBe("/quotes/7");
+    expect(redirected("/accounts/invoices/9")).toBe("/invoices/9");
+    expect(redirected("/accounts/payments/4")).toBe("/payments-in/4");
+    expect(redirected("/accounts/payments-made/new")).toBe("/payments-out/new");
+    expect(redirected("/accounts/to-invoice")).toBe("/orders?view=delivered");
+    expect(redirected("/accounts/settings/opening")).toBe("/journals/opening");
+    expect(redirected("/accounts/settings/bank")).toBe("/settings/accounting");
+    expect(redirected("/inventory/items/5")).toBe("/items/5");
+    expect(redirected("/admin/users/2")).toBe("/settings/people");
+    expect(redirected("/admin/settings/numbering")).toBe("/settings/numbers");
+    expect(redirected("/accounts")).toBe("/");
   });
 
   it("lists what a customer lacks, and which gaps block the invoice", () => {
-    expect(trnProblem("")).toBeNull();
-    expect(trnProblem("100-2003-0040-0500")).toBeNull();
-    expect(trnProblem("12345")).toMatch(/15 digits/);
-    const g = customerGaps({ trn: "", address: "", emirate: "" }, null);
+    const AE = { code: "AED", tax: "AE_VAT", country: "AE" } as const;
+    const OM = { code: "OMR", tax: "OM_VAT", country: "OM" } as const;
+    expect(trnProblem("", AE)).toBeNull();
+    expect(trnProblem("100-2003-0040-0500", AE)).toBeNull();
+    expect(trnProblem("12345", AE)).toMatch(/15 digits/);
+    expect(trnProblem("100200300400500", OM)).toMatch(/VATIN/);
+    const g = customerGaps({ trn: "", address: "", emirate: "" }, AE, null);
+    expect(g.find((x) => x.key === "trn")?.label).toMatch(/^TRN/);
+    expect(customerGaps({ trn: "", address: "x", emirate: "" }, OM, null).find((x) => x.key === "trn")?.label).toMatch(/^VATIN/);
     expect(g.map((x) => [x.key, x.blocksInvoice])).toEqual([["address", true], ["trn", false], ["contact", false]]);
-    expect(customerGaps({ trn: "100200300400500", address: "", emirate: "Dubai" }, { email: "a@b.ae", phone: "", whatsapp: "" })).toEqual([]);
+    expect(customerGaps({ trn: "100200300400500", address: "", emirate: "Dubai" }, AE, { email: "a@b.ae", phone: "", whatsapp: "" })).toEqual([]);
   });
 
-  it("keeps CRM to deals, companies and contacts", () => {
-    expect(navFor("crm").flatMap((g) => g.items.map((i) => i.label))).toEqual(["Overview", "Leads", "Deals", "Companies", "Contacts"]);
+  it("leaves the pages of today alone", () => {
+    for (const p of ["/quotes/7", "/orders", "/customers/5", "/invoices", "/settings", "/settings/numbers", "/salesforce", "/items/3"]) expect(redirected(p), p).toBeNull();
+  });
+
+  it("only points at pages that exist", async () => {
+    const { existsSync } = await import("node:fs");
+    for (const r of OLD_ADDRESSES) {
+      const to = r.destination.split("?")[0].replace("/:path*", "");
+      const page = to === "/" ? "src/app/(app)/(home)/page.tsx" : to.startsWith("/settings/") ? "src/app/(app)/settings/[page]/page.tsx" : `src/app/(app)${to}/page.tsx`;
+      expect(existsSync(page), `${r.source} → ${r.destination}`).toBe(true);
+    }
   });
 });
 
@@ -79,9 +84,9 @@ describe.skipIf(!live)("Accounts levels (needs the dev database)", () => {
   let pool: typeof import("@/db").pool;
   let D: typeof import("drizzle-orm");
   let S: typeof import("@/app/(app)/crm/actions");
-  let Q: typeof import("@/app/(app)/sales/quote-actions");
-  let O: typeof import("@/app/(app)/sales/order-actions");
-  let A: typeof import("@/app/(app)/accounts/actions");
+  let Q: typeof import("@/app/(app)/quotes/actions");
+  let O: typeof import("@/app/(app)/orders/actions");
+  let A: typeof import("@/app/(app)/invoices/actions");
   let AD: typeof import("@/lib/accounts-data");
   let seller = 0, colleague = 0, accountant = 0;
   let userIds: number[] = [];
@@ -101,16 +106,16 @@ describe.skipIf(!live)("Accounts levels (needs the dev database)", () => {
     ({ db, schema, pool } = await import("@/db"));
     D = await import("drizzle-orm");
     S = await import("@/app/(app)/crm/actions");
-    Q = await import("@/app/(app)/sales/quote-actions");
-    O = await import("@/app/(app)/sales/order-actions");
-    A = await import("@/app/(app)/accounts/actions");
+    Q = await import("@/app/(app)/quotes/actions");
+    O = await import("@/app/(app)/orders/actions");
+    A = await import("@/app/(app)/invoices/actions");
     AD = await import("@/lib/accounts-data");
     today = (await import("@/lib/dates")).dubaiToday();
-    const mk = async (name: string, apps: string[]) =>
-      (await db.insert(schema.users).values({ name: `${tag}-${name}`, email: `${tag}-${name}@example.test`, passwordHash: "x", role: "sales", apps }).returning({ id: schema.users.id }))[0].id;
-    seller = await mk("seller", ["crm", "sales"]);
-    colleague = await mk("colleague", ["crm", "sales"]);
-    accountant = await mk("accountant", ["accounts", "sales"]); // no CRM at all
+    const mk = async (name: string, role: RoleKey) =>
+      (await db.insert(schema.users).values({ name: `${tag}-${name}`, email: `${tag}-${name}@example.test`, passwordHash: "x", role }).returning({ id: schema.users.id }))[0].id;
+    seller = await mk("seller", "sales");
+    colleague = await mk("colleague", "sales");
+    accountant = await mk("accountant", "accountant");
     userIds = [seller, colleague, accountant];
     await db.insert(schema.attendancePunches).values(userIds.map((userId) => ({ userId, day: today })));
   });
@@ -138,10 +143,10 @@ describe.skipIf(!live)("Accounts levels (needs the dev database)", () => {
     return { dealId, quoteId: q.id, orderId: o.id };
   };
 
-  it("lets Sales quote and order its own deals, but not invoice", async () => {
+  it("lets Sales quote, order and invoice its own deals (an invoice still needs our tax number)", async () => {
     const { orderId } = await orderOf("Own");
     await O.markDelivered(orderId, { deliveredOn: today, receivedBy: "Store" });
-    await expect(A.issueInvoice(orderId, { issueDate: today, termsDays: 30 })).rejects.toThrow(/accounts team/);
+    await expect(A.issueInvoice(orderId, { issueDate: today, termsDays: 30 })).rejects.toThrow(/tax number/);
   });
 
   it("keeps a colleague's orders private in Sales, open to Accounts", async () => {
@@ -219,14 +224,21 @@ describe.skipIf(!live)("Accounts levels (needs the dev database)", () => {
     // typed by the seller, in the colleague's name, with no deal
     const q = await Q.saveQuote(null, { ...base, ownerId: colleague });
     const [row] = await db.select().from(schema.quotes).where(D.eq(schema.quotes.id, q.id));
-    expect(row).toMatchObject({ dealId: null, companyId: d.companyId, ownerId: colleague, createdBy: seller, termsDays: 15, vatPct: 0, subtotal: 300, vatAmount: 0, total: 300, costTotal: 240, status: "draft" });
+    // the seller may not see cost (Sales role): the cost they send is ignored
+    expect(row).toMatchObject({ dealId: null, companyId: d.companyId, ownerId: colleague, createdBy: seller, termsDays: 15, vatPct: 0, subtotal: 300, vatAmount: 0, total: 300, costTotal: null, status: "draft" });
     const QD = await import("@/lib/quotes-data");
     expect((await QD.listQuotes({ id: colleague, seesAll: false })).some((x) => x.id === q.id)).toBe(true);
     expect((await QD.listQuotes({ id: seller, seesAll: false })).some((x) => x.id === q.id)).toBe(true);
     expect((await QD.listQuotes({ id: accountant, seesAll: false })).some((x) => x.id === q.id)).toBe(false);
-    // edit it (same number), then turn it into an order: no deal involved
-    const e = await Q.saveQuote(q.id, { ...base, ownerId: colleague, lines: [{ description: "Toner", qty: 4, costAed: 80, unitPriceAed: 100 }] });
+    // the accountant adds the cost; the seller's next edit keeps it
+    await as(accountant);
+    await Q.saveQuote(q.id, { ...base, ownerId: colleague });
+    await as(seller);
+    const e = await Q.saveQuote(q.id, { ...base, ownerId: colleague, lines: [{ description: "Toner", qty: 4, unitPriceAed: 100 }] });
     expect(e.number).toBe(q.number);
+    const [kept] = await db.select({ costTotal: schema.quotes.costTotal }).from(schema.quotes).where(D.eq(schema.quotes.id, q.id));
+    expect(kept.costTotal).toBe(320);
+    // then it becomes an order: no deal involved
     const o = await O.convertQuoteToOrder(q.id, { termsDays: 15 });
     const [order] = await db.select().from(schema.salesOrders).where(D.eq(schema.salesOrders.id, o.id));
     expect(order).toMatchObject({ dealId: null, companyId: d.companyId, subtotal: 400, total: 400 });

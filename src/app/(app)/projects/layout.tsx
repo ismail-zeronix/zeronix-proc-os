@@ -1,13 +1,18 @@
-import { AppShell } from "@/components/app-shell";
-import { requireApp } from "@/lib/auth/session";
-import { viewerOf } from "@/lib/auth/visibility";
-import { projectsBadges } from "@/lib/projects-data";
+import { PageTabs } from "@/components/frame/page-tabs";
+import { requirePage } from "@/lib/access/guard";
 
 export default async function ProjectsLayout({ children }: LayoutProps<"/projects">) {
-  const access = await requireApp("projects");
+  await requirePage("projects.see");
   return (
-    <AppShell app="projects" badges={await projectsBadges(viewerOf(access))}>
+    <>
+      <PageTabs
+        label="Projects"
+        tabs={[
+          { href: "/projects", label: "Overview", exact: true },
+          { href: "/projects/list", label: "All projects" },
+        ]}
+      />
       {children}
-    </AppShell>
+    </>
   );
 }

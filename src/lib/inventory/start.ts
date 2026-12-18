@@ -3,12 +3,13 @@ import { and, eq, gte, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import { schema } from "@/db";
 import { audit } from "@/lib/audit";
 import { dubaiToday } from "@/lib/dates";
-import { takeSeriesNumber } from "@/lib/doc-numbers";
+import { takeNumber } from "@/lib/doc-numbers";
 import { postAdjustmentDoc, voidAdjustmentDoc } from "@/lib/ledger/stock-docs";
 import { longDay } from "@/lib/quotation";
 import type { Tx } from "@/lib/tx";
 import { UserError } from "@/lib/user-error";
 import { cleanSerials } from "./costing";
+import { exact, roundQty } from "@/lib/money";
 
 /**
  * Starting stock (Inventory › Settings, accountants): the day item stock begins to move with bills and invoices, and the
@@ -40,7 +41,8 @@ export interface StartResult {
   value: number;
 }
 
-const r2 = (n: number) => Math.round(n * 100) / 100;
+// a stock value adds up amounts already in the currency; a count of units keeps three decimals
+const r2 = exact;
 
 /** What the old Inventory account (1310: goods bought, not tracked by item) holds at the end of `date`. */
 export async function inventory1310(tx: Tx, orgId: number, date: string): Promise<number> {
@@ -78,7 +80,7 @@ export async function stockDocsFrom(tx: Tx, orgId: number, date: string): Promis
 export async function startStockTx(tx: Tx, orgId: number, userId: number, d: StartInput): Promise<StartResult> {
   const [s] = await tx.select().from(schema.accountingSettings).where(eq(schema.accountingSettings.organizationId, orgId)).for("update");
   if (s?.stockStart) throw new UserError(`Stock already started on ${longDay(s.stockStart)}.`);
-  if (!s?.cutoverDate) throw new UserError("Switch the books on first (Accounts › Settings › Books: the cut-over date). Stock is valued in the ledger.");
+  if (!s?.cutoverDate) throw new UserError("Start the books first (Journals › Start of the books). Stock is valued in the books.");
   if (d.date < s.cutoverDate) throw new UserError(`Stock cannot start before the books do (${longDay(s.cutoverDate)}).`);
   if (s.lockDate && d.date <= s.lockDate) throw new UserError(`The books are locked up to ${longDay(s.lockDate)}. Pick a later start date.`);
   if (d.date > dubaiToday()) throw new UserError("The start date cannot be in the future.");
@@ -112,7 +114,7 @@ export async function startStockTx(tx: Tx, orgId: number, userId: number, d: Sta
   let number: string | null = null;
   let value = 0;
   if (d.lines.length) {
-    ({ number } = await takeSeriesNumber(tx, { orgId, key: "stock_adjustment", prefix: "SA" }));
+    number = await takeNumber(tx, "adjustment", d.date);
     const [a] = await tx
       .insert(schema.stockAdjustments)
       .values({ organizationId: orgId, number, date: d.date, kind: "opening", reason: "Opening count", offset: d.offset, createdBy: userId })
@@ -124,7 +126,7 @@ export async function startStockTx(tx: Tx, orgId: number, userId: number, d: Sta
     const [t] = await tx.select({ v: schema.stockAdjustments.totalValue }).from(schema.stockAdjustments).where(eq(schema.stockAdjustments.id, a.id));
     value = t.v;
   }
-  const units = r2(d.lines.reduce((n, l) => n + l.qty, 0));
+  const units = roundQty(d.lines.reduce((n, l) => n + l.qty, 0));
   await audit(tx, { userId, orgId, action: "stock.start", entity: "accounting_settings", summary: `Stock started ${d.date}${number ? `, opening count ${number}: ${d.lines.length} items, ${units} units` : ", nothing on the shelf"}` });
   return { number, items: d.lines.length, units, value };
 }
@@ -175,7 +177,7 @@ export interface AdjustInput {
 /** A stock count or a write-off, against stock adjustments (5150). Returns the new adjustment. */
 export async function saveAdjustmentTx(tx: Tx, orgId: number, userId: number, d: AdjustInput): Promise<{ id: number; number: string }> {
   const [s] = await tx.select({ stockStart: schema.accountingSettings.stockStart, lockDate: schema.accountingSettings.lockDate }).from(schema.accountingSettings).where(eq(schema.accountingSettings.organizationId, orgId));
-  if (!s?.stockStart) throw new UserError("Stock has not started. An accountant starts it in Inventory › Settings.");
+  if (!s?.stockStart) throw new UserError("Stock has not started yet. It starts in Settings › Items and stock.");
   if (d.date < s.stockStart) throw new UserError(`Stock started on ${longDay(s.stockStart)}; an adjustment cannot be dated before that.`);
   if (s.lockDate && d.date <= s.lockDate) throw new UserError(`The books are locked up to ${longDay(s.lockDate)}.`);
   if (d.date > dubaiToday()) throw new UserError("The date cannot be in the future.");
@@ -186,7 +188,7 @@ export async function saveAdjustmentTx(tx: Tx, orgId: number, userId: number, d:
     seen.add(l.itemId);
     if (d.kind === "write_off" ? !(l.qty > 0) : !(l.qty >= 0)) throw new UserError(d.kind === "write_off" ? "Enter how many units go on each line." : "Enter what was counted on each line (0 when none are left).");
   }
-  const { number } = await takeSeriesNumber(tx, { orgId, key: "stock_adjustment", prefix: "SA" });
+  const number = await takeNumber(tx, "adjustment", d.date);
   const [a] = await tx
     .insert(schema.stockAdjustments)
     .values({ organizationId: orgId, number, date: d.date, kind: d.kind, reason: d.reason, offset: "stock_adjustments", createdBy: userId })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isProjectStatus, projectNumber, projectPhase } from "@/lib/projects";
+import { isProjectStatus, projectPhase } from "@/lib/projects";
 
 describe("projectPhase", () => {
   it("follows the deal stage until the deal is won", () => {
@@ -25,12 +25,7 @@ describe("projectPhase", () => {
   });
 });
 
-describe("project numbers and statuses", () => {
-  it("formats ZPJ-YYYY-NNNN", () => {
-    expect(projectNumber(2026, 1)).toBe("ZPJ-2026-0001");
-    expect(projectNumber(2026, 12345)).toBe("ZPJ-2026-12345");
-  });
-
+describe("project statuses", () => {
   it("knows its statuses", () => {
     expect(isProjectStatus("in_progress")).toBe(true);
     expect(isProjectStatus("won")).toBe(false);

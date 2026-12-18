@@ -37,7 +37,7 @@ export const TERMS: LegalDoc = {
     {
       heading: "3. Support access",
       body: [
-        "To help you, our support team can open your company's account. By default this is read only. Every visit is recorded with who, when and why, and your company's admin can see the list in Admin > Users.",
+        "To help you, our support team can open your company's account. By default this is read only. Every visit is recorded with who, when and why, and your company's admin can see the list in Settings › People and roles.",
       ],
     },
     {

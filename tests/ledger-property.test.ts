@@ -5,7 +5,7 @@ import { advanceAppliedLines, advanceReturnedLines, billLines, closingStockLines
 import { fromMinor } from "@/lib/money";
 
 /** Whole fils, so nothing here depends on how decimals round. */
-const fils = (max = 100_000_000) => fc.integer({ min: 1, max }).map(fromMinor);
+const fils = (max = 100_000_000) => fc.integer({ min: 1, max }).map((x) => fromMinor(x, 2));
 
 const invoice = fc
   .record({ net: fc.integer({ min: 1, max: 100_000_000 }), servicePart: fc.double({ min: 0, max: 1, noNaN: true }), vat: fc.integer({ min: 0, max: 5_000_000 }) })
@@ -15,11 +15,11 @@ const invoice = fc
     dealId: null,
     number: "I",
     parts: groupSaleParts([
-      { lineKind: "product" as const, code: vat > 0 ? "SR" : "ZR", net: fromMinor(net - Math.floor(net * servicePart)) },
-      { lineKind: "service" as const, code: vat > 0 ? "SR" : "ZR", net: fromMinor(Math.floor(net * servicePart)) },
+      { lineKind: "product" as const, code: vat > 0 ? "SR" : "ZR", net: fromMinor(net - Math.floor(net * servicePart), 2) },
+      { lineKind: "service" as const, code: vat > 0 ? "SR" : "ZR", net: fromMinor(Math.floor(net * servicePart), 2) },
     ]),
-    vatAmount: fromMinor(vat),
-    total: fromMinor(net + vat),
+    vatAmount: fromMinor(vat, 2),
+    total: fromMinor(net + vat, 2),
   }));
 
 const bill = fc.record({ net: fc.integer({ min: 1, max: 100_000_000 }), vat: fc.integer({ min: 0, max: 5_000_000 }), category: fc.constantFrom("cogs", "services", "rent", "transport") }).map(({ net, vat, category }) => ({
@@ -28,15 +28,15 @@ const bill = fc.record({ net: fc.integer({ min: 1, max: 100_000_000 }), vat: fc.
   category,
   orderId: null,
   dealId: null,
-  parts: [{ code: vat > 0 ? "SR" : "OS", net: fromMinor(net), selfAssessed: 0 }],
-  vatAmount: fromMinor(vat),
-  total: fromMinor(net + vat),
+  parts: [{ code: vat > 0 ? "SR" : "OS", net: fromMinor(net, 2), selfAssessed: 0 }],
+  vatAmount: fromMinor(vat, 2),
+  total: fromMinor(net + vat, 2),
 }));
 
 /** A payment split into parts, with whatever is left as an advance. */
 const split = fc.array(fc.integer({ min: 1, max: 10_000_000 }), { maxLength: 8 }).chain((parts) => {
   const used = parts.reduce((s, p) => s + p, 0);
-  return fc.integer({ min: 0, max: 10_000_000 }).filter((extra) => used + extra > 0).map((extra) => ({ amount: fromMinor(used + extra), parts: parts.map(fromMinor), extra: fromMinor(extra) }));
+  return fc.integer({ min: 0, max: 10_000_000 }).filter((extra) => used + extra > 0).map((extra) => ({ amount: fromMinor(used + extra, 2), parts: parts.map((x) => fromMinor(x, 2)), extra: fromMinor(extra, 2) }));
 });
 
 describe("every posting balances, whatever the amounts", () => {
@@ -68,13 +68,13 @@ describe("every posting balances, whatever the amounts", () => {
         const vat = Math.round(sr * 0.05);
         const self = Math.round(rc * 0.05);
         const parts = [
-          { code: "SR", net: fromMinor(sr), selfAssessed: 0 },
-          { code: "RC", net: fromMinor(rc), selfAssessed: fromMinor(self) },
+          { code: "SR", net: fromMinor(sr, 2), selfAssessed: 0 },
+          { code: "RC", net: fromMinor(rc, 2), selfAssessed: fromMinor(self, 2) },
         ];
-        const facts = { number: "B", supplierId: 4, category, orderId: null, dealId: null, parts, vatAmount: fromMinor(vat), total: fromMinor(sr + rc + vat) };
+        const facts = { number: "B", supplierId: 4, category, orderId: null, dealId: null, parts, vatAmount: fromMinor(vat, 2), total: fromMinor(sr + rc + vat, 2) };
         expect(journalProblem(billLines(facts))).toBeNull();
         expect(journalProblem(expenseLines({ ...facts, bankLedgerAccountId: 9 }))).toBeNull();
-        expect(journalProblem(debitNoteLines({ ...facts, billNumber: "B", inStock: fromMinor(stock) }))).toBeNull();
+        expect(journalProblem(debitNoteLines({ ...facts, billNumber: "B", inStock: fromMinor(stock, 2) }))).toBeNull();
       }),
     );
   });

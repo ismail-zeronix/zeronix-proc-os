@@ -1,13 +1,15 @@
 import "server-only";
-import { and, eq, sql } from "drizzle-orm";
-import { db, schema } from "@/db";
+import { sql } from "drizzle-orm";
+import { db } from "@/db";
 import { type WorkHours } from "@/lib/attendance";
 import { workHours } from "@/lib/attendance-data";
 import { dubaiToday } from "@/lib/dates";
 import { getSetting } from "@/lib/settings";
 import { notify, resolveExcept } from "./index";
-import { alertTitle, dateTimeline, momentTimeline, ruleConfigs, RULES, stepAt, timerTimeline, type RuleConfig, type RuleKey, type Timeline } from "./rules";
+import { alertTitle, dateTimeline, momentTimeline, ruleConfigs, RULES, stepAt, timerTimeline, type RuleConfig, type RuleDef, type RuleKey, type Timeline } from "./rules";
 import { shiftDay } from "./work-time";
+import { adminPeople } from "@/lib/access/people";
+import { onFeatures } from "@/lib/access/plan";
 
 /**
  * The rule checker the worker runs every few minutes. For each rule it finds the records that match, works out which
@@ -98,7 +100,7 @@ async function hitsFor(rule: RuleKey, cfg: RuleConfig, h: WorkHours, today: stri
         userIds: [...new Set(ids(r.team))],
         subject: `${r.number}${r.deal_title ? ` (${r.deal_title})` : ""}`,
         body: String(r.company),
-        link: `/sales/quotes/${r.id}`,
+        link: `/quotes/${r.id}`,
         timeline: rule === "quote_expiring" ? dateTimeline(dayText(r.valid_until), cfg, h) : timerTimeline(date(r.contacted ?? r.sent_at), cfg, "days", h),
       }));
     }
@@ -107,7 +109,7 @@ async function hitsFor(rule: RuleKey, cfg: RuleConfig, h: WorkHours, today: stri
       return (
         await rows(sql`SELECT t.id, t.title, t.due_date, t.priority, t.assigned_to, t.related_type, t.related_id,
             d.title AS deal_title, p.number AS project_number,
-            (t.related_type = 'deal' AND (u.role = 'admin' OR u.data_scope = 'all'
+            (t.related_type = 'deal' AND (u.role <> 'sales' OR u.data_scope = 'all'
               OR EXISTS (SELECT 1 FROM deal_assignees da WHERE da.deal_id = t.related_id AND da.user_id = t.assigned_to))) AS sees_deal
           FROM tasks t JOIN users u ON u.id = t.assigned_to
           LEFT JOIN deals d ON t.related_type = 'deal' AND d.id = t.related_id
@@ -150,13 +152,11 @@ export async function runScan(now = new Date()): Promise<{ added: number; resolv
   if (g.__notifyScanning) return { added: 0, resolved: 0 };
   g.__notifyScanning = true;
   try {
-    const [saved, h, admins] = await Promise.all([
+    const [saved, h, admins, features] = await Promise.all([
       getSetting("notify_rules"),
       workHours(),
-      db
-        .select({ id: schema.users.id })
-        .from(schema.users)
-        .where(and(eq(schema.users.role, "admin"), eq(schema.users.isActive, true))),
+      adminPeople(),
+      onFeatures(),
     ]);
     const configs = ruleConfigs(saved);
     const today = dubaiToday(now);
@@ -165,7 +165,8 @@ export async function runScan(now = new Date()): Promise<{ added: number; resolv
     for (const rule of RULES) {
       const cfg = configs[rule.key];
       const keep = new Set<string>();
-      if (cfg.enabled) {
+      const needs = (rule as RuleDef).feature;
+      if (cfg.enabled && (!needs || features.has(needs))) {
         for (const hit of await hitsFor(rule.key, cfg, h, today)) {
           const step = stepAt(hit.timeline, now);
           if (!step) continue;
