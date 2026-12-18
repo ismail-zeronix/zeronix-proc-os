@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Makes .env.saas for the SaaS install with fresh random secrets, once. Never overwrites an existing file.
-#   /srv/docker/zeronix-saas/production/saas-env.sh
-#   /srv/docker/zeronix-saas/production/saas-env.sh --add-missing   an existing .env.saas gets what later versions
+#   /srv/zidran/app/production/saas-env.sh
+#   /srv/zidran/app/production/saas-env.sh --add-missing   an existing .env.saas gets what later versions
 #                                                                     added (a new OFFSITE_PASSPHRASE, empty mailbox
 #                                                                     and Object Storage settings); nothing is changed
 # The values are printed nowhere; they live only in .env.saas (mode 600). Keep a copy of DATA_KEY and
@@ -20,9 +20,9 @@ PLATFORM_SMTP_HOST=
 PLATFORM_SMTP_PORT=465
 PLATFORM_SMTP_USER=
 PLATFORM_SMTP_PASS=
-PLATFORM_MAIL_FROM=ZeronixOS <no-reply@zeronixos.online>
+PLATFORM_MAIL_FROM=Zidran <no-reply@zidran.com>
 PLATFORM_NOTIFY_EMAIL=
-PLATFORM_SUPPORT_EMAIL=support@zeronixos.online
+PLATFORM_SUPPORT_EMAIL=support@zidran.com
 # off-server backup copies, encrypted with OFFSITE_PASSPHRASE (production/saas-offsite.sh)
 OFFSITE_S3_ENDPOINT=
 OFFSITE_S3_REGION=
@@ -56,17 +56,17 @@ fi
 [ -e "$FILE" ] && { echo "$FILE already exists; nothing changed (use --add-missing for newer settings)" >&2; exit 1; }
 {
   cat <<EOF
-# SaaS install (demo.zeronixos.online), made by production/saas-env.sh on $(date -u +%Y-%m-%d). See production/SAAS.md.
+# SaaS install (app.zidran.com), made by production/saas-env.sh on $(date -u +%Y-%m-%d). See production/SAAS.md.
 POSTGRES_USER=zx_owner
 POSTGRES_PASSWORD=$(rand 40)
-POSTGRES_DB=zeronix_saas
+POSTGRES_DB=zidran
 ZX_APP_PASSWORD=$(rand 40)
 ZX_PLATFORM_PASSWORD=$(rand 40)
 AUTH_SECRET=$(rand 60)
 DATA_KEY=$(rand 60)
-APP_PUBLIC_URL=https://demo.zeronixos.online
+APP_PUBLIC_URL=https://app.zidran.com
 COOKIE_SECURE=true
-BACKUP_DIR=/srv/backups/zeronix-saas
+BACKUP_DIR=/srv/zidran/backups
 BACKUP_KEEP_DAYS=14
 EOF
   later_settings

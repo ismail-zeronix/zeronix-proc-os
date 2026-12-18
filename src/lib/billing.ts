@@ -116,5 +116,5 @@ export function extendPaidUntil(b: BillingFields, today: string, months: number)
 
 /** Where organisations write to about their plan (the platform's support address). */
 export function supportEmail(): string {
-  return process.env.PLATFORM_SUPPORT_EMAIL?.trim() || "support@zeronixos.online";
+  return process.env.PLATFORM_SUPPORT_EMAIL?.trim() || "support@zidran.com";
 }

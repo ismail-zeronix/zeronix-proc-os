@@ -1,6 +1,6 @@
 import { PRODUCT } from "@/lib/product";
 /**
- * Terms of service and privacy notice of the SaaS (demo.zeronixos.online). DRAFTS written by the developer for the owner
+ * Terms of service and privacy notice of the SaaS (app.zidran.com). DRAFTS written by the developer for the owner
  * to review with a lawyer: while `approved` is false every page says so at the top. Edit the text here, then set
  * `approved: true` and `effective` to the day it applies.
  */
@@ -12,7 +12,7 @@ export interface LegalDoc {
 }
 
 const OPERATOR = `Zeronix (the operator of ${PRODUCT.name})`;
-const CONTACT = "support@zeronixos.online";
+const CONTACT = "support@zidran.com";
 
 export const TERMS: LegalDoc = {
   title: "Terms of service",

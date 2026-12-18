@@ -20,6 +20,7 @@ import { featureDef, FEATURES, MODULES } from "@/modules";
 import { menuFor, settingsEntry } from "@/modules/menu";
 import { ROLES, type RoleKey } from "@/modules/roles";
 import { copyAccessAction, hidesAction, setAccessAction } from "../../actions";
+import { PRODUCT } from "@/lib/product";
 
 export interface PackChoice {
   key: string;
@@ -300,7 +301,7 @@ export function AccessEditor({ orgId, company, packs, now, off, today, others }:
             </div>
             <p className="text-xs text-muted-foreground">The ready role. A role the company made itself can have a little more or less.</p>
             <div className="mx-auto h-[32rem] w-[12.5rem] overflow-hidden rounded-lg border" inert>
-              <SideMenu key={eyes} product="ZeronixOS" company={company} entries={menuFor({ rights: preview, features: working })} bottom={settingsEntry({ rights: preview, features: working })} current="" />
+              <SideMenu key={eyes} product={PRODUCT.name} company={company} entries={menuFor({ rights: preview, features: working })} bottom={settingsEntry({ rights: preview, features: working })} current="" />
             </div>
           </div>
         </SidePanel>

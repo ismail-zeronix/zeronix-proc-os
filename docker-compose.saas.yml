@@ -1,14 +1,14 @@
-# ZeronixOS (demo.zeronixos.online): its own stack, sharing nothing with other stacks on the server but the Caddy network.
+# Zidran (app.zidran.com): its own stack, sharing nothing with other stacks on the server but the Caddy network.
 # Built from the `saas` branch. See production/SAAS.md.
 #
 #   docker compose -f docker-compose.saas.yml --env-file .env.saas up -d
 #   locally, with ports: add -f docker-compose.saas.local.yml
 #
 # Three database roles (src/db/roles.ts): the owner (POSTGRES_USER, migrations only), zx_app (the app, row-level security
-# always applies) and zx_platform (the platform console, sees every organisation). zxsaas-migrate runs the migrations and
+# always applies) and zx_platform (the platform console, sees every organisation). zidran-migrate runs the migrations and
 # sets up the two roles, then exits; the app and the worker start after it.
 
-name: zeronixsaas
+name: zidran
 
 x-logging: &logging
   driver: json-file
@@ -20,13 +20,13 @@ x-app-env: &app-env
   NODE_ENV: production
   PORT: "3000"
   HOSTNAME: 0.0.0.0
-  DATABASE_URL: postgres://zx_app:${ZX_APP_PASSWORD:?set ZX_APP_PASSWORD}@zxsaas-postgres:5432/${POSTGRES_DB:-zeronix_saas}
-  PLATFORM_DATABASE_URL: postgres://zx_platform:${ZX_PLATFORM_PASSWORD:?set ZX_PLATFORM_PASSWORD}@zxsaas-postgres:5432/${POSTGRES_DB:-zeronix_saas}
+  DATABASE_URL: postgres://zx_app:${ZX_APP_PASSWORD:?set ZX_APP_PASSWORD}@zidran-postgres:5432/${POSTGRES_DB:-zidran}
+  PLATFORM_DATABASE_URL: postgres://zx_platform:${ZX_PLATFORM_PASSWORD:?set ZX_PLATFORM_PASSWORD}@zidran-postgres:5432/${POSTGRES_DB:-zidran}
   DB_POOL_MAX: ${DB_POOL_MAX:-10}
   AUTH_SECRET: ${AUTH_SECRET:?set AUTH_SECRET}
   DATA_KEY: ${DATA_KEY:-}
   COOKIE_SECURE: ${COOKIE_SECURE:-true}
-  APP_PUBLIC_URL: ${APP_PUBLIC_URL:-https://demo.zeronixos.online}
+  APP_PUBLIC_URL: ${APP_PUBLIC_URL:-https://app.zidran.com}
   FILES_DIR: /app/data/files
   # most recipients one company can email per 24 hours
   MAIL_DAILY_LIMIT: ${MAIL_DAILY_LIMIT:-200}
@@ -41,17 +41,17 @@ x-app-env: &app-env
   # where new trial requests and unpaid-company notices go (comma separated); empty = the platform admins' emails
   PLATFORM_NOTIFY_EMAIL: ${PLATFORM_NOTIFY_EMAIL:-}
   # the address organisations write to about their plan (reminders, Admin's plan card)
-  PLATFORM_SUPPORT_EMAIL: ${PLATFORM_SUPPORT_EMAIL:-support@zeronixos.online}
+  PLATFORM_SUPPORT_EMAIL: ${PLATFORM_SUPPORT_EMAIL:-support@zidran.com}
 
 services:
-  zxsaas-postgres:
+  zidran-postgres:
     image: postgres:16-alpine
-    container_name: zxsaas-postgres
+    container_name: zidran-postgres
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-zx_owner}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB:-zeronix_saas}
+      POSTGRES_DB: ${POSTGRES_DB:-zidran}
     volumes:
       - saas-pgdata:/var/lib/postgresql/data
     networks:
@@ -65,14 +65,14 @@ services:
     logging: *logging
 
   # one-off: migrations as the owner, then the app and platform roles; exits when done
-  zxsaas-migrate:
-    image: zeronix-saas:${APP_IMAGE_TAG:-latest}
-    container_name: zxsaas-migrate
+  zidran-migrate:
+    image: zidran:${APP_IMAGE_TAG:-latest}
+    container_name: zidran-migrate
     depends_on:
-      zxsaas-postgres:
+      zidran-postgres:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgres://${POSTGRES_USER:-zx_owner}:${POSTGRES_PASSWORD}@zxsaas-postgres:5432/${POSTGRES_DB:-zeronix_saas}
+      DATABASE_URL: postgres://${POSTGRES_USER:-zx_owner}:${POSTGRES_PASSWORD}@zidran-postgres:5432/${POSTGRES_DB:-zidran}
       ZX_APP_PASSWORD: ${ZX_APP_PASSWORD}
       ZX_PLATFORM_PASSWORD: ${ZX_PLATFORM_PASSWORD}
     command: ["sh", "-c", "node scripts/migrate.js && node scripts/saas-roles.js"]
@@ -81,13 +81,13 @@ services:
       - saas-backend
     logging: *logging
 
-  zxsaas-app:
+  zidran-app:
     build: .
-    image: zeronix-saas:${APP_IMAGE_TAG:-latest}
-    container_name: zxsaas-app
+    image: zidran:${APP_IMAGE_TAG:-latest}
+    container_name: zidran-app
     restart: unless-stopped
     depends_on:
-      zxsaas-migrate:
+      zidran-migrate:
         condition: service_completed_successfully
     environment:
       <<: *app-env
@@ -108,12 +108,12 @@ services:
       start_period: 40s
     logging: *logging
 
-  zxsaas-worker:
-    image: zeronix-saas:${APP_IMAGE_TAG:-latest}
-    container_name: zxsaas-worker
+  zidran-worker:
+    image: zidran:${APP_IMAGE_TAG:-latest}
+    container_name: zidran-worker
     restart: unless-stopped
     depends_on:
-      zxsaas-migrate:
+      zidran-migrate:
         condition: service_completed_successfully
     environment:
       <<: *app-env
@@ -134,11 +134,24 @@ services:
       start_period: 40s
     logging: *logging
 
+  # the landing page at zidran.com: plain files from production/landing, until the real site replaces it
+  zidran-site:
+    image: caddy:2
+    container_name: zidran-site
+    restart: unless-stopped
+    command: ["caddy", "file-server", "--root", "/srv/site", "--listen", ":80"]
+    volumes:
+      - ./production/landing:/srv/site:ro
+    networks:
+      - proxy-net
+    mem_limit: 64m
+    logging: *logging
+
 networks:
   # the database: no route to the outside world
   saas-backend:
     internal: true
-  # Caddy reaches zxsaas-app here (demo.zeronixos.online { reverse_proxy zxsaas-app:3000 })
+  # Caddy reaches zidran-app (app.zidran.com) and zidran-site (zidran.com) here
   proxy-net:
     external: true
   # outbound for the worker (mail, AI API later)

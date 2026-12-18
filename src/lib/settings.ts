@@ -10,6 +10,7 @@ import { INDUSTRIES, LOST_REASONS, SOURCES } from "@/lib/sales";
 import { UserError } from "@/lib/user-error";
 import { DEFAULT_QUOTE_EMAIL_BODY, DEFAULT_QUOTE_EMAIL_SUBJECT } from "@/lib/quote-email";
 import { FEATURES, type FeatureKey } from "@/modules";
+import { PRODUCT } from "@/lib/product";
 
 export const SETTING_DEFAULTS = {
   /** Quotes: margin added on top of cost when a price is picked, how long a quote stays valid, VAT, terms, and our tax number. */
@@ -116,7 +117,7 @@ export async function setSettings(values: Partial<Record<SettingKey, string>>, b
   const orgId = await configOrg();
   if (orgId) {
     const { locks } = await (await import("@/lib/access/plan")).orgPlan(orgId);
-    if (entries.some(([k]) => locks[k])) throw new UserError("This setting is fixed by ZeronixOS.");
+    if (entries.some(([k]) => locks[k])) throw new UserError(`This setting is fixed by ${PRODUCT.name}.`);
   }
   await (tx ?? db)
     .insert(schema.settings)

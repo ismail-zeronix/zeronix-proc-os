@@ -1,7 +1,7 @@
 # ZeronixOS
 
 Business software for small trading and service companies: customers, quotes, orders, invoices, purchases, stock, projects and
-double-entry accounts. One install serves many companies, each seeing only its own data. Live at demo.zeronixos.online.
+double-entry accounts. One install serves many companies, each seeing only its own data. Live at app.zidran.com.
 
 This product is developed only on the `saas` branch. It is separate from Zeronix's internal portal (`main`, `dev`): nothing is
 merged from those branches, and the two never share a database.

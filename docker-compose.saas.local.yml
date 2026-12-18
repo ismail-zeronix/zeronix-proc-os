@@ -2,16 +2,16 @@
 #   docker network create proxy-net   (once; production has it already)
 #   docker compose -f docker-compose.saas.yml -f docker-compose.saas.local.yml --env-file .env.saas.local up -d --build
 services:
-  zxsaas-app:
+  zidran-app:
     ports:
       - "127.0.0.1:${SAAS_PORT:-3400}:3000"
     environment:
       COOKIE_SECURE: "false"
       APP_PUBLIC_URL: http://localhost:${SAAS_PORT:-3400}
-  zxsaas-worker:
+  zidran-worker:
     environment:
       COOKIE_SECURE: "false"
       APP_PUBLIC_URL: http://localhost:${SAAS_PORT:-3400}
-  zxsaas-postgres:
+  zidran-postgres:
     ports:
       - "127.0.0.1:${SAAS_DB_PORT:-5435}:5432"

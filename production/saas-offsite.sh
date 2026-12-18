@@ -4,7 +4,7 @@
 # (openssl AES-256, key OFFSITE_PASSPHRASE), and streamed: no extra copy on disk. Settings, in .env.saas or the environment:
 #   OFFSITE_S3_ENDPOINT    https://s3.gra.io.cloud.ovh.net   (the bucket's region endpoint)
 #   OFFSITE_S3_REGION      gra
-#   OFFSITE_S3_BUCKET      zeronix-saas-backups              (or bucket/folder)
+#   OFFSITE_S3_BUCKET      zidran-backups              (or bucket/folder)
 #   OFFSITE_S3_ACCESS_KEY, OFFSITE_S3_SECRET_KEY             (an S3 user with access to that bucket only)
 #   OFFSITE_PASSPHRASE     made by saas-env.sh; keep a copy with DATA_KEY: the copies cannot be read without it
 #   OFFSITE_KEEP_DAYS      30
@@ -60,4 +60,4 @@ offsite_cat() { rclone_run cat "offsite:$OFFSITE_S3_BUCKET/$1"; }
 # offsite_latest <glob>  the newest name matching (names carry their date, so the last in order is the newest)
 offsite_latest() { rclone_run lsf "offsite:$OFFSITE_S3_BUCKET" --include "$1" | sort | tail -n 1; }
 # offsite_prune <days>  copies older than that go
-offsite_prune() { rclone_run delete "offsite:$OFFSITE_S3_BUCKET" --min-age "${1}d" --include 'zxsaas-*'; }
+offsite_prune() { rclone_run delete "offsite:$OFFSITE_S3_BUCKET" --min-age "${1}d" --include 'zidran-*'; }

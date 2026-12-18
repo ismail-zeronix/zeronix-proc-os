@@ -7,7 +7,7 @@
  * Read it on the server. Client components get the name as a prop from their page or layout.
  */
 export const PRODUCT = {
-  name: process.env.NEXT_PUBLIC_PRODUCT_NAME || "ZeronixOS",
-  shortName: process.env.NEXT_PUBLIC_PRODUCT_SHORT_NAME || "ZeronixOS",
+  name: process.env.NEXT_PUBLIC_PRODUCT_NAME || "Zidran",
+  shortName: process.env.NEXT_PUBLIC_PRODUCT_SHORT_NAME || "Zidran",
   tagline: process.env.NEXT_PUBLIC_PRODUCT_TAGLINE || "CRM, sales, accounts and projects in one place",
 } as const;

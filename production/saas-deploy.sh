@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Deploy the SaaS install (demo.zeronixos.online) from the `saas` branch. It is its own checkout and its own stack:
-#   /srv/docker/zeronix-saas/production/saas-deploy.sh
+# Deploy the SaaS install (app.zidran.com) from the `saas` branch. It is its own checkout and its own stack:
+#   /srv/zidran/app/production/saas-deploy.sh
 # Zeronix's own install (/srv/docker/zeronix-proc-os, docker-compose.prod.yml) is never touched by this script.
 #
-# Steps: pre-flight -> git pull --ff-only -> build zeronix-saas:<commit> -> keep the running image as zeronix-saas:previous
-# -> start postgres -> back up the database (when it already has data) -> zxsaas-migrate (migrations, then the zx_app and
+# Steps: pre-flight -> git pull --ff-only -> build zidran:<commit> -> keep the running image as zidran:previous
+# -> start postgres -> back up the database (when it already has data) -> zidran-migrate (migrations, then the zx_app and
 # zx_platform roles) -> start app and worker -> wait until healthy. Stops at the first failure; the running app keeps
 # running until the last step. Never prunes images, containers or volumes.
 #
@@ -17,7 +17,7 @@ ROOT="$(pwd)"
 BRANCH="${BRANCH:-saas}"
 ENV_FILE="$ROOT/.env.saas"
 COMPOSE=(docker compose -f "$ROOT/docker-compose.saas.yml" --env-file "$ENV_FILE")
-APP=zxsaas-app
+APP=zidran-app
 
 log() { printf '\n==> %s\n' "$*"; }
 die() { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
@@ -41,25 +41,25 @@ fi
 TAG="$(git rev-parse --short HEAD)"
 echo "deploying commit $TAG"
 
-log "Building image zeronix-saas:$TAG"
+log "Building image zidran:$TAG"
 APP_IMAGE_TAG="$TAG" "${COMPOSE[@]}" build "$APP"
 
 RUNNING_IMAGE="$(docker inspect --format '{{.Image}}' "$APP" 2>/dev/null || true)"
 if [ -n "$RUNNING_IMAGE" ]; then
-  docker tag "$RUNNING_IMAGE" zeronix-saas:previous
-  echo "current image kept as zeronix-saas:previous"
+  docker tag "$RUNNING_IMAGE" zidran:previous
+  echo "current image kept as zidran:previous"
 fi
-docker tag "zeronix-saas:$TAG" zeronix-saas:latest
+docker tag "zidran:$TAG" zidran:latest
 
 log "Starting the database"
-"${COMPOSE[@]}" up -d zxsaas-postgres
+"${COMPOSE[@]}" up -d zidran-postgres
 for _ in $(seq 1 30); do
-  [ "$(docker inspect --format '{{.State.Health.Status}}' zxsaas-postgres 2>/dev/null)" = "healthy" ] && break
+  [ "$(docker inspect --format '{{.State.Health.Status}}' zidran-postgres 2>/dev/null)" = "healthy" ] && break
   sleep 2
 done
-[ "$(docker inspect --format '{{.State.Health.Status}}' zxsaas-postgres 2>/dev/null)" = "healthy" ] || die "zxsaas-postgres is not healthy"
+[ "$(docker inspect --format '{{.State.Health.Status}}' zidran-postgres 2>/dev/null)" = "healthy" ] || die "zidran-postgres is not healthy"
 
-HAS_DATA="$(echo "SELECT to_regclass('public.organizations') IS NOT NULL" | docker exec -i zxsaas-postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tA' 2>/dev/null || echo f)"
+HAS_DATA="$(echo "SELECT to_regclass('public.organizations') IS NOT NULL" | docker exec -i zidran-postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tA' 2>/dev/null || echo f)"
 if [ "${SKIP_BACKUP:-0}" != "1" ] && [ "$HAS_DATA" = "t" ]; then
   log "Backing up the database before migrations"
   bash "$ROOT/production/saas-backup.sh" < /dev/null
@@ -67,8 +67,8 @@ fi
 
 log "Migrations and database roles, then app and worker"
 "${COMPOSE[@]}" up -d --no-build
-docker wait zxsaas-migrate >/dev/null
-[ "$(docker inspect --format '{{.State.ExitCode}}' zxsaas-migrate)" = "0" ] || { docker logs --tail 40 zxsaas-migrate >&2; die "migrations failed (the old app is still running)"; }
+docker wait zidran-migrate >/dev/null
+[ "$(docker inspect --format '{{.State.ExitCode}}' zidran-migrate)" = "0" ] || { docker logs --tail 40 zidran-migrate >&2; die "migrations failed (the old app is still running)"; }
 
 log "Waiting for the health check"
 STATUS=starting
@@ -84,4 +84,4 @@ if [ "$STATUS" != "healthy" ]; then
 fi
 docker exec "$APP" wget -qO- http://127.0.0.1:3000/api/health/db >/dev/null || die "app is up but cannot reach the database"
 
-log "Deployed zeronix-saas:$TAG (rollback target: zeronix-saas:previous)"
+log "Deployed zidran:$TAG (rollback target: zidran:previous)"

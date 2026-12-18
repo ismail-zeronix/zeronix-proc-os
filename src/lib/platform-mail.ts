@@ -3,11 +3,11 @@ import nodemailer, { type SendMailOptions } from "nodemailer";
 import { PRODUCT } from "@/lib/product";
 
 /**
- * The platform's own mailbox (no-reply@zeronixos.online): invitations, "forgot password" links, trial requests and
+ * The platform's own mailbox (no-reply@zidran.com): invitations, "forgot password" links, trial requests and
  * payment reminders. Set on the server in .env.saas:
  *   PLATFORM_SMTP_HOST, PLATFORM_SMTP_PORT (465 = TLS from the start, else STARTTLS when offered),
  *   PLATFORM_SMTP_USER, PLATFORM_SMTP_PASS (both empty = no sign-in, e.g. a local test mail catcher),
- *   PLATFORM_MAIL_FROM ("ZeronixOS <no-reply@zeronixos.online>").
+ *   PLATFORM_MAIL_FROM ("Zidran <no-reply@zidran.com>").
  * Without a host nothing is sent and the callers fall back: links are shown to copy, "Forgot password?" is hidden.
  */
 function config() {
