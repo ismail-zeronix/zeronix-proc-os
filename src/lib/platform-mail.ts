@@ -42,18 +42,25 @@ export interface PlatformMail {
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 /** The plain and HTML parts of a platform email: one column, the product name, a button, small print. */
+/** The logo at the top of every platform email: the PNG on the app's own address (emails cannot use SVG), else the name. */
+function mailLogo(): string {
+  const base = (process.env.APP_PUBLIC_URL ?? "").replace(/\/+$/, "");
+  const name = `<span style="font-weight:700;font-size:18px;color:#0b1531">${esc(PRODUCT.name)}</span>`;
+  return base.startsWith("https://") ? `<img src="${esc(base)}/brand/zidran.png" width="120" height="35" alt="${esc(PRODUCT.name)}" style="display:block;border:0;width:120px;height:35px">` : name;
+}
+
 export function renderPlatformMail(m: PlatformMail): { text: string; html: string } {
   const text = [...m.lines, ...(m.button ? [`${m.button.label}: ${m.button.url}`] : []), ...(m.note ? [m.note] : []), `${PRODUCT.name}`].join("\n\n");
   const paragraphs = m.lines.map((l) => `<p style="margin:0 0 14px;font-size:15px;line-height:1.5;color:#1f2937">${esc(l)}</p>`).join("");
   const button = m.button
-    ? `<p style="margin:22px 0"><a href="${esc(m.button.url)}" style="display:inline-block;background:#0f172a;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:11px 20px;border-radius:8px">${esc(m.button.label)}</a></p>` +
+    ? `<p style="margin:22px 0"><a href="${esc(m.button.url)}" style="display:inline-block;background:#245bff;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:11px 20px;border-radius:8px">${esc(m.button.label)}</a></p>` +
       `<p style="margin:0 0 14px;font-size:12px;line-height:1.5;color:#6b7280;word-break:break-all">Or open this link: ${esc(m.button.url)}</p>`
     : "";
   const note = m.note ? `<p style="margin:0 0 14px;font-size:12px;line-height:1.5;color:#6b7280">${esc(m.note)}</p>` : "";
   const html = `<!doctype html><html><body style="margin:0;background:#f3f4f6;font-family:Arial,Helvetica,sans-serif">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f4f6;padding:24px 12px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:12px;padding:28px">
-<tr><td><div style="font-weight:700;font-size:18px;color:#0f172a;margin-bottom:18px">${PRODUCT.name}</div>${paragraphs}${button}${note}</td></tr>
+<tr><td><div style="margin-bottom:20px">${mailLogo()}</div>${paragraphs}${button}${note}</td></tr>
 </table>
 <p style="font-size:11px;color:#9ca3af;margin:14px 0 0">Sent by ${PRODUCT.name}. This mailbox is not read; reply to the person who invited you or to your company's admin.</p>
 </td></tr></table></body></html>`;

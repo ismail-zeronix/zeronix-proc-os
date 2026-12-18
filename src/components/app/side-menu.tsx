@@ -88,8 +88,8 @@ export function SideMenu({ product, company, entries, bottom = [], current, fold
   return (
     <div data-sidebar="sidebar" className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
       <div className={`flex h-12 shrink-0 items-center gap-2 ${folded ? "justify-center" : "px-3"}`}>
-        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-sidebar-accent text-sidebar-accent-foreground">
-          <BrandMark className="size-[1.125rem]" accent="var(--sidebar-indicator)" />
+        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary-solid text-primary-solid-foreground">
+          <BrandMark className="size-5" />
         </span>
         {!folded && (
           <span className="min-w-0 leading-tight">

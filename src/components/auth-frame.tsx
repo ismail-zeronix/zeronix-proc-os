@@ -1,7 +1,7 @@
 import { BarChart3, Layers, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ArcRings, BrandMark, DotPattern } from "@/components/brand/graphics";
+import { BrandLogo, ZiPattern } from "@/components/brand/graphics";
 import { PRODUCT } from "@/lib/product";
 
 const POINTS = [
@@ -11,25 +11,23 @@ const POINTS = [
 ];
 
 /**
- * The frame of the signed-out pages (sign in, trial request, invitation, password reset). The indigo
- * brand panel with its arcs beside the form on wide screens, the form alone with the mark on phones.
+ * The frame of the signed-out pages (sign in, trial request, invitation, password reset). The cobalt brand panel with
+ * the "zi" pattern and the white logo beside the form on wide screens, the form under the full logo on phones.
  */
 export function AuthFrame({ children }: { children: ReactNode }) {
   return (
     <div className="grid min-h-svh lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-      <aside className="relative hidden overflow-hidden bg-sidebar text-white lg:flex lg:flex-col lg:justify-between lg:p-12">
-        <DotPattern className="pointer-events-none absolute inset-0 text-white/15" gap={22} />
-        <ArcRings className="pointer-events-none absolute -right-40 -bottom-40 w-[36rem] text-sidebar-foreground" accent="#49CA96" />
-        <Link href="/login" className="relative flex w-fit items-center gap-2.5 rounded-md">
-          <BrandMark className="size-8 text-white" accent="#49CA96" />
-          <span className="text-lg font-semibold">{PRODUCT.name}</span>
+      <aside className="relative hidden overflow-hidden bg-primary-solid text-white lg:flex lg:flex-col lg:justify-between lg:p-12">
+        <ZiPattern className="pointer-events-none absolute inset-0 text-white/10" />
+        <Link href="/login" className="relative w-fit rounded-md" aria-label={PRODUCT.name}>
+          <BrandLogo tone="current" className="h-9 w-auto text-white" />
         </Link>
         <div className="relative max-w-md">
           <p className="brand-heading text-4xl leading-tight font-semibold text-white!">Run the whole business from one place.</p>
           <ul className="mt-6 grid gap-3">
             {POINTS.map((p) => (
               <li key={p.text} className="flex items-start gap-3 text-sm text-white/85">
-                <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-white/10 text-sidebar-indicator">
+                <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-white/15 text-white">
                   <p.icon className="size-4" />
                 </span>
                 {p.text}
@@ -37,7 +35,7 @@ export function AuthFrame({ children }: { children: ReactNode }) {
             ))}
           </ul>
         </div>
-        <p className="relative flex gap-3 text-xs text-sidebar-foreground">
+        <p className="relative flex gap-3 text-xs text-white/75">
           <span>
             © {new Date().getFullYear()} {PRODUCT.name}
           </span>
@@ -50,9 +48,8 @@ export function AuthFrame({ children }: { children: ReactNode }) {
         </p>
       </aside>
       <main className="flex flex-col items-center justify-center gap-6 p-4 sm:p-6">
-        <Link href="/login" className="flex items-center gap-2 lg:hidden">
-          <BrandMark className="size-8 text-primary" />
-          <span className="text-base font-semibold text-heading">{PRODUCT.name}</span>
+        <Link href="/login" className="lg:hidden" aria-label={PRODUCT.name}>
+          <BrandLogo className="h-8 w-auto" />
         </Link>
         {children}
       </main>

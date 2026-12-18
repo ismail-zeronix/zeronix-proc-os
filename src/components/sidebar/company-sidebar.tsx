@@ -119,8 +119,8 @@ function Rail({ d }: { d: SidebarData }) {
   return (
     <div className="flex h-full w-12 shrink-0 flex-col items-center border-e bg-surface-sunken">
       <Link href="/" aria-label="Home" className="grid h-(--header-h) shrink-0 place-items-center outline-none">
-        <span className="grid size-8 place-items-center rounded-lg bg-sidebar text-sidebar-accent-foreground">
-          <BrandMark className="size-4" accent="var(--sidebar-indicator)" />
+        <span className="grid size-8 place-items-center rounded-lg bg-primary-solid text-primary-solid-foreground">
+          <BrandMark className="size-5" />
         </span>
       </Link>
       <nav aria-label="Tools" className="grid min-h-0 w-full flex-1 content-start justify-items-center gap-1 overflow-y-auto py-2 [scrollbar-width:none]">
@@ -439,8 +439,8 @@ export function PhoneMenu({ d, onGo }: { d: SidebarData; onGo: () => void }) {
   return (
     <div className="flex h-full flex-col bg-card">
       <div className="flex h-(--header-h) shrink-0 items-center gap-2.5 border-b px-3">
-        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-sidebar text-sidebar-accent-foreground">
-          <BrandMark className="size-4" accent="var(--sidebar-indicator)" />
+        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary-solid text-primary-solid-foreground">
+          <BrandMark className="size-5" />
         </span>
         <CompanyName d={d} />
       </div>

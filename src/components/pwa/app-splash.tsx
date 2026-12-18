@@ -18,7 +18,7 @@ export function AppSplash({ name, sub }: { name: string; sub: string }) {
     <div className="app-splash" data-done={ready || undefined} aria-hidden="true">
       <div className="app-splash-inner">
           <span className="app-splash-tile">
-            <BrandMark width={44} height={44} accent="#49CA96" style={{ color: "#ffffff" }} />
+            <BrandMark width={44} height={44} style={{ color: "#ffffff" }} />
           </span>
         <p className="app-splash-name">{name}</p>
         <p className="app-splash-sub">{sub}</p>

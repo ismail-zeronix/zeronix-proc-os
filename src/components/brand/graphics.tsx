@@ -26,13 +26,65 @@ function arc(cx: number, cy: number, r: number, from: number, to: number): strin
   return `M ${pt(from)} A ${r} ${r} 0 ${large} 1 ${pt(to)}`;
 }
 
-/** The mark: a three-quarter ring with an emerald segment closing it and a node at the centre. */
+/* The Zidran logo (the owner's files, public/brand): "zi" whose dot is the i, on a 0..134 x -41.5..100 grid. */
+const ZI = "M5 0H90V9Q90 20 82 29L39 77H74C95 77 105 68 105 47V0H132V100H106V84C98 95 87 100 70 100H0V91Q0 80 8 71L51 23H5Z";
+const ZI_DOT = "M103 -26a15.5 15.5 0 1 0 31 0a15.5 15.5 0 1 0 -31 0";
+const DRAN: [number, string][] = [
+  [147, "M78 -39H105V100H79V87C72 97 61 102 47 102C20 102 0 81 0 50C0 19 20 -2 47 -2C60 -2 71 3 78 12ZM27 50C27 67 38 78 53 78C68 78 79 67 79 50S68 22 53 22C38 22 27 33 27 50Z"],
+  [270, "M0 0H26V18C32 5 43 -2 60 -1V26C39 24 27 33 27 55V100H0Z"],
+  [336, "M4 15C16 4 31 -2 49 -2C77 -2 92 12 92 39V100H67V88C60 97 49 102 34 102C14 102 0 91 0 72C0 52 15 41 43 40L66 39V37C66 25 59 19 46 19C35 19 25 23 16 31ZM66 56L47 57C33 58 26 62 26 70C26 78 32 82 42 82C56 82 66 74 66 61Z"],
+  [445, "M0 0H26V13C33 3 44 -2 58 -2C82 -2 96 13 96 40V100H69V45C69 30 63 22 50 22C36 22 27 32 27 48V100H0Z"],
+];
+
+/** The mark: "zi" in currentColor, in a square box so it sits centred in a tile. */
 export function BrandMark(props: Props) {
   return (
-    <svg viewBox="0 0 32 32" fill="none" {...base(props)}>
-      <path d={arc(16, 16, 11, 58, 274)} stroke="currentColor" strokeWidth={4.5} strokeLinecap="round" />
-      <path d={arc(16, 16, 11, 304, 388)} stroke={accentOf(props.accent)} strokeWidth={4.5} strokeLinecap="round" />
-      <circle cx={16} cy={16} r={3.2} fill={accentOf(props.accent)} />
+    <svg viewBox="-4.5 -42 143 143" fill="currentColor" {...base(props)}>
+      <path d={ZI} fillRule="evenodd" />
+      <path d={ZI_DOT} />
+    </svg>
+  );
+}
+
+/**
+ * The full "zidran" logo. `tone`: "brand" (cobalt zi, ink dran: on light backgrounds), "current" (all currentColor, for
+ * white on cobalt or ink on light). Give it a height; the width follows (about 3.7 times the height).
+ */
+export function BrandLogo({ tone = "brand", ...props }: Props & { tone?: "brand" | "current" }) {
+  const zi = tone === "brand" ? "var(--brand-cobalt, #245BFF)" : "currentColor";
+  const rest = tone === "brand" ? "var(--brand-ink, #0B1531)" : "currentColor";
+  return (
+    <svg viewBox="0 -42 541 145" role="img" aria-label="Zidran" {...base(props, "tone")} aria-hidden={undefined}>
+      <path d={ZI} fill={zi} fillRule="evenodd" />
+      <path d={ZI_DOT} fill={zi} />
+      {DRAN.map(([x, d]) => (
+        <path key={x} d={d} transform={`translate(${x} 0)`} fill={rest} fillRule="evenodd" />
+      ))}
+    </svg>
+  );
+}
+
+/** The brand pattern: rows of "zi" marks, offset every other row, in currentColor (on cobalt: a lighter cobalt). */
+export function ZiPattern(props: Props) {
+  return (
+    <svg width="100%" height="100%" fill="currentColor" {...base(props)}>
+      <defs>
+        <pattern id="zi-pattern" width="160" height="316" patternUnits="userSpaceOnUse">
+          <g transform="translate(0 50)">
+            <path d={ZI} fillRule="evenodd" />
+            <path d={ZI_DOT} />
+          </g>
+          <g transform="translate(80 208)">
+            <path d={ZI} fillRule="evenodd" />
+            <path d={ZI_DOT} />
+          </g>
+          <g transform="translate(-80 208)">
+            <path d={ZI} fillRule="evenodd" />
+            <path d={ZI_DOT} />
+          </g>
+        </pattern>
+      </defs>
+      <rect width="100%" height="100%" fill="url(#zi-pattern)" />
     </svg>
   );
 }

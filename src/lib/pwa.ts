@@ -1,12 +1,12 @@
 import splash from "./pwa-splash.json";
 
 /**
- * The installed app's colours and icon set (scripts/make-app-icons.mjs): Royal Indigo with the brand ring.
+ * The installed app's colours and icon set (scripts/make-app-icons.mjs): cobalt with the white "zi" mark.
  */
 
 /** Background of the app icon, launch screen and browser bar of the installed app. */
-export const PWA_BACKGROUND = "#19164D";
-export const PWA_ACCENT = "#49CA96";
+export const PWA_BACKGROUND = "#245BFF";
+export const PWA_ACCENT = "#FFFFFF";
 /** Folder of icon-192.png, icon-512.png, icon-maskable-512.png and apple-icon.png. */
 export const PWA_ICONS = "/icons";
 /** The mark on its own tile (login card, offline cache). */

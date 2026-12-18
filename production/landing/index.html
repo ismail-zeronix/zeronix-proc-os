@@ -5,76 +5,104 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Zidran: sales, stock, VAT and accounts for trading companies</title>
 <meta name="description" content="Zidran runs a trading company in one place: quotes, invoices, stock, purchases, VAT returns and accounts. Made for the UAE and Oman.">
+<meta name="theme-color" content="#245BFF">
+<meta property="og:type" content="website">
 <meta property="og:title" content="Zidran">
 <meta property="og:description" content="Sales, stock, VAT and accounts in one place, for trading companies in the UAE and Oman.">
 <meta property="og:url" content="https://zidran.com/">
+<meta property="og:image" content="https://zidran.com/brand/zidran-icon-1024.png">
 <link rel="canonical" href="https://zidran.com/">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <style>
-  /* Placeholder landing page until the brand is ready: plain HTML, no scripts, no trackers. */
-  :root { --ink: #0f172a; --muted: #475569; --line: #e2e8f0; --brand: #4f46e5; --brand-dark: #4338ca; --grow: #059669; --bg: #f8fafc; }
+  /* Landing page until the full site is built: plain HTML, no scripts, no trackers. Brand: cobalt #245BFF, ink #0B1531. */
+  :root { --cobalt: #245bff; --cobalt-dark: #1746d9; --cobalt-tint: #eef3ff; --ink: #0b1531; --muted: #4a5674; --line: #e3e8f2; --bg: #f7f9fd; }
   * { box-sizing: border-box; }
   body { margin: 0; font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color: var(--ink); background: var(--bg); line-height: 1.55; }
   a { color: inherit; }
   .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
-  header { border-bottom: 1px solid var(--line); background: #fff; }
-  header .wrap { display: flex; align-items: center; justify-content: space-between; height: 64px; }
-  .mark { font-weight: 800; font-size: 22px; letter-spacing: -0.02em; text-decoration: none; }
-  .mark span { color: var(--grow); }
-  .btn { display: inline-block; padding: 10px 18px; border-radius: 8px; font-weight: 600; text-decoration: none; border: 1px solid transparent; }
-  .btn-main { background: var(--brand); color: #fff; }
-  .btn-main:hover { background: var(--brand-dark); }
-  .btn-line { border-color: var(--line); background: #fff; }
-  .btn-line:hover { border-color: #cbd5e1; }
-  .hero { padding: 88px 0 64px; text-align: center; }
-  .hero h1 { font-size: clamp(32px, 5vw, 52px); line-height: 1.1; letter-spacing: -0.03em; margin: 0 auto 18px; max-width: 760px; }
-  .hero p { font-size: 19px; color: var(--muted); max-width: 640px; margin: 0 auto 32px; }
+  header { position: absolute; inset: 0 0 auto 0; z-index: 2; }
+  header .wrap { display: flex; align-items: center; justify-content: space-between; height: 76px; }
+  header img { display: block; height: 30px; width: auto; }
+  .btn { display: inline-block; padding: 11px 20px; border-radius: 10px; font-weight: 600; text-decoration: none; border: 1px solid transparent; }
+  .btn-white { background: #fff; color: var(--cobalt); }
+  .btn-white:hover { background: var(--cobalt-tint); }
+  .btn-ghost { border-color: rgb(255 255 255 / 0.45); color: #fff; }
+  .btn-ghost:hover { background: rgb(255 255 255 / 0.12); }
+  .btn-main { background: var(--cobalt); color: #fff; }
+  .btn-main:hover { background: var(--cobalt-dark); }
+  .hero { position: relative; overflow: hidden; background: var(--cobalt) url("/brand/zi-pattern-soft.svg") center top / 200px auto repeat; color: #fff; padding: 150px 0 96px; text-align: center; }
+  .hero h1 { font-size: clamp(34px, 5.2vw, 56px); line-height: 1.08; letter-spacing: -0.03em; margin: 0 auto 18px; max-width: 780px; }
+  .hero p { font-size: 19px; color: #e3ebff; max-width: 640px; margin: 0 auto 34px; }
   .hero .actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
-  .meaning { margin-top: 22px; font-size: 14px; color: var(--muted); }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; padding-bottom: 72px; }
-  .card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 22px; }
-  .card h2 { font-size: 17px; margin: 0 0 6px; }
+  .meaning { margin-top: 26px !important; font-size: 14px !important; color: #c9d7ff !important; }
+  .section { padding-top: 72px; padding-bottom: 24px; }
+  .section h2 { text-align: center; font-size: 28px; letter-spacing: -0.02em; margin: 0 0 32px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 24px; }
+  .card .dot { width: 34px; height: 34px; border-radius: 9px; background: var(--cobalt-tint); color: var(--cobalt); display: grid; place-items: center; font-weight: 800; margin-bottom: 14px; }
+  .card h3 { font-size: 17px; margin: 0 0 6px; }
   .card p { margin: 0; color: var(--muted); font-size: 15px; }
-  .countries { text-align: center; padding: 0 0 72px; color: var(--muted); }
-  .countries strong { color: var(--ink); }
+  .countries { display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; padding: 40px 0 8px; }
+  .country { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px 20px; color: var(--muted); }
+  .country strong { color: var(--ink); }
+  .cta { margin: 72px auto; width: calc(100% - 32px); max-width: 1032px; background: var(--ink); color: #fff; border-radius: 18px; padding: 44px 28px; text-align: center; }
+  .cta h2 { margin: 0 0 10px; font-size: 26px; letter-spacing: -0.02em; }
+  .cta p { margin: 0 0 24px; color: #b8c2dc; }
   footer { border-top: 1px solid var(--line); background: #fff; font-size: 14px; color: var(--muted); }
-  footer .wrap { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding-top: 22px; padding-bottom: 22px; }
+  footer .wrap { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; padding-top: 22px; padding-bottom: 22px; }
+  footer img { height: 20px; width: auto; display: block; }
   footer nav a { margin-left: 16px; text-decoration: none; }
   footer nav a:hover { text-decoration: underline; }
+  @media (max-width: 560px) { header img { height: 24px; } .hero { padding-top: 120px; } footer nav a { margin: 0 16px 0 0; } }
 </style>
 </head>
 <body>
 <header>
   <div class="wrap">
-    <a class="mark" href="/">Zid<span>ran</span></a>
-    <a class="btn btn-line" href="https://app.zidran.com/login">Sign in</a>
+    <a href="/" aria-label="Zidran"><img src="/brand/zidran-white.svg" alt="Zidran" width="103" height="30"></a>
+    <a class="btn btn-ghost" href="https://app.zidran.com/login">Sign in</a>
   </div>
 </header>
 
 <main>
-  <section class="hero wrap">
-    <h1>Run your trading company in one place</h1>
-    <p>Quotes, invoices, stock, purchases, VAT returns and accounts that always agree. Made for small trading companies in the UAE and Oman.</p>
-    <div class="actions">
-      <a class="btn btn-main" href="https://app.zidran.com/request-trial">Ask for a free trial</a>
-      <a class="btn btn-line" href="https://app.zidran.com/login">Sign in</a>
+  <section class="hero">
+    <div class="wrap">
+      <h1>Run your trading company in one place</h1>
+      <p>Quotes, invoices, stock, purchases, VAT returns and accounts that always agree. Made for small trading companies in the UAE and Oman.</p>
+      <div class="actions">
+        <a class="btn btn-white" href="https://app.zidran.com/request-trial">Ask for a free trial</a>
+        <a class="btn btn-ghost" href="https://app.zidran.com/login">Sign in</a>
+      </div>
+      <p class="meaning">Zid (زد) means grow in Arabic.</p>
     </div>
-    <p class="meaning">Zid (زد) means grow in Arabic.</p>
   </section>
 
-  <section class="wrap grid" aria-label="What Zidran does">
-    <div class="card"><h2>Sell</h2><p>Quotes, sales orders, delivery notes and tax invoices, with payments and customer statements.</p></div>
-    <div class="card"><h2>Buy</h2><p>Supplier bills, expenses and payments, with what you owe and when it is due.</p></div>
-    <div class="card"><h2>Stock</h2><p>Items at average cost, serial numbers and stock counts, moved by every bill and invoice.</p></div>
-    <div class="card"><h2>VAT and accounts</h2><p>VAT return from the books, profit and loss, balance sheet and 25+ reports, ready for your accountant.</p></div>
+  <section class="section wrap" aria-labelledby="what">
+    <h2 id="what">Everything a trading company does, in one set of books</h2>
+    <div class="grid">
+      <div class="card"><div class="dot">1</div><h3>Sell</h3><p>Quotes, sales orders, delivery notes and tax invoices, with payments and customer statements.</p></div>
+      <div class="card"><div class="dot">2</div><h3>Buy</h3><p>Supplier bills, expenses and payments, with what you owe and when it is due.</p></div>
+      <div class="card"><div class="dot">3</div><h3>Stock</h3><p>Items at average cost, serial numbers and stock counts, moved by every bill and invoice.</p></div>
+      <div class="card"><div class="dot">4</div><h3>VAT and accounts</h3><p>VAT return from the books, profit and loss, balance sheet and 25+ reports, ready for your accountant.</p></div>
+    </div>
+    <div class="countries">
+      <div class="country"><strong>United Arab Emirates</strong> · AED · UAE VAT</div>
+      <div class="country"><strong>Oman</strong> · OMR to 3 decimals · Oman VAT</div>
+    </div>
   </section>
 
-  <section class="countries wrap">
-    <p><strong>United Arab Emirates</strong> in AED with UAE VAT · <strong>Oman</strong> in OMR, to 3 decimals, with Oman VAT</p>
+  <section class="cta">
+    <h2>Grow with Zidran</h2>
+    <p>Tell us about your company and we will set up your trial.</p>
+    <a class="btn btn-main" href="https://app.zidran.com/request-trial">Ask for a free trial</a>
   </section>
 </main>
 
 <footer>
   <div class="wrap">
+    <img src="/brand/zidran.svg" alt="Zidran" width="68" height="20">
     <span>© 2026 Zidran</span>
     <nav>
       <a href="https://app.zidran.com/legal/terms">Terms</a>
