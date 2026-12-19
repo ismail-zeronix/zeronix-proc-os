@@ -59,6 +59,8 @@ export interface OrgProfile {
   /** The first day registered for VAT; null = not registered. */
   vatFrom: string | null;
   fiscalYearStartMonth: number;
+  /** The set-up wizard: not finished, put off, or done. */
+  setupState: "open" | "later" | "done";
   timezone: string;
   /** TRN in the UAE, GSTIN in India. Set in Admin › Settings › Company & branding (setting quote_trn). */
   taxRegNo: string;
@@ -86,6 +88,7 @@ export const orgProfile = cache(async (orgId?: number): Promise<OrgProfile> => {
     emirate: org.emirate,
     vatFrom: org.vatFrom,
     fiscalYearStartMonth: org.fiscalYearStartMonth,
+    setupState: org.setupState,
     timezone: org.timezone,
     taxRegNo: trn.trim(),
     tradeLicense: brand?.tradeLicense ?? "",

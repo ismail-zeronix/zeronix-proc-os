@@ -5,7 +5,7 @@ import { cache } from "react";
 import { db, schema } from "@/db";
 import { getBrandRow } from "@/lib/brand";
 import { printedBank } from "@/lib/printed-bank";
-import { companyVat } from "@/lib/org";
+import { companyVat, orgProfile } from "@/lib/org";
 import { getSetting } from "@/lib/settings";
 
 /** A new company's first steps, each read from the real settings, so it ticks itself. Once per request. */
@@ -34,6 +34,14 @@ export const setupSteps = cache(async () => {
  * screen. The whole list while most is still to do; one line with the next step once half is done; gone when all are.
  */
 export async function GettingStarted() {
+  if ((await orgProfile()).setupState === "later")
+    return (
+      <Link href="/welcome" className="flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg border border-warning/40 bg-warning-subtle px-3 py-2 text-sm text-warning-fg outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50">
+        <span className="font-medium">Finish setting up your company</span>
+        <span>VAT, the first day of your books and your papers are not decided yet.</span>
+        <ChevronRight className="ms-auto size-4 rtl:rotate-180" aria-hidden />
+      </Link>
+    );
   const steps = await setupSteps();
   const left = steps.filter((s) => !s.done);
   if (!left.length) return null;

@@ -3,7 +3,7 @@
 import { Lock, LockOpen, Pencil, Plus } from "lucide-react";
 import { useOptimistic, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { saveAccountMap, saveBankAccount, setLockDate, type BankAccountInput } from "@/app/(app)/settings/book-actions";
+import { saveAccountMap, saveBankAccount, setLockDate } from "@/app/(app)/settings/book-actions";
 import { Block } from "@/components/app/page";
 import { SidePanel } from "@/components/app/side-panel";
 import { useSave } from "@/components/app/use-save";
@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Switch } from "@/components/ui/switch";
 import { dubaiToday } from "@/lib/dates";
+import type { BankAccountInput } from "@/lib/ledger/bank-accounts";
 import { BANK_KIND_LABELS, type BankKind } from "@/lib/ledger/settings-rules";
 import { longDay } from "@/lib/quotation";
 import { errorText } from "@/lib/user-error";

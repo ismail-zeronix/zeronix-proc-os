@@ -1,18 +1,18 @@
 "use server";
 
-import { and, count, eq, lt } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { dayString } from "@/lib/validation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { schema } from "@/db";
 import { audit } from "@/lib/audit";
 import { assertCan, assertSees } from "@/lib/access/guard";
-import { dubaiToday } from "@/lib/dates";
-import { ledgerInUse, ledgerStart, postExistingDocuments, type BackfillResult } from "@/lib/ledger/documents";
+import { ledgerStart, postExistingDocuments, type BackfillResult } from "@/lib/ledger/documents";
 import { amount } from "@/lib/ledger/journal";
 import { buildOpening, parseTrialBalance, suggestAccount, type Cell, type PartyBalance, type TbRow } from "@/lib/ledger/opening";
 import { openingEntry, partyBalancesAt } from "@/lib/ledger/opening-data";
 import { postEntry } from "@/lib/ledger/post";
+import { startBooksTx } from "@/lib/ledger/start-books";
 import { ensureLedger } from "@/lib/ledger/setup";
 import { currentOrgId, withOrg, companyBook } from "@/lib/org";
 import { parseCsv } from "@/lib/parse/csv";
@@ -35,21 +35,8 @@ function refresh() {
  */
 export async function setCutover(date: string) {
   const me = await assertCan("books.edit");
-  const d = parseInput(day, date);
-  if (d > addDays(dubaiToday(), 31)) throw new UserError("The books cannot start more than a month ahead.");
   const orgId = await currentOrgId();
-  await withOrg(orgId, async (tx) => {
-    await ensureLedger(tx, orgId);
-    const before = await ledgerStart(tx, orgId);
-    if (before !== d && (await ledgerInUse(tx, orgId))) throw new UserError("The books already hold documents or opening balances, so the day they started stays as it is.");
-    const [{ n: earlier }] = await tx
-      .select({ n: count() })
-      .from(schema.journalEntries)
-      .where(and(eq(schema.journalEntries.organizationId, orgId), eq(schema.journalEntries.sourceType, "manual"), lt(schema.journalEntries.date, d)));
-    if (earlier > 0) throw new UserError("Some journals are dated before that day. Pick an earlier one.");
-    await tx.update(schema.accountingSettings).set({ cutoverDate: d, updatedAt: new Date(), updatedBy: me.id }).where(eq(schema.accountingSettings.organizationId, orgId));
-    await audit(tx, { userId: me.id, orgId, action: "ledger.cutover", entity: "accounting_settings", entityId: orgId, summary: `The books start on ${longDay(d)}`, before: { cutover: before }, after: { cutover: d } });
-  });
+  await withOrg(orgId, (tx) => startBooksTx(tx, orgId, me.id, parseInput(day, date)));
   refresh();
 }
 

@@ -1,8 +1,9 @@
 import "server-only";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { schema } from "@/db";
+import { orgPlan } from "@/lib/access/plan";
 import { industryByKey } from "@/lib/industries";
-import { itemFlags, itemsHave, type ItemsHave, type StarterCategory } from "@/lib/items";
+import { GOODS_UNITS, itemFlags, itemsHave, type ItemsHave, type StarterCategory } from "@/lib/items";
 import { configChanged } from "@/lib/org-config";
 import { projectTemplates, type ProjectSet } from "@/lib/project-templates";
 import { setSettings } from "@/lib/settings";
@@ -55,19 +56,26 @@ export async function addProjectTypes(tx: Tx, orgId: number, set: ProjectSet): P
 
 /**
  * Starts a company from an industry template (once, when it is set up): records the industry, switches off the features
- * it does not need, and adds its first item categories and project types. The company can change all of it afterwards;
+ * it does not need, and adds its first item categories, units and project types. `features`: what the owner said when asked,
+ * instead of the template's own. The company can change all of it afterwards;
  * what the platform did not give it stays out either way. Returns the features it starts with.
  */
-export async function applyIndustry(tx: Tx, orgId: number, key: string): Promise<{ features: FeatureKey[]; added: number }> {
+export async function applyIndustry(tx: Tx, orgId: number, key: string, features?: readonly FeatureKey[]): Promise<{ features: FeatureKey[]; added: number }> {
   const t = industryByKey(key);
   if (!t) throw new UserError("Pick the industry from the list.");
   const [org] = await tx.select({ id: schema.organizations.id }).from(schema.organizations).where(eq(schema.organizations.id, orgId)).for("update");
   if (!org) throw new UserError("This company no longer exists.");
   await tx.update(schema.organizations).set({ industry: t.key, updatedAt: new Date() }).where(eq(schema.organizations.id, orgId));
-  const wants = new Set<FeatureKey>(t.features);
-  await setSettings(Object.fromEntries(FEATURES.map((f) => [`feature.${f.key}`, wants.has(f.key) ? "on" : "off"])), null, tx);
+  const wants = new Set<FeatureKey>(features ?? t.features);
+  // a switch the platform fixed stays as it is
+  const { locks } = await orgPlan(orgId);
+  await setSettings(Object.fromEntries(FEATURES.filter((f) => !locks[`feature.${f.key}`]).map((f) => [`feature.${f.key}`, wants.has(f.key) ? "on" : "off"])), null, tx);
+  if (t.units && !locks["list.units"]) {
+    const [own] = await tx.select({ value: schema.settings.value }).from(schema.settings).where(and(eq(schema.settings.organizationId, orgId), eq(schema.settings.key, "list.units")));
+    if (!own) await setSettings({ "list.units": JSON.stringify([...t.units, ...GOODS_UNITS]) }, null, tx);
+  }
   const added = await addCategories(tx, orgId, t.categories, itemsHave(wants));
   if (wants.has("projects")) await addProjectTypes(tx, orgId, t.projects ?? "general");
   await configChanged(orgId, "org", tx);
-  return { features: [...t.features], added };
+  return { features: [...wants], added };
 }

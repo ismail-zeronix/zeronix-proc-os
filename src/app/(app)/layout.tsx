@@ -1,9 +1,11 @@
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { PunchGate } from "@/components/attendance/punch-gate";
 import { BillingBanner } from "@/components/billing-notice";
 import { ChatWidget } from "@/components/chat/chat-widget";
 import { ExportWatcher } from "@/components/export-button";
 import { CompanyFrame } from "@/components/frame/company-frame";
+import { SetupWait } from "@/components/setup-wait";
 import { SupportBanner } from "@/components/support-banner";
 import { punchState, workHours } from "@/lib/attendance-data";
 import { can, mustPunchIn, requireAccess } from "@/lib/auth/session";
@@ -24,6 +26,12 @@ import { CompanyProvider, type CompanyInfo } from "@/components/app/company-cont
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const access = await requireAccess();
   const { user, support, orgId } = access;
+  // a new company: the owner sets it up first, the team waits. A support visit may look at it as it is.
+  const { setupState, name } = await orgProfile(orgId);
+  if (setupState === "open" && !support) {
+    if (access.admin) redirect("/welcome");
+    return <SetupWait company={name} />;
+  }
   const clock = access.features.has("attendance") && !support;
   const [jar, badges, bell, org, punch, hours, must, settings, book, plan] = await Promise.all([
     cookies(),

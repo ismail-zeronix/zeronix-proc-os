@@ -14,6 +14,8 @@ export interface IndustryTemplate {
   /** Features it starts with, within what the platform allows; the rest start switched off. */
   features: FeatureKey[];
   categories: readonly StarterCategory[];
+  /** Units it counts in besides the usual ones, put first in the company's own list. */
+  units?: readonly string[];
   /** Which starter project types it gets (lib/project-templates.ts); the general ones when left out. */
   projects?: ProjectSet;
 }
@@ -29,6 +31,25 @@ export const INDUSTRIES = [
     features: [...TRADE, "serials", ...TEAM],
     categories: STARTER_CATEGORIES.goods,
     projects: "it",
+  },
+  {
+    key: "building_materials",
+    label: "Building materials",
+    hint: "Cement, steel, blocks, paint and hardware, sold by the piece, bag, metre or ton",
+    features: [...TRADE, ...TEAM],
+    units: ["bag", "ton", "m2", "m3", "kg", "length", "sheet"],
+    categories: [
+      { name: "Cement and concrete", kind: "goods", trackStock: true, unit: "bag" },
+      { name: "Blocks and bricks", kind: "goods", trackStock: true },
+      { name: "Steel", kind: "goods", trackStock: true, unit: "ton" },
+      { name: "Sand and aggregate", kind: "goods", trackStock: true, unit: "m3" },
+      { name: "Timber and boards", kind: "goods", trackStock: true, unit: "sheet" },
+      { name: "Paint and chemicals", kind: "goods", trackStock: true },
+      { name: "Plumbing", kind: "goods", trackStock: true },
+      { name: "Electrical", kind: "goods", trackStock: true },
+      { name: "Tools and hardware", kind: "goods", trackStock: true },
+      { name: "Delivery and handling", kind: "service", unit: "job" },
+    ],
   },
   {
     key: "general_trading",

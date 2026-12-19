@@ -9,6 +9,7 @@ import { ALL_SETTINGS, fromText, SETTINGS, settingProblem, settingsFor, toText, 
 /** Settings without a row of their own, on purpose: a part of the screen keeps them, or the system writes them. */
 const ELSEWHERE: Partial<Record<SettingKey, string>> = {
   doc_style: "Paper design (its own part)",
+  setup_draft: "the set-up wizard keeps its answers here until it is finished",
   notify_rules: "Alerts (its own part)",
   notify_digest_day: "written by the worker: the day the morning digest last went",
 };

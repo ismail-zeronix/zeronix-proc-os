@@ -62,6 +62,8 @@ export const organizations = pgTable("organizations", {
   deleteAfter: date("delete_after"),
   /** The industry picked at set-up (lib/industries.ts): a starting template only, kept for reference. Nothing branches on it. */
   industry: text("industry"),
+  /** The set-up wizard (/welcome): open = the owner is sent there and staff wait, later = put off (home reminds), done. */
+  setupState: text("setup_state", { enum: ["open", "later", "done"] }).notNull().default("open"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, () => [

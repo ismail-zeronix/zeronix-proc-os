@@ -4,6 +4,7 @@ import { ChevronDown, RotateCcw } from "lucide-react";
 import { useMemo, useState } from "react";
 import { saveDocStyles } from "@/app/(app)/settings/actions";
 import { useVat } from "@/components/app/company-context";
+import { PickOne } from "@/components/app/pick-one";
 import { useSave } from "@/components/app/use-save";
 import type { QuoteBrand } from "@/components/doc-parts";
 import { FitWidth } from "@/components/fit-width";
@@ -91,26 +92,6 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
-/** A row of small buttons, one of them on. */
-function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: readonly (readonly [T, string])[]; onChange: (v: T) => void; label: string }) {
-  return (
-    <div role="radiogroup" aria-label={label} className="inline-flex flex-wrap gap-0.5 rounded-md border bg-muted/40 p-0.5">
-      {options.map(([k, l]) => (
-        <button
-          key={k}
-          type="button"
-          role="radio"
-          aria-checked={value === k}
-          onClick={() => onChange(k)}
-          className={`rounded px-2 py-0.5 text-xs transition-colors ${value === k ? "bg-background font-medium shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
-        >
-          {l}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 /** Colour well plus its hex; `auto` = the empty value (brand colour / automatic). */
 function ColorField({ value, onChange, auto, fallback, label }: { value: string; onChange: (v: string) => void; auto?: string; fallback: string; label: string }) {
   const shown = value || fallback;
@@ -170,21 +151,21 @@ function StyleControls({ s, set, brandColor }: { s: DocStyle; set: (p: Partial<D
           <ColorField label="Text colour" value={s.text} onChange={(v) => set({ text: v })} fallback="#171717" />
         </Row>
         <Row label="Font">
-          <Segmented label="Font" value={s.font} options={OPTIONS.font} onChange={(v) => set({ font: v })} />
+          <PickOne label="Font" value={s.font} options={OPTIONS.font} onChange={(v) => set({ font: v })} />
         </Row>
         <Row label="Size">
-          <Segmented label="Size" value={s.size} options={OPTIONS.size} onChange={(v) => set({ size: v })} />
+          <PickOne label="Size" value={s.size} options={OPTIONS.size} onChange={(v) => set({ size: v })} />
         </Row>
       </Group>
       <Group title="Header">
         <Row label="Layout">
-          <Segmented label="Header layout" value={s.header} options={OPTIONS.header} onChange={(v) => set({ header: v })} />
+          <PickOne label="Header layout" value={s.header} options={OPTIONS.header} onChange={(v) => set({ header: v })} />
         </Row>
         <Row label="Logo size">
-          <Segmented label="Logo size" value={s.logoSize} options={OPTIONS.logoSize} onChange={(v) => set({ logoSize: v })} />
+          <PickOne label="Logo size" value={s.logoSize} options={OPTIONS.logoSize} onChange={(v) => set({ logoSize: v })} />
         </Row>
         <Row label="Brand bar">
-          <Segmented label="Brand bar" value={s.bar} options={OPTIONS.bar} onChange={(v) => set({ bar: v })} />
+          <PickOne label="Brand bar" value={s.bar} options={OPTIONS.bar} onChange={(v) => set({ bar: v })} />
         </Row>
         {s.bar !== "none" && (
           <Row label="Bar thickness">
@@ -194,13 +175,13 @@ function StyleControls({ s, set, brandColor }: { s: DocStyle; set: (p: Partial<D
       </Group>
       <Group title="Table" open>
         <Row label="Head fill">
-          <Segmented label="Table head fill" value={s.headFill} options={OPTIONS.headFill} onChange={(v) => set({ headFill: v })} />
+          <PickOne label="Table head fill" value={s.headFill} options={OPTIONS.headFill} onChange={(v) => set({ headFill: v })} />
         </Row>
         <Row label="Head text">
           <ColorField label="Table head text" value={s.headText} onChange={(v) => set({ headText: v })} auto="Automatic" fallback={s.headFill === "accent" || s.headFill === "dark" ? "#ffffff" : s.text} />
         </Row>
         <Row label="Lines">
-          <Segmented label="Table lines" value={s.rowLines} options={OPTIONS.rowLines} onChange={(v) => set({ rowLines: v })} />
+          <PickOne label="Table lines" value={s.rowLines} options={OPTIONS.rowLines} onChange={(v) => set({ rowLines: v })} />
         </Row>
         <Row label="Line colour">
           <ColorField label="Line colour" value={s.lineColor} onChange={(v) => set({ lineColor: v })} fallback="#e5e5e5" />
@@ -209,10 +190,10 @@ function StyleControls({ s, set, brandColor }: { s: DocStyle; set: (p: Partial<D
           <NumberField label="Line stroke" value={s.lineWidth} onChange={(v) => set({ lineWidth: v })} limits={LIMITS.lineWidth} step={0.5} unit="px" />
         </Row>
         <Row label="Line style">
-          <Segmented label="Line style" value={s.lineStyle} options={OPTIONS.lineStyle} onChange={(v) => set({ lineStyle: v })} />
+          <PickOne label="Line style" value={s.lineStyle} options={OPTIONS.lineStyle} onChange={(v) => set({ lineStyle: v })} />
         </Row>
         <Row label="Row height">
-          <Segmented label="Row height" value={s.rowHeight} options={OPTIONS.rowHeight} onChange={(v) => set({ rowHeight: v })} />
+          <PickOne label="Row height" value={s.rowHeight} options={OPTIONS.rowHeight} onChange={(v) => set({ rowHeight: v })} />
         </Row>
         <Row label="Corners">
           <NumberField label="Corner radius" value={s.radius} onChange={(v) => set({ radius: v })} limits={LIMITS.radius} step={1} unit="px" />
@@ -224,10 +205,10 @@ function StyleControls({ s, set, brandColor }: { s: DocStyle; set: (p: Partial<D
       </Group>
       <Group title="Panels and total">
         <Row label="Customer panel">
-          <Segmented label="Customer panel" value={s.panel} options={OPTIONS.panel} onChange={(v) => set({ panel: v })} />
+          <PickOne label="Customer panel" value={s.panel} options={OPTIONS.panel} onChange={(v) => set({ panel: v })} />
         </Row>
         <Row label="Total">
-          <Segmented label="Total" value={s.total} options={OPTIONS.total} onChange={(v) => set({ total: v })} />
+          <PickOne label="Total" value={s.total} options={OPTIONS.total} onChange={(v) => set({ total: v })} />
         </Row>
       </Group>
       <Group title="Show on the document">
@@ -277,7 +258,7 @@ export function DocTemplateEditor({ initial, brand, edit }: { initial: DocStyles
             setEditing(on ? "quote" : "all");
           }}
         />
-        {styles.quote && <Segmented label="Editing" value={editing} options={[["all", "All other papers"], ["quote", "Quotes"]] as const} onChange={setEditing} />}
+        {styles.quote && <PickOne label="Editing" value={editing} options={[["all", "All other papers"], ["quote", "Quotes"]] as const} onChange={setEditing} />}
         <span className="ms-auto flex items-center gap-2">
           {dirty ? (
             <>
@@ -328,7 +309,7 @@ export function DocTemplateEditor({ initial, brand, edit }: { initial: DocStyles
         </fieldset>
         <div className="grid min-w-0 gap-2 lg:sticky lg:top-3">
           {target === "all" && (
-            <Segmented
+            <PickOne
               label="Preview"
               value={preview}
               options={[["invoice", "Invoice"], ["quote", "Quote"]] as const}

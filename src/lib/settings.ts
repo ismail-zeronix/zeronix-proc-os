@@ -53,6 +53,8 @@ export const SETTING_DEFAULTS = {
   "list.customer_industries": JSON.stringify(INDUSTRIES),
   "list.late_reasons": JSON.stringify(LATE_REASONS),
   "list.early_reasons": JSON.stringify(EARLY_REASONS),
+  /** The set-up wizard's answers while it is not finished (lib/onboarding/draft.ts): JSON, "" once it is. */
+  setup_draft: "",
   /** Look of the customer documents (lib/doc-style.ts): JSON {all, quote?}; "" = Classic in the brand colour. */
   doc_style: "",
   /** Notification rules (lib/notifications/rules.ts): JSON {ruleKey: {enabled, limit, warn, escalate}}; "{}" = the defaults. */

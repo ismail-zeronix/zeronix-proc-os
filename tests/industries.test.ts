@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { INDUSTRIES, industryByKey } from "@/lib/industries";
+import { INDUSTRIES, type IndustryTemplate, industryByKey } from "@/lib/industries";
 import { GOODS_UNITS, SERVICE_UNITS, type StarterCategory } from "@/lib/items";
 import { FEATURES, featureDef, isFeature } from "@/modules";
 import { adminQuery, createTestOrg } from "./helpers/orgs";
@@ -19,7 +19,7 @@ describe("industry templates", () => {
         if (needs) expect(t.features, `${t.key}: ${f} needs ${needs}`).toContain(needs);
       }
       for (const c of t.categories as readonly StarterCategory[]) {
-        if (c.unit) expect([...(c.kind === "service" ? SERVICE_UNITS : GOODS_UNITS)] as string[]).toContain(c.unit);
+        if (c.unit) expect([...(c.kind === "service" ? SERVICE_UNITS : [...GOODS_UNITS, ...((t as IndustryTemplate).units ?? [])])] as string[]).toContain(c.unit);
         // without stock, nothing is kept in stock
         if (!t.features.includes("stock")) expect(!!c.trackStock, `${t.key}: ${c.name}`).toBe(false);
       }

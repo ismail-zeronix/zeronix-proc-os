@@ -159,7 +159,10 @@ async function vatFromRules(tx: Tx, orgId: number, from: string): Promise<void> 
 }
 
 /** Saves answers of any page together, or none of them. Returns what they were, for Undo. */
-export async function saveValues(access: Access, input: Record<string, SettingValue>): Promise<Record<string, SettingValue>> {
+export const saveValues = (access: Access, input: Record<string, SettingValue>): Promise<Record<string, SettingValue>> => withOrg(access.orgId, (tx) => saveValuesTx(tx, access, input));
+
+/** The same inside a transaction of the caller (withOrg), together with whatever else it saves. */
+export async function saveValuesTx(tx: Tx, access: Access, input: Record<string, SettingValue>): Promise<Record<string, SettingValue>> {
   const orgId = access.orgId;
   const entries = Object.entries(input);
   if (!entries.length || entries.length > ALL_SETTINGS.length) return {};
@@ -179,19 +182,17 @@ export async function saveValues(access: Access, input: Record<string, SettingVa
   }
   const keys = Object.keys(next);
   if (!keys.length) return {};
-  await withOrg(orgId, async (tx) => {
-    await rules(tx, orgId, next, { ...before, ...next });
-    await write(tx, orgId, next, access.user.id);
-    const pages = [...new Set(keys.map((k) => settingByKey(k)!.page.label))];
-    await audit(tx, {
-      userId: access.user.id,
-      orgId,
-      action: "settings.change",
-      entity: "setting",
-      summary: `${pages.join(", ")}: ${keys.map((k) => settingByKey(k)!.def.label).join(", ")}`,
-      before: Object.fromEntries(keys.map((k) => [k, before[k]])),
-      after: next,
-    });
+  await rules(tx, orgId, next, { ...before, ...next });
+  await write(tx, orgId, next, access.user.id);
+  const pages = [...new Set(keys.map((k) => settingByKey(k)!.page.label))];
+  await audit(tx, {
+    userId: access.user.id,
+    orgId,
+    action: "settings.change",
+    entity: "setting",
+    summary: `${pages.join(", ")}: ${keys.map((k) => settingByKey(k)!.def.label).join(", ")}`,
+    before: Object.fromEntries(keys.map((k) => [k, before[k]])),
+    after: next,
   });
   return Object.fromEntries(keys.map((k) => [k, fromText(defOf(k, country), before[k])]));
 }
