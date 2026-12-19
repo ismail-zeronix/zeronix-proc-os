@@ -7,6 +7,9 @@ export type BankKind = "bank" | "cash" | "card" | "petty";
 /** Which payment method an account is picked for: a cash box or petty cash for cash, a bank or card for transfers. */
 export const paymentMethodOf = (kind: string): "cash" | "bank" => (kind === "cash" || kind === "petty" ? "cash" : "bank");
 
+/** Whether an account can take or give money paid this way. A cheque is drawn on, and deposited in, a bank account. */
+export const accountFits = (kind: string, method: string): boolean => (method === "cheque" ? kind === "bank" : paymentMethodOf(kind) === (method === "cash" ? "cash" : "bank"));
+
 export const BANK_KIND_LABELS: Record<BankKind, string> = { bank: "Bank account", cash: "Cash box", petty: "Petty cash", card: "Company card" };
 
 /**

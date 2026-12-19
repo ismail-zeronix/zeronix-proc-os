@@ -6,6 +6,7 @@ import { db, schema } from "@/db";
 import { booksState, ledgerBalances, ledgerResult, salesByMonth, ledgerByMonth } from "@/lib/accounts-dashboard";
 import { can, seesCosts, type Access } from "@/lib/auth/session";
 import { dealVisible, invoiceVisible, orderVisible, quoteVisible, viewerOf, type Viewer } from "@/lib/auth/visibility";
+import { dueCheques } from "@/lib/bank-data";
 import { dubaiToday, TZ } from "@/lib/dates";
 import { invoicePage, type InvoiceRow } from "@/lib/accounts-data";
 import { stockOnHand } from "@/lib/inventory/data";
@@ -35,7 +36,7 @@ export function lastMonths(today: string, n: number): string[] {
   return Array.from({ length: n }, (_, i) => new Date(Date.UTC(y, m - 1 - (n - 1 - i), 1)).toISOString().slice(0, 7));
 }
 
-export type NeedKey = "late" | "billsDue" | "poLate" | "quotes" | "deliver" | "toInvoice" | "low" | "vat" | "tasks" | "deals";
+export type NeedKey = "late" | "billsDue" | "poLate" | "cheques" | "quotes" | "deliver" | "toInvoice" | "low" | "vat" | "tasks" | "deals";
 export interface Need {
   key: NeedKey;
   count: number;
@@ -81,6 +82,10 @@ export const homeNeeds = cache(async (access: Access): Promise<Need[]> => {
   add("poLate", has("purchaseOrders.see"), async () => {
     const f = await counted(sql`SELECT s.name, x.expected_on AS pos FROM (${lateOrders(today)}) x JOIN contacts s ON s.id = x.supplier_id`);
     return { key: "poLate", count: f.n, hint: few(f) };
+  });
+  add("cheques", has("bank.make"), async () => {
+    const f = await counted(dueCheques(today));
+    return { key: "cheques", count: f.n, hint: few(f) };
   });
   add("quotes", has("quotes.make"), async () => {
     const f = await counted(sql`SELECT c.name, q.valid_until AS pos FROM quotes q JOIN contacts c ON c.id = q.company_id WHERE q.status = 'sent' AND ${quoteVisible(v, { dealId: sql`q.deal_id`, ownerId: sql`q.owner_id`, createdBy: sql`q.created_by` })}`);

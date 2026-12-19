@@ -13,7 +13,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { dubaiToday } from "@/lib/dates";
-import { PAYMENT_METHODS } from "@/lib/invoicing";
+import { MethodPicker, ReferenceField } from "@/components/paid-by";
+import { SPOT_METHODS, spotMethod } from "@/lib/invoicing";
 import { longDay } from "@/lib/quotation";
 import { errorText } from "@/lib/user-error";
 
@@ -48,12 +49,12 @@ export function EditPaymentDialog({ party, payment, accounts }: { party: "custom
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
-  const saved = { paidOn: payment.paidOn, amount: String(payment.amount), method: (payment.method === "cash" ? "cash" : "bank") as "cash" | "bank", reference: payment.reference, notes: payment.notes };
+  const saved = { paidOn: payment.paidOn, amount: String(payment.amount), method: spotMethod(payment.method), reference: payment.reference, notes: payment.notes };
   const [f, setF] = useState(saved);
   const [account, setAccount] = useState<number | null>(payment.bankAccountId);
   const [reason, setReason] = useState("");
   const amount = Number(f.amount.replace(/,/g, "").trim());
-  const can = amount > 0 && !!f.paidOn && (f.method === "cash" || !!f.reference.trim()) && reason.trim().length >= 3;
+  const can = amount > 0 && !!f.paidOn && (f.method !== "bank" || !!f.reference.trim()) && reason.trim().length >= 3;
   const save = () =>
     start(async () => {
       try {
@@ -104,21 +105,9 @@ export function EditPaymentDialog({ party, payment, accounts }: { party: "custom
             <Input id="ep-date" type="date" max={dubaiToday()} value={f.paidOn} onChange={(e) => setF({ ...f, paidOn: e.target.value })} />
           </div>
         </div>
-        <div className="grid gap-1.5">
-          <span className="text-sm font-medium">Paid by</span>
-          <div className="inline-flex w-fit rounded-lg border bg-muted/50 p-0.5" role="radiogroup" aria-label="Paid by">
-            {PAYMENT_METHODS.map((m) => (
-              <button key={m.key} type="button" role="radio" aria-checked={f.method === m.key} onClick={() => setF({ ...f, method: m.key })} className={`h-7 rounded-md px-3 text-xs font-medium ${f.method === m.key ? "bg-background shadow-sm" : "text-muted-foreground"}`}>
-                {m.label}
-              </button>
-            ))}
-          </div>
-        </div>
+        <MethodPicker methods={SPOT_METHODS} value={f.method} onChange={(method) => setF({ ...f, method })} />
         <AccountPicker id="ep-acc" accounts={accounts} method={f.method} value={account} onChange={setAccount} />
-        <div className="grid gap-1.5">
-          <Label htmlFor="ep-ref">{f.method === "bank" ? "Bank reference (required)" : "Reference"}</Label>
-          <Input id="ep-ref" value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value })} placeholder={f.method === "bank" ? "transfer / FT number" : "optional"} maxLength={120} />
-        </div>
+        <ReferenceField id="ep-ref" method={f.method} value={f.reference} onChange={(reference) => setF({ ...f, reference })} />
         <div className="grid gap-1.5">
           <Label htmlFor="ep-notes">Note</Label>
           <Input id="ep-notes" value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} placeholder="optional" maxLength={500} />

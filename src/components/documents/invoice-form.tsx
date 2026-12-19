@@ -19,7 +19,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { dubaiToday } from "@/lib/dates";
-import { dueDateFor, PAYMENT_METHODS, termsLabel } from "@/lib/invoicing";
+import { dueDateFor, methodLabel, SPOT_METHODS, termsLabel, type SpotMethod } from "@/lib/invoicing";
 import { baseQty, priceInUnit } from "@/lib/item-units";
 import { paperLang } from "@/lib/paper-words";
 import { invoicePaper } from "@/lib/papers";
@@ -52,7 +52,7 @@ export interface InvoiceDraft {
   termsDays: number;
   customerRef: string;
   lines: Line[];
-  paid: { on: boolean; method: "cash" | "bank"; accountId: number | null; reference: string };
+  paid: { on: boolean; method: SpotMethod; accountId: number | null; reference: string };
 }
 
 export interface InvoiceFormValues {
@@ -353,7 +353,7 @@ export function InvoiceForm({ initial, draft = null, nextNumber, ourTrn, stockSt
             </label>
             {v.paid.on && (
               <div className="flex flex-wrap items-end gap-3">
-                <Choice big label="Paid by" value={v.paid.method} options={PAYMENT_METHODS.map((m) => [m.key, m.label] as const)} onChange={(method) => patch({ paid: { ...v.paid, method } })} />
+                <Choice big label="Paid by" value={v.paid.method} options={SPOT_METHODS.map((m) => [m, methodLabel(m)] as const)} onChange={(method) => patch({ paid: { ...v.paid, method } })} />
                 <AccountPicker id="in-acc" accounts={accounts} method={v.paid.method} value={v.paid.accountId} onChange={(accountId) => patch({ paid: { ...v.paid, accountId } })} />
                 <Input aria-label="Payment reference" className="w-52" value={v.paid.reference} maxLength={120} onChange={(e) => patch({ paid: { ...v.paid, reference: e.target.value } })} placeholder={v.paid.method === "bank" ? "Bank reference (required)" : "Reference, optional"} />
               </div>

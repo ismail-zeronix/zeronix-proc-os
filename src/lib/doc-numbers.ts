@@ -28,6 +28,7 @@ const WHERE: Record<NumberKey, { table: PgTable; number: PgColumn; id: PgColumn;
   bill: { table: schema.bills, number: schema.bills.number, id: schema.bills.id },
   debit_note: { table: schema.debitNotes, number: schema.debitNotes.number, id: schema.debitNotes.id },
   payout: { table: schema.supplierPayments, number: schema.supplierPayments.number, id: schema.supplierPayments.id },
+  bank_move: { table: schema.bankMoves, number: schema.bankMoves.number, id: schema.bankMoves.id },
   journal: { table: schema.journalEntries, number: schema.journalEntries.number, id: schema.journalEntries.id },
   item: { table: schema.items, number: schema.items.sku, id: schema.items.id, anyCase: true },
   adjustment: { table: schema.stockAdjustments, number: schema.stockAdjustments.number, id: schema.stockAdjustments.id },

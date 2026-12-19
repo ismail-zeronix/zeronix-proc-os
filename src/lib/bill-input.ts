@@ -4,6 +4,7 @@ import { z } from "zod";
 import { db, schema } from "@/db";
 import { assertFeature } from "@/lib/access/plan";
 import { registeredOn, type Book } from "@/lib/book";
+import { SPOT_METHODS } from "@/lib/invoicing";
 import { purchaseTaxCode } from "@/lib/ledger/rules";
 import { exact, money, roundMoney } from "@/lib/money";
 import { billTax, costsWithVat, isCategory } from "@/lib/purchases";
@@ -92,7 +93,7 @@ export const expenseSchema = z.object({
   vatPct: z.number().min(0).max(100).default(0),
   /** VAT code; left out, what the rate means. */
   taxCode: z.string().trim().max(4).optional(),
-  method: z.enum(["cash", "bank"]),
+  method: z.enum(SPOT_METHODS),
   reference: z.string().trim().max(120).default(""),
   bankAccountId: id.nullable().optional(),
   orderId: id.nullable().optional(),

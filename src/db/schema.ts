@@ -1433,6 +1433,76 @@ export const supplierPayments = pgTable(
   (t) => [index("supplier_payments_bill_idx").on(t.billId), index("supplier_payments_supplier_idx").on(t.supplierId), uniqueIndex("supplier_payments_org_number_uq").on(t.organizationId, t.number), orgPolicy()],
 );
 
+/**
+ * A cheque a customer gave us (in) or one we gave a supplier (out). The receipt or voucher settles the invoice or bill the
+ * day it is handed over, against Cheques in hand or Cheques issued; the bank only changes when it is deposited or paid
+ * (cleared). A returned cheque undoes both on the day it came back, so the invoice or bill is owed again.
+ */
+export const cheques = pgTable(
+  "cheques",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: orgId(),
+    currency: docCurrency(),
+    direction: text("direction", { enum: ["in", "out"] }).notNull(),
+    paymentId: integer("payment_id").references((): AnyPgColumn => payments.id),
+    supplierPaymentId: integer("supplier_payment_id").references((): AnyPgColumn => supplierPayments.id),
+    number: text("number").notNull(),
+    /** The bank printed on a customer's cheque. */
+    bank: text("bank").notNull().default(""),
+    /** The date written on it: it cannot be deposited or paid before. */
+    dueOn: date("due_on").notNull(),
+    amount: numeric("amount", { precision: 15, scale: 3, mode: "number" }).notNull(),
+    /** Our account: the one a cheque we gave is drawn on, or the one a customer's cheque was deposited in. */
+    bankAccountId: integer("bank_account_id").references((): AnyPgColumn => bankAccounts.id),
+    status: text("status", { enum: ["held", "cleared", "returned", "cancelled"] }).notNull().default("held"),
+    clearedOn: date("cleared_on"),
+    returnedOn: date("returned_on"),
+    returnReason: text("return_reason").notNull().default(""),
+    createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("cheques_payment_uq").on(t.paymentId),
+    uniqueIndex("cheques_supplier_payment_uq").on(t.supplierPaymentId),
+    index("cheques_status_idx").on(t.organizationId, t.status, t.dueOn),
+    check("cheques_one_payment", sql`(direction = 'in' AND payment_id IS NOT NULL AND supplier_payment_id IS NULL) OR (direction = 'out' AND supplier_payment_id IS NOT NULL AND payment_id IS NULL)`),
+    orgPolicy(),
+  ],
+);
+
+/**
+ * Money that moved without a customer, supplier or expense (BT-2026-0001): between two of our own accounts, what the owner
+ * puts in or takes out, and interest the bank pays. Never changed: cancelled with a reason and entered again.
+ */
+export const bankMoves = pgTable(
+  "bank_moves",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: orgId(),
+    currency: docCurrency(),
+    number: text("number").notNull(),
+    kind: text("kind", { enum: ["transfer", "owner_in", "owner_out", "interest"] }).notNull(),
+    movedOn: date("moved_on").notNull(),
+    amount: numeric("amount", { precision: 15, scale: 3, mode: "number" }).notNull(),
+    fromAccountId: integer("from_account_id").references((): AnyPgColumn => bankAccounts.id),
+    toAccountId: integer("to_account_id").references((): AnyPgColumn => bankAccounts.id),
+    /** Owner money: the system key of the account it stands in (owner_current, owner_loan, share_capital). */
+    ownerAccount: text("owner_account"),
+    reference: text("reference").notNull().default(""),
+    notes: text("notes").notNull().default(""),
+    voidedAt: timestamp("voided_at", { withTimezone: true }),
+    voidReason: text("void_reason").notNull().default(""),
+    createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("bank_moves_org_number_uq").on(t.organizationId, t.number),
+    check("bank_moves_sides", sql`amount > 0 AND (kind IN ('transfer', 'owner_out')) = (from_account_id IS NOT NULL) AND (kind <> 'owner_out') = (to_account_id IS NOT NULL) AND (kind IN ('owner_in', 'owner_out')) = (owner_account IS NOT NULL)`),
+    orgPolicy(),
+  ],
+);
+
 /** How much of a voucher went to which bill. Works like payment_allocations. */
 export const supplierPaymentAllocations = pgTable(
   "supplier_payment_allocations",
@@ -2090,7 +2160,7 @@ export const journalEntries = pgTable(
     organizationId: orgId(),
     number: text("number").notNull(),
     date: date("date").notNull(),
-    /** manual, opening, invoice, credit_note, receipt, bill, expense, supplier_payment, bank_transfer, vat_settlement ... */
+    /** manual, opening, invoice, credit_note, receipt, bill, expense, supplier_payment, bank_move, cheque, vat_settlement ... */
     sourceType: text("source_type").notNull(),
     sourceId: integer("source_id"),
     /** What the document posted ("post", "stock"...); a reversal adds ":rev", posting again after a correction "~2", "~3"... */

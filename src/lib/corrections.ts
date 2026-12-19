@@ -3,7 +3,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db";
 import type { Book } from "@/lib/book";
-import { invoiceState } from "@/lib/invoicing";
+import { invoiceState, SPOT_METHODS } from "@/lib/invoicing";
 import { assertInLedgerPeriod } from "@/lib/ledger/documents";
 import { collectTitle } from "@/lib/ledger/notes";
 import { qtyText, type LineUnit } from "@/lib/item-units";
@@ -121,12 +121,12 @@ export const paymentEditSchema = z
   .object({
     paidOn: dayString("Pick a valid date"),
     amount: z.number().positive("Enter an amount above zero").max(1e10).transform(toAmount),
-    method: z.enum(["cash", "bank"]),
+    method: z.enum(SPOT_METHODS),
     reference: z.string().trim().max(120).default(""),
     notes: z.string().trim().max(500).default(""),
     bankAccountId: z.number().int().positive().nullable().optional(),
   })
-  .refine((d) => d.method === "cash" || !!d.reference, "Add the bank reference (transfer number) so the payment can be found on the statement.");
+  .refine((d) => d.method !== "bank" || !!d.reference, "Add the bank reference (transfer number) so the payment can be found on the statement.");
 export type PaymentEditInput = z.input<typeof paymentEditSchema>;
 
 export async function accountName(tx: Tx, bankAccountId: number): Promise<string> {

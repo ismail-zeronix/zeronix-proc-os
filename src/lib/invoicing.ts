@@ -26,8 +26,16 @@ export function daysBetween(from: string, to: string): number {
 export const PAYMENT_METHODS = [
   { key: "cash", label: "Cash" },
   { key: "bank", label: "Bank transfer" },
+  { key: "card", label: "Card" },
+  { key: "cheque", label: "Cheque" },
 ] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number]["key"];
+/** Every way to pay except a cheque: for money that is in the account (or out of it) the same moment. */
+export type SpotMethod = Exclude<PaymentMethod, "cheque">;
+export const SPOT_METHODS = ["cash", "bank", "card"] as const satisfies readonly SpotMethod[];
+export const ALL_METHODS = ["cash", "bank", "card", "cheque"] as const satisfies readonly PaymentMethod[];
+/** A saved method as one a window without cheques can start with. */
+export const spotMethod = (k: string): SpotMethod => (k === "cash" || k === "card" ? k : "bank");
 export const methodLabel = (k: string) => PAYMENT_METHODS.find((m) => m.key === k)?.label ?? k;
 
 export type InvoiceStateKey = "paid" | "part" | "unpaid" | "overdue" | "cancelled";

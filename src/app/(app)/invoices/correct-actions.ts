@@ -179,6 +179,7 @@ export async function editReceipt(paymentId: number, input: PaymentEditInput, co
     const [p] = await tx.select().from(P).where(eq(P.id, paymentId)).for("update");
     if (!p) throw new UserError("That payment no longer exists.");
     if (p.voidedAt) throw new UserError("This payment was voided, so it cannot change.");
+    if (p.method === "cheque") throw new UserError("A payment by cheque is not corrected: void it and enter it again.");
     await assertSameVersion(tx, "payment", p.id, version);
     if (!(await sameNumberYear(tx, "receipt", p.paidOn, d.paidOn))) throw new UserError(`Number ${p.number} belongs to the financial year of ${longDay(p.paidOn)}. Void it and enter a new receipt for the other year.`);
 

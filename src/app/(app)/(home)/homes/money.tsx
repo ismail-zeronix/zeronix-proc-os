@@ -73,7 +73,7 @@ async function MoneyFigures({ access, currency }: HomeProps) {
   const p = printersOf(currency);
   const W = (n: number) => <MoneyWhole value={n} currency={currency} />;
   const list: React.ReactNode[] = [];
-  if (f.cash !== undefined) list.push(<Figure key="cash" label="In bank and cash" hint="from the books" href="/reports">{W(f.cash)}</Figure>);
+  if (f.cash !== undefined) list.push(<Figure key="cash" label="In bank and cash" hint="from the books" href={can(access, "bank.see") ? "/bank" : "/reports"}>{W(f.cash)}</Figure>);
   if (f.owed) list.push(<Figure key="owed" label="Customers owe you" hint={f.owed.late ? <span className="text-danger-fg">{p.whole(f.owed.late)} late</span> : "nothing late"} href="/invoices">{W(f.owed.total)}</Figure>);
   if (f.owes) list.push(<Figure key="owes" label="You owe suppliers" hint={f.owes.soon ? `${p.whole(f.owes.soon)} this week` : "nothing due this week"} href="/bills">{W(f.owes.total)}</Figure>);
   if (vat !== undefined) {

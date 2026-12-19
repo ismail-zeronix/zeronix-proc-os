@@ -163,14 +163,19 @@ async function profitReport(from: string, to: string, period: string): Promise<R
   };
 }
 
+/** Cash is cash; a transfer, a card and a cheque the bank has taken are bank money. A cheque counts on the day it cleared. */
+const CASH_OR_BANK = sql`CASE WHEN method = 'cash' THEN 'cash' ELSE 'bank' END`;
+
 async function cashReport(from: string, to: string, period: string): Promise<Report> {
   const [inRows, outRows] = await Promise.all([
-    rows<{ m: string; method: string; s: number }>(sql`SELECT to_char(paid_on, 'YYYY-MM') m, method, sum(amount)::float s FROM (
-      SELECT paid_on, method, amount FROM payments WHERE voided_at IS NULL
+    rows<{ m: string; method: string; s: number }>(sql`SELECT to_char(paid_on, 'YYYY-MM') m, ${CASH_OR_BANK} AS method, sum(amount)::float s FROM (
+      SELECT paid_on, method, amount FROM payments WHERE voided_at IS NULL AND method <> 'cheque'
+      UNION ALL SELECT cleared_on, 'cheque', amount FROM cheques WHERE direction = 'in' AND status = 'cleared'
       UNION ALL SELECT refunded_on, method, amount FROM advance_refunds WHERE party = 'supplier' AND voided_at IS NULL
     ) x WHERE paid_on BETWEEN ${from} AND ${to} GROUP BY 1, 2`),
-    rows<{ m: string; method: string; s: number }>(sql`SELECT to_char(paid_on, 'YYYY-MM') m, method, sum(amount)::float s FROM (
-      SELECT paid_on, method, amount FROM supplier_payments WHERE voided_at IS NULL
+    rows<{ m: string; method: string; s: number }>(sql`SELECT to_char(paid_on, 'YYYY-MM') m, ${CASH_OR_BANK} AS method, sum(amount)::float s FROM (
+      SELECT paid_on, method, amount FROM supplier_payments WHERE voided_at IS NULL AND method <> 'cheque'
+      UNION ALL SELECT cleared_on, 'cheque', amount FROM cheques WHERE direction = 'out' AND status = 'cleared'
       UNION ALL SELECT refunded_on, method, amount FROM advance_refunds WHERE party = 'customer' AND voided_at IS NULL
     ) x WHERE paid_on BETWEEN ${from} AND ${to} GROUP BY 1, 2`),
   ]);
@@ -195,10 +200,10 @@ async function cashReport(from: string, to: string, period: string): Promise<Rep
     tables: [
       {
         title: "By month",
-        columns: [{ label: "Month" }, { label: `In: ${methodLabel("cash")}`, kind: "money" }, { label: `In: ${methodLabel("bank")}`, kind: "money" }, { label: `Out: ${methodLabel("cash")}`, kind: "money" }, { label: `Out: ${methodLabel("bank")}`, kind: "money" }, { label: "Net", kind: "money" }],
+        columns: [{ label: "Month" }, { label: `In: ${methodLabel("cash")}`, kind: "money" }, { label: "In: Bank", kind: "money" }, { label: `Out: ${methodLabel("cash")}`, kind: "money" }, { label: "Out: Bank", kind: "money" }, { label: "Net", kind: "money" }],
         rows: table,
         total: ["Total", col(1), col(2), col(3), col(4), exact(tIn - tOut)],
-        note: "Customer receipts and payment vouchers, voided ones left out.",
+        note: "Customer receipts and payment vouchers, voided ones left out. A cheque counts on the day the bank took it. Transfers and owner money are in Bank and cash.",
       },
     ],
   };

@@ -131,6 +131,8 @@ export const W = {
   voided: bi("Voided", "ملغى"),
   cash: bi("Cash", "نقداً"),
   bankMethod: bi("Bank transfer", "تحويل بنكي"),
+  cardMethod: bi("Card", "بطاقة"),
+  chequeMethod: bi("Cheque", "شيك"),
   // statements
   document: bi("Document", "المستند"),
   details: bi("Details", "البيان"),

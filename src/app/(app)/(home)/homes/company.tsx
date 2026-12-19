@@ -91,7 +91,7 @@ async function CompanyFigures({ access, currency }: HomeProps) {
   if (f.profit) list.push(<Figure key="profit" label="Profit this month" hint={f.profit.sales ? `${Math.round((f.profit.now / f.profit.sales) * 100)}% of income` : "no income yet"} href="/reports">{W(f.profit.now)}</Figure>);
   if (f.owed) list.push(<Figure key="owed" label="Customers owe you" hint={f.owed.late ? <span className="text-danger-fg">{p.whole(f.owed.late)} late</span> : "nothing late"} href="/invoices">{W(f.owed.total)}</Figure>);
   if (f.owes) list.push(<Figure key="owes" label="You owe suppliers" hint={f.owes.soon ? `${p.whole(f.owes.soon)} this week` : "nothing due this week"} href="/bills">{W(f.owes.total)}</Figure>);
-  if (f.cash !== undefined) list.push(<Figure key="cash" label="In bank and cash" hint="from the books" href="/reports">{W(f.cash)}</Figure>);
+  if (f.cash !== undefined) list.push(<Figure key="cash" label="In bank and cash" hint="from the books" href={can(access, "bank.see") ? "/bank" : "/reports"}>{W(f.cash)}</Figure>);
   if (deals)
     list.push(
       <Figure key="deals" label="Open deals" hint={deals.late ? <span className="text-danger-fg">{deals.late} wait for a follow-up</span> : "all followed up"} href="/crm/deals?who=all">

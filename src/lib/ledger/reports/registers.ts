@@ -277,7 +277,8 @@ async function receiptRegister(p: ReportParams): Promise<Report> {
     kpis: [
       { label: "Received", value: total(live.map((r) => r.amount)), kind: "money" },
       { label: "Cash", value: total(live.filter((r) => r.method === "cash").map((r) => r.amount)), kind: "money" },
-      { label: "Bank", value: total(live.filter((r) => r.method !== "cash").map((r) => r.amount)), kind: "money" },
+      { label: "Bank and card", value: total(live.filter((r) => r.method !== "cash" && r.method !== "cheque").map((r) => r.amount)), kind: "money" },
+      { label: "Cheques", value: total(live.filter((r) => r.method === "cheque").map((r) => r.amount)), kind: "money" },
       { label: "Voided", value: list.length - live.length, kind: "int" },
     ],
     tables: [
@@ -344,7 +345,8 @@ async function paymentsMade(p: ReportParams): Promise<Report> {
     kpis: [
       { label: "Paid", value: total(live.map((r) => r.amount)), kind: "money" },
       { label: "Cash", value: total(live.filter((r) => r.method === "cash").map((r) => r.amount)), kind: "money" },
-      { label: "Bank", value: total(live.filter((r) => r.method !== "cash").map((r) => r.amount)), kind: "money" },
+      { label: "Bank and card", value: total(live.filter((r) => r.method !== "cash" && r.method !== "cheque").map((r) => r.amount)), kind: "money" },
+      { label: "Cheques", value: total(live.filter((r) => r.method === "cheque").map((r) => r.amount)), kind: "money" },
       { label: "Voided", value: list.length - live.length, kind: "int" },
     ],
     tables: [

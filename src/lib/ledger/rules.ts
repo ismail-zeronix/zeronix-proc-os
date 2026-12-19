@@ -103,7 +103,7 @@ export interface InvoicePart {
  * Money received: into the bank or cash account, off what the customer owes per invoice. The rest is an advance: money we
  * hold for them, a liability until it is applied to an invoice.
  */
-export function receiptLines(p: { bankLedgerAccountId: number; amount: number; companyId: number; number: string; allocations: readonly InvoicePart[] }): PostLine[] {
+export function receiptLines(p: { /** Or "cheques_in_hand", for a cheque. */ bankLedgerAccountId: number | string; amount: number; companyId: number; number: string; allocations: readonly InvoicePart[] }): PostLine[] {
   const party = { partyType: "customer" as const, partyId: p.companyId };
   const rest = advancePart(p.amount, p.allocations);
   const lines: PostLine[] = [
@@ -224,7 +224,7 @@ export function debitNoteLines(d: DebitNoteFacts): PostLine[] {
 }
 
 /** Paying a supplier: off what we owe them per bill, out of the bank or cash. The rest is an advance: money they hold for us. */
-export function supplierPaymentLines(p: { bankLedgerAccountId: number; amount: number; supplierId: number | null; number: string; allocations: readonly { amount: number; billNumber: string }[] }): PostLine[] {
+export function supplierPaymentLines(p: { /** Or "cheques_issued", for a cheque. */ bankLedgerAccountId: number | string; amount: number; supplierId: number | null; number: string; allocations: readonly { amount: number; billNumber: string }[] }): PostLine[] {
   const party = { partyType: "supplier" as const, partyId: p.supplierId };
   const rest = advancePart(p.amount, p.allocations);
   const lines: PostLine[] = p.allocations.map((a) => ({ account: "ap", debit: a.amount, description: `${p.number} for ${a.billNumber}`, ...party }));
@@ -250,6 +250,38 @@ export function supplierAdvanceReturnedLines(p: { amount: number; supplierId: nu
   return [
     { account: "supplier_advances", debit: p.amount, description, ...party },
     { account: "ap", credit: p.amount, description, ...party },
+  ];
+}
+
+/** Where a cheque stands until the bank has it: what we hold, or what our bank still has to pay. */
+export const chequeAccount = (direction: "in" | "out") => (direction === "in" ? "cheques_in_hand" : "cheques_issued");
+
+/** A customer's cheque deposited, or our own cheque paid by the bank: now the money is in, or out of, the account. */
+export function chequeClearedLines(c: { direction: "in" | "out"; amount: number; bankLedgerAccountId: number; description: string }): PostLine[] {
+  const { amount, description } = c;
+  return c.direction === "in"
+    ? [
+        { account: c.bankLedgerAccountId, debit: amount, description },
+        { account: chequeAccount("in"), credit: amount, description },
+      ]
+    : [
+        { account: chequeAccount("out"), debit: amount, description },
+        { account: c.bankLedgerAccountId, credit: amount, description },
+      ];
+}
+
+/**
+ * Money between our own accounts, or between the company and its owner, or interest from the bank. Only the interest is
+ * income: owner money is equity or a loan, and a transfer changes nothing but the place.
+ */
+export function bankMoveLines(m: { kind: "transfer" | "owner_in" | "owner_out" | "interest"; amount: number; from: number | null; to: number | null; ownerAccount: string | null; description: string }): PostLine[] {
+  const { amount, description } = m;
+  const into = m.kind === "owner_out" ? m.ownerAccount : m.to;
+  const outOf = m.kind === "transfer" || m.kind === "owner_out" ? m.from : m.kind === "owner_in" ? m.ownerAccount : "other_income";
+  if (into == null || outOf == null) throw new Error("A bank move needs two sides");
+  return [
+    { account: into, debit: amount, description },
+    { account: outOf, credit: amount, description },
   ];
 }
 

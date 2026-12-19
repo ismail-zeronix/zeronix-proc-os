@@ -6,6 +6,7 @@ import { Block, Page, PageHead } from "@/components/app/page";
 import { HBarPanel } from "@/components/charts/hbar-panel";
 import { HomeColumns } from "@/components/home/home-lists";
 import { requirePage } from "@/lib/access/guard";
+import { can } from "@/lib/auth/session";
 import { homeFigures, homeNeeds } from "@/lib/home";
 import { printersOf } from "@/lib/money";
 import { companyCurrency } from "@/lib/org";
@@ -60,7 +61,7 @@ async function BookFigures({ access, currency }: HomeProps) {
   return (
     <Figures>
       {f.cash !== undefined && (
-        <Figure label="In bank and cash" hint="all accounts, from the books" href="/chart-of-accounts">
+        <Figure label="In bank and cash" hint="all accounts, from the books" href={can(access, "bank.see") ? "/bank" : "/chart-of-accounts"}>
           {W(f.cash)}
         </Figure>
       )}

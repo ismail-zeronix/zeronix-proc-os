@@ -36,7 +36,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
   const head = (label: string, col: string, align?: "right") => <SortHead label={label} col={col} path={PATH} sp={sp} list={list} align={align} />;
   return (
     <div className={LIST_PAGE}>
-      <PageToolbar title="Payments received" meta={`${t.live} received · cash ${money(t.cash)} · bank ${money(t.bank)}`}>
+      <PageToolbar title="Payments received" meta={`${t.live} received · cash ${money(t.cash)} · bank ${money(t.bank)}${t.cheque ? ` · cheques ${money(t.cheque)}` : ""}`}>
         <ListSearch placeholder="Search receipt, customer, reference" />
         {can(access, "receipts.make") && (
           <Button size="sm" nativeButton={false} render={<Link href="/payments-in/new" />}>

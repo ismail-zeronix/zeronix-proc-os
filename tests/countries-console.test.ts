@@ -69,6 +69,6 @@ describe.skipIf(!live)("countries in the console (needs the dev database)", () =
     }
     // every kind of document has the rule
     const on = await H.adminQuery<{ t: string }>("SELECT tgrelid::regclass::text AS t FROM pg_trigger WHERE tgname = 'doc_currency' ORDER BY 1");
-    expect(on.map((x) => x.t)).toEqual(["advance_refunds", "bills", "credit_notes", "debit_notes", "invoices", "payments", "purchase_orders", "quotes", "sales_orders", "supplier_payments"]);
+    expect(on.map((x) => x.t)).toEqual(["advance_refunds", "bank_moves", "bills", "cheques", "credit_notes", "debit_notes", "invoices", "payments", "purchase_orders", "quotes", "sales_orders", "supplier_payments"]);
   });
 });

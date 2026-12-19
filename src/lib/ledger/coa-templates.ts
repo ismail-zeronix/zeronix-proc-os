@@ -38,7 +38,7 @@ const g = (code: string, name: string, type: AccountType, parent?: string): Temp
 export const AE_TRADING: CoaTemplate = {
   key: "ae-trading",
   label: "UAE trading company",
-  version: 2,
+  version: 3,
   accounts: [
     g("1000", "Assets", "asset"),
     g("1100", "Cash and bank", "asset", "1000"),
@@ -47,7 +47,7 @@ export const AE_TRADING: CoaTemplate = {
     { code: "1150", name: "Bank", type: "asset", subtype: "bank", parent: "1100", systemKey: "bank" },
     g("1200", "Receivables", "asset", "1000"),
     { code: "1210", name: "Accounts receivable", type: "asset", subtype: "receivable", parent: "1200", systemKey: "ar", description: "What customers owe us on invoices" },
-    { code: "1220", name: "Cheques in hand", type: "asset", subtype: "receivable", parent: "1200", systemKey: "cheques_in_hand", description: "Customer cheques received, not yet cleared" },
+    { code: "1220", name: "Cheques in hand", type: "asset", subtype: "receivable", parent: "1200", systemKey: "cheques_in_hand", description: "Customer cheques received, not yet deposited" },
     { code: "1230", name: "Employee advances", type: "asset", subtype: "receivable", parent: "1200" },
     { code: "1240", name: "Advances to suppliers", type: "asset", subtype: "receivable", parent: "1200", systemKey: "supplier_advances", description: "Paid to suppliers before their bill" },
     g("1300", "Inventory", "asset", "1000"),
@@ -68,6 +68,7 @@ export const AE_TRADING: CoaTemplate = {
     g("2000", "Liabilities", "liability"),
     g("2100", "Payables", "liability", "2000"),
     { code: "2110", name: "Accounts payable", type: "liability", subtype: "payable", parent: "2100", systemKey: "ap", description: "What we owe suppliers on bills" },
+    { code: "2115", name: "Cheques issued", type: "liability", subtype: "payable", parent: "2100", systemKey: "cheques_issued", description: "Cheques we gave suppliers, not yet paid by the bank" },
     { code: "2120", name: "Accrued expenses", type: "liability", subtype: "payable", parent: "2100", systemKey: "accrued" },
     { code: "2130", name: "Customer advances", type: "liability", subtype: "payable", parent: "2100", systemKey: "customer_advances", description: "Money received before the invoice" },
     { code: "2140", name: "Salaries payable", type: "liability", subtype: "payable", parent: "2100", systemKey: "salaries_payable" },
@@ -147,7 +148,7 @@ const OM_CHANGES: Record<string, Partial<TemplateAccount>> = {
 export const OM_TRADING: CoaTemplate = {
   key: "om-trading",
   label: "Oman trading company",
-  version: 1,
+  version: 2,
   accounts: AE_TRADING.accounts.map((a) => (a.systemKey && OM_CHANGES[a.systemKey] ? { ...a, ...OM_CHANGES[a.systemKey] } : a)),
   taxAccounts: {
     SR: { sales: "vat_output", purchase: "vat_input" },

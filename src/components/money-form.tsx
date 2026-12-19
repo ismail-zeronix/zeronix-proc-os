@@ -6,16 +6,16 @@ import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { createReceipt, customerOpenItems } from "@/app/(app)/invoices/actions";
 import { createVoucher, supplierOpenItems } from "@/app/(app)/bills/actions";
-import { AccountPicker, pickedAccount, type BankOption } from "@/components/account-picker";
+import type { BankOption } from "@/components/account-picker";
 import { BackButton } from "@/components/back-button";
 import { ContactPicker, type PickedContact } from "@/components/contacts/contact-picker";
+import { PaidBy, paidByReady, paidBySent, paidByStart } from "@/components/paid-by";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dubaiToday } from "@/lib/dates";
-import { PAYMENT_METHODS } from "@/lib/invoicing";
 import { fromMilli, sumMinor, toMilli } from "@/lib/money";
 import { longDay } from "@/lib/quotation";
 import { errorText } from "@/lib/user-error";
@@ -52,9 +52,7 @@ export function MoneyForm({ party, initial, preselect, accounts }: { party: "cus
   const [advance, setAdvance] = useState(0);
   const [paidOn, setPaidOn] = useState(dubaiToday());
   const [amount, setAmount] = useState("");
-  const [method, setMethod] = useState<"cash" | "bank">("bank");
-  const [bankAccountId, setBankAccountId] = useState<number | null>(null);
-  const [reference, setReference] = useState("");
+  const [by, setBy] = useState(paidByStart);
   const [notes, setNotes] = useState("");
   const [ticked, setTicked] = useState<Record<number, string>>({});
 
@@ -107,7 +105,7 @@ export function MoneyForm({ party, initial, preselect, accounts }: { party: "cus
     const it = items.find((i) => i.id === p.id);
     return !it || p.amount <= 0 || toMilli(p.amount) > toMilli(it.balance);
   });
-  const can = !!who && total > 0 && !tooMuch && rest >= 0 && !!paidOn && (method === "cash" || !!reference.trim());
+  const can = !!who && total > 0 && !tooMuch && rest >= 0 && !!paidOn && paidByReady(by);
 
   /** Ticking fills the document from what is left of the amount. With no amount typed yet, the amount follows the ticks. */
   const toggle = (it: OpenItem, on: boolean) => {
@@ -125,7 +123,7 @@ export function MoneyForm({ party, initial, preselect, accounts }: { party: "cus
   const save = () =>
     start(async () => {
       try {
-        const base = { paidOn, amount: total, method, reference, notes, bankAccountId: pickedAccount(accounts, method, bankAccountId) };
+        const base = { paidOn, amount: total, notes, ...paidBySent(by, accounts) };
         const r = customer
           ? await createReceipt({ ...base, companyId: who!.id, allocations: parts.map((p) => ({ invoiceId: p.id, amount: p.amount })) })
           : await createVoucher({ ...base, supplierId: who!.id, allocations: parts.map((p) => ({ billId: p.id, amount: p.amount })) });
@@ -167,21 +165,7 @@ export function MoneyForm({ party, initial, preselect, accounts }: { party: "cus
               <Input id="mf-date" type="date" max={dubaiToday()} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} />
             </div>
           </div>
-          <div className="grid gap-1.5">
-            <span className="text-sm font-medium">Paid by</span>
-            <div className="inline-flex w-fit rounded-lg border bg-muted/50 p-0.5" role="radiogroup" aria-label="Paid by">
-              {PAYMENT_METHODS.map((m) => (
-                <button key={m.key} type="button" role="radio" aria-checked={method === m.key} onClick={() => setMethod(m.key)} className={`h-7 rounded-md px-3 text-xs font-medium ${method === m.key ? "bg-background shadow-sm" : "text-muted-foreground"}`}>
-                  {m.label}
-                </button>
-              ))}
-            </div>
-          </div>
-          <AccountPicker id="mf-acc" accounts={accounts} method={method} value={bankAccountId} onChange={setBankAccountId} />
-          <div className="grid gap-1.5">
-            <Label htmlFor="mf-ref">{method === "bank" ? "Bank reference (required)" : "Reference"}</Label>
-            <Input id="mf-ref" value={reference} onChange={(e) => setReference(e.target.value)} placeholder={method === "bank" ? "transfer / FT number" : "optional"} maxLength={120} />
-          </div>
+          <PaidBy id="mf" direction={customer ? "in" : "out"} accounts={accounts} value={by} onChange={setBy} />
           <div className="grid gap-1.5">
             <Label htmlFor="mf-notes">Note</Label>
             <Input id="mf-notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="optional" maxLength={500} />

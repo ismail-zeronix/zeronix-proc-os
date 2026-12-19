@@ -14,7 +14,7 @@ import { CorrectionsPanel } from "@/components/corrections-panel";
 import { EditPaymentDialog } from "@/components/corrections-ui";
 import { versionOf } from "@/lib/corrections";
 import { paymentsToEdit, salesFor } from "@/lib/corrections-data";
-import { methodLabel, termsLabel } from "@/lib/invoicing";
+import { methodLabel, spotMethod, termsLabel } from "@/lib/invoicing";
 import { noteStockLines, type NoteStock } from "@/lib/inventory/data";
 import { qtyText } from "@/lib/item-units";
 import { bankAccountOptions } from "@/lib/ledger/data";
@@ -92,7 +92,7 @@ export default async function BillPage({ params, searchParams }: PageProps<"/bil
           <ExpenseDialog
             {...fix[0]}
             accounts={accounts}
-            edit={{ id: b.id, number: b.number, version: fix[1], paidOn: b.billDate, category: b.category, supplier: b.supplier ? { id: b.supplier.id, name: b.supplier.name } : null, paidTo: b.paidTo, description: b.items[0].description, amount: lineCost(b.items[0], book.decimals), taxCode: b.items[0].taxCode, method: voucher.method === "cash" ? "cash" : "bank", reference: voucher.reference, bankAccountId: voucher.bankAccountId, orderId: b.orderId, invoiceId: b.invoiceId, notes: b.notes }}
+            edit={{ id: b.id, number: b.number, version: fix[1], paidOn: b.billDate, category: b.category, supplier: b.supplier ? { id: b.supplier.id, name: b.supplier.name } : null, paidTo: b.paidTo, description: b.items[0].description, amount: lineCost(b.items[0], book.decimals), taxCode: b.items[0].taxCode, method: spotMethod(voucher.method), reference: voucher.reference, bankAccountId: voucher.bankAccountId, orderId: b.orderId, invoiceId: b.invoiceId, notes: b.notes }}
           />
         )}
         {may.undo && b.debitNotes.length > 0 && advances.length > 0 && <RefundAdvanceDialog party="supplier" advances={advances} accounts={accounts} />}

@@ -30,7 +30,7 @@ export const ROLES: readonly RoleDef[] = [
     label: "Accountant",
     about: "Invoices, bills, the books and VAT",
     rights: only(
-      ...full("customers", "quotes", "orders", "deliveries", "invoices", "receipts", "suppliers", "purchaseOrders", "bills", "expenses", "payouts", "items", "stock", "adjustments", "journals", "chart", "vat", "reports", "projects"),
+      ...full("customers", "quotes", "orders", "deliveries", "invoices", "receipts", "suppliers", "purchaseOrders", "bills", "expenses", "payouts", "items", "stock", "adjustments", "bank", "journals", "chart", "vat", "reports", "projects"),
       "leads.see",
       "prices.see",
       "margin.see",

@@ -30,7 +30,7 @@ export const APPS: readonly AppDef[] = [
   { key: "files", label: "Files", icon: FolderOpen, tint: "files" },
   { key: "chat", label: "Team chat", icon: MessagesSquare, tint: "chat" },
   { key: "attendance", label: "Attendance", icon: CalendarClock, tint: "attendance" },
-  { key: "accounting", label: "Accounting", icon: Landmark, tint: "accounts", lands: ["/vat", "/journals"] },
+  { key: "accounting", label: "Accounting", icon: Landmark, tint: "accounts", lands: ["/bank", "/vat", "/journals"] },
   { key: "reports", label: "Reports", icon: BarChart3, tint: "reports" },
 ];
 
@@ -49,6 +49,7 @@ export const BADGE_WORDS: Record<string, string> = {
   toInvoice: "orders waiting for an invoice",
   billsDue: "bills late or due this week",
   poLate: "purchase orders past their day",
+  chequesDue: "cheques due at the bank",
   projOverdue: "projects with a late task",
   chatUnread: "unread messages",
 };

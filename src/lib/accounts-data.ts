@@ -253,7 +253,8 @@ export async function paymentTotals(q?: string, v?: Viewer) {
       n: sql<number>`count(*)::int`,
       live: sql<number>`count(*) FILTER (WHERE ${schema.payments.voidedAt} IS NULL)::int`,
       cash: sql<number>`coalesce(sum(${schema.payments.amount}) FILTER (WHERE ${schema.payments.voidedAt} IS NULL AND ${schema.payments.method} = 'cash'), 0)::float`,
-      bank: sql<number>`coalesce(sum(${schema.payments.amount}) FILTER (WHERE ${schema.payments.voidedAt} IS NULL AND ${schema.payments.method} <> 'cash'), 0)::float`,
+      bank: sql<number>`coalesce(sum(${schema.payments.amount}) FILTER (WHERE ${schema.payments.voidedAt} IS NULL AND ${schema.payments.method} NOT IN ('cash', 'cheque')), 0)::float`,
+      cheque: sql<number>`coalesce(sum(${schema.payments.amount}) FILTER (WHERE ${schema.payments.voidedAt} IS NULL AND ${schema.payments.method} = 'cheque'), 0)::float`,
     })
     .from(schema.payments)
     .innerJoin(schema.contacts, eq(schema.contacts.id, schema.payments.companyId))

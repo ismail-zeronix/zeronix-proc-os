@@ -10,8 +10,8 @@ import { lineCost } from "@/lib/purchases";
 import { docTax } from "@/lib/tax/doc-tax";
 import type { Tx } from "@/lib/tx";
 import { postEntry, reverseEntry } from "./post";
-import { advanceAppliedLines, advanceReturnedLines, billLines, creditNoteLines, customerRefundLines, debitNoteLines, supplierRefundLines, expenseLines, groupSaleParts, invoiceLines, receiptLines, supplierAdvanceAppliedLines, supplierAdvanceReturnedLines, supplierPaymentLines, type InvoiceFacts, type SalePart } from "./rules";
-import { paymentMethodOf } from "./settings-rules";
+import { advanceAppliedLines, advanceReturnedLines, bankMoveLines, billLines, chequeAccount, chequeClearedLines, creditNoteLines, customerRefundLines, debitNoteLines, supplierRefundLines, expenseLines, groupSaleParts, invoiceLines, receiptLines, supplierAdvanceAppliedLines, supplierAdvanceReturnedLines, supplierPaymentLines, type InvoiceFacts, type SalePart } from "./rules";
+import { accountFits } from "./settings-rules";
 import { ensureLedger } from "./setup";
 import { UserError } from "@/lib/user-error";
 import { postBillStock, postCreditNoteStock, postDebitNoteStock, postInvoiceStock, stockBillLineIds, stockLinesOf, linkBillStock, voidBillStock, voidInvoiceStock } from "./stock-docs";
@@ -99,7 +99,7 @@ export async function pickPaymentAccount(tx: Tx, orgId: number, bankAccountId: n
   const [row] = await tx.select({ id: b.id, kind: b.kind, isActive: b.isActive, name: b.name }).from(b).where(and(eq(b.id, bankAccountId), eq(b.organizationId, orgId)));
   if (!row) throw new UserError("That bank or cash account no longer exists.");
   if (!row.isActive) throw new UserError(`${row.name} is switched off.`);
-  if (paymentMethodOf(row.kind) !== (method === "cash" ? "cash" : "bank")) throw new UserError(`${row.name} cannot take a ${method === "cash" ? "cash" : "bank"} payment.`);
+  if (!accountFits(row.kind, method)) throw new UserError(`${row.name} cannot take a ${method === "cash" ? "cash" : method === "cheque" ? "cheque" : "bank"} payment.`);
   return row.id;
 }
 
@@ -181,7 +181,8 @@ export async function postReceiptDoc(tx: Tx, orgId: number, paymentId: number, u
     .innerJoin(schema.invoices, eq(schema.invoices.id, a.invoiceId))
     .where(and(eq(a.paymentId, p.id), isNull(a.voidedAt), eq(a.appliedOn, p.paidOn)))
     .orderBy(asc(a.id));
-  const acc = await paymentAccount(tx, orgId, p.bankAccountId, p.method);
+  // a cheque is held first; the bank has the money once it is deposited (postChequeDoc)
+  const into = p.method === "cheque" ? chequeAccount("in") : (await paymentAccount(tx, orgId, p.bankAccountId, p.method)).ledgerAccountId;
   await postEntry(tx, {
     orgId,
     date: p.paidOn,
@@ -189,7 +190,7 @@ export async function postReceiptDoc(tx: Tx, orgId: number, paymentId: number, u
     sourceId: p.id,
     memo: allocations.length ? `Payment ${p.number} received for ${allocations.map((x) => x.invoiceNumber).join(", ")}` : `Advance ${p.number} received`,
     createdBy: userId,
-    lines: receiptLines({ bankLedgerAccountId: acc.ledgerAccountId, amount: p.amount, companyId: p.companyId, number: p.number, allocations }),
+    lines: receiptLines({ bankLedgerAccountId: into, amount: p.amount, companyId: p.companyId, number: p.number, allocations }),
   });
 }
 
@@ -259,11 +260,59 @@ export async function postRefundDoc(tx: Tx, orgId: number, refundId: number, use
   await postEntry(tx, { ...base, memo: `Refund ${r.number} of advance ${p.number}`, lines: supplierRefundLines({ amount: r.amount, supplierId: p.supplierId, bankLedgerAccountId: acc.ledgerAccountId, number: r.number, paymentNumber: p.number }) });
 }
 
-/** Voiding a receipt undoes all of it: its own entry, advances applied later and money taken off invoices. */
-export async function reversePayment(tx: Tx, orgId: number, paymentId: number, reason: string, userId: number | null): Promise<void> {
-  await reverseDocument(tx, orgId, "receipt", paymentId, reason, userId);
+/**
+ * Voiding a receipt undoes all of it: its own entry, advances applied later and money taken off invoices. Each on its own
+ * day, or all on `date` (a cheque that came back was good until then).
+ */
+export async function reversePayment(tx: Tx, orgId: number, paymentId: number, reason: string, userId: number | null, date?: string): Promise<void> {
+  await reverseDocument(tx, orgId, "receipt", paymentId, reason, userId, date);
   const rows = await tx.select({ id: schema.paymentAllocations.id }).from(schema.paymentAllocations).where(eq(schema.paymentAllocations.paymentId, paymentId));
-  for (const r of rows) await reverseDocument(tx, orgId, "payment_allocation", r.id, reason, userId);
+  for (const r of rows) await reverseDocument(tx, orgId, "payment_allocation", r.id, reason, userId, date);
+}
+
+/** Money between our own accounts, owner money and bank interest. */
+export async function postBankMove(tx: Tx, orgId: number, moveId: number, userId: number | null): Promise<void> {
+  const [m] = await tx.select().from(schema.bankMoves).where(eq(schema.bankMoves.id, moveId));
+  if (!m) throw new UserError("That entry no longer exists.");
+  if (m.voidedAt || !posts(await ledgerStart(tx, orgId), m.movedOn) || (await liveEntry(tx, orgId, "bank_move", m.id))) return;
+  const side = async (id: number | null) => (id ? await paymentAccount(tx, orgId, id, "") : null);
+  const [from, to] = [await side(m.fromAccountId), await side(m.toAccountId)];
+  const name = async (id: number | null) => (id ? ((await tx.select({ name: schema.bankAccounts.name }).from(schema.bankAccounts).where(eq(schema.bankAccounts.id, id)))[0]?.name ?? "") : "");
+  const what = m.kind === "transfer" ? `Transfer from ${await name(m.fromAccountId)} to ${await name(m.toAccountId)}` : m.kind === "owner_in" ? "Owner put money in" : m.kind === "owner_out" ? "Owner took money out" : "Interest from the bank";
+  await postEntry(tx, {
+    orgId,
+    date: m.movedOn,
+    sourceType: "bank_move",
+    sourceId: m.id,
+    memo: `${m.number} ${what}${m.notes ? `: ${m.notes}` : ""}`,
+    createdBy: userId,
+    lines: bankMoveLines({ kind: m.kind, amount: m.amount, from: from?.ledgerAccountId ?? null, to: to?.ledgerAccountId ?? null, ownerAccount: m.ownerAccount, description: m.reference ? `${m.number} (${m.reference})` : m.number }),
+  });
+}
+
+/** A cheque the bank has taken (deposited, or our own one paid), on that day. */
+export async function postChequeDoc(tx: Tx, orgId: number, chequeId: number, userId: number | null): Promise<void> {
+  const c = schema.cheques;
+  const [row] = await tx
+    .select({ c, received: schema.payments.number, paid: schema.supplierPayments.number })
+    .from(c)
+    .leftJoin(schema.payments, eq(schema.payments.id, c.paymentId))
+    .leftJoin(schema.supplierPayments, eq(schema.supplierPayments.id, c.supplierPaymentId))
+    .where(eq(c.id, chequeId));
+  if (!row) throw new UserError("That cheque no longer exists.");
+  const { c: q } = row;
+  if (q.status !== "cleared" || !q.clearedOn || !posts(await ledgerStart(tx, orgId), q.clearedOn) || (await liveEntry(tx, orgId, "cheque", q.id))) return;
+  const acc = await paymentAccount(tx, orgId, q.bankAccountId, "cheque");
+  const description = `Cheque ${q.number} (${row.received ?? row.paid})`;
+  await postEntry(tx, {
+    orgId,
+    date: q.clearedOn,
+    sourceType: "cheque",
+    sourceId: q.id,
+    memo: `${description} ${q.direction === "in" ? "deposited" : "paid by the bank"}`,
+    createdBy: userId,
+    lines: chequeClearedLines({ direction: q.direction, amount: q.amount, bankLedgerAccountId: acc.ledgerAccountId, description }),
+  });
 }
 
 /** A document's lines as what the ledger needs per VAT code; `stock` are the lines that are stock items coming in. */
@@ -364,7 +413,7 @@ export async function postSupplierPaymentDoc(tx: Tx, orgId: number, paymentId: n
     .orderBy(asc(a.id));
   if (all.some((x) => x.billKind === "expense")) return;
   const allocations = all.filter((x) => !x.voidedAt && x.appliedOn === p.paidOn);
-  const acc = await paymentAccount(tx, orgId, p.bankAccountId, p.method);
+  const outOf = p.method === "cheque" ? chequeAccount("out") : (await paymentAccount(tx, orgId, p.bankAccountId, p.method)).ledgerAccountId;
   await postEntry(tx, {
     orgId,
     date: p.paidOn,
@@ -372,7 +421,7 @@ export async function postSupplierPaymentDoc(tx: Tx, orgId: number, paymentId: n
     sourceId: p.id,
     memo: allocations.length ? `Payment ${p.number} for ${allocations.map((x) => x.billNumber).join(", ")}` : `Advance ${p.number} paid`,
     createdBy: userId,
-    lines: supplierPaymentLines({ bankLedgerAccountId: acc.ledgerAccountId, amount: p.amount, supplierId: p.supplierId, number: p.number, allocations }),
+    lines: supplierPaymentLines({ bankLedgerAccountId: outOf, amount: p.amount, supplierId: p.supplierId, number: p.number, allocations }),
   });
 }
 
@@ -424,16 +473,16 @@ export async function postSupplierAllocationRemoved(tx: Tx, orgId: number, alloc
 }
 
 /** Voiding a voucher undoes all of it: its own entry, advances applied later and money taken off bills. */
-export async function reverseSupplierPayment(tx: Tx, orgId: number, paymentId: number, reason: string, userId: number | null): Promise<void> {
-  await reverseDocument(tx, orgId, "supplier_payment", paymentId, reason, userId);
+export async function reverseSupplierPayment(tx: Tx, orgId: number, paymentId: number, reason: string, userId: number | null, date?: string): Promise<void> {
+  await reverseDocument(tx, orgId, "supplier_payment", paymentId, reason, userId, date);
   const rows = await tx.select({ id: schema.supplierPaymentAllocations.id }).from(schema.supplierPaymentAllocations).where(eq(schema.supplierPaymentAllocations.paymentId, paymentId));
-  for (const r of rows) await reverseDocument(tx, orgId, "supplier_allocation", r.id, reason, userId);
+  for (const r of rows) await reverseDocument(tx, orgId, "supplier_allocation", r.id, reason, userId, date);
 }
 
 /**
  * Undoes what a voided document posted. A document from before the cut-over has nothing in the ledger, so nothing happens.
  */
-export async function reverseDocument(tx: Tx, orgId: number, sourceType: string, sourceId: number, reason: string, userId: number | null): Promise<void> {
+export async function reverseDocument(tx: Tx, orgId: number, sourceType: string, sourceId: number, reason: string, userId: number | null, /** The day it is undone; left out, the day of the entry (or the first open day after a lock). */ date?: string): Promise<void> {
   const e = schema.journalEntries;
   const rev = alias(schema.journalEntries, "rev");
   const live = await tx
@@ -442,7 +491,7 @@ export async function reverseDocument(tx: Tx, orgId: number, sourceType: string,
     .leftJoin(rev, eq(rev.reversalOfId, e.id))
     .where(and(eq(e.organizationId, orgId), eq(e.sourceType, sourceType), eq(e.sourceId, sourceId), isNull(e.reversalOfId), isNull(rev.id), or(purposeOf("post"), purposeOf("remove"))))
     .orderBy(sql`${e.purpose} LIKE 'post%'`, asc(e.id)); // what was taken off first, then the document itself
-  for (const r of live) await reverseEntry(tx, { orgId, entryId: r.id, reason, createdBy: userId });
+  for (const r of live) await reverseEntry(tx, { orgId, entryId: r.id, reason, date, createdBy: userId });
 }
 
 /** Before a corrected invoice is saved: its entry is reversed, and its stock taken back when the stock lines change too. */
@@ -505,6 +554,11 @@ export async function postExistingDocuments(tx: Tx, orgId: number, userId: numbe
 
     for (const r of await t.select({ id: schema.advanceRefunds.id, date: schema.advanceRefunds.refundedOn }).from(schema.advanceRefunds).where(and(gte(schema.advanceRefunds.refundedOn, start), isNull(schema.advanceRefunds.voidedAt))))
       jobs.push({ date: r.date, order: 8, id: r.id, type: "advance_refund", run: () => postRefundDoc(t, orgId, r.id, userId) });
+
+    for (const m of await t.select({ id: schema.bankMoves.id, date: schema.bankMoves.movedOn }).from(schema.bankMoves).where(and(gte(schema.bankMoves.movedOn, start), isNull(schema.bankMoves.voidedAt))))
+      jobs.push({ date: m.date, order: 9, id: m.id, type: "bank_move", run: () => postBankMove(t, orgId, m.id, userId) });
+    for (const c of await t.select({ id: schema.cheques.id, date: schema.cheques.clearedOn }).from(schema.cheques).where(and(eq(schema.cheques.status, "cleared"), gte(schema.cheques.clearedOn, start))))
+      jobs.push({ date: c.date as string, order: 10, id: c.id, type: "cheque", run: () => postChequeDoc(t, orgId, c.id, userId) });
 
     jobs.sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order || a.id - b.id);
     const byType: Record<string, number> = {};

@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import type { PaymentEdit } from "@/components/corrections-ui";
 import { db, schema } from "@/db";
 import type { getInvoice } from "@/lib/accounts-data";
@@ -98,6 +98,7 @@ export async function paymentsToEdit(party: "customer" | "supplier", ids: readon
   const rows = await db
     .select({ id: P.id, number: P.number, paidOn: P.paidOn, amount: P.amount, method: P.method, reference: P.reference, notes: P.notes, bankAccountId: P.bankAccountId, version: sql<number>`(SELECT count(*)::int FROM ${V} v WHERE v.doc_type = ${party === "customer" ? "payment" : "supplier_payment"} AND v.doc_id = ${P.id})` })
     .from(P)
-    .where(inArray(P.id, [...new Set(ids)]));
+    // a cheque is not corrected: void it and enter it again
+    .where(and(inArray(P.id, [...new Set(ids)]), ne(P.method, "cheque")));
   return new Map(rows.map((r) => [r.id, r]));
 }

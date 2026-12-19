@@ -146,7 +146,8 @@ export interface ReceiptData {
   voided: string | null;
 }
 
-const methodWords = (m: string): Bi | string => (m === "cash" ? W.cash : m === "bank" ? W.bankMethod : methodLabel(m));
+const METHOD_WORDS: Record<string, Bi> = { cash: W.cash, bank: W.bankMethod, card: W.cardMethod, cheque: W.chequeMethod };
+const methodWords = (m: string): Bi | string => METHOD_WORDS[m] ?? methodLabel(m);
 
 /** Receipt voucher for money received. */
 export function ReceiptDocument({ r, brand }: { r: ReceiptData; brand: QuoteBrand }) {

@@ -15,7 +15,9 @@ import { assertCompany, assertDealOf, assertInvoice, assertReceipt } from "@/lib
 import { lineStockOf, stockStartOf } from "@/lib/inventory/data";
 import { dubaiToday } from "@/lib/dates";
 import { takeNumber } from "@/lib/doc-numbers";
-import { checkPaymentAmount, dueDateFor, invoiceState, methodLabel, termsLabel } from "@/lib/invoicing";
+import { cancelChequeOf, chequeOf, chequeReference, chequeSchema, saveCheque } from "@/lib/cheques";
+import { ALL_METHODS, checkPaymentAmount, dueDateFor, invoiceState, methodLabel, SPOT_METHODS, termsLabel } from "@/lib/invoicing";
+import { voidReceipt } from "@/lib/void-payments";
 import { collectTitle, writeCreditNote } from "@/lib/ledger/notes";
 import { taxCodeForRate } from "@/lib/ledger/rules";
 import { registeredOn } from "@/lib/book";
@@ -252,11 +254,13 @@ export async function cancelInvoice(invoiceId: number, reason: string, opts: { g
 const paymentSchema = z.object({
   paidOn: day,
   amount: z.number().positive("Enter an amount above zero").max(1e10).transform(toAmount),
-  method: z.enum(["cash", "bank"]),
+  method: z.enum(ALL_METHODS),
   reference: z.string().trim().max(120).default(""),
   notes: z.string().trim().max(500).default(""),
   /** Which bank or cash account; left out, the default of the method. */
   bankAccountId: z.number().int().positive().nullable().optional(),
+  /** Paid by cheque: what is written on it. */
+  cheque: chequeSchema.nullable().optional(),
 });
 export type PaymentInput = z.input<typeof paymentSchema>;
 
@@ -301,6 +305,8 @@ async function receiveMoney(tx: Tx, orgId: number, me: { id: number }, d: z.infe
   const today = dubaiToday();
   if (d.paidOn > today) throw new UserError("The payment date cannot be in the future.");
   if (d.method === "bank" && !d.reference) throw new UserError("Add the bank reference (transfer number) so the payment can be found on the statement.");
+  const cheque = chequeOf(d);
+  const reference = cheque ? chequeReference(cheque) : d.reference;
   const amount = exact(d.amount);
   const wanted = d.allocations.map((x) => ({ invoiceId: x.invoiceId, amount: exact(x.amount) }));
   if (new Set(wanted.map((x) => x.invoiceId)).size !== wanted.length) throw new UserError("The same invoice is listed twice.");
@@ -333,15 +339,17 @@ async function receiveMoney(tx: Tx, orgId: number, me: { id: number }, d: z.infe
       paidOn: d.paidOn,
       amount,
       method: d.method,
-      bankAccountId: await pickPaymentAccount(tx, orgId, d.bankAccountId, d.method),
-      reference: d.reference,
+      // a cheque has no account yet: it is in hand until somebody deposits it
+      bankAccountId: cheque ? null : await pickPaymentAccount(tx, orgId, d.bankAccountId, d.method),
+      reference,
       notes: d.notes,
       createdBy: me.id,
     })
     .returning({ id: schema.payments.id });
+  if (cheque) await saveCheque(tx, orgId, me.id, cheque, { direction: "in", paymentId: p.id, amount });
   if (parts.length) await tx.insert(schema.paymentAllocations).values(parts.map((x) => ({ paymentId: p.id, invoiceId: x.inv.id, amount: x.amount, appliedOn: d.paidOn, createdBy: me.id })));
   await postReceiptDoc(tx, orgId, p.id, me.id);
-  const how = `by ${methodLabel(d.method).toLowerCase()}${d.reference ? ` (${d.reference})` : ""}`;
+  const how = `by ${methodLabel(d.method).toLowerCase()}${reference ? ` (${reference})` : ""}`;
   for (const x of parts) {
     if (x.after.key === "paid") await closeCollectTask(tx, x.inv.number);
     await tx.insert(schema.activities).values({
@@ -360,7 +368,7 @@ async function receiveMoney(tx: Tx, orgId: number, me: { id: number }, d: z.infe
     entity: "payment",
     entityId: p.id,
     summary: `${number}: ${money(amount, await companyBook())} from ${company.name} by ${d.method}${parts.length ? `, for ${parts.map((x) => x.inv.number).join(", ")}` : ""}${advance > 0 ? `, advance ${money(advance, await companyBook())}` : ""}`,
-    after: { number, companyId: d.companyId, paidOn: d.paidOn, amount, advance, method: d.method, reference: d.reference, allocations: wanted },
+    after: { number, companyId: d.companyId, paidOn: d.paidOn, amount, advance, method: d.method, reference, allocations: wanted },
   });
   return { id: p.id, number, advance, parts };
 }
@@ -466,29 +474,10 @@ export async function voidPayment(paymentId: number, reason: string) {
   await assertReceipt(paymentId);
   const why = parseInput(z.string().trim().min(3, "Say why the payment is voided").max(300), reason);
   const orgId = await currentOrgId();
-  const a = schema.paymentAllocations;
   const touched = await db.transaction(async (tx) => {
     await setTxOrg(tx, orgId);
-    const [p] = await tx.select().from(schema.payments).where(eq(schema.payments.id, paymentId)).for("update");
-    if (!p) throw new UserError("That payment no longer exists.");
-    if (p.voidedAt) throw new UserError("This payment is already voided.");
-    await assertInLedgerPeriod(tx, orgId, p.paidOn);
-    const live = await tx
-      .select({ amount: a.amount, invoiceId: a.invoiceId, number: schema.invoices.number, dealId: schema.invoices.dealId, orderId: schema.invoices.orderId, companyId: schema.invoices.companyId })
-      .from(a)
-      .innerJoin(schema.invoices, eq(schema.invoices.id, a.invoiceId))
-      .where(and(eq(a.paymentId, paymentId), isNull(a.voidedAt)));
-    // the same moment on both, so the receipt can still show what it had paid
-    const now = new Date();
-    const [refund] = await tx.select({ number: schema.advanceRefunds.number }).from(schema.advanceRefunds).where(and(eq(schema.advanceRefunds.paymentId, paymentId), isNull(schema.advanceRefunds.voidedAt))).limit(1);
-    if (refund) throw new UserError(`Part of this payment was refunded (${refund.number}). Void that refund first.`);
-    await tx.update(schema.payments).set({ voidedAt: now, voidReason: why }).where(eq(schema.payments.id, paymentId));
-    await tx.update(a).set({ voidedAt: now }).where(and(eq(a.paymentId, paymentId), isNull(a.voidedAt)));
-    await reversePayment(tx, orgId, paymentId, `payment ${p.number} voided: ${why}`, me.id);
-    for (const x of live) {
-      await tx.insert(schema.activities).values({ type: "note", body: `Payment ${p.number} (${money(x.amount, await companyBook())}) on invoice ${x.number} voided: ${why}`, dealId: x.dealId, companyId: x.companyId, userId: me.id });
-    }
-    if (!live.length) await tx.insert(schema.activities).values({ type: "note", body: `Advance ${p.number} (${money(p.amount, await companyBook())}) voided: ${why}`, companyId: p.companyId, userId: me.id });
+    await cancelChequeOf(tx, { paymentId });
+    const { payment: p, live } = await voidReceipt(tx, orgId, paymentId, { why, userId: me.id });
     await audit(tx, {
       userId: me.id,
       action: "payment.void",
@@ -504,7 +493,7 @@ export async function voidPayment(paymentId: number, reason: string) {
   for (const x of touched.live) refresh({ dealId: x.dealId, orderId: x.orderId, invoiceId: x.invoiceId });
 }
 
-const paidNowSchema = z.object({ method: z.enum(["cash", "bank"]), reference: z.string().trim().max(120).default(""), bankAccountId: z.number().int().positive().nullable().optional() });
+const paidNowSchema = z.object({ method: z.enum(SPOT_METHODS), reference: z.string().trim().max(120).default(""), bankAccountId: z.number().int().positive().nullable().optional() });
 
 /**
  * A tax invoice with no sales order: typed directly, or made from a quote. The same rules and number series as an invoice

@@ -6,7 +6,8 @@ import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { cancelInvoice, issueInvoice, orderStockLines, recordPayment, voidPayment } from "@/app/(app)/invoices/actions";
 import { cancelOrder, convertQuoteToOrder, markDelivered, updateOrder } from "@/app/(app)/orders/actions";
-import { AccountPicker, pickedAccount, type BankOption } from "@/components/account-picker";
+import type { BankOption } from "@/components/account-picker";
+import { PaidBy, paidByReady, paidBySent, paidByStart } from "@/components/paid-by";
 import { SerialsField, serialList } from "@/components/item-picker";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -16,7 +17,7 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { dubaiToday } from "@/lib/dates";
-import { dueDateFor, PAYMENT_METHODS, termsLabel } from "@/lib/invoicing";
+import { dueDateFor, termsLabel } from "@/lib/invoicing";
 import { longDay } from "@/lib/quotation";
 import { errorText } from "@/lib/user-error";
 import { termsWith, useLists, useMoney, useVat } from "@/components/app/company-context";
@@ -391,13 +392,13 @@ export function IssueInvoiceDialog({
   );
 }
 
-/** Accounts: money received, full or part, cash or bank transfer. */
+/** Accounts: money received, full or part. */
 export function RecordPaymentDialog({ invoiceId, invoiceNumber, balance, issueDate, trigger, accounts = [] }: { invoiceId: number; invoiceNumber: string; balance: number; issueDate: string; trigger?: React.ReactElement; accounts?: BankOption[] }) {
   const { money } = useMoney();
   const [open, setOpen] = useState(false);
   const [pending, run] = useRun();
-  const [f, setF] = useState({ paidOn: dubaiToday(), amount: String(balance), method: "bank" as "cash" | "bank", reference: "", notes: "" });
-  const [bankAccountId, setBankAccountId] = useState<number | null>(null);
+  const [f, setF] = useState({ paidOn: dubaiToday(), amount: String(balance), notes: "" });
+  const [by, setBy] = useState(paidByStart);
   const amount = Number(f.amount);
   return (
     <Dialog
@@ -405,8 +406,8 @@ export function RecordPaymentDialog({ invoiceId, invoiceNumber, balance, issueDa
       onOpenChange={(o) => {
         // what was owed or left may have changed since the page loaded (a debit note, a payment): start from today's figures
         if (o) {
-          setF({ paidOn: dubaiToday(), amount: String(balance), method: "bank", reference: "", notes: "" });
-          setBankAccountId(null);
+          setF({ paidOn: dubaiToday(), amount: String(balance), notes: "" });
+          setBy(paidByStart());
         }
         setOpen(o);
       }}
@@ -443,36 +444,15 @@ export function RecordPaymentDialog({ invoiceId, invoiceNumber, balance, issueDa
             Half
           </Button>
         </div>
-        <div className="grid gap-1.5">
-          <span className="text-sm font-medium">Paid by</span>
-          <div className="inline-flex w-fit rounded-lg border bg-muted/50 p-0.5" role="radiogroup" aria-label="Paid by">
-            {PAYMENT_METHODS.map((m) => (
-              <button
-                key={m.key}
-                type="button"
-                role="radio"
-                aria-checked={f.method === m.key}
-                onClick={() => setF({ ...f, method: m.key })}
-                className={`h-7 rounded-md px-3 text-xs font-medium ${f.method === m.key ? "bg-background shadow-sm" : "text-muted-foreground"}`}
-              >
-                {m.label}
-              </button>
-            ))}
-          </div>
-        </div>
-        <AccountPicker id="rp-acc" accounts={accounts} method={f.method} value={bankAccountId} onChange={setBankAccountId} />
-        <div className="grid gap-1.5">
-          <Label htmlFor="rp-ref">{f.method === "bank" ? "Bank reference (required)" : "Reference"}</Label>
-          <Input id="rp-ref" value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value })} placeholder={f.method === "bank" ? "transfer / FT number" : "optional"} maxLength={120} />
-        </div>
+        <PaidBy id="rp" direction="in" accounts={accounts} value={by} onChange={setBy} />
         <div className="grid gap-1.5">
           <Label htmlFor="rp-notes">Note</Label>
           <Input id="rp-notes" value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} placeholder="optional" maxLength={500} />
         </div>
         <DialogFooter>
           <Button
-            pending={pending} disabled={!(amount > 0) || amount > balance + 0.001 || (f.method === "bank" && !f.reference.trim())}
-            onClick={() => run(() => recordPayment(invoiceId, { ...f, amount, bankAccountId: pickedAccount(accounts, f.method, bankAccountId) }), "Payment recorded", () => setOpen(false))}
+            pending={pending} disabled={!(amount > 0) || amount > balance + 0.001 || !paidByReady(by)}
+            onClick={() => run(() => recordPayment(invoiceId, { ...f, amount, ...paidBySent(by, accounts) }), "Payment recorded", () => setOpen(false))}
           >
             <Receipt /> Save payment
           </Button>

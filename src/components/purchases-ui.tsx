@@ -20,7 +20,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { dubaiToday } from "@/lib/dates";
-import { PAYMENT_METHODS } from "@/lib/invoicing";
+import { MethodPicker, PaidBy, paidByReady, paidBySent, paidByStart } from "@/components/paid-by";
+import { SPOT_METHODS, type SpotMethod } from "@/lib/invoicing";
 import { billTax, CATEGORIES } from "@/lib/purchases";
 import { NO_VAT, purchaseCodes, taxCodeOptions } from "@/lib/tax/doc-tax";
 import { errorText } from "@/lib/user-error";
@@ -56,25 +57,6 @@ export interface OrderOption {
 
 /** "o12" for a customer order, "i34" for a direct invoice with no order. */
 export const saleOf = (value: string) => ({ orderId: value.startsWith("o") ? Number(value.slice(1)) : null, invoiceId: value.startsWith("i") ? Number(value.slice(1)) : null });
-
-function MethodToggle({ value, onChange }: { value: "cash" | "bank"; onChange: (v: "cash" | "bank") => void }) {
-  return (
-    <div className="inline-flex w-fit rounded-lg border bg-muted/50 p-0.5" role="radiogroup" aria-label="Paid by">
-      {PAYMENT_METHODS.map((m) => (
-        <button
-          key={m.key}
-          type="button"
-          role="radio"
-          aria-checked={value === m.key}
-          onClick={() => onChange(m.key)}
-          className={`h-7 rounded-md px-3 text-xs font-medium ${value === m.key ? "bg-background shadow-sm" : "text-muted-foreground"}`}
-        >
-          {m.label}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 export function SupplierTermsSelect({ id, value, onChange }: { id: string; value: number; onChange: (v: number) => void }) {
   const options = termsWith(useLists().terms, value);
@@ -144,7 +126,7 @@ export interface ExpenseEdit {
   description: string;
   amount: number;
   taxCode: string;
-  method: "cash" | "bank";
+  method: SpotMethod;
   reference: string;
   bankAccountId: number | null;
   orderId: number | null;
@@ -161,12 +143,12 @@ export function ExpenseDialog({ orders, invoices, defaultOpen = false, accounts 
   const [reason, setReason] = useState("");
   const blank = edit
     ? { ...edit, amount: String(edit.amount), taxCode: edit.taxCode === NO_VAT ? "OS" : edit.taxCode, orderId: edit.orderId ? `o${edit.orderId}` : edit.invoiceId ? `i${edit.invoiceId}` : "" }
-    : { paidOn: dubaiToday(), category: "transport", supplier: null as PickedContact | null, paidTo: "", description: "", amount: "", taxCode: "OS", method: "cash" as "cash" | "bank", reference: "", orderId: "", notes: "" };
+    : { paidOn: dubaiToday(), category: "transport", supplier: null as PickedContact | null, paidTo: "", description: "", amount: "", taxCode: "OS", method: "cash" as SpotMethod, reference: "", orderId: "", notes: "" };
   const [f, setF] = useState(blank);
   const [bankAccountId, setBankAccountId] = useState<number | null>(edit?.bankAccountId ?? null);
   const vat = useVat(f.paidOn);
   const t = billTax([{ qty: 1, unitCost: num(f.amount), taxCode: vat ? f.taxCode : NO_VAT }], book);
-  const can = num(f.amount) > 0 && f.description.trim().length >= 2 && (!!f.supplier || !!f.paidTo.trim()) && (f.method === "cash" || !!f.reference.trim()) && (!edit || reason.trim().length >= 3);
+  const can = num(f.amount) > 0 && f.description.trim().length >= 2 && (!!f.supplier || !!f.paidTo.trim()) && (f.method !== "bank" || !!f.reference.trim()) && (!edit || reason.trim().length >= 3);
   return (
     <Dialog
       open={open}
@@ -228,9 +210,11 @@ export function ExpenseDialog({ orders, invoices, defaultOpen = false, accounts 
             </div>
           )}
         </div>
-        <div className="grid gap-1.5">
-          <span className="text-sm font-medium">Paid by · total {money(t.total)}</span>
-          <MethodToggle value={f.method} onChange={(m) => setF({ ...f, method: m })} />
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <MethodPicker methods={SPOT_METHODS} value={f.method} onChange={(method) => setF({ ...f, method })} />
+          <span className="pb-1 text-sm">
+            <span className="text-xs text-muted-foreground">Total</span> <span className="font-medium tabular-nums">{money(t.total)}</span>
+          </span>
         </div>
         <AccountPicker id="ex-acc" accounts={accounts} method={f.method} value={bankAccountId} onChange={setBankAccountId} />
         {f.method === "bank" && (
@@ -284,8 +268,8 @@ export function PayBillDialog({ billId, number, balance, billDate, accounts = []
   const { money } = useMoney();
   const [open, setOpen] = useState(false);
   const [pending, run] = useRun();
-  const [f, setF] = useState({ paidOn: dubaiToday(), amount: String(balance), method: "bank" as "cash" | "bank", reference: "", notes: "" });
-  const [bankAccountId, setBankAccountId] = useState<number | null>(null);
+  const [f, setF] = useState({ paidOn: dubaiToday(), amount: String(balance), notes: "" });
+  const [by, setBy] = useState(paidByStart);
   const amount = num(f.amount);
   return (
     <Dialog
@@ -293,8 +277,8 @@ export function PayBillDialog({ billId, number, balance, billDate, accounts = []
       onOpenChange={(o) => {
         // what was owed or left may have changed since the page loaded (a debit note, a payment): start from today's figures
         if (o) {
-          setF({ paidOn: dubaiToday(), amount: String(balance), method: "bank", reference: "", notes: "" });
-          setBankAccountId(null);
+          setF({ paidOn: dubaiToday(), amount: String(balance), notes: "" });
+          setBy(paidByStart());
         }
         setOpen(o);
       }}
@@ -321,15 +305,7 @@ export function PayBillDialog({ billId, number, balance, billDate, accounts = []
             <Input id="pb-date" type="date" min={billDate} max={dubaiToday()} value={f.paidOn} onChange={(e) => setF({ ...f, paidOn: e.target.value })} />
           </div>
         </div>
-        <div className="grid gap-1.5">
-          <span className="text-sm font-medium">Paid by</span>
-          <MethodToggle value={f.method} onChange={(m) => setF({ ...f, method: m })} />
-        </div>
-        <AccountPicker id="pb-acc" accounts={accounts} method={f.method} value={bankAccountId} onChange={setBankAccountId} />
-        <div className="grid gap-1.5">
-          <Label htmlFor="pb-ref">{f.method === "bank" ? "Bank reference (required)" : "Reference"}</Label>
-          <Input id="pb-ref" value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value })} placeholder={f.method === "bank" ? "transfer / FT number" : "optional"} maxLength={120} />
-        </div>
+        <PaidBy id="pb" direction="out" accounts={accounts} value={by} onChange={setBy} />
         <div className="grid gap-1.5">
           <Label htmlFor="pb-notes">Note</Label>
           <Input id="pb-notes" value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} placeholder="optional" maxLength={500} />
@@ -337,8 +313,8 @@ export function PayBillDialog({ billId, number, balance, billDate, accounts = []
         <DialogFooter>
           <Button
             pending={pending}
-            disabled={!(amount > 0) || amount > balance + 0.001 || (f.method === "bank" && !f.reference.trim())}
-            onClick={() => run(() => recordSupplierPayment(billId, { ...f, amount, bankAccountId: pickedAccount(accounts, f.method, bankAccountId) }), "Payment saved", () => setOpen(false))}
+            disabled={!(amount > 0) || amount > balance + 0.001 || !paidByReady(by)}
+            onClick={() => run(() => recordSupplierPayment(billId, { ...f, amount, ...paidBySent(by, accounts) }), "Payment saved", () => setOpen(false))}
           >
             <Receipt /> Save payment
           </Button>

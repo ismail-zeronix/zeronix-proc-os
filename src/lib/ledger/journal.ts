@@ -55,7 +55,8 @@ export const SOURCE_LABELS: Record<string, string> = {
   supplier_payment: "Payment made",
   payment_allocation: "Advance applied or taken off",
   supplier_allocation: "Advance applied or taken off",
-  bank_transfer: "Transfer",
+  bank_move: "Transfer or owner money",
+  cheque: "Cheque",
   vat_settlement: "VAT settlement",
   vat_payment: "VAT paid to the tax authority",
   advance_refund: "Advance refunded",
@@ -87,6 +88,7 @@ const BOOKED: Record<string, string> = {
   supplier_payment: "You paid the supplier.",
   supplier_allocation: "Money paid ahead now pays this bill.",
   stock_adjustment: "The stock and its value changed.",
+  cheque: "The bank has the cheque: the money moved.",
 };
 
 /** Entries a person posted (and may reverse by hand). The rest belong to a document: void or cancel that instead. */
@@ -115,6 +117,8 @@ export function sourceHref(type: string, id: number | null): string | null {
       return `/bills/${id}`;
     case "supplier_payment":
       return `/print/payment-voucher/${id}`;
+    case "cheque":
+      return "/cheques?view=all";
     default:
       return null;
   }

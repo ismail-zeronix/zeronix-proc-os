@@ -35,15 +35,20 @@ export async function ensureLedger(tx: Tx, orgId: number): Promise<void> {
   );
   const takenKeys = new Set([...existing.values()].map((a) => a.systemKey).filter(Boolean));
   for (const a of template.accounts) {
-    if (existing.has(a.code)) continue;
+    let code = a.code;
+    if (existing.has(code)) {
+      // the code is taken: by this very account, or by one the company made itself; an account the system needs then gets the next free code
+      if (a.group || !a.systemKey || takenKeys.has(a.systemKey) || existing.get(code)!.systemKey) continue;
+      while (existing.has(code)) code += "A";
+    }
     const parentId = a.parent ? existing.get(a.parent)?.id ?? null : null;
     // a key someone already has on another (renumbered) account stays there
     const systemKey = a.systemKey && !takenKeys.has(a.systemKey) ? a.systemKey : null;
     const [row] = await tx
       .insert(schema.ledgerAccounts)
-      .values({ organizationId: orgId, code: a.code, name: a.name, type: a.type, subtype: a.subtype ?? (a.group ? "group" : "other"), parentId, isGroup: !!a.group, systemKey, description: a.description ?? "", currency: org.baseCurrency })
+      .values({ organizationId: orgId, code, name: a.name, type: a.type, subtype: a.subtype ?? (a.group ? "group" : "other"), parentId, isGroup: !!a.group, systemKey, description: a.description ?? "", currency: org.baseCurrency })
       .returning({ id: schema.ledgerAccounts.id });
-    existing.set(a.code, { id: row.id, code: a.code, systemKey });
+    existing.set(code, { id: row.id, code, systemKey });
     if (systemKey) takenKeys.add(systemKey);
   }
 
