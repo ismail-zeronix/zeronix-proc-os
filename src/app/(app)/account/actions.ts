@@ -5,6 +5,8 @@ import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db, schema } from "@/db";
+import { lockedMinutes, recordFailure } from "@/lib/auth/lockout";
+import { passwordProblem } from "@/lib/auth/password-rule";
 import { loadAccess } from "@/lib/auth/session";
 import { revokeSessions, setSessionCookie } from "@/lib/auth/session-cookie";
 import { audit } from "@/lib/audit";
@@ -40,8 +42,8 @@ type Result = { error?: string };
 
 const passwordSchema = z
   .object({
-    current: z.string().min(1, "Enter your current password"),
-    next: z.string().min(8, "The new password needs at least 8 characters").max(200),
+    current: z.string().min(1, "Enter your current password").max(200),
+    next: z.string().max(200),
   })
   .refine((d) => d.current !== d.next, { message: "Pick a password different from the current one", path: ["next"] });
 
@@ -51,7 +53,15 @@ export async function changeMyPassword(input: z.input<typeof passwordSchema>): P
   const parsed = passwordSchema.safeParse(input);
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const [row] = await db.select({ hash: schema.users.passwordHash }).from(schema.users).where(eq(schema.users.id, user.id));
-  if (!row || !(await bcrypt.compare(parsed.data.current, row.hash))) return { error: "Your current password is not right." };
+  // the same pause after wrong passwords as at the sign-in page: an open screen is no place to guess it
+  const wait = await lockedMinutes(user.email);
+  if (wait) return { error: `Too many wrong passwords. Try again in ${wait} minute${wait === 1 ? "" : "s"}.` };
+  if (!row || !(await bcrypt.compare(parsed.data.current, row.hash))) {
+    await recordFailure(user.email, "");
+    return { error: "Your current password is not right." };
+  }
+  const bad = passwordProblem(parsed.data.next, user.email);
+  if (bad) return { error: bad };
   await db.update(schema.users).set({ passwordHash: await bcrypt.hash(parsed.data.next, 10) }).where(eq(schema.users.id, user.id));
   await audit(db, { userId: user.id, action: "auth.password_change", entity: "user", entityId: user.id, summary: `${user.email} changed their password` });
   // every other browser and phone signed in with the old password is signed out; this one stays signed in

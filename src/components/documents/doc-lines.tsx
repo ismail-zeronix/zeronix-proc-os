@@ -1,6 +1,7 @@
 "use client";
 
 import { Plus, Trash2 } from "lucide-react";
+import { Key } from "@/components/key-hints";
 import { Button } from "@/components/ui/button";
 
 export interface LineColumn<L> {
@@ -10,7 +11,41 @@ export interface LineColumn<L> {
   width: string;
   /** Numbers stand at the end of the line. */
   end?: boolean;
+  /** A line is not finished without it: Enter stops here while it is empty. */
+  needed?: boolean;
   cell: (line: L, index: number) => React.ReactNode;
+}
+
+const put = (el: HTMLInputElement | null | undefined) => {
+  el?.focus();
+  el?.select();
+};
+const itemOf = (line: Element | null | undefined) => line?.querySelector<HTMLInputElement>("input[role=combobox]");
+const cellsOf = (line: Element | null | undefined) => [...(line?.querySelectorAll<HTMLInputElement>("[data-cells] input") ?? [])];
+const empty = (el: HTMLInputElement) => !Number(el.value.replace(/,/g, ""));
+
+/**
+ * Moving through the lines without the mouse. Enter after a number goes to the price while that is still missing, then to
+ * the next line, or a new one after the last. Up and down stay in the same column.
+ */
+function moveInLines(e: React.KeyboardEvent<HTMLElement>, last: boolean, onAdd: () => void) {
+  const el = e.target as HTMLInputElement;
+  if (e.defaultPrevented || el.tagName !== "INPUT" || e.ctrlKey || e.metaKey || e.altKey) return;
+  const line = el.closest("[data-line]");
+  const inCells = cellsOf(line).indexOf(el);
+  if (e.key === "Enter" && el.getAttribute("role") !== "combobox") {
+    e.preventDefault();
+    const missing = [...(line?.querySelectorAll<HTMLInputElement>("[data-needed] input") ?? [])].find((x) => x !== el && !x.disabled && empty(x));
+    if (missing && inCells >= 0) put(missing);
+    else if (last) onAdd();
+    else put(itemOf(line?.nextElementSibling));
+  } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    const to = e.key === "ArrowDown" ? line?.nextElementSibling : line?.previousElementSibling;
+    const next = inCells >= 0 ? cellsOf(to)[inCells] : el.getAttribute("role") === "combobox" ? itemOf(to) : null;
+    if (!next) return;
+    e.preventDefault();
+    put(next);
+  }
 }
 
 /**
@@ -32,7 +67,7 @@ export function DocLines<L extends { key: number }>({ title = "Items", itemLabel
   const cols = { "--cols": `1.25rem minmax(0,1fr) ${columns.map((c) => c.width).join(" ")} 1.75rem` } as React.CSSProperties;
   return (
     <section className="@container rounded-xl border bg-card" aria-label={title} style={cols}>
-      <div className="hidden grid-cols-(--cols) gap-2 rounded-t-xl border-b bg-surface-sunken px-3 py-1.5 text-xs text-muted-foreground @4xl:grid">
+      <div className="doc-lines-head hidden grid-cols-(--cols) gap-2 rounded-t-xl border-b px-3 py-1.5 text-xs font-medium @4xl:grid">
         <span>#</span>
         <span>{itemLabel}</span>
         {columns.map((c) => (
@@ -47,24 +82,17 @@ export function DocLines<L extends { key: number }>({ title = "Items", itemLabel
           <div
             key={l.key}
             data-line
-            // Enter after the numbers: the next line, or a new one after the last
-            onKeyDown={(e) => {
-              const el = e.target as HTMLElement;
-              if (e.key !== "Enter" || e.defaultPrevented || el.tagName !== "INPUT" || el.getAttribute("role") === "combobox") return;
-              e.preventDefault();
-              if (i === lines.length - 1) onAdd();
-              else (el.closest("[data-line]")?.nextElementSibling?.querySelector("input[role=combobox]") as HTMLInputElement | null)?.focus();
-            }}
+            onKeyDown={(e) => moveInLines(e, i === lines.length - 1, onAdd)}
             className="grid grid-cols-[minmax(0,1fr)_1.75rem] items-start gap-x-2 gap-y-1.5 px-3 py-2 @4xl:grid-cols-(--cols) @4xl:py-1.5"
           >
             <span className="hidden pt-2 text-xs text-muted-foreground tabular-nums @4xl:block">{i + 1}</span>
             {item(l, i)}
-            <Button type="button" variant="ghost" size="icon-sm" className="mt-0.5 text-muted-foreground hover:text-destructive @4xl:order-last" aria-label={`Remove line ${i + 1}`} title="Remove this line" disabled={lines.length === 1} onClick={() => onRemove(l.key)}>
+            <Button data-remove-line type="button" variant="ghost" size="icon-sm" className="mt-0.5 text-muted-foreground hover:text-destructive @4xl:order-last" aria-label={`Remove line ${i + 1}`} title="Remove this line" disabled={lines.length === 1} onClick={() => onRemove(l.key)}>
               <Trash2 />
             </Button>
             <div data-cells className="col-span-2 grid grid-cols-[repeat(auto-fit,minmax(5.25rem,1fr))] items-start gap-2 @4xl:contents">
               {columns.map((c) => (
-                <div key={c.key} className={`grid min-w-0 gap-0.5 @max-4xl:last:col-[span_2/-1] ${c.end ? "text-end" : ""}`}>
+                <div key={c.key} data-needed={c.needed || undefined} className={`grid min-w-0 gap-0.5 @max-4xl:last:col-[span_2/-1] ${c.end ? "text-end" : ""}`}>
                   <span className="text-[11px] text-muted-foreground @4xl:hidden">{c.label}</span>
                   {c.cell(l, i)}
                 </div>
@@ -75,8 +103,11 @@ export function DocLines<L extends { key: number }>({ title = "Items", itemLabel
         ))}
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t px-3 py-2">
-        <Button type="button" variant="outline" size="sm" onClick={onAdd}>
+        <Button data-add-line type="button" variant="outline" size="sm" onClick={onAdd}>
           <Plus /> Line
+          <span aria-hidden className="ms-1 max-sm:hidden">
+            <Key>Alt L</Key>
+          </span>
         </Button>
         {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
       </div>
@@ -93,6 +124,27 @@ function Below({ children }: { children: React.ReactNode }) {
 /** An amount worked out on a line, level with its fields. */
 export function LineAmount({ children }: { children: React.ReactNode }) {
   return <span className="pt-1.5 text-sm font-medium whitespace-nowrap tabular-nums">{children}</span>;
+}
+
+/** Takes away the line the cursor is in, and leaves the cursor in the line that took its place (the last line stays). */
+export function removeLineAtCursor() {
+  const line = document.activeElement?.closest("[data-line]");
+  const bin = line?.querySelector<HTMLButtonElement>("[data-remove-line]");
+  if (!line || !bin || bin.disabled) return;
+  const n = [...(line.parentElement?.children ?? [])].indexOf(line);
+  bin.click();
+  requestAnimationFrame(() => {
+    const left = document.querySelectorAll("[data-line]");
+    put(itemOf(left[Math.min(n, left.length - 1)]));
+  });
+}
+
+/** After the customer is chosen: on to the first line, when nothing is written there yet. */
+export function focusFirstLine() {
+  requestAnimationFrame(() => {
+    const first = itemOf(document.querySelector("[data-line]"));
+    if (first && !first.value) first.focus();
+  });
 }
 
 /** Puts the cursor in the last line, once it is drawn (after Enter or "Line"). */

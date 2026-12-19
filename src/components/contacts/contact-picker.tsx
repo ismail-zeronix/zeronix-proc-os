@@ -4,6 +4,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Building2, Pencil, Plus, Truck, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { useCompany } from "@/components/app/company-context";
+import { ListKeys, marksOnMove, step } from "@/components/key-hints";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -46,6 +47,10 @@ export function ContactPicker({ id, role, value, onChange, locked = false, autoF
   });
   const rows = (hits.data?.companies ?? []).filter((c) => c.id !== otherThan);
   const Icon = role === "customer" ? Building2 : Truck;
+  const marked = open ? rows[at]?.id : undefined;
+  useEffect(() => {
+    if (marked) document.getElementById(`${listId}-${marked}`)?.scrollIntoView({ block: "nearest" });
+  }, [marked, listId]);
   const choose = (c: PickedContact) => {
     setOpen(false);
     setQ("");
@@ -99,8 +104,8 @@ export function ContactPicker({ id, role, value, onChange, locked = false, autoF
         onKeyDown={(e) => {
           if (e.key === "ArrowDown" || e.key === "ArrowUp") {
             e.preventDefault();
-            setOpen(true);
-            setAt((n) => Math.max(0, Math.min(rows.length - 1, n + (e.key === "ArrowDown" ? 1 : -1))));
+            if (open) setAt((n) => Math.max(0, step(n, e.key, rows.length)));
+            else setOpen(true);
           } else if (e.key === "Enter") {
             // Enter picks; it never sends the form this box stands in
             e.preventDefault();
@@ -117,7 +122,8 @@ export function ContactPicker({ id, role, value, onChange, locked = false, autoF
         </Button>
       )}
       {open && hits.data && (
-        <ul id={listId} role="listbox" aria-label={role === "customer" ? "Customers" : "Suppliers"} className={`grid overflow-y-auto rounded-lg border bg-popover p-1 text-popover-foreground ${otherThan ? "max-h-56" : "absolute inset-x-0 top-full z-50 mt-1 max-h-72 shadow-(--shadow-pop)"}`}>
+        <div className={`overflow-hidden rounded-lg border bg-popover text-popover-foreground ${otherThan ? "" : "absolute inset-x-0 top-full z-50 mt-1 shadow-(--shadow-pop)"}`}>
+        <ul id={listId} role="listbox" aria-label={role === "customer" ? "Customers" : "Suppliers"} className={`grid overflow-y-auto p-1 ${otherThan ? "max-h-56" : "max-h-72"}`}>
           {rows.map((c, i) => (
             <li
               key={c.id}
@@ -129,8 +135,9 @@ export function ContactPicker({ id, role, value, onChange, locked = false, autoF
                 e.preventDefault();
                 choose(c);
               }}
-              onMouseEnter={() => setAt(i)}
-              className={`flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm ${i === at ? "bg-muted" : ""}`}
+              {...marksOnMove(() => setAt(i))}
+              data-marked={i === at || undefined}
+              className="flex cursor-pointer scroll-my-1 items-center gap-2 rounded-md px-2.5 py-1.5 text-sm"
             >
               <span className="min-w-0 flex-1">
                 <span className="block truncate">{c.name}</span>
@@ -146,6 +153,8 @@ export function ContactPicker({ id, role, value, onChange, locked = false, autoF
             </li>
           )}
         </ul>
+        {!!rows.length && <ListKeys />}
+        </div>
       )}
       <ContactWindow open={win === "new"} onClose={() => setWin(null)} role={role} name={q.trim()} onSaved={onSaved} />
     </div>

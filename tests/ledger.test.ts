@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { createTestOrg } from "./helpers/orgs";
+import { adminQuery, createTestOrg, dropTestOrg } from "./helpers/orgs";
 import { AE_TRADING, categorySystemKey, debitNormal } from "@/lib/ledger/coa-templates";
 import { drCr, journalProblem, journalTotals, sourceHref } from "@/lib/ledger/journal";
 import { CATEGORIES } from "@/lib/purchases";
@@ -129,9 +129,9 @@ describe.skipIf(!live)("ledger in the database (a throwaway organisation)", () =
       await tx.execute(D.sql`DELETE FROM accounting_settings WHERE organization_id = ${o}`);
       await tx.execute(D.sql`DELETE FROM doc_series WHERE organization_id = ${o}`);
       await tx.execute(D.sql`DELETE FROM doc_counters WHERE organization_id = ${o}`);
-      await tx.execute(D.sql`DELETE FROM audit_log WHERE organization_id = ${o}`);
-      await tx.execute(D.sql`DELETE FROM organizations WHERE id = ${o}`);
+      await adminQuery("DELETE FROM audit_log WHERE organization_id = $1", [o]);
     });
+    await dropTestOrg(orgId);
   });
 
   it("sets up the books once: accounts, tax codes, cash and bank, settings", async () => {

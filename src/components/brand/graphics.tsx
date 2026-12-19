@@ -64,12 +64,13 @@ export function BrandLogo({ tone = "brand", ...props }: Props & { tone?: "brand"
   );
 }
 
-/** The brand pattern: rows of "zi" marks, offset every other row, in currentColor (on cobalt: a lighter cobalt). */
-export function ZiPattern(props: Props) {
+/** The brand pattern: rows of "zi" marks, offset every other row, in currentColor (on cobalt: a lighter cobalt). `scale`: 1 for a tall panel, about a third for a low band. */
+export function ZiPattern({ scale = 1, ...props }: Props & { scale?: number }) {
+  const id = `zi-pattern-${String(scale).replace(".", "_")}`;
   return (
     <svg width="100%" height="100%" fill="currentColor" {...base(props)}>
       <defs>
-        <pattern id="zi-pattern" width="160" height="316" patternUnits="userSpaceOnUse">
+        <pattern id={id} width="160" height="316" patternUnits="userSpaceOnUse" patternTransform={scale === 1 ? undefined : `scale(${scale})`}>
           <g transform="translate(0 50)">
             <path d={ZI} fillRule="evenodd" />
             <path d={ZI_DOT} />
@@ -84,7 +85,7 @@ export function ZiPattern(props: Props) {
           </g>
         </pattern>
       </defs>
-      <rect width="100%" height="100%" fill="url(#zi-pattern)" />
+      <rect width="100%" height="100%" fill={`url(#${id})`} />
     </svg>
   );
 }

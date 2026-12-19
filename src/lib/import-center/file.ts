@@ -1,6 +1,6 @@
 import "server-only";
 import { parseCsv } from "@/lib/parse/csv";
-import { readWorkbook } from "@/lib/parse/excel-read";
+import { readWorkbook, WorkbookTooBig } from "@/lib/parse/excel-read";
 import { UserError } from "@/lib/user-error";
 import { KINDS, MAX_IMPORT_BYTES, MAX_IMPORT_ROWS, type ImportField, type ImportKind } from "./kinds";
 import { cellText, findHeader, guessColumns, isFooter, type Cell } from "./read";
@@ -36,7 +36,8 @@ async function grids(file: File): Promise<{ name: string; rows: Cell[][] }[]> {
   // an .xlsx is a zip whatever its name says; the old .xls starts with D0 CF
   if (buf[0] === 0xd0 && buf[1] === 0xcf) throw new UserError("This is the old Excel format (.xls). Open it in Excel and save it as .xlsx.");
   if (buf[0] === 0x50 && buf[1] === 0x4b) {
-    const wb = await readWorkbook(buf).catch(() => {
+    const wb = await readWorkbook(buf).catch((e: unknown) => {
+      if (e instanceof WorkbookTooBig) throw new UserError("That workbook is too large. Copy only the list itself into a new file and save it.");
       throw new UserError("That file could not be read. Open it in Excel and save it as .xlsx.");
     });
     return wb.sheets;

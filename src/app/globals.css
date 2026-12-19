@@ -9,22 +9,33 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * The SaaS brand's colour families, 50 to 950 (bg-royal-700, text-jade-600 ...). Royal, jade and lagoon are the brand's
+ * The SaaS brand's colour families, 50 to 950 (bg-cobalt-700, text-jade-600 ...). Royal, jade and lagoon are the brand's
  * own scales; ocean, coral, saffron, iris and aqua grow the supporting colours into full scales (OKLCH, even steps).
  * Slate is Tailwind's. Screens use the semantic tokens; these are for the theme files, charts and illustrations.
  */
 @theme static {
-  --color-royal-50: #f0f0fa;
-  --color-royal-100: #e2e2f5;
-  --color-royal-200: #c5c4eb;
-  --color-royal-300: #a3a1db;
-  --color-royal-400: #7775c4;
-  --color-royal-500: #5150a8;
-  --color-royal-600: #393794;
-  --color-royal-700: #292886;
-  --color-royal-800: #211f70;
-  --color-royal-900: #19164d;
-  --color-royal-950: #100e35;
+  --color-cobalt-50: #f1f5ff;
+  --color-cobalt-100: #e3ebff;
+  --color-cobalt-200: #cbd8ff;
+  --color-cobalt-300: #a6bcff;
+  --color-cobalt-400: #7597ff;
+  --color-cobalt-500: #4d7bff;
+  --color-cobalt-600: #245bff;
+  --color-cobalt-700: #1746d9;
+  --color-cobalt-800: #1739a8;
+  --color-cobalt-900: #162f7d;
+  --color-cobalt-950: #0b1531;
+  --color-ink-50: #f6f8fd;
+  --color-ink-100: #eef2fb;
+  --color-ink-200: #dfe5f2;
+  --color-ink-300: #c8d1e5;
+  --color-ink-400: #93a0be;
+  --color-ink-500: #63708f;
+  --color-ink-600: #47536f;
+  --color-ink-700: #2f3b59;
+  --color-ink-800: #1b2747;
+  --color-ink-900: #111c3b;
+  --color-ink-950: #0b1531;
   --color-jade-50: #eefbf5;
   --color-jade-100: #d5f5e7;
   --color-jade-200: #adebd1;

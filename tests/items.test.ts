@@ -3,6 +3,7 @@ import { SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { itemFlags, lineKindOf, partNorm } from "@/lib/items";
 import type { RoleKey } from "@/modules/roles";
+import { adminQuery } from "./helpers/orgs";
 
 describe("item rules (no database)", () => {
   it("matches part numbers without case, spaces or dashes", () => {
@@ -112,7 +113,7 @@ describe.skipIf(!live)("items on documents (needs the test database)", () => {
     await db.delete(schema.items).where(D.like(schema.items.name, `${tag}%`));
     await db.delete(schema.itemCategories).where(D.like(schema.itemCategories.name, `${tag}%`));
     await db.delete(schema.tasks).where(D.inArray(schema.tasks.createdBy, userIds));
-    await db.delete(schema.auditLog).where(D.inArray(schema.auditLog.userId, userIds));
+    await adminQuery("DELETE FROM audit_log WHERE user_id = ANY($1)", [userIds]);
     await db.delete(schema.attendancePunches).where(D.inArray(schema.attendancePunches.userId, userIds));
     await db.delete(schema.users).where(D.inArray(schema.users.id, userIds));
     await pool.end();

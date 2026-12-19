@@ -42,13 +42,13 @@ export default function DesignSystemPage() {
             <p className="text-xs font-medium tracking-wide text-sidebar-foreground uppercase">Design system</p>
             <h1 className="brand-heading mt-1 text-3xl font-semibold text-white!">One look for every app</h1>
             <p className="mt-2 text-sm text-sidebar-foreground">
-              Indigo sets the identity, emerald and teal mark progress and money, and status colours always mean the same thing. Compact by default: lists first,
+              The logo&apos;s cobalt and ink set the identity, emerald and teal mark progress and money, and status colours always mean the same thing. Compact by default: lists first,
               few cards, 4 px spacing, 6 to 12 px corners.
             </p>
           </div>
         </header>
 
-        <Section id="colours" title="Colour families" hint="Nine families, 50 to 950, each a Tailwind colour (bg-royal-700, text-jade-600). ★ marks the brand's own value. Screens use the semantic tokens below; the families feed them, the charts and the illustrations.">
+        <Section id="colours" title="Colour families" hint="Nine families, 50 to 950, each a Tailwind colour (bg-cobalt-600, text-jade-600). ★ marks the brand's own value. Screens use the semantic tokens below; the families feed them, the charts and the illustrations.">
           <div className="grid gap-3">
             {SCALES.map((s) => (
               <div key={s.name} className="grid gap-1.5">
@@ -62,7 +62,7 @@ export default function DesignSystemPage() {
                     <div
                       key={h}
                       className="flex h-12 flex-col justify-end p-1.5 text-[10px] leading-tight"
-                      style={{ background: h, color: (contrastRatio(h, "#19164D") ?? 0) >= (contrastRatio(h, "#FFFFFF") ?? 0) ? "#19164D" : "#FFFFFF" }}
+                      style={{ background: h, color: (contrastRatio(h, "#0B1531") ?? 0) >= (contrastRatio(h, "#FFFFFF") ?? 0) ? "#0B1531" : "#FFFFFF" }}
                     >
                       <span className="font-semibold">
                         {SCALE_STEPS[i]}

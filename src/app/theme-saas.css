@@ -21,26 +21,26 @@
   --brand-cobalt: #245bff;
   --brand-ink: #0b1531;
 
-  /* surfaces, lowest to highest */
-  --background: #f7f8fc;
-  --surface-sunken: #f3f5f9;
+  /* surfaces, lowest to highest: every grey is made from the logo's ink, so nothing looks dusty beside the cobalt */
+  --background: #f6f8fd;
+  --surface-sunken: #f1f4fc;
   --card: #ffffff;
   --popover: #ffffff;
-  --muted: #f1f4f9;
-  --secondary: #eef1f6;
-  --accent: #eef3ff;
-  --selected: #e8efff;
-  --row-hover: #f8f9fd;
+  --muted: #eef2fb;
+  --secondary: #e9eef9;
+  --accent: #e3ebff;
+  --selected: #e3ebff;
+  --row-hover: #f4f7ff;
 
   /* text */
-  --foreground: #334155;
+  --foreground: #2f3b59;
   --heading: #0b1531;
-  --card-foreground: #334155;
-  --popover-foreground: #334155;
+  --card-foreground: #2f3b59;
+  --popover-foreground: #2f3b59;
   --secondary-foreground: #0b1531;
   --accent-foreground: #0b1531;
-  /* a shade under slate-500 (#64748B), so muted text also passes AA on the grey surfaces, not only on white */
-  --muted-foreground: #5f6f87;
+  /* dark enough that muted text also passes AA on the tinted surfaces, not only on white */
+  --muted-foreground: #586583;
 
   /* the brand action */
   --primary: #245bff;
@@ -51,11 +51,30 @@
   --destructive: #dc2626;
 
   /* lines and focus */
-  --border: #e3e8ef;
-  --input: #d5dce6;
+  --border: #dfe5f2;
+  --input: #c8d1e5;
   --input-bg: #ffffff;
   --ring: #5b82ff;
-  --scrollbar: #cbd5e1;
+  --scrollbar: #c8d1e5;
+
+  /* elements: what a button, a field, a table and a list look like while you use them */
+  --button-soft: #f1f5ff;
+  --button-soft-line: #a6bcff;
+  --button-soft-fg: #1746d9;
+  --field-hover: #a6bcff;
+  --table-head: #eaf0ff;
+  --table-head-fg: #47536f;
+  --option-marked: #dfe8ff;
+  --option-marked-bar: #245bff;
+
+  /* the band on the home page: cobalt, deeper where the greeting stands */
+  --hero-from: #1739a8;
+  --hero-to: #245bff;
+  --hero-fg: #ffffff;
+  --hero-sub: #dbe5ff;
+  --hero-pattern: rgb(255 255 255 / 0.1);
+  --hero-chip: rgb(18 48 148 / 0.82);
+  --hero-chip-hover: rgb(14 36 112 / 0.95);
 
   /* depth: borders first, a soft shadow only where something sits above the page */
   --shadow-xs: 0 1px 2px rgb(16 24 40 / 0.05);
@@ -110,8 +129,8 @@
   --analytics: #16b8c5;
   --analytics-subtle: #ebfafc;
   --analytics-fg: #036971;
-  --neutral-subtle: #eef1f6;
-  --neutral-fg: #475569;
+  --neutral-subtle: #eef2fb;
+  --neutral-fg: #47536f;
 
   /* app tiles: each app's own family, a light tint with the glyph two steps darker (3:1 or more) */
   --app-crm: #245bff;
@@ -203,6 +222,18 @@
   --input-bg: #0e121b;
   --ring: #7d9cff;
   --scrollbar: #2e3647;
+
+  --button-soft: #18223f;
+  --button-soft-line: #3a4f92;
+  --button-soft-fg: #c7d5ff;
+  --field-hover: #4a5fa6;
+  --table-head: #151c2e;
+  --table-head-fg: #aab6cc;
+  --option-marked: #1d2a52;
+  --option-marked-bar: #6f93ff;
+  --hero-from: #10205a;
+  --hero-to: #1d4ad6;
+  --hero-pattern: rgb(255 255 255 / 0.08);
 
   --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.3);
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.35);
@@ -367,8 +398,75 @@
   background-color: var(--card);
   box-shadow: var(--shadow-xs);
 }
-[data-theme="saas"] [data-slot="button"][data-variant="outline"]:hover {
-  background-color: var(--muted);
+[data-theme="saas"] [data-slot="button"][data-variant="outline"]:is(:hover, [aria-expanded="true"], [aria-pressed="true"]):not(:disabled) {
+  background-color: var(--button-soft);
+  border-color: var(--button-soft-line);
+  color: var(--button-soft-fg);
+}
+[data-theme="saas"] [data-slot="button"][data-variant="ghost"]:hover:not([class*="hover:text-destructive"]) {
+  background-color: var(--button-soft);
+  color: var(--button-soft-fg);
+}
+
+/* Fields: the line turns cobalt under the pointer, before the click. */
+[data-theme="saas"] :is([data-slot="input"], [data-slot="textarea"], [data-slot="native-select"], [data-slot="select-trigger"]):hover:not(:disabled, :focus-visible, [aria-invalid="true"]) {
+  border-color: var(--field-hover);
+}
+
+/* Lists that open while typing: the row the arrow keys are on is unmistakable. */
+[data-theme="saas"] :is([role="option"][data-marked], [data-slot="command-item"][data-selected="true"]) {
+  background: var(--option-marked);
+  color: var(--heading);
+  box-shadow: inset 3px 0 0 var(--option-marked-bar);
+}
+[data-theme="saas"] [dir="rtl"] [role="option"][data-marked] {
+  box-shadow: inset -3px 0 0 var(--option-marked-bar);
+}
+
+/* The band on the home page (components/home/home-hero.tsx): cobalt with the "zi" pattern fading in from the end. */
+[data-theme="saas"] .home-hero {
+  background: linear-gradient(100deg, var(--hero-from), var(--hero-to) 62%);
+  color: var(--hero-fg);
+  box-shadow: var(--shadow-card);
+}
+[data-theme="saas"] .home-hero h1 {
+  color: var(--hero-fg);
+}
+[data-theme="saas"] .home-hero-sub {
+  color: var(--hero-sub);
+}
+[data-theme="saas"] .home-hero-pattern {
+  color: var(--hero-pattern);
+  mask-image: linear-gradient(90deg, transparent 8%, #000 70%);
+}
+[data-theme="saas"] .home-hero-button {
+  background: var(--hero-chip);
+  color: var(--hero-fg);
+}
+[data-theme="saas"] .home-hero-button:hover {
+  background: var(--hero-chip-hover);
+}
+[data-theme="saas"] .home-hero-button[data-first] {
+  background: #ffffff;
+  color: #1746d9;
+}
+[data-theme="saas"] .home-hero-button[data-first]:hover {
+  background: #e3ebff;
+}
+[data-theme="saas"] .home-hero :is(a, button):focus-visible {
+  box-shadow: 0 0 0 3px rgb(255 255 255 / 0.6);
+}
+/* Company | Mine on it: the chosen one is a white chip on the dark track. */
+[data-theme="saas"] .home-hero [data-slot="segmented"] {
+  background: var(--hero-chip);
+  border-color: transparent;
+}
+[data-theme="saas"] .home-hero [data-slot="segmented"] button {
+  color: var(--hero-fg);
+}
+[data-theme="saas"] .home-hero [data-slot="segmented"] button[aria-selected="true"] {
+  background: #ffffff;
+  color: #0b1531;
 }
 
 /* Fields: white (sunken in dark), a hairline shadow; the focus ring comes from the component. */
@@ -392,13 +490,18 @@
   backdrop-filter: none;
 }
 
-/* Tables: a tinted header row with small muted labels, a faint hover, tabular figures. */
-[data-theme="saas"] [data-slot="table-header"] [data-slot="table-row"] {
-  background: var(--surface-sunken);
+/* Tables: a cobalt-tinted header row with small labels, a faint hover, a bar on ticked rows, tabular figures. */
+[data-theme="saas"] [data-slot="table-header"] [data-slot="table-row"],
+[data-theme="saas"] .doc-lines-head {
+  background: var(--table-head);
+  color: var(--table-head-fg);
+}
+[data-theme="saas"] [data-slot="table-body"] [data-slot="table-row"][data-state="selected"] > td:first-child {
+  box-shadow: inset 3px 0 0 var(--primary);
 }
 [data-theme="saas"] [data-slot="table-head"] {
   height: 2.25rem;
-  color: var(--muted-foreground);
+  color: var(--table-head-fg);
   font-size: 0.75rem;
   font-weight: 500;
 }

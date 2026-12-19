@@ -21,7 +21,7 @@ import { paperLang } from "@/lib/paper-words";
 import { lineTotal, marginOf, sellPrice, totals } from "@/lib/quotation";
 import { errorText } from "@/lib/user-error";
 import { DocField, DocFoot, DocHead, DocScreen, TotalRow } from "./doc-screen";
-import { DocLines, focusLastLine, LineAmount, type LineColumn } from "./doc-lines";
+import { DocLines, focusFirstLine, focusLastLine, LineAmount, type LineColumn } from "./doc-lines";
 import { newKey, num, readNum } from "./fields";
 import { ItemField } from "./item-field";
 import { NO_UNITS, pickedUnit, UnitField, unitSent, unitsOf, type LineUnits } from "./unit-field";
@@ -203,7 +203,7 @@ export function QuoteForm({ initial, initialChoices, draft = null, people, defau
           { key: "margin", label: "Margin %", width: "4.5rem", end: true, cell: (l: Line) => <Input aria-label="Margin %" inputMode="decimal" className="text-end" placeholder="%" value={l.margin} onChange={(e) => onMargin(l, e.target.value)} /> },
         ]
       : []),
-    { key: "price", label: "Unit price", width: "6.5rem", end: true, cell: (l) => <Input aria-label="Unit price" inputMode="decimal" className="text-end" placeholder="0" value={l.price} onChange={(e) => onPrice(l, e.target.value)} /> },
+    { key: "price", label: "Unit price", needed: true, width: "6.5rem", end: true, cell: (l) => <Input aria-label="Unit price" inputMode="decimal" className="text-end" placeholder="0" value={l.price} onChange={(e) => onPrice(l, e.target.value)} /> },
     { key: "amount", label: "Amount", width: "8.5rem", end: true, cell: (l) => <LineAmount>{money(lineTotal({ qty: num(l.qty), unitPrice: num(l.price) }, book.decimals))}</LineAmount> },
   ];
   const doc: QuoteDocData = {
@@ -244,7 +244,7 @@ export function QuoteForm({ initial, initialChoices, draft = null, people, defau
     >
       <DocHead>
         <DocField id="qf-co" label="Customer" wide>
-          <ContactPicker id="qf-co" role="customer" value={v.company} onChange={pickCompany} locked={!!initial.id} autoFocus={!initial.id && !v.company} />
+          <ContactPicker id="qf-co" role="customer" value={v.company} onChange={(c) => { pickCompany(c); if (c) focusFirstLine(); }} locked={!!initial.id} autoFocus={!initial.id && !v.company} />
         </DocField>
         <DocField id="qf-contact" label="Contact">
           <NativeSelect className="w-full" id="qf-contact" disabled={!choices} value={v.personId} onChange={(e) => patch({ personId: e.target.value })}>

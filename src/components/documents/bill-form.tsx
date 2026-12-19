@@ -168,7 +168,7 @@ export function BillForm({ orders, invoices, preset, draft = null, edit }: {
   const columns: LineColumn<Line>[] = [
     ...(!opening && vat ? [{ key: "vat", label: "VAT", width: "9rem", cell: (l: Line) => <TaxCodeSelect options={options} value={l.taxCode} onChange={(c) => set(l.key, { taxCode: c })} /> }] : []),
     { key: "qty", label: "Qty", width: "4.5rem", end: true, cell: (l) => <Input aria-label="Quantity" inputMode="decimal" className="text-end" value={l.qty} onChange={(e) => set(l.key, { qty: e.target.value })} /> },
-    { key: "cost", label: "Unit cost", width: "6.5rem", end: true, cell: (l) => <Input aria-label={vat || costly ? "Unit cost before VAT" : "Unit cost"} inputMode="decimal" className="text-end" value={l.unitCost} onChange={(e) => set(l.key, { unitCost: e.target.value })} placeholder="0" /> },
+    { key: "cost", label: "Unit cost", needed: true, width: "6.5rem", end: true, cell: (l) => <Input aria-label={vat || costly ? "Unit cost before VAT" : "Unit cost"} inputMode="decimal" className="text-end" value={l.unitCost} onChange={(e) => set(l.key, { unitCost: e.target.value })} placeholder="0" /> },
     { key: "amount", label: "Amount", width: "8.5rem", end: true, cell: (l) => <LineAmount>{money(lineCost({ qty: num(l.qty), unitCost: num(l.unitCost) }, book.decimals))}</LineAmount> },
   ];
 

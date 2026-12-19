@@ -55,6 +55,23 @@ export const OLD_ADDRESSES: { source: string; destination: string }[] = [
   { source: "/sales/new", destination: "/crm/new" },
 ];
 
+const CSP = [
+  "default-src 'self'",
+  // Next writes the page's data as inline scripts; only `next dev` also needs eval
+  `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""}`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self' data:",
+  "media-src 'self' data: blob:",
+  "connect-src 'self'",
+  "worker-src 'self' blob:",
+  "frame-src 'self' blob:",
+  "form-action 'self'",
+  "frame-ancestors 'self'",
+  "base-uri 'self'",
+  "object-src 'none'",
+].join("; ");
+
 const nextConfig: NextConfig = {
   // The Docker build sets NEXT_OUTPUT=standalone (small image, `node server.js`). Local `npm run build` / `npm start`
   // stay as they were: standalone output needs symlink rights on Windows and does not run under `next start`.
@@ -76,8 +93,9 @@ const nextConfig: NextConfig = {
   },
   /**
    * Security headers on every response. Other websites may not show the portal in a frame (clickjacking); the portal's
-   * own frames still work. HSTS is ignored by browsers on plain http, so local development
-   * is unaffected. A full Content-Security-Policy comes later, report-only first.
+   * own frames still work. Pages load scripts, pictures and data from this address only, so text that slipped in as code
+   * could neither fetch a script nor send anything away. HSTS is ignored by browsers on plain http, so local development
+   * is unaffected.
    */
   async headers() {
     return [
@@ -86,7 +104,7 @@ const nextConfig: NextConfig = {
         headers: [
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "X-Frame-Options", value: "SAMEORIGIN" },
-          { key: "Content-Security-Policy", value: "frame-ancestors 'self'; base-uri 'self'; object-src 'none'" },
+          { key: "Content-Security-Policy", value: CSP },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=()" },
           { key: "Strict-Transport-Security", value: "max-age=31536000" },

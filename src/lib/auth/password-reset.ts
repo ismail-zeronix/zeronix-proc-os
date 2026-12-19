@@ -7,6 +7,7 @@ import { db, runAsOrg, schema } from "@/db";
 import { audit } from "@/lib/audit";
 import { clearFailures } from "@/lib/auth/lockout";
 import { loginUser } from "@/lib/auth/login-user";
+import { passwordProblem } from "@/lib/auth/password-rule";
 import { revokeSessions } from "@/lib/auth/session-cookie";
 import { publicBaseUrl } from "@/lib/invites";
 import { sendPlatformMail } from "@/lib/platform-mail";
@@ -93,7 +94,8 @@ export async function resetPassword(token: string, password: string): Promise<{ 
   const info = await lookupReset(token);
   if (!info) throw new UserError("This link is not valid. Ask for a new one.");
   if (info.problem) throw new UserError(info.problem);
-  if (password.length < 8) throw new UserError("Use at least 8 characters for the password.");
+  const bad = passwordProblem(password, info.email);
+  if (bad) throw new UserError(bad);
   const passwordHash = await bcrypt.hash(password, 10);
   await runAsOrg(info.orgId, () =>
     db.transaction(async (tx) => {

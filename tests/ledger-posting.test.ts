@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { createTestOrg } from "./helpers/orgs";
+import { adminQuery, createTestOrg, dropTestOrg } from "./helpers/orgs";
 import { journalProblem } from "@/lib/ledger/journal";
 import { buildOpening, suggestAccount } from "@/lib/ledger/opening";
 import { billCostAccount, billLines, creditNoteLines, expenseLines, invoiceLines, receiptLines, supplierPaymentLines } from "@/lib/ledger/rules";
@@ -221,9 +221,10 @@ describe.skipIf(!live)("documents post to the ledger (throwaway organisation, do
       await tx.execute(sql`DELETE FROM quotes WHERE number LIKE ${tag + "%"}`);
       await tx.execute(sql`DELETE FROM contacts WHERE id = ${ids.company}`);
       await tx.execute(sql`DELETE FROM contacts WHERE id = ${ids.supplier}`);
-      for (const t of ["tax_code_components", "tax_codes", "bank_accounts", "accounts", "accounting_settings", "doc_series", "doc_counters", "audit_log"]) await tx.execute(sql.raw(`DELETE FROM ${t} WHERE organization_id = ${orgId}`));
-      await tx.execute(sql`DELETE FROM organizations WHERE id = ${orgId}`);
+      await adminQuery("DELETE FROM audit_log WHERE organization_id = $1", [orgId]);
+      for (const t of ["tax_code_components", "tax_codes", "bank_accounts", "accounts", "accounting_settings", "doc_series", "doc_counters"]) await tx.execute(sql.raw(`DELETE FROM ${t} WHERE organization_id = ${orgId}`));
     });
+    await dropTestOrg(orgId);
   });
 
   it("books goods bought for an order as a cost", async () => {
@@ -426,12 +427,13 @@ describe.skipIf(!live)("Accounts actions post as they save (throwaway organisati
       await tx.execute(sql`DELETE FROM activities WHERE company_id = ${companyId}`);
       await tx.execute(sql`DELETE FROM contacts WHERE id = ${companyId}`);
       await tx.execute(sql`DELETE FROM contacts WHERE id = ${supplierId}`);
-      await tx.execute(sql`DELETE FROM audit_log WHERE user_id = ${accountant}`);
+      await adminQuery("DELETE FROM audit_log WHERE user_id = $1", [accountant]);
       await tx.execute(sql`DELETE FROM attendance_punches WHERE user_id = ${accountant}`);
       await tx.execute(sql`DELETE FROM users WHERE id = ${accountant}`);
-      for (const t of ["tax_code_components", "tax_codes", "bank_accounts", "accounts", "accounting_settings", "doc_series", "doc_counters", "audit_log"]) await tx.execute(sql.raw(`DELETE FROM ${t} WHERE organization_id = ${orgId}`));
-      await tx.execute(sql`DELETE FROM organizations WHERE id = ${orgId}`);
+      await adminQuery("DELETE FROM audit_log WHERE organization_id = $1", [orgId]);
+      for (const t of ["tax_code_components", "tax_codes", "bank_accounts", "accounts", "accounting_settings", "doc_series", "doc_counters"]) await tx.execute(sql.raw(`DELETE FROM ${t} WHERE organization_id = ${orgId}`));
     });
+    await dropTestOrg(orgId);
   });
 
   it("bills, supplier payments, expenses and their voids post and reverse", async () => {

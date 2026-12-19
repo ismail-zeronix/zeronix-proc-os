@@ -11,5 +11,5 @@ export async function GET(req: NextRequest) {
   const access = await allowed("items.see", "quotes.make", "bills.make", "expenses.make", "projects.edit", "leads.edit");
   if (!access) return Response.json({ error: "Unauthorized" }, { status: 401 });
   const q = (req.nextUrl.searchParams.get("q") ?? "").trim().slice(0, 80);
-  return Response.json({ items: await searchItems(q, { costs: seesCosts(access), prices: can(access, "prices.see") }) });
+  return Response.json({ items: await searchItems(q, { costs: seesCosts(access), prices: can(access, "prices.see"), usual: req.nextUrl.searchParams.get("usual") === "1" }) });
 }

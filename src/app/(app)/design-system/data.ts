@@ -2,9 +2,10 @@
 
 export const SCALE_STEPS = ["50", "100", "200", "300", "400", "500", "600", "700", "800", "900", "950"] as const;
 
-/** The colour families (globals.css @theme: bg-royal-700, text-jade-600 ...). `key` = the Tailwind name; ★ = the brand's own value. */
+/** The colour families (globals.css @theme: bg-cobalt-600, text-jade-600 ...). `key` = the Tailwind name; ★ = the brand's own value. */
 export const SCALES: { name: string; key: string; note: string; star?: number; hex: string[] }[] = [
-  { name: "Royal indigo", key: "royal", star: 7, note: "Identity: sidebar, main action, headings (700 Royal Indigo, 900 Midnight)", hex: ["#F0F0FA", "#E2E2F5", "#C5C4EB", "#A3A1DB", "#7775C4", "#5150A8", "#393794", "#292886", "#211F70", "#19164D", "#100E35"] },
+  { name: "Cobalt", key: "cobalt", star: 6, note: "The logo's blue: the home band, the main button, links, marked rows", hex: ["#F1F5FF", "#E3EBFF", "#CBD8FF", "#A6BCFF", "#7597FF", "#4D7BFF", "#245BFF", "#1746D9", "#1739A8", "#162F7D", "#0B1531"] },
+  { name: "Ink", key: "ink", star: 10, note: "The logo's dark, and every grey made from it: headings, text, lines, table heads", hex: ["#F6F8FD", "#EEF2FB", "#DFE5F2", "#C8D1E5", "#93A0BE", "#63708F", "#47536F", "#2F3B59", "#1B2747", "#111C3B", "#0B1531"] },
   { name: "Emerald", key: "jade", star: 5, note: "Progress and money in: the active marker, positive change, paid", hex: ["#EEFBF5", "#D5F5E7", "#ADEBD1", "#7DDDB5", "#49CA96", "#23B27D", "#189567", "#137653", "#105E43", "#0D4834", "#06291E"] },
   { name: "Deep teal", key: "lagoon", star: 5, note: "Accounts and supporting accents", hex: ["#EDF9F8", "#D3EFEC", "#A8DEDA", "#77C8C2", "#45A8A0", "#23877D", "#1C7069", "#185B56", "#144943", "#103B36", "#082521"] },
   { name: "Ocean teal", key: "ocean", star: 7, note: "Projects, the third chart series", hex: ["#F0F8FC", "#DEF0F7", "#C0E3F0", "#9BD1E4", "#72B8D0", "#509EB8", "#338199", "#266D83", "#0F4E60", "#033846", "#00222D"] },
@@ -12,7 +13,6 @@ export const SCALES: { name: string; key: string; note: string; star?: number; h
   { name: "Saffron", key: "saffron", star: 3, note: "Warnings and Files; text always 700 or darker", hex: ["#FFF5E7", "#FFEACA", "#FDD698", "#F4B544", "#E09E0B", "#BD871B", "#9A6C11", "#7A5404", "#5D4005", "#442C00", "#2B1B00"] },
   { name: "Iris", key: "iris", star: 5, note: "AI and automation, Tasks", hex: ["#F6F6FF", "#EBEAFF", "#DAD8FE", "#C3BFFE", "#A89EFD", "#8B7CE8", "#7363CA", "#5A4BA6", "#453783", "#312562", "#1D1442"] },
   { name: "Aqua", key: "aqua", star: 4, note: "Analytics and Chat", hex: ["#EBFAFC", "#D5F4F7", "#ACE9EF", "#78D9E3", "#16B8C5", "#1DA5B0", "#11858F", "#036971", "#055056", "#03393E", "#002327"] },
-  { name: "Slate", key: "slate", note: "Text, borders and neutral surfaces", hex: ["#F8FAFC", "#F1F5F9", "#E2E8F0", "#CBD5E1", "#94A3B8", "#64748B", "#475569", "#334155", "#1E293B", "#0F172A", "#020617"] },
 ];
 
 /** The surface levels, lowest first: each sits a step lighter in dark mode, a step whiter in light mode. */
@@ -33,7 +33,11 @@ export const SURFACES: { label: string; bg: string; fg: string; note: string }[]
   { label: "Main action hover", bg: "--primary-hover", fg: "--primary-solid-foreground", note: "pointer over it" },
   { label: "Brand accent", bg: "--card", fg: "--primary", note: "links, selected text, rings" },
   { label: "Sidebar", bg: "--sidebar", fg: "--sidebar-foreground", note: "app menu" },
-  { label: "Sidebar active", bg: "--sidebar-accent", fg: "--sidebar-accent-foreground", note: "current page, with the emerald bar" },
+  { label: "Sidebar active", bg: "--sidebar-accent", fg: "--sidebar-accent-foreground", note: "current page" },
+  { label: "Table head", bg: "--table-head", fg: "--table-head-fg", note: "the top row of every list" },
+  { label: "Marked in a list", bg: "--option-marked", fg: "--heading", note: "the row the arrow keys are on" },
+  { label: "Soft button", bg: "--button-soft", fg: "--button-soft-fg", note: "a white button under the pointer" },
+  { label: "Home band", bg: "--hero-to", fg: "--hero-fg", note: "the greeting on the home page" },
 ];
 
 export const STATUSES: { key: string; label: string; use: string }[] = [

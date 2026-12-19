@@ -37,6 +37,12 @@ export async function adminQuery<T extends Record<string, unknown>>(text: string
   return (await pool().query<T>(text, params)).rows;
 }
 
+/** Takes a throwaway company away with everything it holds, as the console does: pause it, set its day, then delete. */
+export async function dropTestOrg(id: number): Promise<void> {
+  await adminQuery("UPDATE organizations SET status = 'suspended', delete_after = now() - interval '1 day' WHERE id = $1", [id]);
+  await adminQuery("SELECT platform_delete_org($1)", [id]);
+}
+
 export async function closeAdmin(): Promise<void> {
   await admin?.end();
   admin = null;

@@ -7,12 +7,14 @@ import { saveItem } from "@/app/(app)/items/actions";
 import { useCompany, useMoney } from "@/components/app/company-context";
 import { useSave } from "@/components/app/use-save";
 import { ItemChip, itemOfCode, looksScanned, newItem } from "@/components/item-picker";
+import { ListKeys, marksOnMove, step } from "@/components/key-hints";
 import { Input } from "@/components/ui/input";
 import type { PickedItem } from "@/lib/items-data";
 
 /**
  * The first field of a document line. Type, and items that match the words, the code or the part number are offered
- * below: arrow keys and Enter (or a click) take one, with its price and VAT code. Plain words are fine too. Once an item
+ * below: arrow keys and Enter (or Tab, or a click) take one, with its price and VAT code. On an empty line the down arrow
+ * opens the items sold most. Plain words are fine too. Once an item
  * is taken the words can still be changed; a scanned barcode takes its item at once; the code under the line shows which item it is, and its cross lets go of it.
  */
 export function ItemField({ value, sku, onText, onPick, onUnlink, kind = "goods", placeholder, autoFocus, items: search = true, children }: {
@@ -37,16 +39,19 @@ export function ItemField({ value, sku, onText, onPick, onUnlink, kind = "goods"
   /** -1: nothing marked, so Enter never swaps typed words for an item by surprise. */
   const [at, setAt] = useState(-1);
   const [q, setQ] = useState("");
+  /** The down arrow on an empty line: the items sold most. */
+  const [usual, setUsual] = useState(false);
   const [adding, save] = useSave();
   const typed = value.trim();
   useEffect(() => {
     const t = setTimeout(() => setQ(typed.slice(0, 80)), 180);
     return () => clearTimeout(t);
   }, [typed]);
-  const on = search && !sku && open && q.length >= 2;
+  const browse = usual && !typed;
+  const on = search && !sku && open && (browse || q.length >= 2);
   const hits = useQuery<{ items: PickedItem[] }>({
-    queryKey: ["item-picker", q],
-    queryFn: () => fetch(`/api/items/search?q=${encodeURIComponent(q)}`).then((r) => r.json()),
+    queryKey: ["item-picker", browse ? "" : q],
+    queryFn: () => fetch(browse ? "/api/items/search?usual=1" : `/api/items/search?q=${encodeURIComponent(q)}`).then((r) => r.json()),
     enabled: on,
     placeholderData: keepPreviousData,
     staleTime: 10_000,
@@ -55,6 +60,9 @@ export function ItemField({ value, sku, onText, onPick, onUnlink, kind = "goods"
   const mayAdd = rights.includes("items.make") && typed.length >= 2 && !rows.some((i) => i.name.toLowerCase() === typed.toLowerCase());
   const shown = on && !!hits.data && (rows.length > 0 || mayAdd);
   const count = rows.length + (mayAdd ? 1 : 0);
+  useEffect(() => {
+    if (shown && at >= 0) document.getElementById(`${listId}-${at}`)?.scrollIntoView({ block: "nearest" });
+  }, [shown, at, listId]);
   /** On to the quantity of this line, marked, so it can be typed over. */
   const onward = () => {
     const next = box.current?.closest("[data-line]")?.querySelector<HTMLInputElement>("[data-cells] input");
@@ -63,6 +71,7 @@ export function ItemField({ value, sku, onText, onPick, onUnlink, kind = "goods"
   };
   const take = (it: PickedItem) => {
     setOpen(false);
+    setUsual(false);
     setAt(-1);
     onPick(it);
     onward();
@@ -99,12 +108,23 @@ export function ItemField({ value, sku, onText, onPick, onUnlink, kind = "goods"
           onChange={(e) => {
             onText(e.target.value);
             setOpen(true);
+            setUsual(false);
             setAt(-1);
           }}
           onKeyDown={(e) => {
-            if (shown && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              if (shown) setAt((n) => step(n, e.key, count));
+              else if (search && !sku && e.key === "ArrowDown" && !typed) {
+                setUsual(true);
+                setOpen(true);
+                setAt(0);
+              } else if (search && !sku && typed) setOpen(true);
+              // an item is chosen: up and down go to the line above or below (DocLines)
+              else return;
               e.preventDefault();
-              setAt((n) => Math.max(-1, Math.min(count - 1, n + (e.key === "ArrowDown" ? 1 : -1))));
+            } else if (e.key === "Tab" && !e.shiftKey && shown && rows[at]) {
+              e.preventDefault();
+              take(rows[at]);
             } else if (e.key === "Enter") {
               e.preventDefault();
               if (shown && at >= 0) {
@@ -119,7 +139,9 @@ export function ItemField({ value, sku, onText, onPick, onUnlink, kind = "goods"
           }}
         />
         {shown && (
-          <ul id={listId} role="listbox" aria-label="Items" className="absolute start-0 top-full z-50 mt-1 grid max-h-72 w-full min-w-72 overflow-y-auto rounded-lg border bg-popover p-1 text-popover-foreground shadow-(--shadow-pop)">
+          <div className="absolute start-0 top-full z-50 mt-1 w-full min-w-72 overflow-hidden rounded-lg border bg-popover text-popover-foreground shadow-(--shadow-pop)">
+          {browse && <p className="px-3 pt-2 text-[11px] font-medium text-muted-foreground">Sold most</p>}
+          <ul id={listId} role="listbox" aria-label="Items" className="grid max-h-72 overflow-y-auto p-1">
             {rows.map((it, i) => (
               <li
                 key={it.id}
@@ -131,8 +153,9 @@ export function ItemField({ value, sku, onText, onPick, onUnlink, kind = "goods"
                   e.preventDefault();
                   take(it);
                 }}
-                onMouseEnter={() => setAt(i)}
-                className={`flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 ${i === at ? "bg-muted" : ""}`}
+                {...marksOnMove(() => setAt(i))}
+                data-marked={i === at || undefined}
+                className="flex cursor-pointer scroll-my-1 items-center gap-2 rounded-md px-2.5 py-1"
               >
                 <Package className="size-4 shrink-0 text-muted-foreground" />
                 <span className="min-w-0 flex-1">
@@ -151,13 +174,16 @@ export function ItemField({ value, sku, onText, onPick, onUnlink, kind = "goods"
                   e.preventDefault();
                   if (!adding) add();
                 }}
-                onMouseEnter={() => setAt(rows.length)}
-                className={`flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm ${at === rows.length ? "bg-muted" : ""} ${rows.length ? "border-t" : ""}`}
+                {...marksOnMove(() => setAt(rows.length))}
+                data-marked={at === rows.length || undefined}
+                className={`flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-sm ${rows.length ? "border-t" : ""}`}
               >
                 <Plus className="size-4 shrink-0" /> <span className="truncate">Save “{typed}” as a new item</span>
               </li>
             )}
           </ul>
+          <ListKeys enter={at >= 0 ? "choose" : "keep my words"} />
+          </div>
         )}
       </div>
       {(sku || children) && (

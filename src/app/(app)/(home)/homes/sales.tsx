@@ -3,7 +3,6 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Figure, Figures } from "@/components/app/figures";
 import { MoneyWhole } from "@/components/app/money";
-import { Block } from "@/components/app/page";
 import type { Tone } from "@/components/app/status-pill";
 import { HomeColumns } from "@/components/home/home-lists";
 import { TargetFigure } from "@/components/home/target-ring";
@@ -15,7 +14,6 @@ import { homeFigures } from "@/lib/home";
 import { myMonth, openDeals, quotesWaiting, todoFor, type Todo } from "@/lib/home-data";
 import { printersOf, type Printers } from "@/lib/money";
 import { STAGES } from "@/lib/sales";
-import { createsFor } from "@/modules/menu";
 import { finishTask } from "../actions";
 import { Change, Pipeline } from "./company";
 import { TrendBlock, Wait, type HomeProps } from "./shared";
@@ -25,7 +23,6 @@ import { TrendBlock, Wait, type HomeProps } from "./shared";
  * is already limited to their own records.
  */
 export function SalesHome({ access, currency }: HomeProps) {
-  const makes = createsFor({ rights: access.rights, features: access.features }).filter((c) => ["lead", "quote", "invoice", "receipt"].includes(c.key));
   return (
     <>
       <Suspense fallback={<Wait h="h-[4.625rem]" />}>
@@ -39,17 +36,6 @@ export function SalesHome({ access, currency }: HomeProps) {
         }
         side={
           <>
-            {!!makes.length && (
-              <Block title="Quick make">
-                <div className="grid grid-cols-2 gap-2">
-                  {makes.map((c) => (
-                    <Button key={c.key} variant="outline" size="sm" className="justify-start" nativeButton={false} render={<Link href={c.href} />}>
-                      <Plus /> {c.label}
-                    </Button>
-                  ))}
-                </div>
-              </Block>
-            )}
             {can(access, "leads.see") && (
               <Suspense fallback={<Wait h="h-36" />}>
                 <Pipeline access={access} currency={currency} mine />

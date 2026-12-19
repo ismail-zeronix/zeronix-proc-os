@@ -1,7 +1,7 @@
 import "dotenv/config";
 import ExcelJS from "exceljs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { createTestOrg } from "./helpers/orgs";
+import { adminQuery, createTestOrg, dropTestOrg } from "./helpers/orgs";
 import type { AccountType } from "@/lib/ledger/coa-templates";
 import { buildAccountLedger, buildAgeing, buildBalanceSheet, buildCashFlow, buildProfitLoss, buildTrialBalance, daysLate, plTotals, type AccountRow, type Move } from "@/lib/ledger/reports/build";
 import { compareRange, fiscalYearStart, parseReportParams, REPORT_GROUPS, reportDef, reportQuery } from "@/lib/report-centre";
@@ -329,9 +329,10 @@ describe.skipIf(!live)("reports on a real ledger (throwaway organisation)", () =
       await tx.execute(sql`DELETE FROM bills WHERE number LIKE ${tag + "%"}`);
       await tx.execute(sql`DELETE FROM contacts WHERE id = ${companyId}`);
       await tx.execute(sql`DELETE FROM contacts WHERE id = ${supplierId}`);
-      for (const t of ["tax_code_components", "tax_codes", "bank_accounts", "accounts", "accounting_settings", "doc_series", "audit_log"]) await tx.execute(sql.raw(`DELETE FROM ${t} WHERE organization_id = ${orgId}`));
-      await tx.execute(sql`DELETE FROM organizations WHERE id = ${orgId}`);
+      await adminQuery("DELETE FROM audit_log WHERE organization_id = $1", [orgId]);
+      for (const t of ["tax_code_components", "tax_codes", "bank_accounts", "accounts", "accounting_settings", "doc_series"]) await tx.execute(sql.raw(`DELETE FROM ${t} WHERE organization_id = ${orgId}`));
     });
+    await dropTestOrg(orgId);
   });
 
   const kpi = (r: import("@/lib/reports").Report, label: string) => r.kpis.find((k) => k.label === label)?.value;

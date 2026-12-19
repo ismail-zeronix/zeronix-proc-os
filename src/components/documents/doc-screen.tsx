@@ -1,11 +1,15 @@
 "use client";
 
-import { Check, CloudOff, Eye, EyeOff, Loader2, PenLine } from "lucide-react";
-import { useState, useSyncExternalStore } from "react";
+import { Check, CloudOff, Eye, EyeOff, Keyboard, Loader2, PenLine } from "lucide-react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { toast } from "sonner";
 import { BackButton } from "@/components/back-button";
 import { FitWidth } from "@/components/fit-width";
+import { Key } from "@/components/key-hints";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { removeLineAtCursor } from "./doc-lines";
 import type { DraftState } from "./use-draft";
 
 const KEY = "doc-paper";
@@ -47,6 +51,42 @@ export function DocScreen({ back, title, subtitle, total, draft, actions, notice
     setChosen(!shown);
     if (window.matchMedia(WIDE).matches) window.localStorage.setItem(KEY, shown ? "off" : "on");
   };
+  const saving = useRef<HTMLDivElement>(null);
+  const latest = useRef(toggle);
+  useEffect(() => {
+    latest.current = toggle;
+  });
+  const hasPaper = !!paper;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      // a window over the document (a new customer) has its own keys
+      if ((e.target as HTMLElement | null)?.closest?.("[role=dialog], [role=alertdialog]")) return;
+      const ctrl = (e.ctrlKey || e.metaKey) && !e.altKey;
+      const alt = e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey;
+      const run =
+        ctrl && (e.key === "Enter" || e.code === "KeyS")
+          ? () => {
+              const all = saving.current?.querySelectorAll<HTMLButtonElement>("button");
+              const save = all?.[all.length - 1];
+              if (save?.disabled) toast.info(save.title || "Not ready to save yet.");
+              else save?.click();
+            }
+          : alt && e.code === "KeyL"
+            ? () => document.querySelector<HTMLButtonElement>("[data-add-line]")?.click()
+            : alt && e.key === "Delete"
+              ? removeLineAtCursor
+              : alt && e.code === "KeyP" && hasPaper
+                ? () => latest.current()
+                : null;
+      if (!run) return;
+      e.preventDefault();
+      e.stopPropagation();
+      run();
+    };
+    // before the fields see it: Ctrl+Enter in a line saves, it does not go to the next line
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [hasPaper]);
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
       <div className="sticky top-(--header-h) z-20 -mx-3 -mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 border-b bg-background/95 px-3 py-2 backdrop-blur md:-mx-4 md:-mt-4 md:px-4">
@@ -67,7 +107,10 @@ export function DocScreen({ back, title, subtitle, total, draft, actions, notice
               {shown ? <span><span className="xl:hidden">Edit</span><span className="max-xl:hidden">Paper</span></span> : "Paper"}
             </Button>
           )}
-          {actions}
+          <Shortcuts paper={hasPaper} />
+          <div ref={saving} className="contents">
+            {actions}
+          </div>
         </div>
       </div>
       {notices}
@@ -80,6 +123,42 @@ export function DocScreen({ back, title, subtitle, total, draft, actions, notice
         )}
       </div>
     </div>
+  );
+}
+
+/** The keys of this screen, one press away. Not on a phone. */
+function Shortcuts({ paper }: { paper: boolean }) {
+  const rows: [string[], string][] = [
+    [["↓"], "On an empty line: the items sold most"],
+    [["↑", "↓", "Enter"], "Move in a list and choose"],
+    [["Enter"], "After a number: the price, then the next line"],
+    [["↑", "↓"], "Same column, line above or below"],
+    [["Alt", "L"], "New line"],
+    [["Alt", "Delete"], "Remove this line"],
+    ...(paper ? [[["Alt", "P"], "Show or hide the paper"] as [string[], string]] : []),
+    [["Ctrl", "Enter"], "Save or issue"],
+  ];
+  return (
+    <Popover>
+      <PopoverTrigger render={<Button type="button" variant="ghost" size="icon-sm" className="max-sm:hidden" aria-label="Keyboard shortcuts" title="Keyboard shortcuts" />}>
+        <Keyboard />
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-80 gap-1.5">
+        <p className="text-sm font-semibold text-heading">Without the mouse</p>
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 text-xs">
+          {rows.map(([keys, what]) => (
+            <div key={what} className="contents">
+              <dt className="flex justify-end gap-1">
+                {keys.map((k) => (
+                  <Key key={k}>{k}</Key>
+                ))}
+              </dt>
+              <dd className="text-muted-foreground">{what}</dd>
+            </div>
+          ))}
+        </dl>
+      </PopoverContent>
+    </Popover>
   );
 }
 

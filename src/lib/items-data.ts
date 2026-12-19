@@ -108,9 +108,9 @@ export async function unitsOfItems(ids: readonly (number | null | undefined)[], 
  * Items for a line picker: the SKU, part number, barcode, name or brand typed (an exact code first). Active items only.
  * Purchase prices only with `costs`.
  */
-export async function searchItems(q: string, opts: { costs: boolean; /** Selling prices too. */ prices?: boolean; limit?: number }): Promise<PickedItem[]> {
+export async function searchItems(q: string, opts: { costs: boolean; /** Selling prices too. */ prices?: boolean; limit?: number; /** Nothing typed: the items sold most lately, then by name. */ usual?: boolean }): Promise<PickedItem[]> {
   const t = q.trim();
-  if (!t) return [];
+  if (!t && !opts.usual) return [];
   const pn = partNorm(t);
   // the barcode of the item itself, or of one of its bigger units
   const code = sql<boolean>`(${I.barcode} = ${t} OR ${I.units} @> ${JSON.stringify([{ barcode: t }])}::jsonb)`;
@@ -135,8 +135,8 @@ export async function searchItems(q: string, opts: { costs: boolean; /** Selling
       exact: same,
     })
     .from(I)
-    .where(and(eq(I.isActive, true), or(ilike(I.sku, like(t)), ilike(I.name, like(t)), ilike(I.brand, like(t)), code, pn.length >= 3 ? sql`${I.partNorm} LIKE ${`%${pn}%`}` : sql`false`)))
-    .orderBy(sql`CASE WHEN ${same} THEN 0 ELSE 1 END`, asc(sql`lower(${I.name})`))
+    .where(!t ? eq(I.isActive, true) : and(eq(I.isActive, true), or(ilike(I.sku, like(t)), ilike(I.name, like(t)), ilike(I.brand, like(t)), code, pn.length >= 3 ? sql`${I.partNorm} LIKE ${`%${pn}%`}` : sql`false`)))
+    .orderBy(t ? sql`CASE WHEN ${same} THEN 0 ELSE 1 END` : sql`(SELECT count(*) FROM (SELECT l.item_id FROM invoice_items l WHERE l.item_id IS NOT NULL ORDER BY l.id DESC LIMIT 300) u WHERE u.item_id = items.id) DESC`, asc(sql`lower(${I.name})`))
     .limit(opts.limit ?? 12);
   const see = { costs: opts.costs, prices: opts.prices !== false };
   return rows.map((r) => ({
@@ -144,7 +144,7 @@ export async function searchItems(q: string, opts: { costs: boolean; /** Selling
     purchasePrice: see.costs ? r.purchasePrice : null,
     salePrice: see.prices ? r.salePrice : null,
     units: withoutPrices(unitChoices(r), see),
-    scanned: r.units.find((u) => u.barcode === t)?.name ?? null,
+    scanned: t ? (r.units.find((u) => u.barcode === t)?.name ?? null) : null,
   }));
 }
 

@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { describe, expect, it, vi } from "vitest";
 import { fiscalYearOf } from "@/lib/org";
+import { adminQuery } from "./helpers/orgs";
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => new Headers({ "x-forwarded-for": "10.1.2.3, 10.0.0.1" }) }));
@@ -52,7 +53,7 @@ describe.skipIf(!live)("organisation foundation (needs the dev database)", () =>
     const rows = await db.select().from(schema.auditLog).where(eq(schema.auditLog.entity, key));
     expect(rows.map((r) => r.summary)).toEqual(["kept"]);
     expect(rows[0]).toMatchObject({ organizationId: 1, ip: "10.0.0.1", after: { a: 1 } });
-    await db.delete(schema.auditLog).where(eq(schema.auditLog.entity, key));
+    await adminQuery("DELETE FROM audit_log WHERE entity = $1", [key]);
     await db.delete(schema.docSeries).where(eq(schema.docSeries.key, key));
   });
 });

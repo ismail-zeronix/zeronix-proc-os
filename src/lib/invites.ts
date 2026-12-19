@@ -5,6 +5,7 @@ import { and, asc, eq, gt, isNull, sql } from "drizzle-orm";
 import { db, runAsOrg, schema } from "@/db";
 import { audit } from "@/lib/audit";
 import { loginUser } from "@/lib/auth/login-user";
+import { passwordProblem } from "@/lib/auth/password-rule";
 import { orgPlan } from "@/lib/access/plan";
 import { currentOrgId } from "@/lib/org";
 import { UserError } from "@/lib/user-error";
@@ -123,7 +124,8 @@ export async function acceptInvite(token: string, input: { name: string; passwor
   if (inv.problem) throw new UserError(inv.problem);
   const name = input.name.trim();
   if (name.length < 2) throw new UserError("Enter your name.");
-  if (input.password.length < 8) throw new UserError("Use at least 8 characters for the password.");
+  const bad = passwordProblem(input.password, inv.email);
+  if (bad) throw new UserError(bad);
   if (await loginUser(inv.email)) throw new UserError("Someone already signs in with this email. Sign in instead.");
   const passwordHash = await bcrypt.hash(input.password, 10);
   return runAsOrg(inv.orgId, () =>

@@ -42,8 +42,14 @@ export function appRoleSql(role: string, password: string, database: string): st
     `REVOKE INSERT, UPDATE, DELETE ON platform_packages FROM ${r}`,
     `REVOKE INSERT, UPDATE, DELETE ON platform_countries FROM ${r}`,
     `REVOKE ALL ON platform_settings FROM ${r}`,
-    // closing an organisation for good is the platform console's alone
+    // closing an organisation for good is the platform console's alone (a database copied with pg_dump loses the REVOKE
+    // of its migration, and everyone may call a function by default: so it is taken from PUBLIC here, on every deploy)
+    "REVOKE ALL ON FUNCTION platform_delete_org(integer) FROM PUBLIC",
     `REVOKE EXECUTE ON FUNCTION platform_delete_org(integer) FROM ${r}`,
+    // who did what is written once: nobody in a company can change or wipe it, not even through a hole in the app
+    `REVOKE UPDATE, DELETE ON audit_log FROM ${r}`,
+    // companies are made and closed by the console alone
+    `REVOKE INSERT, DELETE ON organizations FROM ${r}`,
     // the migration table is the owner's alone
     `REVOKE ALL ON ALL TABLES IN SCHEMA drizzle FROM ${r}`,
   ];

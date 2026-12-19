@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { createTestOrg } from "./helpers/orgs";
+import { adminQuery, createTestOrg, dropTestOrg } from "./helpers/orgs";
 
 let cookieValue: string | undefined;
 vi.mock("server-only", () => ({}));
@@ -123,12 +123,13 @@ describe.skipIf(!live)("item stock moves with bills, invoices and notes (throwaw
       await tx.execute(sql`DELETE FROM contacts WHERE id = ${supplierId}`);
       await tx.execute(sql`DELETE FROM stock_adjustments WHERE organization_id = ${orgId}`);
       await tx.execute(sql`DELETE FROM items WHERE organization_id = ${orgId}`);
-      await tx.execute(sql`DELETE FROM audit_log WHERE user_id = ${accountant}`);
+      await adminQuery("DELETE FROM audit_log WHERE user_id = $1", [accountant]);
       await tx.execute(sql`DELETE FROM attendance_punches WHERE user_id = ${accountant}`);
       await tx.execute(sql`DELETE FROM users WHERE id = ${accountant}`);
-      for (const t of ["tax_code_components", "tax_codes", "bank_accounts", "accounts", "accounting_settings", "doc_series", "audit_log"]) await tx.execute(sql.raw(`DELETE FROM ${t} WHERE organization_id = ${orgId}`));
-      await tx.execute(sql`DELETE FROM organizations WHERE id = ${orgId}`);
+      await adminQuery("DELETE FROM audit_log WHERE organization_id = $1", [orgId]);
+      for (const t of ["tax_code_components", "tax_codes", "bank_accounts", "accounts", "accounting_settings", "doc_series"]) await tx.execute(sql.raw(`DELETE FROM ${t} WHERE organization_id = ${orgId}`));
     });
+    await dropTestOrg(orgId);
   });
 
   let laptop = 0;

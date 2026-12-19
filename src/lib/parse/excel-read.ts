@@ -1,5 +1,6 @@
 import "server-only";
 import ExcelJS from "exceljs";
+import JSZip from "jszip";
 
 export type Cell = string | number | null;
 export interface SheetGrid {
@@ -31,8 +32,49 @@ export interface WorkbookFile {
   modified: Date | null;
 }
 
-/** Turns an .xlsx into plain grids of strings and numbers. Formulas give their cached result. */
-export async function readWorkbook(buffer: Buffer | ArrayBuffer): Promise<WorkbookFile> {
+/**
+ * An .xlsx is a zip: a few MB can open to gigabytes, by accident or on purpose, and the reader needs about twelve times
+ * that in memory. A list of 5,000 rows and 30 columns opens to 4 MB.
+ */
+const MAX_TEXT = 15_000_000;
+const MAX_OTHER = 30_000_000;
+const MAX_PARTS = 2_000;
+
+export class WorkbookTooBig extends Error {}
+
+/** Opens every part only to count it, and stops at the limit: the sizes written in the file itself can lie. */
+async function assertFits(buffer: Buffer | ArrayBuffer): Promise<void> {
+  const parts = Object.values((await JSZip.loadAsync(buffer)).files).filter((f) => !f.dir);
+  if (parts.length > MAX_PARTS) throw new WorkbookTooBig();
+  const left = { text: MAX_TEXT, other: MAX_OTHER };
+  for (const f of parts) {
+    const kind = /\.(xml|rels|vml)$/i.test(f.name) ? "text" : "other";
+    await new Promise<void>((done, fail) => {
+      const stream = f.nodeStream();
+      stream.on("data", (chunk: Buffer) => {
+        left[kind] -= chunk.length;
+        if (left[kind] >= 0) return;
+        // paused and let go: the rest of this part is never opened
+        stream.pause();
+        fail(new WorkbookTooBig());
+      });
+      stream.on("end", done);
+      stream.on("error", fail);
+    });
+  }
+}
+
+let line: Promise<unknown> = Promise.resolve();
+
+/** Turns an .xlsx into plain grids of strings and numbers. Formulas give their cached result. One file at a time. */
+export function readWorkbook(buffer: Buffer | ArrayBuffer): Promise<WorkbookFile> {
+  const mine = line.then(() => read(buffer));
+  line = mine.catch(() => {});
+  return mine;
+}
+
+async function read(buffer: Buffer | ArrayBuffer): Promise<WorkbookFile> {
+  await assertFits(buffer);
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buffer as ArrayBuffer);
   const sheets: SheetGrid[] = [];

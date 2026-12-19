@@ -24,7 +24,7 @@ import { billTax, lineCost } from "@/lib/purchases";
 import { NO_VAT, purchaseCodes, taxCodeOptions } from "@/lib/tax/doc-tax";
 import { errorText } from "@/lib/user-error";
 import { DocField, DocFoot, DocHead, DocScreen, TotalRow } from "./doc-screen";
-import { DocLines, focusLastLine, LineAmount, type LineColumn } from "./doc-lines";
+import { DocLines, focusFirstLine, focusLastLine, LineAmount, type LineColumn } from "./doc-lines";
 import { newKey, num, TaxCodeSelect } from "./fields";
 import { ItemField } from "./item-field";
 import { NO_UNITS, pickedUnit, UnitField, unitSent, unitsOf, type LineUnits } from "./unit-field";
@@ -138,7 +138,7 @@ export function PurchaseOrderForm({ initial, draft = null, orders, brand, by }: 
   const columns: LineColumn<Line>[] = [
     ...(vat ? [{ key: "vat", label: "VAT", width: "9rem", cell: (l: Line) => <TaxCodeSelect options={options} value={l.taxCode} onChange={(c) => set(l.key, { taxCode: c })} /> }] : []),
     { key: "qty", label: "Qty", width: "4.5rem", end: true, cell: (l) => <Input aria-label="Quantity" inputMode="decimal" className="text-end" value={l.qty} onChange={(e) => set(l.key, { qty: e.target.value })} /> },
-    { key: "cost", label: "Unit price", width: "6.5rem", end: true, cell: (l) => <Input aria-label={vat ? "Unit price before VAT" : "Unit price"} inputMode="decimal" className="text-end" value={l.unitCost} onChange={(e) => set(l.key, { unitCost: e.target.value })} placeholder="0" /> },
+    { key: "cost", label: "Unit price", needed: true, width: "6.5rem", end: true, cell: (l) => <Input aria-label={vat ? "Unit price before VAT" : "Unit price"} inputMode="decimal" className="text-end" value={l.unitCost} onChange={(e) => set(l.key, { unitCost: e.target.value })} placeholder="0" /> },
     { key: "amount", label: "Amount", width: "8.5rem", end: true, cell: (l) => <LineAmount>{money(lineCost({ qty: num(l.qty), unitCost: num(l.unitCost) }, book.decimals))}</LineAmount> },
   ];
   const billed = v.lines.some((l) => l.billed);
@@ -183,7 +183,7 @@ export function PurchaseOrderForm({ initial, draft = null, orders, brand, by }: 
     >
       <DocHead>
         <DocField id="po-sup" label="Supplier" wide>
-          <ContactPicker id="po-sup" role="supplier" value={v.supplier} locked={billed} autoFocus={!v.supplier} onChange={pickSupplier} />
+          <ContactPicker id="po-sup" role="supplier" value={v.supplier} locked={billed} autoFocus={!v.supplier} onChange={(c) => { pickSupplier(c); if (c) focusFirstLine(); }} />
         </DocField>
         <DocField id="po-date" label="Order date">
           <Input id="po-date" type="date" max={today} value={v.orderDate} onChange={(e) => patch({ orderDate: e.target.value })} />

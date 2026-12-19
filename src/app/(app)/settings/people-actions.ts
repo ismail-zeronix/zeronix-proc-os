@@ -10,6 +10,7 @@ import { beyond, cleanChanges, rightsOf } from "@/lib/access/resolve";
 import { audit } from "@/lib/audit";
 import { clearFailures, lockedMinutes, recordFailure } from "@/lib/auth/lockout";
 import { loginUser } from "@/lib/auth/login-user";
+import { passwordProblem } from "@/lib/auth/password-rule";
 import type { Access } from "@/lib/auth/session";
 import { revokeSessions, setSessionCookie } from "@/lib/auth/session-cookie";
 import { assertRoomForUser, createInvite, emailInvite } from "@/lib/invites";
@@ -23,7 +24,11 @@ import { isRoleKey, roleLabel, type RoleKey } from "@/modules/roles";
  * owner touches the owner, and only the owner changes what a role may do.
  */
 
-const PASSWORD = z.string().min(8, "Use at least 8 characters for the password").max(200);
+const PASSWORD = z.string().max(200);
+function checkPassword(password: string, email: string) {
+  const bad = passwordProblem(password, email);
+  if (bad) throw new UserError(bad);
+}
 const refresh = () => revalidatePath("/", "layout");
 
 /** A role as the forms send it: a ready role ("sales") or one of the company's own ("own:12"). */
@@ -74,6 +79,7 @@ export async function addPerson(input: z.input<typeof personSchema> & { password
   const access = await assertAccess("people.edit");
   const d = parseInput(personSchema.extend({ name: z.string().trim().min(2, "Enter their name").max(80), password: PASSWORD }), input);
   const r = await roleFrom(access, d.role);
+  checkPassword(d.password, d.email);
   // emails are unique across every company: ask the sign-in lookup, which sees them all
   if (await loginUser(d.email)) throw new UserError("Someone already signs in with this email.");
   await assertRoomForUser();
@@ -104,6 +110,13 @@ export async function changePerson(id: number, input: z.input<typeof changeSchem
   if (!before) throw new UserError("That person is not there any more.");
   const self = id === access.user.id;
   if (before.role === "owner" && !self) throw new UserError("Only the owner can change the owner.");
+  if (!self) {
+    // with a new password you could sign in as them: so nobody changes a person who may do more than they may
+    const [own] = before.roleId ? await db.select({ changes: schema.roles.changes }).from(schema.roles).where(eq(schema.roles.id, before.roleId)) : [];
+    const more = beyond(rightsOf(before.role, own?.changes, access.features, access.vat), access.rights, access.features);
+    if (more.length) throw new UserError(`${before.name} may ${rightWords(more[0])}, and you may not. Ask the owner to change them.`);
+  }
+  if (d.password) checkPassword(d.password, before.email);
   const set: Partial<typeof U.$inferInsert> = {};
   if (d.name) set.name = d.name;
   if (d.role !== undefined) {
