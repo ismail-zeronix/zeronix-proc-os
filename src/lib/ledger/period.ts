@@ -8,7 +8,7 @@ import { exact } from "@/lib/money";
 
 /**
  * Small ledger reads shared by document posting (documents.ts) and stock posting (stock-docs.ts): when the ledger
- * starts, the first open day after the lock date, a document's live entry, and what a bill still has in Inventory.
+ * starts, the first open day after the lock date, a document's live entry, and what is in Inventory.
  */
 
 /** The day the ledger starts, or null while it is not switched on. */
@@ -36,10 +36,16 @@ export async function liveEntry(tx: Tx, orgId: number, sourceType: string, sourc
   return row ?? null;
 }
 
-/**
- * What one bill or expense still has in Inventory (1310, goods not tracked by item): what it posted there, less what has
- * moved on to cost of goods sold or into item stock (1330), net of reversals.
- */
+/** What Inventory holds in the books at the end of a day. */
+export async function inventoryValue(tx: Tx, orgId: number, day: string): Promise<number> {
+  const r = await tx.execute<{ b: number }>(sql`
+    SELECT coalesce(sum(l.debit - l.credit), 0)::float AS b
+    FROM journal_lines l JOIN journal_entries e ON e.id = l.entry_id JOIN accounts a ON a.id = l.account_id
+    WHERE l.organization_id = ${orgId} AND a.system_key = 'inventory' AND e.date <= ${day}`);
+  return exact(Number(r.rows[0]?.b ?? 0));
+}
+
+/** What one bill or expense put in Inventory, net of reversals. */
 export async function inStockOf(tx: Tx, orgId: number, sourceType: string, sourceId: number): Promise<number> {
   const e = schema.journalEntries;
   const l = schema.journalLines;

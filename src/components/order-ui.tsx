@@ -501,7 +501,8 @@ export function VoidPaymentButton({ paymentId, number }: { paymentId: number; nu
   );
 }
 
-export function CancelInvoiceButton({ invoiceId, number, opening = false }: { invoiceId: number; number: string; opening?: boolean }) {
+/** `stock`: the invoice took items from stock, so it matters whether they come back. */
+export function CancelInvoiceButton({ invoiceId, number, opening = false, stock = false }: { invoiceId: number; number: string; opening?: boolean; stock?: boolean }) {
   const [pending, run] = useRun();
   const [open, setOpen] = useState(false);
   const [why, setWhy] = useState("");
@@ -535,12 +536,12 @@ export function CancelInvoiceButton({ invoiceId, number, opening = false }: { in
           <Label htmlFor="ci-why">Why</Label>
           <Input id="ci-why" value={why} onChange={(e) => setWhy(e.target.value)} maxLength={300} />
         </div>
-        {!opening && (
+        {!opening && stock && (
           <label className="flex items-start gap-2 text-sm">
             <Checkbox className="mt-0.5" checked={goodsBack} onCheckedChange={(v) => setGoodsBack(!!v)} />
             <span className="grid leading-tight">
               The goods are coming back
-              <span className="text-xs text-muted-foreground">Their cost returns to stock. Untick when the customer keeps them, or for services: the cost then stays a cost.</span>
+              <span className="text-xs text-muted-foreground">The stock items are on the shelf again, at what they cost. Untick when the customer keeps them: the cost then stays a cost.</span>
             </span>
           </label>
         )}
@@ -549,7 +550,7 @@ export function CancelInvoiceButton({ invoiceId, number, opening = false }: { in
             pending={pending}
             disabled={why.trim().length < 3}
             onClick={() => {
-              run(() => cancelInvoice(invoiceId, why, { goodsBack }), opening ? "Opening invoice removed" : "Invoice cancelled, credit note made");
+              run(() => cancelInvoice(invoiceId, why, { goodsBack: stock && goodsBack }), opening ? "Opening invoice removed" : "Invoice cancelled, credit note made");
               setOpen(false);
             }}
           >

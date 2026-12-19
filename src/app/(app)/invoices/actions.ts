@@ -195,7 +195,7 @@ export async function issueInvoice(orderId: number, input: IssueInput) {
 /**
  * Cancels an invoice with a credit note for the full amount. Only an invoice with no payments on it: void
  * the payments first. The order goes back to Delivered (Confirmed when it had no delivery note), so a corrected invoice can
- * be issued. `goodsBack` says whether the goods are coming back: if so their cost returns to stock, if not it stays a cost.
+ * be issued. `goodsBack` says whether its stock items are coming back: if so they are stock again, if not their cost stays a cost.
  */
 export async function cancelInvoice(invoiceId: number, reason: string, opts: { goodsBack?: boolean } = {}) {
   const me = await assertCan("invoices.cancel");

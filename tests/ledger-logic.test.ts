@@ -140,49 +140,20 @@ describe.skipIf(!live)("goods, services and the opening balances through the rea
     await O.setCutover(cutover);
   });
 
-  it("moves goods to cost of goods sold when the order is invoiced", async () => {
+  it("books goods bought as a cost on the day of their bill, whenever the sale is invoiced", async () => {
     const o = await order();
-    await bill(1000, { orderId: o, date: day(5) });
-    const m = await moved(["inventory", "cogs"], () => invoice(o, day(2)));
-    expect(m).toEqual({ inventory: -1000, cogs: 1000 });
-  });
-
-  it("does the same for a bill dated before the invoice but entered after it (it used to stay in Inventory)", async () => {
-    const o = await order();
-    await invoice(o, day(2));
-    const m = await moved(["inventory", "cogs"], () => bill(700, { orderId: o, date: day(5) }));
-    expect(m).toEqual({ inventory: 0, cogs: 700 });
-    const [{ d }] = (await db.execute<{ d: string }>(D.sql`SELECT e.date::text d FROM journal_entries e WHERE e.organization_id = ${orgId} AND e.purpose LIKE 'cogs:%' ORDER BY e.id DESC LIMIT 1`)).rows;
-    expect(d).toBe(day(2)); // the cost falls with the sale
-  });
-
-  it("does the same for a bill dated after the invoice", async () => {
-    const o = await order();
-    await invoice(o, day(5));
-    const m = await moved(["inventory", "cogs"], () => bill(300, { orderId: o, date: day(1) }));
-    expect(m).toEqual({ inventory: 0, cogs: 300 });
-  });
-
-  it("treats goods paid as an expense like goods on a bill, before and after the invoice", async () => {
-    const o = await order();
-    const before = await moved(["inventory", "cogs"], () => P.createExpense({ paidOn: day(3), category: "cogs", paidTo: tag, description: "Cable bought for the order", amount: 40, method: "cash", orderId: o }));
-    expect(before).toEqual({ inventory: 40, cogs: 0 });
-    expect(await moved(["inventory", "cogs"], () => invoice(o, day(2)))).toEqual({ inventory: -40, cogs: 40 });
-    const after = await moved(["inventory", "cogs"], () => P.createExpense({ paidOn: day(1), category: "cogs", paidTo: tag, description: "Second cable", amount: 25, method: "cash", orderId: o }));
-    expect(after).toEqual({ inventory: 0, cogs: 25 });
-  });
-
-  it("undoes the move when a bill that already reached cost of goods sold is voided", async () => {
-    const o = await order();
-    await invoice(o, day(2));
-    const b = await bill(500, { orderId: o, date: day(1) });
-    const m = await moved(["inventory", "cogs", "ap"], () => P.voidBill(b.id, "Entered by mistake"));
-    expect(m).toEqual({ inventory: 0, cogs: -500, ap: 500 });
-  });
-
-  it("keeps goods bought for stock in Inventory, and services go straight to cost of sales", async () => {
-    expect(await moved(["inventory", "cogs"], () => bill(900))).toEqual({ inventory: 900, cogs: 0 });
+    expect(await moved(["inventory", "cogs"], () => bill(1000, { orderId: o, date: day(5) }))).toEqual({ inventory: 0, cogs: 1000 });
+    expect(await moved(["inventory", "cogs"], () => invoice(o, day(2)))).toEqual({ inventory: 0, cogs: 0 });
+    expect(await moved(["inventory", "cogs"], () => bill(300, { orderId: o, date: day(1) }))).toEqual({ inventory: 0, cogs: 300 });
+    expect(await moved(["inventory", "cogs"], () => P.createExpense({ paidOn: day(3), category: "cogs", paidTo: tag, description: "Cable bought for the order", amount: 40, method: "cash", orderId: o }))).toEqual({ inventory: 0, cogs: 40 });
     expect(await moved(["inventory", "project_costs"], () => bill(250, { category: "services" }))).toEqual({ inventory: 0, project_costs: 250 });
+    // the sale cost what the books say
+    expect((await (await import("@/lib/purchases-data")).orderCosts(o)).cost).toBe(1340);
+  });
+
+  it("takes the cost out again when the bill is voided", async () => {
+    const b = await bill(500, { date: day(1) });
+    expect(await moved(["inventory", "cogs", "ap"], () => P.voidBill(b.id, "Entered by mistake"))).toEqual({ inventory: 0, cogs: -500, ap: 500 });
   });
 
   it("codes a purchase with no VAT out of scope, and one with VAT standard-rated", async () => {
@@ -191,28 +162,20 @@ describe.skipIf(!live)("goods, services and the opening balances through the rea
     expect(await code((await bill(10, { vatPct: 5 })).id)).toBe("SR");
   });
 
-  it("returns cost to stock on a credit note only when the goods come back", async () => {
+  it("a cancelled sale leaves the cost of goods bought by hand where it is", async () => {
     const o = await order();
     await bill(600, { orderId: o, date: day(4) });
     const inv = await invoice(o, day(3));
-    expect(await moved(["inventory", "cogs", "ar"], () => A.cancelInvoice(inv, "Customer returned the goods", { goodsBack: true }))).toEqual({ inventory: 600, cogs: -600, ar: -2100 });
-    const o2 = await order();
-    await bill(350, { orderId: o2, date: day(4) });
-    const inv2 = await invoice(o2, day(3));
-    expect(await moved(["inventory", "cogs", "ar"], () => A.cancelInvoice(inv2, "Goodwill, customer keeps them", { goodsBack: false }))).toEqual({ inventory: 0, cogs: 0, ar: -2100 });
-    // issued again: the cost that stayed is not counted twice
-    expect(await moved(["inventory", "cogs"], () => invoice(o2, day(1)))).toEqual({ inventory: 0, cogs: 0 });
+    expect(await moved(["inventory", "cogs", "ar"], () => A.cancelInvoice(inv, "Customer returned the goods", { goodsBack: true }))).toEqual({ inventory: 0, cogs: 0, ar: -2100 });
   });
 
-  it("corrects Inventory with the closing stock figure, and that can be reversed", async () => {
-    const book = await balance("inventory");
-    const diff = 150;
-    const m = await moved(["inventory", "cogs"], () => L.postClosingStock({ date: today, value: book - diff }));
-    expect(m).toEqual({ inventory: -diff, cogs: diff });
-    await expect(L.postClosingStock({ date: today, value: book - diff })).rejects.toThrow(/nothing to post/);
+  it("values the shelf at the end of a period: what is left is not a cost yet, and that can be reversed", async () => {
+    expect(await moved(["inventory", "cogs"], () => L.postClosingStock({ date: today, value: 500 }))).toEqual({ inventory: 500, cogs: -500 });
+    expect(await moved(["inventory", "cogs"], () => L.postClosingStock({ date: today, value: 350 }))).toEqual({ inventory: -150, cogs: 150 });
+    await expect(L.postClosingStock({ date: today, value: 350 })).rejects.toThrow(/nothing to post/);
     await expect(L.postClosingStock({ date: day(60), value: 1 })).rejects.toThrow(/ledger starts/);
     const [e] = (await db.execute<{ id: number }>(D.sql`SELECT id FROM journal_entries WHERE organization_id = ${orgId} AND source_type = 'stock_count' ORDER BY id DESC LIMIT 1`)).rows;
-    expect(await moved(["inventory", "cogs"], () => L.reverseJournal(Number(e.id), { reason: "Counted wrong" }))).toEqual({ inventory: diff, cogs: -diff });
+    expect(await moved(["inventory", "cogs"], () => L.reverseJournal(Number(e.id), { reason: "Counted wrong" }))).toEqual({ inventory: 150, cogs: -150 });
     await as(plain);
     await expect(L.postClosingStock({ date: today, value: 1 })).rejects.toThrow(/may not/);
     await as(accountant);

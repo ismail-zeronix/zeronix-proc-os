@@ -49,6 +49,8 @@ export const SOURCE_LABELS: Record<string, string> = {
   credit_note: "Credit note",
   receipt: "Payment received",
   bill: "Supplier bill",
+  debit_note: "Debit note",
+  stock_adjustment: "Stock adjustment",
   expense: "Expense",
   supplier_payment: "Payment made",
   payment_allocation: "Advance applied or taken off",
@@ -59,6 +61,32 @@ export const SOURCE_LABELS: Record<string, string> = {
   advance_refund: "Advance refunded",
 };
 export const sourceLabel = (t: string) => SOURCE_LABELS[t] ?? t;
+
+/** What an entry says, in one plain sentence (document pages). */
+export function bookedAs(sourceType: string, purpose: string): string {
+  if (purpose.startsWith("settle:")) return "The cost of items sold before they came into stock.";
+  if (purpose === "stock") {
+    if (sourceType === "invoice") return "The items sold leave stock, at average cost.";
+    if (sourceType === "credit_note") return "The items are stock again, at what they cost.";
+    if (sourceType === "debit_note") return "The items leave stock, back to the supplier.";
+    return "Its stock items go into Inventory.";
+  }
+  if (purpose.startsWith("debit:")) return BOOKED.debit_note;
+  if (purpose === "remove") return "The amount was taken off this document again.";
+  return BOOKED[sourceType] ?? SOURCE_LABELS[sourceType] ?? sourceType;
+}
+const BOOKED: Record<string, string> = {
+  invoice: "The customer owes you, and you made a sale.",
+  credit_note: "The customer owes you less, and the sale is smaller.",
+  receipt: "The customer paid you.",
+  payment_allocation: "Money paid ahead now pays this invoice.",
+  bill: "You owe the supplier for what you bought.",
+  expense: "You bought something and it is a cost.",
+  debit_note: "You owe the supplier less.",
+  supplier_payment: "You paid the supplier.",
+  supplier_allocation: "Money paid ahead now pays this bill.",
+  stock_adjustment: "The stock and its value changed.",
+};
 
 /** Entries a person posted (and may reverse by hand). The rest belong to a document: void or cancel that instead. */
 export const MANUAL_SOURCES = new Set(["manual", "opening", "stock_count"]);

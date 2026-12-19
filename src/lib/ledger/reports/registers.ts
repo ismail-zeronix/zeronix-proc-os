@@ -11,6 +11,7 @@ import type { ReportParams } from "@/lib/report-centre";
 import { monthLabel, monthsBetween, type Cell, type Report } from "@/lib/reports";
 import { buildAgeing, type AgedDoc } from "./build";
 import { ledgerBalanceOf } from "./data";
+import { hasCost } from "@/lib/ledger/sale-cost";
 import { vatCheckReport, vatReturnReport } from "@/lib/ledger/vat";
 
 /** Reports read straight from the documents: they work with or without the ledger. */
@@ -421,7 +422,10 @@ async function projectProfit(p: ReportParams): Promise<Report> {
     SELECT pr.id, pr.number, d.title,
       (coalesce((SELECT sum(i.subtotal) FROM invoices i WHERE i.deal_id = pr.deal_id AND i.kind = 'sale' AND i.issue_date BETWEEN ${p.from} AND ${p.to}), 0)
         - coalesce((SELECT sum(c.subtotal) FROM credit_notes c JOIN invoices i ON i.id = c.invoice_id WHERE i.deal_id = pr.deal_id AND c.issue_date BETWEEN ${p.from} AND ${p.to}), 0))::float AS sales,
-      coalesce((SELECT sum(b.subtotal - b.credited_net) FROM bills b WHERE b.deal_id = pr.deal_id AND b.status <> 'void' AND b.kind IN ('bill', 'expense') AND b.bill_date BETWEEN ${p.from} AND ${p.to}), 0)::float AS costs
+      (coalesce((SELECT sum(l.debit - l.credit) FROM journal_lines l JOIN journal_entries e ON e.id = l.entry_id JOIN accounts a ON a.id = l.account_id
+        WHERE l.deal_id = pr.deal_id AND a.type = 'expense' AND e.date BETWEEN ${p.from} AND ${p.to}), 0)
+        + coalesce((SELECT sum(b.subtotal - b.credited_net) FROM bills b WHERE b.deal_id = pr.deal_id AND b.status <> 'void' AND b.kind IN ('bill', 'expense') AND b.bill_date BETWEEN ${p.from} AND ${p.to}
+          AND NOT EXISTS (SELECT 1 FROM journal_entries e WHERE e.source_type IN ('bill', 'expense') AND e.source_id = b.id)), 0))::float AS costs
     FROM projects pr JOIN deals d ON d.id = pr.deal_id
     ORDER BY pr.number`);
   const shown = list.filter((r) => r.sales || r.costs);
@@ -444,7 +448,7 @@ async function projectProfit(p: ReportParams): Promise<Report> {
         rows: shown.map((r) => [r.number, r.title, r.sales, r.costs, total([r.sales, -r.costs])]),
         links,
         total: ["Total", null, sales, costs, total([sales, -costs])],
-        note: "Sales less credit notes, and bills and expenses on the project's deal, all before VAT, dated in this period.",
+        note: "Sales less credit notes, and what the books show as cost for the project: items from stock at average cost, bills and expenses. Before VAT, dated in this period.",
       },
     ],
   };
@@ -455,7 +459,7 @@ async function soldWithoutCost(p: ReportParams): Promise<Report> {
     SELECT i.id, i.number, i.issue_date::text AS date, i.customer_name AS name, coalesce(o.number, '') AS "order", i.subtotal::float AS net, o.cost_total::float AS estimate
     FROM invoices i LEFT JOIN sales_orders o ON o.id = i.order_id
     WHERE i.kind = 'sale' AND i.status = 'issued' AND i.issue_date BETWEEN ${p.from} AND ${p.to}
-      AND NOT EXISTS (SELECT 1 FROM bills b WHERE (b.invoice_id = i.id OR (i.order_id IS NOT NULL AND b.order_id = i.order_id)) AND b.status <> 'void' AND b.category IN ('cogs', 'services'))
+      AND NOT ${hasCost}
     ORDER BY i.issue_date, i.id LIMIT ${cap(p)}`);
   const links: Record<number, string> = {};
   list.forEach((r, i) => (links[i] = `/invoices/${r.id}`));
@@ -469,7 +473,7 @@ async function soldWithoutCost(p: ReportParams): Promise<Report> {
     ],
     tables: [
       {
-        title: "Invoices with no supplier bill",
+        title: "Invoices with no cost yet",
         columns: [{ label: "Invoice" }, { label: "Date", kind: "date" }, { label: "Customer" }, { label: "Order" }, { label: "Sold", kind: "money" }, { label: "Estimated cost", kind: "money" }],
         rows: list.map((r) => [r.number, r.date, r.name, r.order, r.net, r.estimate]),
         links,

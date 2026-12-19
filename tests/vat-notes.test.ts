@@ -66,13 +66,12 @@ describe("VAT per line", () => {
     ]);
   });
 
-  it("takes goods sent back out of stock first, the rest out of cost of goods sold", () => {
-    const l = debitNoteLines({ number: "D", billNumber: "B", supplierId: 4, category: "cogs", orderId: null, dealId: null, parts: [{ code: "SR", net: 300, selfAssessed: 0 }], vatAmount: 15, total: 315, inStock: 100 });
+  it("takes a debit note off the account its bill was booked to", () => {
+    const l = debitNoteLines({ number: "D", billNumber: "B", supplierId: 4, category: "cogs", orderId: null, dealId: null, parts: [{ code: "SR", net: 300, selfAssessed: 0 }], vatAmount: 15, total: 315 });
     expect(journalProblem(l)).toBeNull();
     expect(l.map((x) => [x.account, x.debit ?? -(x.credit as number)])).toEqual([
       ["ap", 315],
-      ["inventory", -100],
-      ["cogs", -200],
+      ["cogs", -300],
       ["vat_input", -15],
     ]);
   });
@@ -206,14 +205,16 @@ describe.skipIf(!live)("line tax codes, credit notes and debit notes through the
     await ledgerBalanced();
   });
 
-  it("puts the cost of goods that come back into stock, only as much as was sold", async () => {
+  it("goods bought for a sale are a cost on their bill, and a credit note leaves that cost alone", async () => {
     const inv = await twoLines();
-    await P.createBill({ supplierId, supplierRef: `${tag}-${++ref}`, billDate: day(5), termsDays: 0, category: "cogs", invoiceId: inv.id, lines: [{ description: "Laptops", qty: 4, unitCost: 100, taxCode: "SR" }] });
+    const b = await moved(["inventory", "cogs"], () => P.createBill({ supplierId, supplierRef: `${tag}-${++ref}`, billDate: day(5), termsDays: 0, category: "cogs", invoiceId: inv.id, lines: [{ description: "Laptops", qty: 4, unitCost: 100, taxCode: "SR" }] }));
+    expect(b).toEqual({ inventory: 0, cogs: 400 });
     const row = (await AD.getInvoice(inv.id))!;
     const laptops = row.lines.find((l) => l.taxCode === "SR")!;
-    await expect(N.createCreditNote(inv.id, { issueDate: today, reason: "Back", goodsBack: true, goodsCost: 500, lines: [{ itemId: laptops.id, qty: 1, unitPrice: 250 }] })).rejects.toThrow(/cost of goods sold/);
-    const m = await moved(["inventory", "cogs"], () => N.createCreditNote(inv.id, { issueDate: today, reason: "Back", goodsBack: true, goodsCost: 100, lines: [{ itemId: laptops.id, qty: 1, unitPrice: 250 }] }));
-    expect(m).toEqual({ inventory: 100, cogs: -100 });
+    const m = await moved(["inventory", "cogs"], () => N.createCreditNote(inv.id, { issueDate: today, reason: "Back", goodsBack: true, lines: [{ itemId: laptops.id, qty: 1, unitPrice: 250 }] }));
+    expect(m).toEqual({ inventory: 0, cogs: 0 });
+    // the sale cost what the books say
+    expect(await (await import("@/lib/purchases-data")).invoiceCosts(inv.id)).toMatchObject({ cost: 400, stock: null });
   });
 
   it("refuses a credit note on an opening invoice, or dated before the invoice", async () => {
@@ -251,27 +252,16 @@ describe.skipIf(!live)("line tax codes, credit notes and debit notes through the
     expect(b).toMatchObject({ subtotal: 300.5, vatAmount: 12.52, total: 313.02 });
   });
 
-  it("takes a debit note off a bill: we owe less, stock and VAT fall, and the bill can no longer be voided", async () => {
+  it("takes a debit note off a bill: we owe less, cost and VAT fall, and the bill can no longer be voided", async () => {
     const r = await P.createBill({ supplierId, supplierRef: `${tag}-${++ref}`, billDate: day(3), termsDays: 0, category: "cogs", lines: [{ description: "Stock", qty: 10, unitCost: 100, taxCode: "SR" }] });
     const b = (await PD.getBill(r.id))!;
-    const m = await moved(["ap", "inventory", "vat_input"], () => N.createDebitNote(r.id, { issueDate: today, reason: "Two damaged", supplierRef: "CN-9", lines: [{ itemId: b.lines[0].id, qty: 2, unitPrice: 100 }] }));
-    expect(m).toEqual({ ap: 210, inventory: -200, vat_input: -10 });
+    const m = await moved(["ap", "cogs", "vat_input"], () => N.createDebitNote(r.id, { issueDate: today, reason: "Two damaged", supplierRef: "CN-9", lines: [{ itemId: b.lines[0].id, qty: 2, unitPrice: 100 }] }));
+    expect(m).toEqual({ ap: 210, cogs: -200, vat_input: -10 });
     const after = (await PD.getBill(r.id))!;
     expect(after.state.balance).toBe(840);
     expect(after.debitNotes[0].number).toMatch(/^DBN-/);
     await expect(P.voidBill(r.id, "Mistake")).rejects.toThrow(/debit note/);
     await ledgerBalanced();
-  });
-
-  it("does not move goods already sent back to cost of goods sold when the sale is invoiced later", async () => {
-    const inv0 = await db.insert(schema.quotes).values({ number: `${tag}-Q`, validUntil: today, companyId }).returning({ id: schema.quotes.id });
-    const [o] = await db.insert(schema.salesOrders).values({ number: `${tag}-SO`, quoteId: inv0[0].id, companyId, vatPct: 5, subtotal: 1000, vatAmount: 50, total: 1050, status: "delivered", deliveredOn: day(3) }).returning({ id: schema.salesOrders.id });
-    await db.insert(schema.salesOrderItems).values({ orderId: o.id, description: "Goods", qty: 1, unitPrice: 1000 });
-    const r = await P.createBill({ supplierId, supplierRef: `${tag}-${++ref}`, billDate: day(3), termsDays: 0, category: "cogs", orderId: o.id, lines: [{ description: "Goods", qty: 10, unitCost: 100, taxCode: "SR" }] });
-    const b = (await PD.getBill(r.id))!;
-    await N.createDebitNote(r.id, { issueDate: day(2), reason: "Sent four back", lines: [{ itemId: b.lines[0].id, qty: 4, unitPrice: 100 }] });
-    const m = await moved(["cogs", "inventory"], () => A.issueInvoice(o.id, { issueDate: today, termsDays: 0, customerAddress: "Dubai" }));
-    expect(m).toEqual({ cogs: 600, inventory: -600 });
   });
 
   it("takes what a debit note leaves over from the payment and keeps it as an advance with the supplier", async () => {

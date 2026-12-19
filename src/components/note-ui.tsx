@@ -78,8 +78,6 @@ export function NoteDialog(p: {
   /** Value of the document before this note, with VAT, less earlier notes. */
   valueLeft: number;
   paid: number;
-  /** Cost of the sale's goods in cost of goods sold (customer only). */
-  soldCost?: number;
   /** Arrived from New credit note or New debit note: opens by itself. */
   defaultOpen?: boolean;
 }) {
@@ -98,7 +96,6 @@ export function NoteDialog(p: {
   const [reason, setReason] = useState("");
   const [supplierRef, setSupplierRef] = useState("");
   const [goodsBack, setGoodsBack] = useState(false);
-  const [costTyped, setCostTyped] = useState("");
   const [entries, setEntries] = useState<Record<number, { qty: string; price: string }>>({});
   const [serialsBack, setSerialsBack] = useState<Record<number, string[]>>({});
   const open_lines = p.lines.filter((l) => l.left > 0);
@@ -112,16 +109,9 @@ export function NoteDialog(p: {
   const vat = noteVat(parts, { standardNet, vat: p.vatLeft }, book);
   const total = exact(net + vat);
   const toAdvance = exact(Math.max(0, p.paid - (p.valueLeft - total)));
-  // goods costed by their bill (not item stock): their cost coming back is typed, or suggested from what they cost
-  const byBill = (l: NoteLine) => l.isProduct && !l.stock;
-  const productNetLeft = open_lines.filter(byBill).reduce((s, l) => s + l.left, 0);
-  const productNet = exact(picked.filter((x) => byBill(x.l)).reduce((s, x) => s + lineTotal({ qty: x.qty, unitPrice: x.price }, book.decimals), 0));
-  const costBack = customer && (p.soldCost ?? 0) > 0 && productNet > 0;
   // stock items picked: their units come back into stock (credit note) or go back to the supplier (debit note) at their own cost
   const stockPicked = picked.filter((x) => x.l.stock);
-  const canBack = costBack || stockPicked.length > 0;
-  const suggested = productNetLeft > 0 ? exact(((p.soldCost ?? 0) * productNet) / productNetLeft) : 0;
-  const cost = costTyped.trim() ? num(costTyped) : suggested;
+  const canBack = stockPicked.length > 0;
   const lateBy = customer && eventDate && date ? daysBetween(eventDate, date) : 0;
   const serialsMissing = goodsBack && stockPicked.some((x) => x.l.stock?.trackSerials && (serialsBack[x.l.id] ?? []).length !== x.qty);
   const can = picked.length > 0 && !over && !serialsMissing && reason.trim().length >= 3 && !!date && (!customer || (!!eventDate && lateBy >= 0));
@@ -132,7 +122,7 @@ export function NoteDialog(p: {
         const back = goodsBack && canBack;
         const lines = picked.map((x) => ({ itemId: x.l.id, qty: x.qty, unitPrice: x.price, ...(back && x.l.stock ? { qtyBack: x.qty, serials: x.l.stock.trackSerials ? (serialsBack[x.l.id] ?? []) : [] } : {}) }));
         const r = customer
-          ? await createCreditNote(p.documentId, { issueDate: date, eventDate, reason, goodsBack: back, goodsCost: back ? (costBack ? cost : 0) : null, lines })
+          ? await createCreditNote(p.documentId, { issueDate: date, eventDate, reason, goodsBack: back, lines })
           : await createDebitNote(p.documentId, { issueDate: date, reason, supplierRef, goodsBack: back, lines });
         toast.success(`${customer ? "Credit" : "Debit"} note ${r.number} saved${r.toAdvance > 0 ? `. ${money(r.toAdvance)} already paid is now an advance` : ""}`);
         setOpen(false);
@@ -155,7 +145,6 @@ export function NoteDialog(p: {
           setReason("");
           setSupplierRef("");
           setGoodsBack(false);
-          setCostTyped("");
           setDate(today);
           setEventDate(today);
         }
@@ -235,7 +224,7 @@ export function NoteDialog(p: {
               <span className="grid leading-tight">
                 {customer ? "The goods are coming back" : "The goods go back to the supplier"}
                 <span className="text-xs text-muted-foreground">
-                  {customer ? "Their cost returns to stock. Leave it off for a price reduction, or when the customer keeps them." : "Stock items leave stock. Leave it off when only the price came down."}
+                  {customer ? "They are stock again, at what they cost. Leave it off for a price reduction, or when the customer keeps them." : "They leave stock. Leave it off when only the price came down."}
                 </span>
               </span>
             </label>
@@ -252,12 +241,6 @@ export function NoteDialog(p: {
                     )}
                   </div>
                 ))}
-            {goodsBack && costBack && (
-              <div className="grid max-w-56 gap-1.5">
-                <Label htmlFor="n-cost">What those goods cost us</Label>
-                <Input id="n-cost" inputMode="decimal" className="text-right" value={costTyped} onChange={(e) => setCostTyped(e.target.value)} placeholder={String(suggested)} />
-              </div>
-            )}
           </div>
         )}
 

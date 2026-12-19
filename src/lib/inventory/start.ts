@@ -4,18 +4,20 @@ import { schema } from "@/db";
 import { audit } from "@/lib/audit";
 import { dubaiToday } from "@/lib/dates";
 import { takeNumber } from "@/lib/doc-numbers";
+import { inventoryValue } from "@/lib/ledger/period";
 import { postAdjustmentDoc, voidAdjustmentDoc } from "@/lib/ledger/stock-docs";
 import { longDay } from "@/lib/quotation";
 import type { Tx } from "@/lib/tx";
 import { UserError } from "@/lib/user-error";
 import { cleanSerials } from "./costing";
-import { exact, roundQty } from "@/lib/money";
+import { roundQty } from "@/lib/money";
 
 /**
  * Starting stock (Inventory › Settings, accountants): the day item stock begins to move with bills and invoices, and the
- * opening count of what is on the shelf that morning. Posted as one opening stock adjustment (SA-…), so the stock account
- * (1330) starts at the counted value, against opening balance equity, or against the old Inventory account (1310) when
- * those goods are already in the books from earlier bills.
+ * opening count of what is on the shelf that morning. Posted as one opening stock adjustment (SA-…), so Inventory in the
+ * books becomes exactly the counted value. What the books already held (the old system's balance, the last valuation of
+ * the shelf) counts towards it. The difference is opening equity on the first day of the books, and cost of goods sold on
+ * any later day, because goods bought since were already booked as a cost.
  *
  * Kept simple on purpose: no stock document may already be dated on or after the start (they were saved while stock
  * was off and moved nothing), and undoing is possible only while nothing but the opening count has moved.
@@ -30,7 +32,6 @@ export interface OpeningLine {
 
 export interface StartInput {
   date: string;
-  offset: "opening_equity" | "inventory";
   lines: OpeningLine[];
 }
 
@@ -39,20 +40,6 @@ export interface StartResult {
   items: number;
   units: number;
   value: number;
-}
-
-// a stock value adds up amounts already in the currency; a count of units keeps three decimals
-const r2 = exact;
-
-/** What the old Inventory account (1310: goods bought, not tracked by item) holds at the end of `date`. */
-export async function inventory1310(tx: Tx, orgId: number, date: string): Promise<number> {
-  const res = await tx.execute<{ b: number }>(sql`
-    SELECT coalesce(sum(l.debit - l.credit), 0)::float AS b
-    FROM journal_lines l
-    JOIN journal_entries e ON e.id = l.entry_id
-    JOIN accounts a ON a.id = l.account_id
-    WHERE l.organization_id = ${orgId} AND a.system_key = 'inventory' AND e.date <= ${date}`);
-  return r2(Number(res.rows[0]?.b ?? 0));
 }
 
 /**
@@ -95,6 +82,13 @@ export async function startStockTx(tx: Tx, orgId: number, userId: number, d: Sta
     if (seen.has(l.itemId)) throw new UserError("An item is on the count twice. Put each item on one line.");
     seen.add(l.itemId);
   }
+  const [later] = (
+    await tx.execute<{ number: string; date: string }>(sql`
+      SELECT e.number, e.date::text AS date FROM journal_entries e JOIN journal_lines l ON l.entry_id = e.id JOIN accounts a ON a.id = l.account_id
+      WHERE e.organization_id = ${orgId} AND a.system_key = 'inventory' AND e.date > ${d.date} ORDER BY e.date DESC, e.id DESC LIMIT 1`)
+  ).rows;
+  if (later) throw new UserError(`${later.number} changed the value of your stock on ${longDay(later.date)}. Start stock on that day or later.`);
+
   const ids = [...seen];
   const items = ids.length ? await tx.select().from(schema.items).where(and(eq(schema.items.organizationId, orgId), inArray(schema.items.id, ids))) : [];
   const byId = new Map(items.map((i) => [i.id, i]));
@@ -113,13 +107,13 @@ export async function startStockTx(tx: Tx, orgId: number, userId: number, d: Sta
   await tx.update(schema.accountingSettings).set({ stockStart: d.date, updatedAt: new Date(), updatedBy: userId }).where(eq(schema.accountingSettings.organizationId, orgId));
   let number: string | null = null;
   let value = 0;
-  if (d.lines.length) {
+  if (d.lines.length || (await inventoryValue(tx, orgId, d.date)) !== 0) {
     number = await takeNumber(tx, "adjustment", d.date);
     const [a] = await tx
       .insert(schema.stockAdjustments)
-      .values({ organizationId: orgId, number, date: d.date, kind: "opening", reason: "Opening count", offset: d.offset, createdBy: userId })
+      .values({ organizationId: orgId, number, date: d.date, kind: "opening", reason: "Opening count", offset: d.date === s.cutoverDate ? "opening_equity" : "cogs", createdBy: userId })
       .returning({ id: schema.stockAdjustments.id });
-    await tx.insert(schema.stockAdjustmentLines).values(
+    if (d.lines.length) await tx.insert(schema.stockAdjustmentLines).values(
       d.lines.map((l, position) => ({ organizationId: orgId, adjustmentId: a.id, itemId: l.itemId, position, qty: l.qty, unitCost: l.unitCost, serials: cleanSerials(l.serials).serials })),
     );
     await postAdjustmentDoc(tx, orgId, a.id, userId);

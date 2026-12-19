@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { buildPnl, monthsBetween, periodRange, reportToCsv } from "@/lib/reports";
+import { monthsBetween, periodRange, reportToCsv } from "@/lib/reports";
 
 let cookieValue: string | undefined;
 vi.mock("server-only", () => ({}));
@@ -32,19 +32,6 @@ describe("report periods and sums", () => {
   it("lists the months a period touches", () => {
     expect(monthsBetween("2025-11-10", "2026-02-03")).toEqual(["2025-11", "2025-12", "2026-01", "2026-02"]);
     expect(monthsBetween("2026-05-01", "2026-05-31")).toEqual(["2026-05"]);
-  });
-
-  it("builds profit and loss: credit notes off sales, cost of goods above gross profit", () => {
-    const p = buildPnl({
-      months: [
-        { month: "2026-01", sales: 10000, credits: 1000, costs: { cogs: 5000, rent: 1500 } },
-        { month: "2026-02", sales: 4000, credits: 0, costs: { cogs: 2000, fuel: 300, rent: 1500 } },
-      ],
-      categoryLabel: (k) => k,
-    });
-    expect(p.totals).toMatchObject({ sales: 14000, credits: 1000, net: 13000, cogs: 7000, gross: 6000, exp: 3300, profit: 2700 });
-    expect(p.categories.map((c) => c.key)).toEqual(["rent", "fuel"]);
-    expect(p.byMonth[0]).toMatchObject({ net: 9000, gross: 4000, exp: 1500, profit: 2500 });
   });
 
   it("writes a CSV Excel opens, safe from formulas", () => {
@@ -104,9 +91,9 @@ describe.skipIf(!live)("reports on real tables (needs the dev database)", () => 
     await pool.end();
   });
 
-  it("adds up profit and loss, leaving the opening balance out", async () => {
-    const r = await R.runReport("pnl", from, to, "2019");
-    expect(r.kpis.map((k) => k.value)).toEqual([5000, 3000, 1000, 2000]);
+  it("adds up sales, leaving the opening balance out", async () => {
+    const r = await R.runReport("sales", from, to, "2019");
+    expect(r.kpis[0].value).toBe(5000);
   });
 
   it("works out VAT to pay from sales and purchases", async () => {

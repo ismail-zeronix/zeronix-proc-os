@@ -3,6 +3,7 @@ import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { schema } from "@/db";
 import { audit } from "@/lib/audit";
 import { takeNumber } from "@/lib/doc-numbers";
+import { movesOf } from "@/lib/inventory/engine";
 import { EXACT, exact, fromMinor as fromMinorIn, money, roundQty, sumMinor, toMinor as toMinorIn } from "@/lib/money";
 import { orgBook } from "@/lib/org";
 import { lineCost } from "@/lib/purchases";
@@ -14,7 +15,7 @@ const fromMinor = (n: number) => fromMinorIn(n, EXACT);
 import { noteVat } from "@/lib/tax/doc-tax";
 import type { Tx } from "@/lib/tx";
 import { UserError } from "@/lib/user-error";
-import { postAllocationDoc, postAllocationRemoved, postCreditNoteDoc, postDebitNoteDoc, postSupplierAllocationDoc, postSupplierAllocationRemoved, soldCostOf } from "./documents";
+import { postAllocationDoc, postAllocationRemoved, postCreditNoteDoc, postDebitNoteDoc, postSupplierAllocationDoc, postSupplierAllocationRemoved } from "./documents";
 
 /**
  * Credit notes (customer) and debit notes (supplier): all or part of a document given back, line by line. A note never
@@ -69,7 +70,7 @@ export interface CreditNoteResult {
  * Writes a credit note and posts it. `lines` null gives back everything still left on the invoice. What was already paid
  * beyond the new value of the invoice comes off it and stays with the customer as an advance.
  */
-export async function writeCreditNote(tx: Tx, orgId: number, userId: number, inv: Invoice, d: { date: string; eventDate?: string; reason: string; goodsBack: boolean; goodsCost?: number | null; lines: NoteLineInput[] | null }): Promise<CreditNoteResult> {
+export async function writeCreditNote(tx: Tx, orgId: number, userId: number, inv: Invoice, d: { date: string; eventDate?: string; reason: string; goodsBack: boolean; lines: NoteLineInput[] | null }): Promise<CreditNoteResult> {
   const book = await orgBook(orgId);
   const m = (n: number) => money(n, book);
   const items = (await tx.select().from(schema.invoiceItems).where(eq(schema.invoiceItems.invoiceId, inv.id)).orderBy(asc(schema.invoiceItems.position), asc(schema.invoiceItems.id))).map((i) => ({ ...i, net: lineTotal(i, book.decimals) }));
@@ -99,20 +100,15 @@ export async function writeCreditNote(tx: Tx, orgId: number, userId: number, inv
   const subtotal = cleared ? exact(inv.subtotal - inv.creditedNet) : fromMinor(sumMinor(lines.map((l) => toMinor(l.net))));
   const total = exact(subtotal + vat);
 
-  if (d.goodsCost != null) {
-    const sold = await soldCostOf(tx, orgId, inv.id);
-    if (d.goodsBack && exact(d.goodsCost) > sold) throw new UserError(`Only ${m(sold)} of this sale's cost is in cost of goods sold, less than the ${m(d.goodsCost)} entered as coming back.`);
-  }
-
   const number = await takeNumber(tx, "credit_note", d.date);
-  // a note cancelling a whole untouched invoice sends every cost back; otherwise only what is said to be coming back
-  const goodsCost = d.goodsBack ? (d.goodsCost != null ? exact(d.goodsCost) : cleared && !earlier.length ? null : await soldCostOf(tx, orgId, inv.id)) : null;
-  const [cn] = await tx.insert(n).values({ number, invoiceId: inv.id, issueDate: d.date, eventDate: d.eventDate ?? d.date, reason: d.reason, subtotal, vatAmount: vat, total, goodsBack: d.goodsBack, goodsCost, createdBy: userId }).returning({ id: n.id });
+  // only what was sold from stock can be back in stock
+  const goodsBack = d.goodsBack && (await movesOf(tx, orgId, "invoice", inv.id, ["sale"])).length > 0;
+  const [cn] = await tx.insert(n).values({ number, invoiceId: inv.id, issueDate: d.date, eventDate: d.eventDate ?? d.date, reason: d.reason, subtotal, vatAmount: vat, total, goodsBack, createdBy: userId }).returning({ id: n.id });
   // stock items coming back: on a note cancelling the rest, every unit not yet back (and its serials); otherwise what the
   // line says. The stock engine (lib/ledger/stock-docs.ts) caps it at what the invoice line really sold.
   const before = await tx.select({ line: cItems.invoiceItemId, qtyBack: cItems.qtyBack, serials: cItems.serials }).from(cItems).innerJoin(n, eq(n.id, cItems.creditNoteId)).where(eq(n.invoiceId, inv.id));
   const backOf = (l: (typeof lines)[number], input: NoteLineInput | undefined) => {
-    if (!d.goodsBack || l.item.itemId == null) return { qtyBack: null, serials: [] as string[] };
+    if (!goodsBack || l.item.itemId == null) return { qtyBack: null, serials: [] as string[] };
     const done = before.filter((b) => b.line === l.item.id);
     if (!d.lines) {
       const gone = new Set(done.flatMap((b) => b.serials));

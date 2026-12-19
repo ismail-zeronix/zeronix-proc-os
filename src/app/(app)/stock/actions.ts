@@ -19,7 +19,6 @@ const serials = z.array(z.string().trim().max(80)).max(5000).default([]);
 
 const startSchema = z.object({
   date: day,
-  offset: z.enum(["opening_equity", "inventory"]),
   lines: z.array(z.object({ itemId: z.number().int().positive(), qty, unitCost: z.number().min(0).max(1e9), serials })).max(5000),
 });
 export type StartStockInput = z.input<typeof startSchema>;

@@ -8,14 +8,15 @@ import { schema } from "@/db";
 import { audit } from "@/lib/audit";
 import { assertCan } from "@/lib/access/guard";
 import { dubaiToday } from "@/lib/dates";
-import { inventoryBalance } from "@/lib/ledger/data";
 import { ledgerStart } from "@/lib/ledger/documents";
 import { amount, journalProblem, MANUAL_SOURCES, partyNeededFor } from "@/lib/ledger/journal";
+import { inventoryValue } from "@/lib/ledger/period";
 import { postEntry, reverseEntry } from "@/lib/ledger/post";
 import { closingStockLines } from "@/lib/ledger/rules";
 import { longDay } from "@/lib/quotation";
 import { ensureLedger } from "@/lib/ledger/setup";
 import { currentOrgId, withOrg, companyBook } from "@/lib/org";
+import type { Tx } from "@/lib/tx";
 import { parseInput, UserError } from "@/lib/user-error";
 
 const day = dayString("Pick a valid date");
@@ -126,6 +127,12 @@ const journalSchema = z.object({
 });
 export type JournalInput = z.input<typeof journalSchema>;
 
+/** While item stock runs, Inventory in the books is the value of the units on hand: only documents and adjustments change it. */
+async function assertNoItemStock(tx: Tx, orgId: number, instead: string) {
+  const [s] = await tx.select({ start: schema.accountingSettings.stockStart }).from(schema.accountingSettings).where(eq(schema.accountingSettings.organizationId, orgId));
+  if (s?.start) throw new UserError(`You keep stock by item, so Inventory always equals the units on hand. ${instead}`);
+}
+
 /** Posts a journal by hand (accruals, corrections, owner money, depreciation...). It cannot be edited afterwards, only reversed. */
 export async function postJournal(input: JournalInput) {
   const me = await assertCan("journals.make");
@@ -142,6 +149,7 @@ export async function postJournal(input: JournalInput) {
       .select({ id: schema.ledgerAccounts.id, code: schema.ledgerAccounts.code, name: schema.ledgerAccounts.name, systemKey: schema.ledgerAccounts.systemKey })
       .from(schema.ledgerAccounts)
       .where(and(eq(schema.ledgerAccounts.organizationId, orgId), inArray(schema.ledgerAccounts.id, d.lines.map((l) => l.accountId))));
+    if (accounts.some((a) => a.systemKey === "inventory")) await assertNoItemStock(tx, orgId, "Use a stock adjustment instead.");
     const lines = [];
     for (const l of d.lines) {
       const acc = accounts.find((a) => a.id === l.accountId);
@@ -174,6 +182,7 @@ export async function reverseJournal(entryId: number, input: { reason: string; d
     if (!e) throw new UserError("That journal entry no longer exists.");
     if (!MANUAL_SOURCES.has(e.sourceType)) throw new UserError(`${e.number} was posted by a document. Void or cancel the document instead, and its entry is reversed with it.`);
     if (date && date < e.date) throw new UserError("A reversal cannot be dated before the entry it undoes.");
+    if ((await tx.execute(sql`SELECT 1 FROM journal_lines l JOIN accounts a ON a.id = l.account_id WHERE l.entry_id = ${entryId} AND a.system_key = 'inventory' LIMIT 1`)).rows.length) await assertNoItemStock(tx, orgId, `${e.number} is part of what your stock started from.`);
     const posted = await reverseEntry(tx, { orgId, entryId, reason, date, createdBy: me.id });
     await audit(tx, { userId: me.id, orgId, action: "journal.reverse", entity: "journal_entry", entityId: entryId, summary: `${e.number} reversed by ${posted.number}: ${reason}`, after: { reversal: posted.number, reason } });
     return posted;
@@ -202,7 +211,8 @@ export async function postClosingStock(input: z.input<typeof closingStockSchema>
     const start = await ledgerStart(tx, orgId);
     if (!start) throw new UserError("Set the cut-over date in Settings › Opening balances first: it is the day the ledger starts.");
     if (d.date < start) throw new UserError(`The ledger starts on ${longDay(start)}. Pick a date from then on.`);
-    const book = await inventoryBalance(tx, orgId, d.date);
+    await assertNoItemStock(tx, orgId, "Count the items in Stock adjustments instead.");
+    const book = await inventoryValue(tx, orgId, d.date);
     const memo = `Closing stock on ${longDay(d.date)}: counted ${amount(d.value, await companyBook())}, books ${amount(book, await companyBook())}`;
     const lines = closingStockLines(book, d.value, memo);
     if (!lines) throw new UserError(`Inventory already shows ${amount(book, await companyBook())} on that day: nothing to post.`);

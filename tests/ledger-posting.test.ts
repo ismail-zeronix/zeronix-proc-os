@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createTestOrg } from "./helpers/orgs";
 import { journalProblem } from "@/lib/ledger/journal";
 import { buildOpening, parseAmount, parseTrialBalance, suggestAccount } from "@/lib/ledger/opening";
-import { billCostAccount, billLines, cogsLines, creditNoteLines, expenseLines, invoiceLines, receiptLines, supplierPaymentLines } from "@/lib/ledger/rules";
+import { billCostAccount, billLines, creditNoteLines, expenseLines, invoiceLines, receiptLines, supplierPaymentLines } from "@/lib/ledger/rules";
 
 let cookieValue: string | undefined;
 vi.mock("server-only", () => ({}));
@@ -54,8 +54,8 @@ describe("posting rules", () => {
     expect(l[0]).toMatchObject({ debit: 1000, taxBase: -1000 });
   });
 
-  it("sends goods bills to stock until their order is invoiced, other bills to their expense", () => {
-    expect(billCostAccount({ category: "cogs" })).toBe("inventory");
+  it("books a bill as a cost on its day, except its stock items, which are Inventory until sold", () => {
+    expect(billCostAccount({ category: "cogs" })).toBe("cogs");
     expect(billCostAccount({ category: "services" })).toBe("project_costs");
     expect(billCostAccount({ category: "rent" })).toBe("exp_rent");
     const b = { number: "ZBL-1", supplierId: 4, category: "software", orderId: null, dealId: null, parts: [{ code: "SR", net: 200, selfAssessed: 0 }], vatAmount: 10, total: 210 };
@@ -63,19 +63,22 @@ describe("posting rules", () => {
     expect(journalProblem(l)).toBeNull();
     expect(l.map((x) => x.account)).toEqual(["exp_software", "vat_input", "ap"]);
     expect(l[2]).toMatchObject({ credit: 210, partyType: "supplier", partyId: 4 });
+    const goods = billLines({ ...b, category: "cogs", parts: [{ code: "SR", net: 200, selfAssessed: 0, stock: 150 }] });
+    expect(journalProblem(goods)).toBeNull();
+    expect(goods.map((x) => [x.account, x.debit ?? -(x.credit ?? 0), x.taxBase ?? null])).toEqual([
+      ["inventory", 150, 150],
+      ["cogs", 50, 50],
+      ["vat_input", 10, null],
+      ["ap", -210, null],
+    ]);
     const e = expenseLines({ ...b, bankLedgerAccountId: 99 });
     expect(e.map((x) => x.account)).toEqual(["exp_software", "vat_input", 99]);
     expect(journalProblem(e)).toBeNull();
   });
 
-  it("balances payments and cost of goods sold", () => {
+  it("balances payments", () => {
     expect(journalProblem(receiptLines({ bankLedgerAccountId: 1, amount: 500, companyId: 7, number: "ZRV-1", allocations: [{ amount: 500, invoiceNumber: "INV-1" }] }))).toBeNull();
     expect(journalProblem(supplierPaymentLines({ bankLedgerAccountId: 1, amount: 500, supplierId: 4, number: "ZPV-1", allocations: [{ amount: 500, billNumber: "ZBL-1" }] }))).toBeNull();
-    const c = cogsLines({ amount: 800, billNumber: "ZBL-1", invoiceNumber: "INV-1", orderId: 3, dealId: 2 });
-    expect(c.map((x) => [x.account, x.debit ?? -(x.credit ?? 0)])).toEqual([
-      ["cogs", 800],
-      ["inventory", -800],
-    ]);
   });
 });
 
@@ -255,15 +258,16 @@ describe.skipIf(!live)("documents post to the ledger (throwaway organisation, do
     });
   });
 
-  it("puts goods bought for an order into stock", async () => {
+  it("books goods bought for an order as a cost", async () => {
     ids.b1 = await bill({ date: "2099-01-05", subtotal: 1000, vat: 50 });
     await inOrg((tx) => Doc.postBillDoc(tx, orgId, ids.b1, null));
-    expect(await balance("inventory")).toBe(1000);
+    expect(await balance("cogs")).toBe(1000);
+    expect(await balance("inventory")).toBe(0);
     expect(await balance("vat_input")).toBe(50);
     expect(await balance("ap")).toBe(-1050);
   });
 
-  it("posts the invoice and moves the order's goods to cost of goods sold, once", async () => {
+  it("posts the invoice, once", async () => {
     ids.inv = (
       await db
         .insert(schema.invoices)
@@ -295,7 +299,7 @@ describe.skipIf(!live)("documents post to the ledger (throwaway organisation, do
     expect(await balance("cogs")).toBe(1000);
   });
 
-  it("moves a bill that arrives after the invoice on to cost of goods sold", async () => {
+  it("books a bill that arrives after the invoice the same way", async () => {
     ids.b2 = await bill({ date: "2099-01-12", subtotal: 300, vat: 15 });
     await inOrg((tx) => Doc.postBillDoc(tx, orgId, ids.b2, null));
     expect(await balance("cogs")).toBe(1300);
@@ -327,7 +331,7 @@ describe.skipIf(!live)("documents post to the ledger (throwaway organisation, do
     expect(await balance("ar")).toBe(1575);
   });
 
-  it("posts a credit note on its own date and puts the goods back in stock", async () => {
+  it("posts a credit note on its own date, without touching the cost", async () => {
     await db.update(schema.invoices).set({ status: "cancelled" }).where(D.eq(schema.invoices.id, ids.inv));
     ids.cn = (
       await db
@@ -340,8 +344,8 @@ describe.skipIf(!live)("documents post to the ledger (throwaway organisation, do
     expect(await balance("ar")).toBe(0);
     expect(await balance("sales_products")).toBe(0);
     expect(await balance("vat_output")).toBe(0);
-    expect(await balance("inventory")).toBe(1300); // both bills of the order: the late one went through stock too
-    expect(await balance("cogs")).toBe(0);
+    expect(await balance("inventory")).toBe(0);
+    expect(await balance("cogs")).toBe(1300);
     const [{ d }] = (await db.execute<{ d: string }>(D.sql`SELECT date::text d FROM journal_entries WHERE organization_id = ${orgId} AND source_type = 'credit_note'`)).rows;
     expect(d).toBe("2099-01-20");
   });
@@ -358,10 +362,10 @@ describe.skipIf(!live)("documents post to the ledger (throwaway organisation, do
     expect(await balance("cash")).toBe(-500);
   });
 
-  it("voiding a goods bill takes its cost out of stock or cost of goods sold", async () => {
+  it("voiding a goods bill takes its cost out", async () => {
     await inOrg((tx) => Doc.reverseDocument(tx, orgId, "bill", ids.b2, "test void", null));
-    expect(await balance("cogs")).toBe(0);
-    expect(await balance("inventory")).toBe(1000);
+    expect(await balance("cogs")).toBe(1000);
+    expect(await balance("inventory")).toBe(0);
   });
 
   it("posts only what is missing when posting existing documents, and is safe to run twice", async () => {

@@ -17,8 +17,7 @@ import { canSeeInvoice, viewerOf } from "@/lib/auth/visibility";
 import { invoiceDoc } from "@/lib/doc-views";
 import { bankAccountOptions } from "@/lib/ledger/data";
 import { noteStockLines, type NoteStock } from "@/lib/inventory/data";
-import { soldCostOf } from "@/lib/ledger/documents";
-import { currentOrgId, withOrg } from "@/lib/org";
+import { currentOrgId } from "@/lib/org";
 import { listFiles } from "@/lib/files-data";
 import { methodLabel, termsLabel } from "@/lib/invoicing";
 import { invoiceCosts, orderCosts } from "@/lib/purchases-data";
@@ -62,14 +61,13 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
   const canFiles = can(access, "files.see");
   const opening = inv.kind === "opening";
   const orgId = await currentOrgId();
-  const [brand, doc, files, advances, costs, accounts, soldCost, noteStock] = await Promise.all([
+  const [brand, doc, files, advances, costs, accounts, noteStock] = await Promise.all([
     quoteBrand().then((b) => brandFor(b, inv.sellerSnapshot)),
     invoiceDoc(inv),
     canFiles ? listFiles(v, { relatedType: "invoice", relatedId: inv.id }) : Promise.resolve([]),
     (inv.status !== "cancelled" && inv.state.balance > 0) || inv.credits.length > 0 ? customerAdvances(inv.companyId) : Promise.resolve([]),
     opening || !may.bills ? Promise.resolve(null) : inv.orderId ? orderCosts(inv.orderId) : invoiceCosts(inv.id),
     bankAccountOptions(orgId),
-    opening || !may.cancel ? Promise.resolve(0) : withOrg(orgId, (tx) => soldCostOf(tx, orgId, inv.id)),
     opening || !access.features.has("stock") ? Promise.resolve({}) : noteStockLines(orgId, "invoice", inv.id),
   ]);
   const s = inv.state;
@@ -103,11 +101,10 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
             vatLeft={exact(inv.vatAmount - inv.credits.reduce((n, c) => n + c.vatAmount, 0))}
             valueLeft={exact(inv.total - inv.creditedTotal)}
             paid={s.paid}
-            soldCost={soldCost}
             defaultOpen={(await searchParams).credit === "1"}
           />
         )}
-        {may.cancel && inv.status !== "cancelled" && <CancelInvoiceButton invoiceId={inv.id} number={inv.number} opening={opening} />}
+        {may.cancel && inv.status !== "cancelled" && <CancelInvoiceButton invoiceId={inv.id} number={inv.number} opening={opening} stock={Object.keys(noteStock).length > 0} />}
       </div>
 
       {may.payments && advances.length > 0 && (
@@ -143,7 +140,7 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
             </FitWidth>
           )}
         </section>
-        <aside className="grid gap-3">
+        <aside className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
           {may.payments && <section className="rounded-xl border bg-card">
             <h2 className="border-b px-3 py-2 text-sm font-medium">Payments</h2>
             {inv.payments.length ? (
@@ -210,14 +207,20 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
                   </Button>
                 )}
               </div>
-              {costs.bills.length ? (
+              {costs.bills.length || costs.stock != null ? (
                 <ul className="divide-y text-sm">
+                  {costs.stock != null && (
+                    <li className="flex justify-between gap-2 px-3 py-1.5">
+                      <span className="text-xs">Items from stock, at average cost</span>
+                      <span className="tabular-nums">{money(costs.stock)}</span>
+                    </li>
+                  )}
                   {costs.bills.map((b) => (
                     <li key={b.id} className="flex justify-between gap-2 px-3 py-1.5">
                       <Link href={`/bills/${b.id}`} className="truncate text-xs hover:underline">
                         <span className="font-mono">{b.number}</span> · {b.payee}
                       </Link>
-                      <span className="tabular-nums">{money(b.subtotal)}</span>
+                      <span className="tabular-nums">{b.cost === 0 && b.subtotal > 0 ? <span className="text-xs text-muted-foreground">went into stock</span> : money(b.cost)}</span>
                     </li>
                   ))}
                   {may.margin && <li className="flex justify-between px-3 py-1.5 font-medium">
@@ -226,7 +229,7 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
                   </li>}
                 </ul>
               ) : (
-                <p className="px-3 py-3 text-xs text-muted-foreground">No supplier bill is linked to this sale yet{may.margin ? ", so its profit looks too high" : ""}.</p>
+                <p className="px-3 py-3 text-xs text-muted-foreground">Nothing from stock and no supplier bill for this sale yet{may.margin ? ", so its profit looks too high" : ""}.</p>
               )}
             </section>
           )}

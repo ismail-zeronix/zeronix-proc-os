@@ -21,7 +21,13 @@ export default async function StartStockPage() {
     <Page narrow>
       <PageHead title="Start stock" hint="Choose the day, and count what is on the shelf that morning." back={{ href: "/settings/items", label: "Settings" }} />
       <Block>
-        <p className="mb-3 text-sm text-muted-foreground">From that day on supplier bills add to stock and invoices take from it, at average cost. Papers dated before it never move stock.</p>
+        <p className="mb-3 text-sm text-muted-foreground">
+          From that day on supplier bills add to stock and invoices take from it, at average cost. Papers dated before it never move stock. No counting by item? Then{" "}
+          <Link href="/closing-stock" className="font-medium text-primary hover:underline">
+            value the shelf at month end
+          </Link>{" "}
+          instead.
+        </p>
         {!start.cutover ? (
           <p className="text-sm">
             Stock is part of your books, so{" "}
@@ -39,7 +45,7 @@ export default async function StartStockPage() {
             and switch “Keep stock” on, then come back.
           </p>
         ) : (
-          <StartStockForm today={today} minDate={minDate > today ? today : minDate} balance1310={start.balance1310} items={items} />
+          <StartStockForm today={today} minDate={minDate > today ? today : minDate} booksStart={start.cutover} inBooks={start.inBooks} items={items} />
         )}
       </Block>
     </Page>

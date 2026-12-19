@@ -73,11 +73,11 @@ describe("serial numbers", () => {
 
 describe("stock journal lines", () => {
   it("all balance, and post nothing for nothing", () => {
-    const r = stockReceiptLines({ parts: [{ amount: 300, fromAccount: "inventory" }, { amount: 200, fromAccount: "inventory" }, { amount: 50, fromAccount: "exp_office" }], description: "x" })!;
+    const r = stockReceiptLines({ parts: [{ amount: 300, fromAccount: "cogs" }, { amount: 200, fromAccount: "cogs" }, { amount: 50, fromAccount: "exp_office" }], description: "x" })!;
     expect(journalProblem(r)).toBeNull();
     expect(r.map((l) => [l.account, l.debit ?? -(l.credit ?? 0)])).toEqual([
-      ["inventory_items", 550],
-      ["inventory", -500],
+      ["inventory", 550],
+      ["cogs", -500],
       ["exp_office", -50],
     ]);
     expect(r.every((l) => !l.taxCode)).toBe(true);

@@ -1,12 +1,9 @@
 /**
  * Accounts reports, the parts that need no database: periods, the one table shape every report is drawn and exported
- * with, and CSV. Profit is on the accrual basis: sales by invoice date, costs by bill date. Opening balances carried
- * from Zoho are left out of profit and VAT (they belong to Zoho's periods).
+ * with, and CSV. Sales count on the invoice date. Opening balances carried from the old system
+ * are left out of sales and VAT (they belong to the old system's periods).
  */
-import { exact } from "@/lib/money";
-
 export const REPORTS = [
-  { key: "pnl", label: "Profit and loss", hint: "Sales, cost of goods, expenses, profit" },
   { key: "vat", label: "VAT summary", hint: "VAT charged minus VAT paid, for the VAT return" },
   { key: "sales", label: "Sales", hint: "By customer, salesperson and month" },
   { key: "profit", label: "Profit per sale", hint: "What each sale really made" },
@@ -128,28 +125,6 @@ export function withoutVat(r: Report): Report {
 export const SALES_BEFORE_VAT = "Sales (invoiced, before VAT)";
 
 export const pct = (part: number, whole: number) => (whole ? Math.round((part / whole) * 10000) / 100 : null);
-
-export interface PnlInput {
-  /** Months in order, each with what was invoiced, credited and spent (by category key). */
-  months: { month: string; sales: number; credits: number; costs: Record<string, number> }[];
-  categoryLabel: (k: string) => string;
-}
-
-/** Profit and loss for a period: totals, and the same lines month by month. Goods and services bought for sale are above gross profit. */
-export function buildPnl({ months, categoryLabel }: PnlInput) {
-  const sum = (f: (m: PnlInput["months"][number]) => number) => exact(months.reduce((s, m) => s + f(m), 0));
-  const cats = [...new Set(months.flatMap((m) => Object.keys(m.costs)))].filter((k) => k !== "cogs" && k !== "services").sort((a, b) => sum((m) => m.costs[b] ?? 0) - sum((m) => m.costs[a] ?? 0));
-  const line = (m: PnlInput["months"][number]) => {
-    const net = exact(m.sales - m.credits);
-    const cogs = exact((m.costs.cogs ?? 0) + (m.costs.services ?? 0));
-    const gross = exact(net - cogs);
-    const exp = exact(cats.reduce((s, c) => s + (m.costs[c] ?? 0), 0));
-    return { net, cogs, gross, exp, profit: exact(gross - exp) };
-  };
-  const all = { month: "all", sales: sum((m) => m.sales), credits: sum((m) => m.credits), costs: Object.fromEntries(["cogs", "services", ...cats].map((c) => [c, sum((m) => m.costs[c] ?? 0)])) };
-  const t = line(all);
-  return { totals: { ...t, sales: all.sales, credits: all.credits }, categories: cats.map((c) => ({ key: c, label: categoryLabel(c), amount: all.costs[c] })), byMonth: months.map((m) => ({ month: m.month, ...line(m) })) };
-}
 
 const csvCell = (v: Cell) => {
   let s = v == null ? "" : String(v);

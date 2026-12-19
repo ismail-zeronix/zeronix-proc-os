@@ -4,7 +4,8 @@ import { db } from "@/db";
 import { methodLabel } from "@/lib/invoicing";
 import { categoryLabel } from "@/lib/purchases";
 import { exact } from "@/lib/money";
-import { buildPnl, monthLabel, monthsBetween, pct, REPORTS, SALES_BEFORE_VAT, type Report, type ReportKey } from "@/lib/reports";
+import { billCostSql, boughtFor, stockCostSql } from "@/lib/ledger/sale-cost";
+import { monthLabel, monthsBetween, pct, REPORTS, type Report, type ReportKey } from "@/lib/reports";
 
 type Row = Record<string, unknown>;
 const rows = async <T extends Row>(q: ReturnType<typeof sql>) => (await db.execute<T>(q)).rows;
@@ -19,63 +20,6 @@ async function salesByMonth(from: string, to: string) {
       JOIN invoices i ON i.id = c.invoice_id WHERE i.kind = 'sale' AND c.issue_date BETWEEN ${from} AND ${to} GROUP BY 1`),
   ]);
   return { inv: new Map(inv.map((r) => [r.m, r])), cn: new Map(cn.map((r) => [r.m, r])) };
-}
-
-/** Bills and expenses (before VAT) per month and category, voids and opening balances left out. */
-async function costsByMonth(from: string, to: string) {
-  return rows<{ m: string; category: string; s: number; v: number }>(sql`SELECT to_char(bill_date, 'YYYY-MM') m, category, sum(subtotal)::float s, sum(vat_amount)::float v FROM bills
-    WHERE status <> 'void' AND kind <> 'opening' AND bill_date BETWEEN ${from} AND ${to} GROUP BY 1, 2`);
-}
-
-async function pnlReport(from: string, to: string, period: string): Promise<Report> {
-  const [s, costs] = await Promise.all([salesByMonth(from, to), costsByMonth(from, to)]);
-  const months = monthsBetween(from, to).map((m) => ({
-    month: m,
-    sales: n(s.inv.get(m)?.s),
-    credits: n(s.cn.get(m)?.s),
-    costs: Object.fromEntries(costs.filter((c) => c.m === m).map((c) => [c.category, n(c.s)])),
-  }));
-  const p = buildPnl({ months, categoryLabel });
-  const t = p.totals;
-  const lines: (string | number | null)[][] = [
-    [SALES_BEFORE_VAT, t.sales, null],
-    ["Less credit notes", t.credits ? -t.credits : 0, null],
-    ["Net sales", t.net, 100],
-    ["Cost of goods sold", t.cogs ? -t.cogs : 0, pct(t.cogs, t.net)],
-    ["Gross profit", t.gross, pct(t.gross, t.net)],
-    ...p.categories.map((c) => [c.label, -c.amount, pct(c.amount, t.net)] as (string | number | null)[]),
-    ["Total expenses", t.exp ? -t.exp : 0, pct(t.exp, t.net)],
-  ];
-  return {
-    title: "Profit and loss",
-    period,
-    kpis: [
-      { label: "Net sales", value: t.net, kind: "money" },
-      { label: "Gross profit", value: t.gross, kind: "money", hint: t.net ? `${pct(t.gross, t.net)}% of sales` : undefined },
-      { label: "Expenses", value: t.exp, kind: "money" },
-      { label: "Net profit", value: t.profit, kind: "money", hint: t.net ? `${pct(t.profit, t.net)}% of sales` : undefined },
-    ],
-    tables: [
-      {
-        title: "Profit and loss",
-        columns: [{ label: "" }, { label: "Amount", kind: "money" }, { label: "% of sales", kind: "pct" }],
-        rows: lines,
-        strong: [2, 4, 6 + p.categories.length],
-        total: ["Net profit", t.profit, pct(t.profit, t.net)],
-        note: "Sales by invoice date, costs by bill date, before VAT. Opening balances from the old system are not included.",
-      },
-      ...(p.byMonth.length > 1
-        ? [
-            {
-              title: "Month by month",
-              columns: [{ label: "Month" }, { label: "Net sales", kind: "money" as const }, { label: "Cost of goods", kind: "money" as const }, { label: "Gross profit", kind: "money" as const }, { label: "Expenses", kind: "money" as const }, { label: "Net profit", kind: "money" as const }],
-              rows: p.byMonth.map((m) => [monthLabel(m.month), m.net, m.cogs, m.gross, m.exp, m.profit]),
-              total: ["Total", t.net, t.cogs, t.gross, t.exp, t.profit],
-            },
-          ]
-        : []),
-    ],
-  };
 }
 
 async function vatReport(from: string, to: string, period: string): Promise<Report> {
@@ -176,22 +120,23 @@ async function salesReport(from: string, to: string, period: string): Promise<Re
 }
 
 async function profitReport(from: string, to: string, period: string): Promise<Report> {
-  // every sale (not cancelled) invoiced in the period, by order or direct; real cost = supplier bills bought for it
-  const list = await rows<{ number: string; customer: string; invoice: string; sale: number; quoted: number | null; covered: number | null; quoteSub: number | null; uncosted: number; billed: number; bills: number }>(sql`
+  // every sale (not cancelled) invoiced in the period, by order or direct; real cost = its stock items and the bills for it, as in the books
+  const list = await rows<{ number: string; customer: string; invoice: string; sale: number; quoted: number | null; covered: number | null; quoteSub: number | null; uncosted: number; billed: number; stock: number | null; bills: number }>(sql`
     SELECT coalesce(o.number, 'Direct') AS number, i.customer_name customer, i.number invoice, (i.subtotal - i.credited_net)::float sale, coalesce(o.cost_total, q.cost_total)::float quoted,
       coalesce(o.sold_with_cost, q.sold_with_cost)::float covered, coalesce(o.subtotal, q.subtotal)::float "quoteSub", coalesce(o.uncosted_lines, q.uncosted_lines, 0)::int uncosted,
-      coalesce((SELECT sum(b.subtotal - b.credited_net) FROM bills b WHERE (b.invoice_id = i.id OR (i.order_id IS NOT NULL AND b.order_id = i.order_id)) AND b.status <> 'void'), 0)::float billed,
-      (SELECT count(*) FROM bills b WHERE (b.invoice_id = i.id OR (i.order_id IS NOT NULL AND b.order_id = i.order_id)) AND b.status <> 'void')::int bills
+      coalesce((SELECT sum(${billCostSql}) FROM bills b WHERE ${boughtFor}), 0)::float billed, ${stockCostSql(sql`i.id`)}::float stock,
+      (SELECT count(*) FROM bills b WHERE ${boughtFor})::int bills
     FROM invoices i LEFT JOIN sales_orders o ON o.id = i.order_id LEFT JOIN quotes q ON q.id = i.quote_id
     WHERE i.kind = 'sale' AND i.status <> 'cancelled' AND i.issue_date BETWEEN ${from} AND ${to}`);
   const data = list
     .map((r) => {
-      const cost = r.bills > 0 ? n(r.billed) : r.quoted != null ? n(r.quoted) : null;
+      const real = r.bills > 0 || r.stock != null;
+      const cost = real ? exact(n(r.billed) + n(r.stock)) : r.quoted != null ? n(r.quoted) : null;
       // quote cost with uncosted lines: compare it with the part of the sale those costed lines make up, never the whole sale
-      const partial = r.bills === 0 && r.quoted != null && r.uncosted > 0 && r.covered != null && n(r.quoteSub) > 0;
+      const partial = !real && r.quoted != null && r.uncosted > 0 && r.covered != null && n(r.quoteSub) > 0;
       const base = partial ? exact((n(r.sale) * n(r.covered)) / n(r.quoteSub)) : n(r.sale);
       const profit = cost != null ? exact(base - cost) : null;
-      return { ...r, cost, profit, margin: profit != null ? pct(profit, base) : null, basis: r.bills > 0 ? "Bills" : r.quoted != null ? (partial ? "Quote (partial)" : "Quote") : "No cost" };
+      return { ...r, cost, profit, margin: profit != null ? pct(profit, base) : null, basis: real ? [r.stock != null && "Stock", r.bills > 0 && "Bills"].filter(Boolean).join(" and ") : r.quoted != null ? (partial ? "Quote (partial)" : "Quote") : "No cost" };
     })
     .sort((a, b) => (a.margin ?? 999) - (b.margin ?? 999));
   const sale = exact(data.reduce((s, r) => s + n(r.sale), 0));
@@ -212,7 +157,7 @@ async function profitReport(from: string, to: string, period: string): Promise<R
         columns: [{ label: "Order" }, { label: "Customer" }, { label: "Invoice" }, { label: "Sale", kind: "money" }, { label: "Cost", kind: "money" }, { label: "Cost from" }, { label: "Profit", kind: "money" }, { label: "Margin", kind: "pct" }],
         rows: data.map((r) => [r.number, r.customer, r.invoice, n(r.sale), r.cost, r.basis, r.profit, r.margin]),
         total: ["Total", null, null, sale, null, null, profit, null],
-        note: "Cost is the supplier bills linked to the sale; without bills, the cost saved on the quote. Quote (partial): some quote lines had no cost, so the profit covers only the costed lines.",
+        note: "Cost is what the books show: items from stock at average cost, and the supplier bills for the sale. Without either, the cost saved on the quote. Quote (partial): some quote lines had no cost, so the profit covers only the costed lines.",
       },
     ],
   };
@@ -263,8 +208,6 @@ async function cashReport(from: string, to: string, period: string): Promise<Rep
 export async function runReport(key: ReportKey, from: string, to: string, periodLabel: string): Promise<Report> {
   const period = `${periodLabel}: ${from} to ${to}`;
   switch (key) {
-    case "pnl":
-      return pnlReport(from, to, period);
     case "vat":
       return vatReport(from, to, period);
     case "sales":

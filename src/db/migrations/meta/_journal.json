@@ -57,6 +57,13 @@
       "when": 1797658183164,
       "tag": "0007_one_contact",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797672580953,
+      "tag": "0008_one_stock_account",
+      "breakpoints": true
     }
   ]
 }

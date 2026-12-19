@@ -92,7 +92,7 @@ export default async function CreditNotesPage({ searchParams }: PageProps<"/cred
             </Link>,
             <div key="w" className="max-w-80 truncate text-xs" title={r.reason}>
               {r.reason}
-              <div className="text-muted-foreground">{r.goodsBack ? "Goods coming back" : "Customer keeps the goods, or a service"}</div>
+              {r.goodsBack && <div className="text-muted-foreground">Goods back in stock</div>}
             </div>,
             <span key="a" className="font-medium tabular-nums">
               {money(r.total)}

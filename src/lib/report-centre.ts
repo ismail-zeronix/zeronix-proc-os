@@ -81,8 +81,7 @@ export const REPORT_GROUPS: readonly { label: string; reports: readonly ReportDe
       { key: "profit", label: "Profit per sale", hint: "What each sale really made", right: "margin.see" },
       { key: "project-profit", label: "Profit per project", hint: "Sales against costs for each project", right: "margin.see", feature: "projects" },
       { key: "expenses", label: "Expenses by category", hint: "Each category, month by month" },
-      { key: "uninvoiced", label: "Sold without a cost", hint: "Invoices with no supplier bill yet: a month-end accrual prompt" },
-      { key: "pnl", label: "Profit from documents", hint: "Quick profit from invoices and bills, without the ledger" },
+      { key: "uninvoiced", label: "Sold without a cost", hint: "Invoices with nothing from stock and no supplier bill yet" },
     ],
   },
   {
@@ -98,7 +97,7 @@ const ALL = REPORT_GROUPS.flatMap((g) => g.reports);
 export const reportDef = (key: string) => ALL.find((r) => r.key === key);
 
 /** Older links to the reports these replaced keep working. */
-const RENAMED: Record<string, string> = { receivables: "aged-ar", payables: "aged-ap" };
+const RENAMED: Record<string, string> = { receivables: "aged-ar", payables: "aged-ap", pnl: "pl" };
 /** A report name we know, old or new. */
 export const isKnownReport = (key: string) => !!reportDef(key) || key in RENAMED;
 

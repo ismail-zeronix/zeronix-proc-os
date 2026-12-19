@@ -146,13 +146,15 @@ describe.skipIf(!live)("item stock moves with bills, invoices and notes (throwaw
     expect(await E.movesOf(db as never, orgId, "bill", b.id)).toHaveLength(0);
   });
 
-  it("a bill brings stock in at its cost; the cost moves from Inventory into item stock", async () => {
-    const inv0 = await balance("inventory");
+  it("a bill brings its stock items into Inventory at their cost, in its own entry; the rest is a cost", async () => {
+    const cogs0 = await balance("cogs");
     b1 = (await bill([{ qty: 2, unitCost: 1000, itemId: laptop }, { description: "Typed by hand", qty: 1, unitCost: 300 }])).id;
     expect(await item(laptop)).toMatchObject({ onHand: 2, stockValue: 2000, avgCost: 1000 });
-    expect(await balance("inventory_items")).toBe(2000);
-    // only the line typed by hand stays in Inventory (it still moves to cost of goods sold by bill)
-    expect(Math.round((await balance("inventory")) - inv0)).toBe(300);
+    expect(await balance("inventory")).toBe(2000);
+    // the line typed by hand is a cost at once
+    expect(Math.round((await balance("cogs")) - cogs0)).toBe(300);
+    const own = await db.select({ p: schema.journalEntries.purpose }).from(schema.journalEntries).where(D.and(D.eq(schema.journalEntries.organizationId, orgId), D.eq(schema.journalEntries.sourceType, "bill"), D.eq(schema.journalEntries.sourceId, b1)));
+    expect(own.map((e) => e.p)).toEqual(["post"]);
     await bill([{ qty: 1, unitCost: 1300, itemId: laptop }]);
     expect(await item(laptop)).toMatchObject({ onHand: 3, stockValue: 3300, avgCost: 1100 });
   });
@@ -162,7 +164,7 @@ describe.skipIf(!live)("item stock moves with bills, invoices and notes (throwaw
     await invoice([{ qty: 2, unitPrice: 1500, itemId: laptop }]);
     expect(await item(laptop)).toMatchObject({ onHand: 1, stockValue: 1100 });
     expect(Math.round((await balance("cogs")) - cogs0)).toBe(2200);
-    expect(await balance("inventory_items")).toBe(1100);
+    expect(await balance("inventory")).toBe(1100);
   });
 
   let short = 0;
@@ -188,6 +190,8 @@ describe.skipIf(!live)("item stock moves with bills, invoices and notes (throwaw
     const [line] = await linesOf("invoiceItems", inv.id);
     await N.createCreditNote(inv.id, { issueDate: today, reason: "One laptop returned", goodsBack: true, lines: [{ itemId: line.id, qty: 1, unitPrice: 1500 }] });
     expect(await item(laptop)).toMatchObject({ onHand: 1, stockValue: 1000 });
+    // what the sale cost, as the books show it: two units sold less the one that came back
+    expect(await (await import("@/lib/purchases-data")).invoiceCosts(inv.id)).toMatchObject({ stock: 1000, cost: 1000, bills: [] });
     // a second note cannot bring back more than was sold
     await N.createCreditNote(inv.id, { issueDate: today, reason: "Rest", goodsBack: true, lines: [{ itemId: line.id, qty: 1, unitPrice: 1500, qtyBack: 5 }] });
     expect((await item(laptop)).onHand).toBe(2);
@@ -260,7 +264,7 @@ describe.skipIf(!live)("item stock moves with bills, invoices and notes (throwaw
   it("item stock always equals its account, the cache equals its moves, and posting again adds nothing", async () => {
     const items = await db.select().from(schema.items).where(D.and(D.eq(schema.items.organizationId, orgId), D.eq(schema.items.trackStock, true)));
     const total = items.reduce((s, i) => s + i.stockValue, 0);
-    expect(Math.round(total * 100) / 100).toBe(await balance("inventory_items"));
+    expect(Math.round(total * 100) / 100).toBe(await balance("inventory"));
     for (const i of items) {
       const r = await E.rebuildItem(db as never, orgId, i.id);
       expect([r.qty, r.value]).toEqual([i.onHand, i.stockValue]);

@@ -2,6 +2,7 @@ import "server-only";
 import { eq, sql } from "drizzle-orm";
 import { cache } from "react";
 import { db, schema } from "@/db";
+import { hasCost } from "@/lib/ledger/sale-cost";
 import { exact } from "@/lib/money";
 
 /** The figures behind the home page, from the documents and the ledger. A page asks for each once (cache). */
@@ -126,11 +127,11 @@ export const costsByCategory = (from: string, to: string) =>
     FROM bills WHERE status <> 'void' AND kind IN ('bill', 'expense') AND category NOT IN ('cogs', 'services') AND bill_date BETWEEN ${from} AND ${to}
     GROUP BY 1 ORDER BY net DESC`);
 
-/** Invoices in a period with no supplier bill behind them: their profit looks too high. */
+/** Invoices in a period with no cost behind them, from stock or from a bill: their profit looks too high. */
 export const soldWithoutCost = (from: string, to: string, limit = 8) =>
   rows<{ id: number; number: string; name: string; date: string; net: number }>(sql`
     SELECT i.id, i.number, i.customer_name AS name, i.issue_date::text AS date, i.subtotal::float AS net
     FROM invoices i
     WHERE i.kind = 'sale' AND i.status = 'issued' AND i.issue_date BETWEEN ${from} AND ${to}
-      AND NOT EXISTS (SELECT 1 FROM bills b WHERE (b.invoice_id = i.id OR (i.order_id IS NOT NULL AND b.order_id = i.order_id)) AND b.status <> 'void' AND b.category IN ('cogs', 'services'))
+      AND NOT ${hasCost}
     ORDER BY i.subtotal DESC LIMIT ${limit}`);

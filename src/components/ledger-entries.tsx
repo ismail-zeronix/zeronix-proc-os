@@ -1,36 +1,55 @@
 import Link from "next/link";
 import { documentEntries } from "@/lib/ledger/documents";
-
-import { currentOrgId, withOrg } from "@/lib/org";
-import { companyMoney } from "@/lib/org";
+import { bookedAs } from "@/lib/ledger/journal";
+import { companyMoney, currentOrgId, withOrg } from "@/lib/org";
+import { longDay } from "@/lib/quotation";
 
 /**
- * For accountants on a document page: the journal entries the document (and its payments, credit note...) posted,
- * each linked to its lines. Nothing shows for documents from before the ledger started.
+ * How a document was booked: each journal entry it posted (and its payments, credit notes...), said in one sentence,
+ * with the accounts debited and credited. Two entries that undo each other are shown pale.
  */
 export async function LedgerEntries({ refs }: { refs: { sourceType: string; sourceId: number }[] }) {
   const orgId = await currentOrgId();
   const [rows, { amount }] = await Promise.all([withOrg(orgId, (tx) => documentEntries(tx, orgId, refs)), companyMoney()]);
   return (
-    <section className="grid gap-1 rounded-xl border bg-card p-3 text-sm">
-      <h2 className="text-xs font-semibold text-muted-foreground">Ledger</h2>
+    <section className="overflow-hidden rounded-xl border bg-card text-sm">
+      <h2 className="border-b px-3 py-1.5 text-sm font-medium">How this was booked</h2>
       {rows.length ? (
-        <ul className="grid gap-0.5">
+        <ul className="divide-y">
           {rows.map((r) => (
-            <li key={r.id} className={`flex items-center justify-between gap-2 ${r.reversedBy || r.isReversal ? "text-muted-foreground" : ""}`}>
-              <Link href={`/journals/${r.id}`} className="font-mono text-xs hover:underline">
-                {r.number}
-              </Link>
-              <span className="min-w-0 flex-1 truncate text-xs">
-                {r.isReversal ? "reversal" : r.purpose.startsWith("cogs") ? "cost of goods sold" : ""}
-                {r.reversedBy ? ` reversed by ${r.reversedBy}` : ""}
-              </span>
-              <span className="text-xs tabular-nums">{amount(r.total)}</span>
+            <li key={r.id} className={`grid gap-1 px-3 py-2 text-xs ${r.reversedBy || r.isReversal ? "opacity-60" : ""}`}>
+              <div className="flex items-baseline justify-between gap-2">
+                <span>
+                  {r.isReversal ? "Undone: the same amounts the other way." : bookedAs(r.sourceType, r.purpose)}
+                  {r.reversedBy ? ` Undone by ${r.reversedBy}.` : ""}
+                </span>
+                <Link href={`/journals/${r.id}`} title={longDay(r.date)} className="shrink-0 font-mono text-muted-foreground hover:underline">
+                  {r.number}
+                </Link>
+              </div>
+              <table className="w-full">
+                <thead className="sr-only">
+                  <tr>
+                    <th>Account</th>
+                    <th>Debit</th>
+                    <th>Credit</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {r.lines.map((l, i) => (
+                    <tr key={i} className="align-top">
+                      <td className={`py-0.5 ${l.credit ? "ps-4 text-muted-foreground" : ""}`}>{l.account}</td>
+                      <td className="w-20 py-0.5 text-end tabular-nums">{l.debit ? amount(l.debit) : ""}</td>
+                      <td className="w-20 py-0.5 text-end tabular-nums">{l.credit ? amount(l.credit) : ""}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </li>
           ))}
         </ul>
       ) : (
-        <p className="text-xs text-muted-foreground">Not in the ledger (before the cut-over, or the ledger is not switched on yet).</p>
+        <p className="px-3 py-2 text-xs text-muted-foreground">Not in the books: it is from before they started.</p>
       )}
     </section>
   );

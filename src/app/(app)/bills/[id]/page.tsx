@@ -119,8 +119,8 @@ export default async function BillPage({ params, searchParams }: PageProps<"/bil
                   <td className="px-3 py-1.5">{l.description}</td>
                   {vat && <td className="px-3 py-1.5 text-xs whitespace-nowrap text-muted-foreground">{taxCodeLabel(l.taxCode, book)}</td>}
                   <td className="px-3 py-1.5 text-right tabular-nums">{l.qty}</td>
-                  <td className="px-3 py-1.5 text-right tabular-nums">{money(l.unitCost)}</td>
-                  <td className="px-3 py-1.5 text-right tabular-nums">{money(lineCost(l, book.decimals))}</td>
+                  <td className="px-3 py-1.5 text-right whitespace-nowrap tabular-nums">{money(l.unitCost)}</td>
+                  <td className="px-3 py-1.5 text-right whitespace-nowrap tabular-nums">{money(lineCost(l, book.decimals))}</td>
                 </tr>
               ))}
             </tbody>
@@ -159,7 +159,7 @@ export default async function BillPage({ params, searchParams }: PageProps<"/bil
           </table></PhoneCards>
         </section>
 
-        <aside className="grid gap-3">
+        <aside className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
           <section className="rounded-xl border bg-card">
             <h2 className="border-b px-3 py-2 text-sm font-medium">Payments</h2>
             <ul className="divide-y">
@@ -247,7 +247,7 @@ export default async function BillPage({ params, searchParams }: PageProps<"/bil
           </section>
           {can(access, "journals.see") && (
             <LedgerEntries
-              refs={[{ sourceType: expense ? "expense" : "bill", sourceId: b.id }, ...b.payments.map((p) => ({ sourceType: "supplier_payment", sourceId: p.id })), ...b.payments.map((p) => ({ sourceType: "supplier_allocation", sourceId: p.allocationId }))]}
+              refs={[{ sourceType: expense ? "expense" : "bill", sourceId: b.id }, ...b.debitNotes.map((d) => ({ sourceType: "debit_note", sourceId: d.id })), ...b.payments.map((p) => ({ sourceType: "supplier_payment", sourceId: p.id })), ...b.payments.map((p) => ({ sourceType: "supplier_allocation", sourceId: p.allocationId }))]}
             />
           )}
         </aside>

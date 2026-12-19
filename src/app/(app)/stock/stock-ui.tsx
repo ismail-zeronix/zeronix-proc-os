@@ -160,11 +160,10 @@ function StockLines({ mode, rows, setRows, items }: { mode: Mode; rows: Row[]; s
  * Inventory › Settings: the stock start date and the opening count. "Check" runs it all and saves nothing, then shows
  * what would be posted; "Start stock" posts it. Rows left without a quantity are skipped.
  */
-export function StartStockForm({ today, minDate, balance1310, items }: { today: string; minDate: string; balance1310: number; items: StockItemOption[] }) {
+export function StartStockForm({ today, minDate, booksStart, inBooks, items }: { today: string; minDate: string; /** The first day of the books. */ booksStart: string; /** What Inventory holds in the books today. */ inBooks: number; items: StockItemOption[] }) {
   const { money } = useMoney();
   const router = useRouter();
   const [date, setDate] = useState(today);
-  const [offset, setOffset] = useState<"opening_equity" | "inventory">(balance1310 > 0 ? "inventory" : "opening_equity");
   const [rows, setRows] = useState<Row[]>([]);
   const [checked, setChecked] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -178,7 +177,7 @@ export function StartStockForm({ today, minDate, balance1310, items }: { today: 
       try {
         const bad = lines().find((l) => !Number.isFinite(l.qty) || !Number.isFinite(l.unitCost));
         if (bad) throw new Error(`${rows.find((r) => r.item.id === bad.itemId)?.item.name}: enter the quantity and the cost per unit.`);
-        const r = await startStock({ date, offset, lines: lines() }, { check });
+        const r = await startStock({ date, lines: lines() }, { check });
         const what = r.items ? `${r.items} item${r.items === 1 ? "" : "s"}, ${r.units} units, ${money(r.value)}` : "nothing on the shelf";
         if (check) setChecked(`Ready: stock starts ${longDay(date)} with ${what}.`);
         else {
@@ -192,7 +191,7 @@ export function StartStockForm({ today, minDate, balance1310, items }: { today: 
     });
   return (
     <div className="grid gap-3">
-      <div className="grid gap-3 sm:grid-cols-[12rem_1fr]">
+      <div className="grid items-end gap-3 sm:grid-cols-[12rem_1fr]">
         <div className="grid gap-1.5">
           <Label htmlFor="ss-date">Stock starts on</Label>
           <Input
@@ -207,23 +206,9 @@ export function StartStockForm({ today, minDate, balance1310, items }: { today: 
             }}
           />
         </div>
-        <fieldset className="grid gap-1.5">
-          <legend className="mb-1.5 text-sm font-medium">The opening count&apos;s value comes from</legend>
-          <label className="flex items-start gap-2 text-sm">
-            <input type="radio" name="ss-offset" className="mt-1" checked={offset === "opening_equity"} onChange={() => setOffset("opening_equity")} />
-            <span className="grid leading-tight">
-              Opening balance equity
-              <span className="text-xs text-muted-foreground">The goods are not in the books yet (a new start, or the bills were never entered).</span>
-            </span>
-          </label>
-          <label className="flex items-start gap-2 text-sm">
-            <input type="radio" name="ss-offset" className="mt-1" checked={offset === "inventory"} onChange={() => setOffset("inventory")} />
-            <span className="grid leading-tight">
-              Goods already bought in the books (Inventory, {money(balance1310)} today)
-              <span className="text-xs text-muted-foreground">Their supplier bills were entered before the start, so their value moves into item stock.</span>
-            </span>
-          </label>
-        </fieldset>
+        <p className="text-sm text-muted-foreground">
+          Inventory in the books becomes what you count{inBooks !== 0 && <> (it shows {money(inBooks)} now)</>}. The difference goes to {date === booksStart ? "opening balance equity, as this is the first day of your books" : "cost of goods sold, because goods bought before this day were booked as a cost"}.
+        </p>
       </div>
       <StockLines
         mode="opening"

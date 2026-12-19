@@ -230,7 +230,7 @@ export default async function OrderPage({ params, searchParams: asked }: PagePro
                     {costs && (
                       <div className="mt-1 grid gap-1 border-t pt-1.5">
                         <div className="flex items-center justify-between">
-                          <dt className="text-muted-foreground">Supplier bills</dt>
+                          <dt className="text-muted-foreground">What it cost</dt>
                           {can(access, "bills.make") && (
                             <dd>
                               <Link href={`/bills/new?order=${o.id}`} className="text-xs font-medium hover:underline">
@@ -244,10 +244,16 @@ export default async function OrderPage({ params, searchParams: asked }: PagePro
                             <Link href={`/bills/${b.id}`} className="truncate hover:underline">
                               <span className="font-mono">{b.number}</span> · {b.payee}
                             </Link>
-                            <span className="tabular-nums">{money(b.subtotal)}</span>
+                            <span className="whitespace-nowrap tabular-nums">{b.cost === 0 && b.subtotal > 0 ? "went into stock" : money(b.cost)}</span>
                           </div>
                         ))}
-                        {costs.bills.length > 0 && (
+                        {costs.stock != null && (
+                          <div className="flex justify-between gap-2 text-xs">
+                            <span className="truncate">From stock, at average cost</span>
+                            <span className="whitespace-nowrap tabular-nums">{money(costs.stock)}</span>
+                          </div>
+                        )}
+                        {(costs.stock != null || costs.bills.length > 0) && (
                           <>
                             <div className="flex justify-between">
                               <dt className="text-muted-foreground">Real cost</dt>

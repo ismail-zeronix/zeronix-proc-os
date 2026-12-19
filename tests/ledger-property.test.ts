@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { journalProblem, journalTotals } from "@/lib/ledger/journal";
-import { advanceAppliedLines, advanceReturnedLines, billLines, closingStockLines, cogsLines, creditNoteLines, debitNoteLines, expenseLines, groupSaleParts, invoiceLines, receiptLines, supplierAdvanceAppliedLines, supplierAdvanceReturnedLines, supplierPaymentLines } from "@/lib/ledger/rules";
+import { advanceAppliedLines, advanceReturnedLines, billLines, closingStockLines, creditNoteLines, debitNoteLines, expenseLines, groupSaleParts, invoiceLines, openingStockLines, receiptLines, supplierAdvanceAppliedLines, supplierAdvanceReturnedLines, supplierPaymentLines } from "@/lib/ledger/rules";
 import { fromMinor } from "@/lib/money";
 
 /** Whole fils, so nothing here depends on how decimals round. */
@@ -62,19 +62,21 @@ describe("every posting balances, whatever the amounts", () => {
     );
   });
 
-  it("bills with reverse charge, and debit notes split between stock and cost of goods sold", () => {
+  it("bills with reverse charge, bills partly of stock items, and debit notes", () => {
     fc.assert(
-      fc.property(fc.integer({ min: 1, max: 100_000_000 }), fc.integer({ min: 1, max: 100_000_000 }), fc.integer({ min: 0, max: 200_000_000 }), fc.constantFrom("cogs", "services", "rent"), (sr, rc, stock, category) => {
+      fc.property(fc.integer({ min: 1, max: 100_000_000 }), fc.integer({ min: 1, max: 100_000_000 }), fc.double({ min: 0, max: 1, noNaN: true }), fc.constantFrom("cogs", "services", "rent"), (sr, rc, share, category) => {
         const vat = Math.round(sr * 0.05);
         const self = Math.round(rc * 0.05);
         const parts = [
-          { code: "SR", net: fromMinor(sr, 2), selfAssessed: 0 },
+          { code: "SR", net: fromMinor(sr, 2), selfAssessed: 0, stock: fromMinor(Math.floor(sr * share), 2) },
           { code: "RC", net: fromMinor(rc, 2), selfAssessed: fromMinor(self, 2) },
         ];
         const facts = { number: "B", supplierId: 4, category, orderId: null, dealId: null, parts, vatAmount: fromMinor(vat, 2), total: fromMinor(sr + rc + vat, 2) };
         expect(journalProblem(billLines(facts))).toBeNull();
         expect(journalProblem(expenseLines({ ...facts, bankLedgerAccountId: 9 }))).toBeNull();
-        expect(journalProblem(debitNoteLines({ ...facts, billNumber: "B", inStock: fromMinor(stock, 2) }))).toBeNull();
+        expect(journalProblem(debitNoteLines({ ...facts, billNumber: "B" }))).toBeNull();
+        // the return reads the taxable amount from the lines: the whole net, however much of it is stock
+        expect(Math.round(billLines(facts).reduce((s, l) => s + (l.taxCode === "SR" ? (l.taxBase ?? 0) : 0), 0) * 100)).toBe(sr);
       }),
     );
   });
@@ -108,13 +110,13 @@ describe("every posting balances, whatever the amounts", () => {
     );
   });
 
-  it("cost of goods and the stock count", () => {
+  it("the stock counts: at the end of a period, and when item stock starts", () => {
     fc.assert(
       fc.property(fils(), fils(), (a, b) => {
-        expect(journalProblem(cogsLines({ amount: a, billNumber: "B", invoiceNumber: "I", orderId: null, dealId: null }))).toBeNull();
-        const stock = closingStockLines(a, b, "count");
-        if (a === b) expect(stock).toBeNull();
-        else expect(journalProblem(stock!)).toBeNull();
+        for (const stock of [closingStockLines(a, b, "count"), openingStockLines({ counted: a, inBooks: b, offset: "cogs", description: "start" })]) {
+          if (a === b) expect(stock).toBeNull();
+          else expect(journalProblem(stock!)).toBeNull();
+        }
       }),
     );
   });

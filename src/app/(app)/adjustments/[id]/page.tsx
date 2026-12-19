@@ -14,7 +14,6 @@ import { companyMoney } from "@/lib/org";
 export const metadata = { title: "Stock adjustment" };
 
 const KIND_LABEL: Record<string, string> = { opening: "Opening count", count: "Stock count", write_off: "Write-off" };
-const OFFSET_LABEL: Record<string, string> = { stock_adjustments: "Stock adjustments (5150)", opening_equity: "Opening balance equity", inventory: "Inventory (1310), goods bought before the start" };
 
 /** One stock adjustment: what each line moved and its ledger entry. */
 export default async function AdjustmentPage({ params }: PageProps<"/adjustments/[id]">) {
@@ -83,7 +82,7 @@ export default async function AdjustmentPage({ params }: PageProps<"/adjustments
             <tfoot>
               <tr className="border-t font-medium">
                 <td className="px-3 py-1.5" colSpan={a.kind === "count" ? 2 : 1}>
-                  Total · against {OFFSET_LABEL[a.offset]}
+                  Total
                 </td>
                 <td />
                 {a.kind === "opening" && <td />}

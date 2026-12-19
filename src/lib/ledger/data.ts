@@ -3,8 +3,8 @@ import { and, asc, count, desc, eq, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { schema } from "@/db";
 import { withOrg } from "@/lib/org";
-import type { Tx } from "@/lib/tx";
 import { debitNormal, type AccountType } from "./coa-templates";
+import { inventoryValue } from "./period";
 import { ensureLedger } from "./setup";
 import { exact } from "@/lib/money";
 
@@ -121,29 +121,20 @@ export interface StockCountRow {
 }
 
 /** The closing stock screen: what Inventory shows on a day, and the counts posted so far. */
-export function stockPosition(orgId: number, day: string): Promise<{ book: number; start: string | null; counts: StockCountRow[] }> {
+export function stockPosition(orgId: number, day: string): Promise<{ book: number; start: string | null; /** Since when stock is kept by item: the shelf then needs no valuing. */ byItem: string | null; counts: StockCountRow[] }> {
   return withOrg(orgId, async (tx) => {
     await ensureLedger(tx, orgId);
     const e = schema.journalEntries;
     const rev = alias(schema.journalEntries, "rev");
-    const [settings] = await tx.select({ start: schema.accountingSettings.cutoverDate }).from(schema.accountingSettings).where(eq(schema.accountingSettings.organizationId, orgId));
+    const [settings] = await tx.select({ start: schema.accountingSettings.cutoverDate, byItem: schema.accountingSettings.stockStart }).from(schema.accountingSettings).where(eq(schema.accountingSettings.organizationId, orgId));
     const counts = await tx
       .select({ id: e.id, number: e.number, date: e.date, memo: e.memo, total: e.total, reversedBy: rev.number, isReversal: sql<boolean>`${e.reversalOfId} IS NOT NULL` })
       .from(e)
       .leftJoin(rev, eq(rev.reversalOfId, e.id))
       .where(and(eq(e.organizationId, orgId), eq(e.sourceType, "stock_count")))
       .orderBy(desc(e.date), desc(e.id));
-    return { book: await inventoryBalance(tx, orgId, day), start: settings?.start ?? null, counts };
+    return { book: await inventoryValue(tx, orgId, day), start: settings?.start ?? null, byItem: settings?.byItem ?? null, counts };
   });
-}
-
-/** What Inventory shows at the end of a day. */
-export async function inventoryBalance(tx: Tx, orgId: number, day: string): Promise<number> {
-  const res = await tx.execute<{ b: number }>(sql`
-    SELECT coalesce(sum(l.debit - l.credit), 0)::float AS b
-    FROM journal_lines l JOIN journal_entries e ON e.id = l.entry_id JOIN accounts a ON a.id = l.account_id
-    WHERE l.organization_id = ${orgId} AND a.system_key = 'inventory' AND e.date <= ${day}`);
-  return exact(Number(res.rows[0].b));
 }
 
 export const JOURNALS_PAGE = 50;

@@ -134,7 +134,14 @@ export async function postOpeningBalances(input: z.input<typeof openingSchema>) 
       return a.id;
     };
     const { customers, suppliers } = await partyBalancesAt(tx, start);
-    const plan = buildOpening({ rows: d.rows, arAccountId: idOf("ar"), apAccountId: idOf("ap"), equityAccountId: idOf("opening_equity"), customers, suppliers });
+    const [stock] = await tx.select({ start: schema.accountingSettings.stockStart }).from(schema.accountingSettings).where(eq(schema.accountingSettings.organizationId, orgId));
+    const rows = d.rows.map((x) => {
+      if (!stock?.start || x.accountId !== idOf("inventory") || x.debit === x.credit) return x;
+      if (stock.start !== start) throw new UserError(`"${x.name}": stock was counted on ${longDay(stock.start)}, before these balances were posted. Put this line on Cost of goods sold, or undo the stock start first.`);
+      // the opening count is the stock of this very day: the old system's figure meets it in opening balance equity
+      return { ...x, accountId: idOf("opening_equity") };
+    });
+    const plan = buildOpening({ rows, arAccountId: idOf("ar"), apAccountId: idOf("ap"), equityAccountId: idOf("opening_equity"), customers, suppliers });
     const posted = await postEntry(tx, {
       orgId,
       date: addDays(start, -1),

@@ -7,15 +7,14 @@ import { fromMilli, roundMoney, roundQty, sumMinor, toMilli } from "@/lib/money"
 import { lineCost } from "@/lib/purchases";
 import type { Tx } from "@/lib/tx";
 import { UserError } from "@/lib/user-error";
-import { firstOpenDay, inStockOf, liveEntry } from "./period";
+import { firstOpenDay, inStockOf, inventoryValue, liveEntry } from "./period";
 import { postEntry, reverseEntry } from "./post";
-import { billCostAccount, stockAdjustLines, stockBackLines, stockOutLines, stockReceiptLines } from "./rules";
+import { billCostAccount, openingStockLines, stockAdjustLines, stockBackLines, stockOutLines, stockReceiptLines } from "./rules";
 
 /**
- * Item stock in the ledger (Inventory app): what bills, invoices, notes and adjustments do to tracked items, posted in the
- * transaction that saves them, next to their own entry (documents.ts). Nothing here changes a document's own entry: a
- * bill still posts all its goods to Inventory (1310) and its stock-item lines then move on to "Inventory, stock items"
- * (1330), so goods typed by hand keep moving to cost of goods sold by bill exactly as before.
+ * Stock items: what bills, invoices, notes and adjustments do to them, in the transaction that saves the document. A
+ * bill's own entry (documents.ts) puts its stock items in Inventory; here the units come in, and go out at average cost.
+ * Inventory in the books is therefore always the value of the units on hand.
  *
  * Only documents dated from the stock start (Inventory › Settings) move stock, and only lines that point at an item with
  * "Track stock" on. Each function can be called again: what was already posted is skipped.
@@ -26,6 +25,14 @@ const sum = (xs: readonly number[]) => fromMilli(sumMinor(xs.map((x) => toMilli(
 /** Stock lines of a document: its lines that point at an item that tracks stock. */
 function tracked<L extends { itemId: number | null }>(lines: readonly L[], items: Map<number, StockItem>): (L & { itemId: number })[] {
   return lines.filter((l): l is L & { itemId: number } => l.itemId != null && !!items.get(l.itemId)?.trackStock);
+}
+
+/** Which lines of a bill of that day are stock items coming in: the bill's entry puts them in Inventory. */
+export async function stockLinesOf(tx: Tx, orgId: number, day: string, lines: readonly { id: number; itemId: number | null; qty: number }[]): Promise<Set<number>> {
+  const ids = [...new Set(lines.flatMap((l) => (l.itemId != null && l.qty > 0 ? [l.itemId] : [])))];
+  if (!ids.length || !stockMovesOn(await stockSettings(tx, orgId), day)) return new Set();
+  const items = await lockItems(tx, orgId, ids);
+  return new Set(tracked(lines, items).filter((l) => l.qty > 0).map((l) => l.id));
 }
 
 /** The cost of sales made without stock, posted under each sale's own document once units come in. */
@@ -44,9 +51,9 @@ async function postSettlements(tx: Tx, orgId: number, settled: readonly Settled[
 /* ---------- bills and expenses: stock in ---------- */
 
 /**
- * A bill's (or expense's) stock-item lines come into stock at their cost. Its entry moves that cost from where the bill
- * put it (Inventory for goods, otherwise the category's account) into item stock. Sales made earlier without stock get
- * their cost from these units. Returns why it posted nothing, if it did not.
+ * A bill's (or expense's) stock-item lines come into stock at their cost, which the bill's entry put in Inventory. Lines
+ * made stock items only after the bill was posted get an entry that moves their cost there. Sales made earlier without
+ * stock get their cost from these units. Returns why it posted nothing, if it did not.
  */
 export async function postBillStock(tx: Tx, orgId: number, billId: number, userId: number | null): Promise<string | null> {
   const [b] = await tx.select().from(schema.bills).where(eq(schema.bills.id, billId));
@@ -60,8 +67,6 @@ export async function postBillStock(tx: Tx, orgId: number, billId: number, userI
   const stock = tracked(lines, items);
   if (!stock.length) return "no stock items";
   const value = sum(stock.map((l) => lineCost(l, items.get(l.itemId)!.dp)));
-  // a goods bill: its value must still be in Inventory (a line linked after the bill's cost moved on cannot come in twice)
-  if (b.category === "cogs" && toMilli(await inStockOf(tx, orgId, sourceType, b.id)) < toMilli(value)) return "its cost already left Inventory";
 
   const moveIds: number[] = [];
   const settled: Settled[] = [];
@@ -73,10 +78,15 @@ export async function postBillStock(tx: Tx, orgId: number, billId: number, userI
     moveIds.push(r.moveId);
     settled.push(...r.settled);
   }
-  const lines2 = stockReceiptLines({ parts: [{ amount: value, fromAccount: billCostAccount(b) }], description: `${b.number} into item stock`, orderId: b.orderId, dealId: b.dealId });
+  // what the bill's own entry did not put in Inventory yet (normally nothing)
+  const late = sum([value, -(await inStockOf(tx, orgId, sourceType, b.id))]);
+  const lines2 = stockReceiptLines({ parts: [{ amount: late, fromAccount: billCostAccount(b) }], description: `${b.number} into item stock`, orderId: b.orderId, dealId: b.dealId });
   if (lines2) {
     const e = await postEntry(tx, { orgId, date: b.billDate, sourceType, sourceId: b.id, purpose: "stock", memo: `Stock items of ${b.number}`, createdBy: userId, lines: lines2 });
     await linkEntry(tx, moveIds, e.id);
+  } else {
+    const own = await liveEntry(tx, orgId, sourceType, b.id);
+    if (own) await linkEntry(tx, moveIds, own.id);
   }
   await postSettlements(tx, orgId, settled, userId);
   return null;
@@ -202,7 +212,7 @@ export async function postCreditNoteStock(tx: Tx, orgId: number, creditNoteId: n
 
 /* ---------- debit notes: stock back to the supplier ---------- */
 
-/** The bill lines whose units came into item stock (their debit note lines are stock, not Inventory 1310). */
+/** The bill lines whose units came into stock. */
 export async function stockBillLineIds(tx: Tx, orgId: number, sourceType: string, billId: number): Promise<Set<number>> {
   return new Set((await movesOf(tx, orgId, sourceType, billId, ["purchase"])).map((m) => m.sourceLineId as number));
 }
@@ -233,7 +243,7 @@ export async function postDebitNoteStock(tx: Tx, orgId: number, debitNoteId: num
     moveIds.push(r.moveId);
     value = sum([value, r.value]);
   }
-  const posting = stockOutLines({ amount: value, to: b.category === "cogs" ? "cogs" : billCostAccount(b), description: `${d.number} stock back to the supplier`, orderId: b.orderId, dealId: b.dealId });
+  const posting = stockOutLines({ amount: value, to: billCostAccount(b), description: `${d.number} stock back to the supplier`, orderId: b.orderId, dealId: b.dealId });
   if (posting) {
     const e = await postEntry(tx, { orgId, date: d.issueDate, sourceType: "debit_note", sourceId: d.id, purpose: "stock", memo: `Stock items sent back on ${d.number} (${b.number})`, createdBy: userId, lines: posting });
     await linkEntry(tx, moveIds, e.id);
@@ -242,12 +252,10 @@ export async function postDebitNoteStock(tx: Tx, orgId: number, debitNoteId: num
 
 /* ---------- stock adjustments: opening, counts, write-offs ---------- */
 
-const OFFSET_ACCOUNT = { stock_adjustments: "stock_adjustments", opening_equity: "opening_equity", inventory: "inventory" } as const;
-
 /**
  * A stock adjustment: units in at the cost given (or the average), units out at average cost (never below zero). A count
  * line with a counted quantity moves the difference from what is on hand now. Its value goes against the adjustment's
- * offset account.
+ * offset account; the opening count only posts its difference from what Inventory already held in the books.
  */
 export async function postAdjustmentDoc(tx: Tx, orgId: number, adjustmentId: number, userId: number | null): Promise<void> {
   const A = schema.stockAdjustments;
@@ -283,7 +291,8 @@ export async function postAdjustmentDoc(tx: Tx, orgId: number, adjustmentId: num
     }
   }
   await tx.update(A).set({ totalValue: sum([valueIn, -valueOut]) }).where(eq(A.id, adj.id));
-  const posting = stockAdjustLines({ valueIn, valueOut, offset: OFFSET_ACCOUNT[adj.offset], description: `${adj.number}${adj.reason ? ` ${adj.reason}` : ""}` });
+  const description = `${adj.number}${adj.reason ? ` ${adj.reason}` : ""}`;
+  const posting = adj.kind === "opening" ? openingStockLines({ counted: valueIn, inBooks: await inventoryValue(tx, orgId, adj.date), offset: adj.offset, description }) : stockAdjustLines({ valueIn, valueOut, offset: adj.offset, description });
   if (posting) {
     const e = await postEntry(tx, { orgId, date: adj.date, sourceType: "stock_adjustment", sourceId: adj.id, memo: `Stock adjustment ${adj.number}`, createdBy: userId, lines: posting });
     await linkEntry(tx, moveIds, e.id);

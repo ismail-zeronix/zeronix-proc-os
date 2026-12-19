@@ -32,7 +32,6 @@ const creditSchema = z.object({
   eventDate: dayString("Pick a valid date").optional(),
   reason: z.string().trim().min(3, "Say why the credit note is issued").max(300),
   goodsBack: z.boolean().default(false),
-  goodsCost: z.number().min(0).max(1e10).nullable().optional(),
   lines: z.array(line).min(1, "Pick at least one line").max(300),
 });
 export type CreditNoteInput = z.input<typeof creditSchema>;
@@ -56,7 +55,7 @@ export async function createCreditNote(invoiceId: number, input: CreditNoteInput
     if (d.eventDate && d.eventDate > d.issueDate) throw new UserError("The return date cannot be after the credit note's date.");
     if (d.eventDate && d.eventDate < inv.issueDate) throw new UserError("The return date cannot be before the invoice.");
     await assertInLedgerPeriod(tx, orgId, d.issueDate);
-    const note = await writeCreditNote(tx, orgId, me.id, inv, { date: d.issueDate, eventDate: d.eventDate, reason: d.reason, goodsBack: d.goodsBack, goodsCost: d.goodsBack ? (d.goodsCost ?? 0) : null, lines: d.lines });
+    const note = await writeCreditNote(tx, orgId, me.id, inv, { date: d.issueDate, eventDate: d.eventDate, reason: d.reason, goodsBack: d.goodsBack, lines: d.lines });
     await tx.insert(schema.activities).values({ type: "note", body: `Credit note ${note.number} on invoice ${inv.number}, ${money(note.total, await companyBook())}: ${d.reason}`, dealId: inv.dealId, companyId: inv.companyId, userId: me.id });
     await audit(tx, { userId: me.id, action: "credit_note.create", entity: "invoice", entityId: inv.id, summary: `${note.number} on ${inv.number}, ${money(note.total, await companyBook())}: ${d.reason}`, after: { number: note.number, subtotal: note.subtotal, vat: note.vat, total: note.total, toAdvance: note.toAdvance } });
     return { ...note, dealId: inv.dealId, orderId: inv.orderId, companyId: inv.companyId };

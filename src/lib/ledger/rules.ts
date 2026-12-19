@@ -69,16 +69,6 @@ export function creditNoteLines(i: InvoiceFacts & { creditNumber: string }): Pos
   return lines;
 }
 
-/** Goods coming back on a credit note: their cost leaves cost of goods sold and is stock again. */
-export function goodsBackLines(p: { amount: number; number: string; orderId: number | null; dealId: number | null }): PostLine[] {
-  const dims = { orderId: p.orderId, dealId: p.dealId };
-  const description = `${p.number} goods back`;
-  return [
-    { account: "inventory", debit: p.amount, description, ...dims },
-    { account: "cogs", credit: p.amount, description, ...dims },
-  ];
-}
-
 /** An advance handed back to a customer: we no longer hold it, and the money leaves the bank or cash. */
 export function customerRefundLines(p: { amount: number; companyId: number; bankLedgerAccountId: number; number: string; paymentNumber: string }): PostLine[] {
   const description = `${p.number} refund of ${p.paymentNumber}`;
@@ -151,7 +141,7 @@ export interface BillFacts {
   orderId: number | null;
   dealId: number | null;
   /** Net per VAT code, with VAT we account for ourselves on reverse charge and imports. */
-  parts: { code: string; net: number; selfAssessed: number; /** VAT charged on this code's lines (the return box follows the code). */ tax?: number }[];
+  parts: { code: string; net: number; selfAssessed: number; /** VAT charged on this code's lines (the return box follows the code). */ tax?: number; /** How much of `net` is stock items coming onto the shelf: an asset, not a cost yet. */ stock?: number }[];
   vatAmount: number;
   total: number;
 }
@@ -168,18 +158,22 @@ function vatByCode(parts: BillFacts["parts"], vatAmount: number): { code: string
 }
 
 /**
- * Where a bill's cost goes. Goods are stock until sold: Inventory, moved to cost of goods sold when their order is
- * invoiced (documents.ts does that, also for a bill that arrives after the invoice). Services bought in go straight to
- * cost of sales, and everything else to the expense account of its category.
+ * The one rule for goods. A line of a stock item is Inventory at what it cost, and becomes cost of goods sold when it is
+ * sold, at average cost (stock-docs.ts). Everything else on a bill is a cost on the day of the bill: goods typed by hand
+ * in cost of goods sold, the rest in the account of its category. A company that keeps no item stock values its shelf at
+ * month or year end instead (closingStockLines).
  */
-export function billCostAccount(b: Pick<BillFacts, "category">): string {
-  return b.category === "cogs" ? "inventory" : categorySystemKey(b.category);
-}
+export const billCostAccount = (b: Pick<BillFacts, "category">): string => categorySystemKey(b.category);
 
 /** The cost per VAT code, the VAT we reclaim, and reverse-charge VAT: owed and reclaimed by us alone, the supplier sees none of it. */
 function costAndVatLines(b: BillFacts): PostLine[] {
   const dims = { orderId: b.orderId, dealId: b.dealId };
-  const lines: PostLine[] = b.parts.map((p) => ({ account: billCostAccount(b), debit: p.net, taxCode: p.code, taxBase: p.net, description: b.number, ...dims }));
+  const lines: PostLine[] = b.parts.flatMap((p) => {
+    const stock = toMinor(p.stock ?? 0);
+    const cost = toMinor(p.net) - stock;
+    const line = (account: string, minor: number): PostLine => ({ ...onSide(account, fromMinor(minor), b.number), taxCode: p.code, taxBase: fromMinor(minor), ...dims });
+    return [...(stock ? [line("inventory", stock)] : []), ...(cost ? [line(billCostAccount(b), cost)] : [])];
+  });
   if (b.vatAmount > 0) for (const v of vatByCode(b.parts, b.vatAmount)) if (v.amount > 0) lines.push({ account: "vat_input", debit: v.amount, taxCode: v.code, description: b.number, ...dims });
   for (const p of b.parts) {
     if (p.selfAssessed <= 0) continue;
@@ -209,24 +203,17 @@ export interface DebitNoteFacts {
   parts: { code: string; net: number; selfAssessed: number }[];
   vatAmount: number;
   total: number;
-  /** What the bill still has in Inventory: goods sent back come out of stock first, the rest out of cost of goods sold. */
-  inStock: number;
 }
 
-/** A debit note takes a bill back: we owe less, the cost and the VAT we reclaim fall, on the note's own date. */
+/**
+ * A debit note takes a bill back: we owe less, the cost and the VAT we reclaim fall, on the note's own date. Stock items
+ * that go back leave Inventory at their average cost in an entry of their own (stock-docs.ts), against the same cost account.
+ */
 export function debitNoteLines(d: DebitNoteFacts): PostLine[] {
   const dims = { orderId: d.orderId, dealId: d.dealId };
   const description = `${d.number} for ${d.billNumber}`;
   const lines: PostLine[] = [{ account: "ap", debit: d.total, partyType: "supplier", partyId: d.supplierId, description, ...dims }];
-  let stock = toMinor(d.category === "cogs" ? d.inStock : 0);
-  for (const p of d.parts) {
-    const net = toMinor(p.net);
-    const fromStock = Math.min(Math.max(stock, 0), net);
-    stock -= fromStock;
-    const taxed = { taxCode: p.code, description, ...dims };
-    if (fromStock > 0) lines.push({ account: "inventory", credit: fromMinor(fromStock), taxBase: fromMinor(-fromStock), ...taxed });
-    if (net > fromStock) lines.push({ account: d.category === "cogs" ? "cogs" : billCostAccount(d), credit: fromMinor(net - fromStock), taxBase: fromMinor(fromStock - net), ...taxed });
-  }
+  for (const p of d.parts) if (p.net > 0) lines.push({ account: billCostAccount(d), credit: p.net, taxCode: p.code, taxBase: -p.net, description, ...dims });
   if (d.vatAmount > 0) for (const v of vatByCode(d.parts, d.vatAmount)) if (v.amount > 0) lines.push({ account: "vat_input", credit: v.amount, taxCode: v.code, description, ...dims });
   for (const p of d.parts) {
     if (p.selfAssessed <= 0) continue;
@@ -293,8 +280,9 @@ export function vatPaymentLines(p: { amount: number; bankLedgerAccountId: number
 }
 
 /**
- * The month-end stock count: what Inventory says against what the stock is really worth. Less stock than the books means
- * goods were sold or lost, so the difference is a cost; more means the opposite. Null when they already agree.
+ * Valuing the shelf at month or year end, for a company that keeps no item stock. Its goods were a cost when they were
+ * bought, so stock still on the shelf is taken out of cost of goods sold, and stock used since the last count goes back
+ * in: Inventory becomes exactly what was counted. Null when they already agree.
  */
 export function closingStockLines(bookValue: number, counted: number, description: string): PostLine[] | null {
   const diff = toMinor(bookValue) - toMinor(counted);
@@ -311,22 +299,13 @@ export function closingStockLines(bookValue: number, counted: number, descriptio
       ];
 }
 
-/** Goods leave stock when their order is invoiced: cost of goods sold up, inventory down (per bill, at its cost). */
-export function cogsLines(p: { amount: number; billNumber: string; invoiceNumber: string; orderId: number | null; dealId: number | null }): PostLine[] {
-  const description = `${p.billNumber} sold on ${p.invoiceNumber}`;
-  return [
-    { account: "cogs", debit: p.amount, description, orderId: p.orderId, dealId: p.dealId },
-    { account: "inventory", credit: p.amount, description, orderId: p.orderId, dealId: p.dealId },
-  ];
-}
-
-/* ---------- item stock (Inventory app): 1330 "Inventory, stock items", at average cost ---------- */
+/* ---------- stock items: Inventory at average cost ---------- */
 
 type StockDims = { orderId?: number | null; dealId?: number | null };
 
 /**
- * A bill's lines of stock items go on into item stock: their cost leaves the account the bill put it in (Inventory for
- * goods, or the category's account) and becomes item stock. No VAT code: the bill's own entry already reported it.
+ * Lines of a bill that became stock items after it was posted: their cost leaves the account the bill put it in and
+ * becomes Inventory. No VAT code: the bill's own entry already reported it.
  */
 export function stockReceiptLines(p: { parts: readonly { amount: number; fromAccount: string }[]; description: string } & StockDims): PostLine[] | null {
   const dims = { orderId: p.orderId ?? null, dealId: p.dealId ?? null };
@@ -335,13 +314,13 @@ export function stockReceiptLines(p: { parts: readonly { amount: number; fromAcc
   const total = sumMinor([...byAccount.values()]);
   if (total <= 0) return null;
   return [
-    { account: "inventory_items", debit: fromMinor(total), description: p.description, ...dims },
+    { account: "inventory", debit: fromMinor(total), description: p.description, ...dims },
     ...[...byAccount.entries()].filter(([, v]) => v > 0).map(([account, v]) => ({ account, credit: fromMinor(v), description: p.description, ...dims })),
   ];
 }
 
 /**
- * Item stock leaving at its cost: sold (cost of goods sold), sent back to the supplier, or given a cost later (settle).
+ * Stock items leaving at their average cost: sold (cost of goods sold), sent back to the supplier, or given a cost later (settle).
  * `to` is the account the cost goes to; null when there is nothing to post.
  */
 export function stockOutLines(p: { amount: number; to?: string; description: string } & StockDims): PostLine[] | null {
@@ -349,7 +328,7 @@ export function stockOutLines(p: { amount: number; to?: string; description: str
   const dims = { orderId: p.orderId ?? null, dealId: p.dealId ?? null };
   return [
     { account: p.to ?? "cogs", debit: p.amount, description: p.description, ...dims },
-    { account: "inventory_items", credit: p.amount, description: p.description, ...dims },
+    { account: "inventory", credit: p.amount, description: p.description, ...dims },
   ];
 }
 
@@ -358,15 +337,24 @@ export function stockBackLines(p: { amount: number; description: string } & Stoc
   if (!(toMinor(p.amount) > 0)) return null;
   const dims = { orderId: p.orderId ?? null, dealId: p.dealId ?? null };
   return [
-    { account: "inventory_items", debit: p.amount, description: p.description, ...dims },
+    { account: "inventory", debit: p.amount, description: p.description, ...dims },
     { account: "cogs", credit: p.amount, description: p.description, ...dims },
   ];
 }
 
-/** A stock adjustment: what came in and what went out, against its offset account (stock adjustments, opening equity...). */
+/** A stock adjustment: what came in and what went out, against its offset account. */
 export function stockAdjustLines(p: { valueIn: number; valueOut: number; offset: string; description: string }): PostLine[] | null {
   const lines: PostLine[] = [];
-  if (toMinor(p.valueIn) > 0) lines.push({ account: "inventory_items", debit: p.valueIn, description: p.description }, { account: p.offset, credit: p.valueIn, description: p.description });
-  if (toMinor(p.valueOut) > 0) lines.push({ account: p.offset, debit: p.valueOut, description: p.description }, { account: "inventory_items", credit: p.valueOut, description: p.description });
+  if (toMinor(p.valueIn) > 0) lines.push({ account: "inventory", debit: p.valueIn, description: p.description }, { account: p.offset, credit: p.valueIn, description: p.description });
+  if (toMinor(p.valueOut) > 0) lines.push({ account: p.offset, debit: p.valueOut, description: p.description }, { account: "inventory", credit: p.valueOut, description: p.description });
   return lines.length ? lines : null;
+}
+
+/**
+ * The count that starts item stock: Inventory becomes exactly what was counted. What the books held before (the old
+ * system's balance, or the last valuation of the shelf) counts towards it; only the difference needs an account.
+ */
+export function openingStockLines(p: { counted: number; inBooks: number; offset: string; description: string }): PostLine[] | null {
+  const diff = fromMinor(toMinor(p.counted) - toMinor(p.inBooks));
+  return diff === 0 ? null : [onSide("inventory", diff, p.description), onSide(p.offset, -diff, p.description)];
 }

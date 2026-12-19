@@ -138,42 +138,49 @@ describe.skipIf(!live)("starting stock and adjusting it (throwaway organisation)
     laptop = (await IA.saveItem({ name: `${tag} Laptop`, trackStock: true, trackSerials: true, salePrice: 1500 })).id;
     cable = (await IA.saveItem({ name: `${tag} Cable`, trackStock: true, salePrice: 20 })).id;
     const b = await bill([{ qty: 1, unitCost: 900, itemId: cable }]);
-    await expect(INV.startStock({ date: today, offset: "opening_equity", lines: [] }, { check: true })).rejects.toThrow(/saved before stock started/);
+    await expect(INV.startStock({ date: today, lines: [] }, { check: true })).rejects.toThrow(/saved before stock started/);
     await P.voidBill(b.id, "typed before the start");
     expect(await startedOn()).toBeNull();
   });
 
   it("a check runs everything and saves nothing; serial numbers must match the count", async () => {
-    await expect(INV.startStock({ date: today, offset: "opening_equity", lines: [{ itemId: laptop, qty: 2, unitCost: 1000, serials: ["SN-A"] }] }, { check: true })).rejects.toThrow(/2 serial numbers/);
-    const r = await INV.startStock({ date: today, offset: "opening_equity", lines: [{ itemId: laptop, qty: 2, unitCost: 1000, serials: ["SN-A", "SN-B"] }, { itemId: cable, qty: 10, unitCost: 5, serials: [] }] }, { check: true });
+    await expect(INV.startStock({ date: today, lines: [{ itemId: laptop, qty: 2, unitCost: 1000, serials: ["SN-A"] }] }, { check: true })).rejects.toThrow(/2 serial numbers/);
+    const r = await INV.startStock({ date: today, lines: [{ itemId: laptop, qty: 2, unitCost: 1000, serials: ["SN-A", "SN-B"] }, { itemId: cable, qty: 10, unitCost: 5, serials: [] }] }, { check: true });
     expect(r).toMatchObject({ items: 2, units: 12, value: 2050 });
     expect(await startedOn()).toBeNull();
     expect((await item(laptop)).onHand).toBe(0);
-    expect(await balance("inventory_items")).toBe(0);
+    expect(await balance("inventory")).toBe(0);
   });
 
   it("starts stock with the opening count against opening balance equity, once", async () => {
     const eq0 = await balance("opening_equity");
-    const r = await INV.startStock({ date: today, offset: "opening_equity", lines: [{ itemId: laptop, qty: 2, unitCost: 1000, serials: ["SN-A", "SN-B"] }, { itemId: cable, qty: 10, unitCost: 5, serials: [] }] });
+    const r = await INV.startStock({ date: today, lines: [{ itemId: laptop, qty: 2, unitCost: 1000, serials: ["SN-A", "SN-B"] }, { itemId: cable, qty: 10, unitCost: 5, serials: [] }] });
     expect(r.number).toMatch(/^SA-/);
     expect(await startedOn()).toBe(today);
     expect(await item(laptop)).toMatchObject({ onHand: 2, stockValue: 2000, avgCost: 1000 });
-    expect(await balance("inventory_items")).toBe(2050);
+    expect(await balance("inventory")).toBe(2050);
     expect(Math.round((await balance("opening_equity")) - eq0)).toBe(-2050);
-    await expect(INV.startStock({ date: today, offset: "opening_equity", lines: [] })).rejects.toThrow(/already started/);
+    await expect(INV.startStock({ date: today, lines: [] })).rejects.toThrow(/already started/);
   });
 
   it("can be undone while only the opening count moved stock, and started again", async () => {
     await INV.undoStockStart("counted the wrong shelf");
     expect(await startedOn()).toBeNull();
     expect(await item(laptop)).toMatchObject({ onHand: 0, stockValue: 0 });
-    expect(await balance("inventory_items")).toBe(0);
-    await INV.startStock({ date: today, offset: "opening_equity", lines: [{ itemId: laptop, qty: 2, unitCost: 1000, serials: ["SN-A", "SN-B"] }, { itemId: cable, qty: 10, unitCost: 5, serials: [] }] });
+    expect(await balance("inventory")).toBe(0);
+    await INV.startStock({ date: today, lines: [{ itemId: laptop, qty: 2, unitCost: 1000, serials: ["SN-A", "SN-B"] }, { itemId: cable, qty: 10, unitCost: 5, serials: [] }] });
     expect((await item(laptop)).onHand).toBe(2);
     // a bill moves stock: the start is fixed from now on
     await bill([{ qty: 5, unitCost: 4, itemId: cable }]);
     expect((await item(cable)).onHand).toBe(15);
     await expect(INV.undoStockStart("too late")).rejects.toThrow(/can no longer be undone/);
+  });
+
+  it("while stock runs, Inventory is changed by documents and counts only", async () => {
+    const J = await import("@/app/(app)/journals/actions");
+    const acc = async (key: string) => (await db.select({ id: schema.ledgerAccounts.id }).from(schema.ledgerAccounts).where(D.and(D.eq(schema.ledgerAccounts.organizationId, orgId), D.eq(schema.ledgerAccounts.systemKey, key))))[0].id;
+    await expect(J.postClosingStock({ date: today, value: 1 })).rejects.toThrow(/stock by item/);
+    await expect(J.postJournal({ date: today, memo: "By hand", lines: [{ accountId: await acc("inventory"), debit: 5 }, { accountId: await acc("cogs"), credit: 5 }] })).rejects.toThrow(/stock adjustment/);
   });
 
   let countId = 0;
@@ -198,7 +205,7 @@ describe.skipIf(!live)("starting stock and adjusting it (throwaway organisation)
     await expect(INV.voidAdjustment(opening.id, "recount the shelf")).rejects.toThrow(/Undo stock start/);
     // stock and the ledger agree
     const value = (await db.select({ v: D.sql<number>`coalesce(sum(stock_value), 0)::float` }).from(schema.items).where(D.eq(schema.items.organizationId, orgId)))[0].v;
-    expect(Math.round(value * 100) / 100).toBe(await balance("inventory_items"));
+    expect(Math.round(value * 100) / 100).toBe(await balance("inventory"));
   });
   it("serial numbers go out on the invoice, come back on a credit note and go back to the supplier", async () => {
     const DATA = await import("@/lib/inventory/data");
@@ -210,7 +217,7 @@ describe.skipIf(!live)("starting stock and adjusting it (throwaway organisation)
     const sold = await DATA.noteStockLines(orgId, "invoice", inv.id);
     const [line] = Object.keys(sold).map(Number);
     expect(sold[line]).toEqual({ trackSerials: true, serials: ["SN-A", "SN-C"] });
-    await N.createCreditNote(inv.id, { issueDate: today, reason: "One laptop back", goodsBack: true, goodsCost: 0, lines: [{ itemId: line, qty: 1, unitPrice: 1500, qtyBack: 1, serials: ["SN-C"] }] });
+    await N.createCreditNote(inv.id, { issueDate: today, reason: "One laptop back", goodsBack: true, lines: [{ itemId: line, qty: 1, unitPrice: 1500, qtyBack: 1, serials: ["SN-C"] }] });
     expect((await item(laptop)).onHand).toBe(2);
     expect((await DATA.noteStockLines(orgId, "invoice", inv.id))[line].serials).toEqual(["SN-A"]);
     const [bl] = Object.keys(await DATA.noteStockLines(orgId, "bill", b.id)).map(Number);
@@ -222,6 +229,6 @@ describe.skipIf(!live)("starting stock and adjusting it (throwaway organisation)
     const it = await item(laptop);
     expect(await E.rebuildItem(db as never, orgId, laptop)).toMatchObject({ qty: it.onHand, value: it.stockValue });
     const value = (await db.select({ v: D.sql<number>`coalesce(sum(stock_value), 0)::float` }).from(schema.items).where(D.eq(schema.items.organizationId, orgId)))[0].v;
-    expect(Math.round(value * 100) / 100).toBe(await balance("inventory_items"));
+    expect(Math.round(value * 100) / 100).toBe(await balance("inventory"));
   });
 });

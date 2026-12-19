@@ -2,7 +2,7 @@ import "server-only";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { dubaiToday } from "@/lib/dates";
-import { inventory1310 } from "./start";
+import { inventoryValue } from "@/lib/ledger/period";
 import { exact } from "@/lib/money";
 
 const I = schema.items;
@@ -235,20 +235,20 @@ export async function getAdjustment(orgId: number, id: number) {
 
 /* ---------- stock start ---------- */
 
-/** What the Start stock form needs: the books' dates, what the old Inventory account (1310) holds today, the opening count. */
+/** What the Start stock form needs: the books' dates, what Inventory holds in the books today, the opening count. */
 export async function stockStartInfo(orgId: number) {
   const [s] = await db
     .select({ stockStart: schema.accountingSettings.stockStart, cutover: schema.accountingSettings.cutoverDate, lockDate: schema.accountingSettings.lockDate })
     .from(schema.accountingSettings)
     .where(eq(schema.accountingSettings.organizationId, orgId));
-  const [balance1310, [opening]] = await Promise.all([
-    inventory1310(db as never, orgId, dubaiToday()),
+  const [inBooks, [opening]] = await Promise.all([
+    inventoryValue(db as never, orgId, dubaiToday()),
     db
       .select({ id: schema.stockAdjustments.id, number: schema.stockAdjustments.number, totalValue: schema.stockAdjustments.totalValue })
       .from(schema.stockAdjustments)
       .where(and(eq(schema.stockAdjustments.organizationId, orgId), eq(schema.stockAdjustments.kind, "opening"), eq(schema.stockAdjustments.status, "posted"))),
   ]);
-  return { stockStart: s?.stockStart ?? null, cutover: s?.cutover ?? null, lockDate: s?.lockDate ?? null, balance1310, opening: opening ?? null };
+  return { stockStart: s?.stockStart ?? null, cutover: s?.cutover ?? null, lockDate: s?.lockDate ?? null, inBooks, opening: opening ?? null };
 }
 
 /** Items the stock forms offer (stock-tracked, active), with what they cost. */

@@ -1,20 +1,20 @@
 import "server-only";
-import { and, asc, eq, gte, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { schema } from "@/db";
 import type { Book } from "@/lib/book";
-import { EXACT, fromMinor, roundMoney, sumMinor, toMinor } from "@/lib/money";
+import { EXACT, fromMinor, sumMinor, toMinor } from "@/lib/money";
 import { orgBook } from "@/lib/org";
 import { lineTotal, longDay } from "@/lib/quotation";
 import { lineCost } from "@/lib/purchases";
 import { docTax } from "@/lib/tax/doc-tax";
 import type { Tx } from "@/lib/tx";
 import { postEntry, reverseEntry } from "./post";
-import { advanceAppliedLines, advanceReturnedLines, billLines, cogsLines, creditNoteLines, customerRefundLines, debitNoteLines, supplierRefundLines, expenseLines, goodsBackLines, groupSaleParts, invoiceLines, receiptLines, supplierAdvanceAppliedLines, supplierAdvanceReturnedLines, supplierPaymentLines, type InvoiceFacts, type SalePart } from "./rules";
+import { advanceAppliedLines, advanceReturnedLines, billLines, creditNoteLines, customerRefundLines, debitNoteLines, supplierRefundLines, expenseLines, groupSaleParts, invoiceLines, receiptLines, supplierAdvanceAppliedLines, supplierAdvanceReturnedLines, supplierPaymentLines, type InvoiceFacts, type SalePart } from "./rules";
 import { paymentMethodOf } from "./settings-rules";
 import { ensureLedger } from "./setup";
 import { UserError } from "@/lib/user-error";
-import { postBillStock, postCreditNoteStock, postDebitNoteStock, postInvoiceStock, stockBillLineIds } from "./stock-docs";
+import { postBillStock, postCreditNoteStock, postDebitNoteStock, postInvoiceStock, stockLinesOf } from "./stock-docs";
 
 /**
  * Posting documents to the ledger. Every money action calls one of these in the transaction that saves the document,
@@ -24,8 +24,8 @@ import { postBillStock, postCreditNoteStock, postDebitNoteStock, postInvoiceStoc
  */
 
 // the period helpers live in ./period (stock-docs uses them too); re-exported here for the many callers
-import { firstOpenDay, inStockOf, ledgerStart, liveEntry, posts } from "./period";
-export { firstOpenDay, inStockOf, ledgerStart, liveEntry, posts } from "./period";
+import { firstOpenDay, ledgerStart, liveEntry, posts } from "./period";
+export { firstOpenDay, ledgerStart, liveEntry, posts } from "./period";
 
 /** The live opening entry (posted from Zoho and not reversed), if any. */
 export async function openingEntry(tx: Tx, orgId: number) {
@@ -129,79 +129,17 @@ async function invoiceFacts(tx: Tx, invoiceId: number, book: Book) {
   return { inv: i, facts };
 }
 
-/** Cost of a sale's goods moved to cost of goods sold and not moved back: what can still come back on a credit note. */
-export async function soldCostOf(tx: Tx, orgId: number, invoiceId: number): Promise<number> {
-  const r = await tx.execute<{ cost: number }>(sql`
-    SELECT coalesce(sum(l.debit - l.credit), 0)::float AS cost
-    FROM journal_lines l
-    JOIN journal_entries e ON e.id = l.entry_id
-    JOIN accounts a ON a.id = l.account_id
-    WHERE e.organization_id = ${orgId} AND a.system_key = 'cogs'
-      AND ((e.purpose = ${`cogs:${invoiceId}`} AND e.source_type IN ('bill', 'expense') AND e.reversal_of_id IS NULL
-            AND NOT EXISTS (SELECT 1 FROM journal_entries r WHERE r.reversal_of_id = e.id))
-        OR (e.purpose = 'goods_back' AND e.source_type = 'credit_note' AND e.source_id IN (SELECT id FROM credit_notes WHERE invoice_id = ${invoiceId})))`);
-  return roundMoney(Number(r.rows[0]?.cost ?? 0), EXACT);
-}
-
-/** A tax invoice: what the customer owes, our sale and the VAT; then its order's goods leave stock. */
+/** A tax invoice: what the customer owes, our sale and the VAT; then its stock items leave the shelf at average cost. */
 export async function postInvoiceDoc(tx: Tx, orgId: number, invoiceId: number, userId: number | null): Promise<void> {
   const { inv, facts } = await invoiceFacts(tx, invoiceId, await orgBook(orgId));
   if (inv.kind !== "sale" || !posts(await ledgerStart(tx, orgId), inv.issueDate)) return;
   if (!(await liveEntry(tx, orgId, "invoice", inv.id))) {
     await postEntry(tx, { orgId, date: inv.issueDate, sourceType: "invoice", sourceId: inv.id, memo: `Invoice ${inv.number} to ${inv.customerName}`, createdBy: userId, lines: invoiceLines(facts) });
   }
-  await postInvoiceCogs(tx, orgId, inv, userId);
   await postInvoiceStock(tx, orgId, inv.id, userId);
 }
 
-type GoodsDoc = Pick<typeof schema.bills.$inferSelect, "id" | "number" | "kind" | "billDate">;
-type InvoiceRow = typeof schema.invoices.$inferSelect;
-
-/**
- * Moves what one goods bill or expense still has in Inventory to cost of goods sold, at its cost (specific
- * identification), one entry per document so voids and cancellations undo exactly that. Dated like the invoice, or like
- * the bill when that arrived later, and never in a locked period.
- */
-async function moveToCogs(tx: Tx, orgId: number, doc: GoodsDoc, inv: InvoiceRow, userId: number | null) {
-  const sourceType = doc.kind === "expense" ? "expense" : "bill";
-  // what it put into Inventory (its posting, if not reversed), less what has already moved out and stayed out
-  const amount = await inStockOf(tx, orgId, sourceType, doc.id);
-  if (amount <= 0 || (await liveEntry(tx, orgId, sourceType, doc.id, `cogs:${inv.id}`))) return;
-  await postEntry(tx, {
-    orgId,
-    date: await firstOpenDay(tx, orgId, inv.issueDate > doc.billDate ? inv.issueDate : doc.billDate),
-    sourceType,
-    sourceId: doc.id,
-    purpose: `cogs:${inv.id}`,
-    memo: `Goods of ${doc.number} sold on invoice ${inv.number}`,
-    createdBy: userId,
-    lines: cogsLines({ amount, billNumber: doc.number, invoiceNumber: inv.number, orderId: inv.orderId, dealId: inv.dealId }),
-  });
-}
-
-/** When a sale is invoiced, the goods bought for it (bills and expenses, for its order or for the invoice itself) leave stock. */
-async function postInvoiceCogs(tx: Tx, orgId: number, inv: InvoiceRow, userId: number | null) {
-  const b = schema.bills;
-  const docs = await tx
-    .select({ id: b.id, number: b.number, kind: b.kind, billDate: b.billDate })
-    .from(b)
-    .where(and(inv.orderId ? or(eq(b.orderId, inv.orderId), eq(b.invoiceId, inv.id)) : eq(b.invoiceId, inv.id), inArray(b.kind, ["bill", "expense"]), eq(b.category, "cogs"), ne(b.status, "void")));
-  for (const d of docs) await moveToCogs(tx, orgId, d, inv, userId);
-}
-
-/** A goods bill for a sale that is already invoiced, whatever date it carries, goes on to cost of goods sold at once. */
-async function postLateGoods(tx: Tx, orgId: number, b: typeof schema.bills.$inferSelect, userId: number | null) {
-  if (b.category !== "cogs" || (!b.orderId && !b.invoiceId)) return;
-  const i = schema.invoices;
-  const [inv] = await tx
-    .select()
-    .from(i)
-    .where(and(b.invoiceId ? eq(i.id, b.invoiceId) : eq(i.orderId, b.orderId as number), eq(i.status, "issued"), eq(i.kind, "sale")))
-    .limit(1);
-  if (inv) await moveToCogs(tx, orgId, b, inv, userId);
-}
-
-/** A credit note (cancelled invoice): the sale and VAT given back on its own date; if the goods are coming back, so is their cost. */
+/** A credit note (cancelled invoice): the sale and VAT given back on its own date; stock items coming back are stock again at what they cost. */
 export async function postCreditNoteDoc(tx: Tx, orgId: number, creditNoteId: number, userId: number | null): Promise<void> {
   const [cn] = await tx.select().from(schema.creditNotes).where(eq(schema.creditNotes.id, creditNoteId));
   if (!cn) throw new UserError("That credit note no longer exists.");
@@ -219,25 +157,8 @@ export async function postCreditNoteDoc(tx: Tx, orgId: number, creditNoteId: num
       lines: creditNoteLines({ ...facts, creditNumber: cn.number, parts: saleParts(await tx.select().from(schema.creditNoteItems).where(eq(schema.creditNoteItems.creditNoteId, cn.id)), cn.subtotal, book), vatAmount: cn.vatAmount, total: cn.total }),
     });
   }
-  // goods kept by the customer stay a cost; goods coming back are stock again until a corrected invoice is issued
-  if (!cn.goodsBack) return;
-  // stock items coming back (credit_note_items.qty_back); what follows is for goods typed by hand
-  await postCreditNoteStock(tx, orgId, cn.id, userId);
-  // part of a sale: the cost that was typed on the note
-  if (cn.goodsCost != null) {
-    if (cn.goodsCost > 0 && !(await liveEntry(tx, orgId, "credit_note", cn.id, "goods_back"))) {
-      await postEntry(tx, { orgId, date: cn.issueDate, sourceType: "credit_note", sourceId: cn.id, purpose: "goods_back", memo: `Goods back on credit note ${cn.number}`, createdBy: userId, lines: goodsBackLines({ amount: cn.goodsCost, number: cn.number, orderId: inv.orderId, dealId: inv.dealId }) });
-    }
-    return;
-  }
-  const e = schema.journalEntries;
-  const rev = alias(schema.journalEntries, "rev");
-  const cogs = await tx
-    .select({ id: e.id })
-    .from(e)
-    .leftJoin(rev, eq(rev.reversalOfId, e.id))
-    .where(and(eq(e.organizationId, orgId), inArray(e.sourceType, ["bill", "expense"]), eq(e.purpose, `cogs:${inv.id}`), isNull(rev.id)));
-  for (const c of cogs) await reverseEntry(tx, { orgId, entryId: c.id, reason: `invoice ${inv.number} cancelled (${cn.number})`, date: cn.issueDate, createdBy: userId });
+  // goods kept by the customer stay a cost. Goods typed by hand were a cost when they were bought, so nothing moves for them
+  if (cn.goodsBack) await postCreditNoteStock(tx, orgId, cn.id, userId);
 }
 
 /**
@@ -340,16 +261,14 @@ export async function reversePayment(tx: Tx, orgId: number, paymentId: number, r
   for (const r of rows) await reverseDocument(tx, orgId, "payment_allocation", r.id, reason, userId);
 }
 
-/** A document's lines as what the ledger needs per VAT code. */
-function billParts(lines: { qty: number; unitCost: number; taxCode: string }[], subtotal: number, book: Book) {
-  return fitToSubtotal(docTax(lines.map((l) => ({ net: lineCost(l, book.decimals), code: l.taxCode })), book).parts.filter((p) => p.net > 0), subtotal);
+/** A document's lines as what the ledger needs per VAT code; `stock` are the lines that are stock items coming in. */
+function billParts(lines: { id?: number; qty: number; unitCost: number; taxCode: string }[], subtotal: number, book: Book, stock?: ReadonlySet<number>) {
+  const parts = fitToSubtotal(docTax(lines.map((l) => ({ net: lineCost(l, book.decimals), code: l.taxCode })), book).parts.filter((p) => p.net > 0), subtotal);
+  if (!stock?.size) return parts;
+  return parts.map((p) => ({ ...p, stock: fromMinor(sumMinor(lines.filter((l) => l.taxCode === p.code && stock.has(l.id as number)).map((l) => toMinor(lineCost(l, book.decimals), EXACT))), EXACT) }));
 }
 
-
-/**
- * A debit note, posted under its bill (purpose debit:<id>): what it takes out of Inventory then counts against that bill
- * when its goods later move to cost of goods sold.
- */
+/** A debit note, posted under its bill (purpose debit:<id>). Stock items going back have their own entry (stock-docs.ts). */
 export async function postDebitNoteDoc(tx: Tx, orgId: number, debitNoteId: number, userId: number | null): Promise<void> {
   const [d] = await tx.select().from(schema.debitNotes).where(eq(schema.debitNotes.id, debitNoteId));
   if (!d) throw new UserError("That debit note no longer exists.");
@@ -358,10 +277,7 @@ export async function postDebitNoteDoc(tx: Tx, orgId: number, debitNoteId: numbe
   const purpose = `debit:${d.id}`;
   if (await liveEntry(tx, orgId, "bill", b.id, purpose)) return postDebitNoteStock(tx, orgId, d.id, userId);
   const items = await tx.select().from(schema.debitNoteItems).where(eq(schema.debitNoteItems.debitNoteId, d.id));
-  // lines whose units are item stock (1330) never take from the bill's Inventory (1310): that is only for goods typed by hand
-  const inItems = await stockBillLineIds(tx, orgId, b.kind === "expense" ? "expense" : "bill", b.id);
   const book = await orgBook(orgId);
-  const handTyped = fromMinor(sumMinor(items.filter((i) => i.billItemId == null || !inItems.has(i.billItemId)).map((i) => toMinor(lineCost(i, book.decimals), EXACT))), EXACT);
   await postEntry(tx, {
     orgId,
     date: d.issueDate,
@@ -380,7 +296,6 @@ export async function postDebitNoteDoc(tx: Tx, orgId: number, debitNoteId: numbe
       parts: billParts(items, d.subtotal, book),
       vatAmount: d.vatAmount,
       total: d.total,
-      inStock: Math.min(await inStockOf(tx, orgId, "bill", b.id), handTyped),
     }),
   });
   await postDebitNoteStock(tx, orgId, d.id, userId);
@@ -397,13 +312,14 @@ export async function postBillDoc(tx: Tx, orgId: number, billId: number, userId:
     await postBillStock(tx, orgId, b.id, userId);
     return;
   }
+  const items = await tx.select().from(schema.billItems).where(eq(schema.billItems.billId, b.id));
   const facts = {
     number: b.number,
     supplierId: b.supplierId,
     category: b.category,
     orderId: b.orderId,
     dealId: b.dealId,
-    parts: billParts(await tx.select().from(schema.billItems).where(eq(schema.billItems.billId, b.id)), b.subtotal, await orgBook(orgId)),
+    parts: billParts(items, b.subtotal, await orgBook(orgId), await stockLinesOf(tx, orgId, b.billDate, items)),
     vatAmount: b.vatAmount,
     total: b.total,
   };
@@ -420,9 +336,7 @@ export async function postBillDoc(tx: Tx, orgId: number, billId: number, userId:
   } else {
     await postEntry(tx, { orgId, date: b.billDate, sourceType, sourceId: b.id, memo: `Bill ${b.number} from ${who}${b.supplierRef ? ` (${b.supplierRef})` : ""}`, createdBy: userId, lines: billLines(facts) });
   }
-  // stock items first, so what moves to cost of goods sold by bill is only the goods typed by hand
   await postBillStock(tx, orgId, b.id, userId);
-  await postLateGoods(tx, orgId, b, userId);
 }
 
 /**
@@ -509,8 +423,7 @@ export async function reverseSupplierPayment(tx: Tx, orgId: number, paymentId: n
 }
 
 /**
- * Undoes what a voided document posted (its entry, and for a goods bill any cost already moved to cost of goods
- * sold). A document from before the cut-over has nothing in the ledger, so nothing happens.
+ * Undoes what a voided document posted. A document from before the cut-over has nothing in the ledger, so nothing happens.
  */
 export async function reverseDocument(tx: Tx, orgId: number, sourceType: string, sourceId: number, reason: string, userId: number | null): Promise<void> {
   const e = schema.journalEntries;
@@ -519,8 +432,8 @@ export async function reverseDocument(tx: Tx, orgId: number, sourceType: string,
     .select({ id: e.id })
     .from(e)
     .leftJoin(rev, eq(rev.reversalOfId, e.id))
-    .where(and(eq(e.organizationId, orgId), eq(e.sourceType, sourceType), eq(e.sourceId, sourceId), isNull(e.reversalOfId), isNull(rev.id), sql`(${e.purpose} IN ('post', 'remove') OR ${e.purpose} LIKE 'cogs:%')`))
-    .orderBy(sql`${e.purpose} = 'post'`, asc(e.id)); // cost moves first, then the document itself
+    .where(and(eq(e.organizationId, orgId), eq(e.sourceType, sourceType), eq(e.sourceId, sourceId), isNull(e.reversalOfId), isNull(rev.id), inArray(e.purpose, ["post", "remove"])))
+    .orderBy(sql`${e.purpose} = 'post'`, asc(e.id)); // what was taken off first, then the document itself
   for (const r of live) await reverseEntry(tx, { orgId, entryId: r.id, reason, createdBy: userId });
 }
 
@@ -600,16 +513,27 @@ export async function postExistingDocuments(tx: Tx, orgId: number, userId: numbe
 
 class DryRunDone extends Error {}
 
-/** For document pages: the journal entries a document posted (number, date, and whether reversed). */
+/** For document pages: the journal entries a document posted, with their lines, oldest first. */
 export async function documentEntries(tx: Tx, orgId: number, refs: { sourceType: string; sourceId: number }[]) {
   if (!refs.length) return [];
   const e = schema.journalEntries;
   const rev = alias(schema.journalEntries, "rev");
-  return tx
-    .select({ id: e.id, number: e.number, date: e.date, purpose: e.purpose, total: e.total, reversedBy: rev.number, isReversal: sql<boolean>`${e.reversalOfId} IS NOT NULL` })
+  const entries = await tx
+    .select({ id: e.id, number: e.number, date: e.date, sourceType: e.sourceType, purpose: e.purpose, reversedBy: rev.number, isReversal: sql<boolean>`${e.reversalOfId} IS NOT NULL` })
     .from(e)
     .leftJoin(rev, eq(rev.reversalOfId, e.id))
     .where(and(eq(e.organizationId, orgId), sql`(${e.sourceType}, ${e.sourceId}) IN (${sql.join(refs.map((r) => sql`(${r.sourceType}, ${r.sourceId})`), sql`, `)})`))
     .orderBy(asc(e.id));
+  if (!entries.length) return [];
+  const l = schema.journalLines;
+  const a = schema.ledgerAccounts;
+  const lines = await tx
+    .select({ entryId: l.entryId, accountId: a.id, account: a.name, debit: sql<number>`sum(${l.debit})::float`, credit: sql<number>`sum(${l.credit})::float` })
+    .from(l)
+    .innerJoin(a, eq(a.id, l.accountId))
+    .where(inArray(l.entryId, entries.map((x) => x.id)))
+    .groupBy(l.entryId, a.id, a.name, sql`${l.debit} > 0`)
+    .orderBy(asc(l.entryId), sql`min(${l.lineNo})`);
+  return entries.map((x) => ({ ...x, lines: lines.filter((y) => y.entryId === x.id) }));
 }
 

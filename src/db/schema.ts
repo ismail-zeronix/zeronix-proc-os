@@ -258,7 +258,7 @@ export const items = pgTable(
  * invoice, credit or debit note, adjustment) together with its journal entry. Rows are never changed, except a sale's
  * uncosted_qty going down as later stock gives those units a cost; a voided document writes "void" rows. Average cost is
  * worked out in saving order (id), and each row keeps the value it moved, so the sum of values on any date is the
- * stock account (1330) on that date.
+ * Inventory account on that date.
  */
 export const stockMoves = pgTable(
   "stock_moves",
@@ -342,7 +342,7 @@ export const stockMoveSerials = pgTable(
 
 /**
  * A stock adjustment (SA-2027-0001): the opening count, a stock count, or goods written off. Its value goes against
- * `offset`: stock adjustments (5150), opening balance equity, or the old Inventory account (1310) when stock starts.
+ * `offset`: stock adjustments, or for the opening count opening balance equity (first day of the books) or cost of goods sold.
  */
 export const stockAdjustments = pgTable(
   "stock_adjustments",
@@ -353,7 +353,7 @@ export const stockAdjustments = pgTable(
     date: date("date").notNull(),
     kind: text("kind", { enum: ["opening", "count", "write_off"] }).notNull(),
     reason: text("reason").notNull().default(""),
-    offset: text("offset", { enum: ["stock_adjustments", "opening_equity", "inventory"] }).notNull().default("stock_adjustments"),
+    offset: text("offset", { enum: ["stock_adjustments", "opening_equity", "cogs"] }).notNull().default("stock_adjustments"),
     status: text("status", { enum: ["posted", "void"] }).notNull().default("posted"),
     totalValue: numeric("total_value", { precision: 15, scale: 3, mode: "number" }).notNull().default(0),
     voidReason: text("void_reason"),
@@ -1006,10 +1006,8 @@ export const creditNotes = pgTable(
       .references(() => invoices.id),
     issueDate: date("issue_date").notNull(),
     reason: text("reason").notNull(),
-    /** The goods are coming back: their cost returns to stock. False: the customer keeps them, or it was a service. */
+    /** Its stock items are on the shelf again, at what they cost. False: the customer keeps them, or nothing was sold from stock. */
     goodsBack: boolean("goods_back").notNull().default(true),
-    /** What the goods coming back cost, returned to stock. Empty on a note cancelling a whole invoice: every cost it moved goes back. */
-    goodsCost: numeric("goods_cost", { precision: 15, scale: 3, mode: "number" }),
     /** The day the goods came back or the price was agreed: the note is due within 14 days of it. Empty on older notes. */
     eventDate: date("event_date"),
     subtotal: numeric("subtotal", { precision: 15, scale: 3, mode: "number" }).notNull(),
