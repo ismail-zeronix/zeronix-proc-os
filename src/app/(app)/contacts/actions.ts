@@ -11,6 +11,7 @@ import { assertMayEditContact, contactSeenBy, contactSides, EDIT_CONTACT } from 
 import { contactSchema, customerSchema, supplierSchema, type Similar } from "@/lib/contacts/fields";
 import { createContact, dropCustomer, dropSupplier, findSimilar, saveCustomer, saveSupplier, updateContact } from "@/lib/contacts/save";
 import { getContact } from "@/lib/contacts/data";
+import { mergeContacts, mergePlan, type MergePlan } from "@/lib/contacts/merge";
 import { parseInput, UserError } from "@/lib/user-error";
 import type { Right } from "@/modules";
 
@@ -94,6 +95,33 @@ export async function takeContact(id: number, role: "customer" | "supplier"): Pr
   } else if (!c.supplier) await saveSupplier(db, id, {});
   revalidatePath("/", "layout");
   return { id, name: c.name, supplierTerms: c.supplier?.termsDays ?? null };
+}
+
+/** Merging moves papers of everybody, so it is for whoever may delete customers and sees all of them. */
+async function assertMayMerge(keepId: number, goneId: number) {
+  const a = await assertAccess("customers.cancel");
+  if (!a.seesAll) throw new UserError("You see only your own customers, so you cannot merge two of them. Ask an admin.");
+  for (const id of [keepId, goneId]) await assertMayEditContact(a, z.number().int().positive().parse(id));
+  return a;
+}
+
+/** Contacts that look like this one: offered first when it is merged. */
+export async function likelyDoubles(id: number): Promise<Similar[]> {
+  const a = await assertSees("customers.cancel");
+  const c = await getContact(z.number().int().positive().parse(id));
+  return c ? (await findSimilar({ name: c.name, taxNumber: c.taxNumber, phone: c.phone }, contactSeenBy(a), id)).filter((s) => s.mine) : [];
+}
+
+export async function planMerge(keepId: number, goneId: number): Promise<MergePlan> {
+  await assertMayMerge(keepId, goneId);
+  return mergePlan(keepId, goneId);
+}
+
+/** Two records of one company become one. It cannot be undone, so the screen shows the plan first. */
+export async function mergeContact(keepId: number, goneId: number): Promise<void> {
+  const a = await assertMayMerge(keepId, goneId);
+  await db.transaction((tx) => mergeContacts(tx, keepId, goneId, a.user.id));
+  revalidatePath("/", "layout");
 }
 
 /** Everything the window shows for a contact, read when it opens. */

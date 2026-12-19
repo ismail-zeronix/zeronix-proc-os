@@ -108,6 +108,11 @@ export async function deleteContact(tx: Writer, id: number): Promise<void> {
   await tx.delete(schema.contacts).where(eq(schema.contacts.id, id));
 }
 
+/** Takes away the record whose everything just moved to another (merge.ts). One with a paper left is refused by the database. */
+export async function removeMerged(tx: Writer, id: number): Promise<void> {
+  await tx.delete(schema.contacts).where(eq(schema.contacts.id, id));
+}
+
 /**
  * Contacts that look like this one: the same tax number, the same phone, the same name or nearly. Saving never stops on
  * them; the form shows them and asks. `seen` says in SQL which contacts the person may open.

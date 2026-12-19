@@ -2,11 +2,12 @@ import { SendPaper } from "@/components/send-paper";
 import { maySend } from "@/lib/paper-send";
 import { Globe, Landmark, Mail, MapPin, MessageCircle, Pencil, Phone, Printer, UserPlus } from "lucide-react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { ApplyAdvanceDialog, RefundAdvanceDialog, RefundList } from "@/components/allocation-ui";
 import { BackButton } from "@/components/back-button";
 import { ContactNoteForm, DeleteContactButton, DeletePersonButton, PersonDialog } from "@/components/contacts/contact-notes";
 import { ContactButton } from "@/components/contacts/contact-window";
+import { MergeContactButton } from "@/components/contacts/merge-contact";
 import { ContactNewMenu } from "@/components/contacts/new-menu";
 import { CustomerOwnersMenu } from "@/components/customer-owners";
 import { InvoiceTable } from "@/components/invoice-table";
@@ -33,6 +34,7 @@ import { addressLine } from "@/lib/contacts/address";
 import { termsOf } from "@/lib/contacts/country";
 import { contactPosition, getContact } from "@/lib/contacts/data";
 import { contactSides, EDIT_CONTACT } from "@/lib/contacts/guard";
+import { mergedInto } from "@/lib/contacts/merge";
 import { partyOf } from "@/lib/contacts/party";
 import { dayLabel, dubaiToday } from "@/lib/dates";
 import { ago } from "@/lib/format";
@@ -65,6 +67,11 @@ const Nothing = ({ children }: { children: React.ReactNode }) => <li className="
  */
 export async function ContactView({ access, id, from, sp }: { access: Access; id: number; from: "contacts" | "customers" | "suppliers"; sp: Record<string, string | string[] | undefined> }) {
   const sides = await contactSides(access, id);
+  if (!sides.sales && !sides.purchases) {
+    // an old link to a record that was merged into another one
+    const now = Number.isInteger(id) && id > 0 ? await mergedInto(id) : null;
+    if (now) redirect(`/${from}/${now}`);
+  }
   if (from === "suppliers" ? !sides.purchases : from === "customers" ? !sides.sales : !sides.sales && !sides.purchases) notFound();
   const c = await getContact(id);
   if (!c) notFound();
@@ -483,6 +490,7 @@ export async function ContactView({ access, id, from, sp }: { access: Access; id
           </ContactButton>
         )}
         <ContactNewMenu id={id} sales={sides.sales} purchases={sides.purchases} />
+        {may.edit && access.seesAll && can(access, "customers.cancel") && <MergeContactButton id={id} name={c.name} role={c.supplier && !c.customer ? "supplier" : "customer"} />}
         {sides.sales && can(access, "customers.cancel") && <DeleteContactButton id={id} name={c.name} deals={deals.length} back={`/${from}`} />}
       </div>
 

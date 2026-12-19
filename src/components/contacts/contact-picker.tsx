@@ -22,7 +22,7 @@ export interface PickedContact {
  * yet is added from the same box, and the one chosen can be corrected without leaving the form. `onChange` also runs
  * after such a correction, so the form takes over the new address.
  */
-export function ContactPicker({ id, role, value, onChange, locked = false, autoFocus = false, placeholder }: { id: string; role: Role; value: PickedContact | null; onChange: (c: PickedContact | null) => void; locked?: boolean; autoFocus?: boolean; placeholder?: string }) {
+export function ContactPicker({ id, role, value, onChange, locked = false, autoFocus = false, placeholder, otherThan }: { id: string; role: Role; value: PickedContact | null; onChange: (c: PickedContact | null) => void; locked?: boolean; autoFocus?: boolean; placeholder?: string; /** Picks one we have beside this one (merging two): nothing is added or changed from here, and the list pushes the dialog open. */ otherThan?: number }) {
   const { rights } = useCompany();
   const listId = useId();
   const box = useRef<HTMLDivElement>(null);
@@ -31,8 +31,8 @@ export function ContactPicker({ id, role, value, onChange, locked = false, autoF
   const [open, setOpen] = useState(false);
   const [at, setAt] = useState(0);
   const [win, setWin] = useState<"new" | "edit" | null>(null);
-  const makes = rights.includes(role === "customer" ? "customers.make" : "suppliers.make");
-  const edits = rights.includes(role === "customer" ? "customers.edit" : "suppliers.edit");
+  const makes = !otherThan && rights.includes(role === "customer" ? "customers.make" : "suppliers.make");
+  const edits = !otherThan && rights.includes(role === "customer" ? "customers.edit" : "suppliers.edit");
   useEffect(() => {
     const t = setTimeout(() => setDebounced(q.trim()), 200);
     return () => clearTimeout(t);
@@ -44,7 +44,7 @@ export function ContactPicker({ id, role, value, onChange, locked = false, autoF
     placeholderData: keepPreviousData,
     staleTime: 10_000,
   });
-  const rows = hits.data?.companies ?? [];
+  const rows = (hits.data?.companies ?? []).filter((c) => c.id !== otherThan);
   const Icon = role === "customer" ? Building2 : Truck;
   const choose = (c: PickedContact) => {
     setOpen(false);
@@ -77,10 +77,10 @@ export function ContactPicker({ id, role, value, onChange, locked = false, autoF
       </div>
     );
   return (
-    <div ref={box} className="relative flex min-w-0 gap-1.5" onBlur={(e) => !box.current?.contains(e.relatedTarget) && setOpen(false)}>
+    <div ref={box} className={`relative flex min-w-0 gap-1.5 ${otherThan ? "flex-col" : ""}`} onBlur={(e) => !box.current?.contains(e.relatedTarget) && setOpen(false)}>
       <Input
         id={id}
-        className="min-w-0 flex-1"
+        className={`min-w-0 ${otherThan ? "" : "flex-1"}`}
         value={q}
         autoFocus={autoFocus}
         role="combobox"
@@ -117,7 +117,7 @@ export function ContactPicker({ id, role, value, onChange, locked = false, autoF
         </Button>
       )}
       {open && hits.data && (
-        <ul id={listId} role="listbox" aria-label={role === "customer" ? "Customers" : "Suppliers"} className="absolute inset-x-0 top-full z-50 mt-1 grid max-h-72 overflow-y-auto rounded-lg border bg-popover p-1 text-popover-foreground shadow-(--shadow-pop)">
+        <ul id={listId} role="listbox" aria-label={role === "customer" ? "Customers" : "Suppliers"} className={`grid overflow-y-auto rounded-lg border bg-popover p-1 text-popover-foreground ${otherThan ? "max-h-56" : "absolute inset-x-0 top-full z-50 mt-1 max-h-72 shadow-(--shadow-pop)"}`}>
           {rows.map((c, i) => (
             <li
               key={c.id}
@@ -142,7 +142,7 @@ export function ContactPicker({ id, role, value, onChange, locked = false, autoF
           ))}
           {!rows.length && (
             <li className="px-2 py-1.5 text-xs text-muted-foreground">
-              {q.trim() ? `Nobody found for “${q.trim()}”.` : `No ${role}s yet.`} {makes ? "Use + to add them." : `Ask whoever adds ${role}s.`}
+              {q.trim() ? `Nobody found for “${q.trim()}”.` : `No ${role}s yet.`} {makes ? "Use + to add them." : otherThan ? "" : `Ask whoever adds ${role}s.`}
             </li>
           )}
         </ul>
