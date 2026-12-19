@@ -1,5 +1,5 @@
 /**
- * DataForSEO for Website › SEO (website/SEO-STRATEGY.md step 7): real UAE search volumes, a weekly Google ranking check
+ * DataForSEO for the SEO app (website/SEO-STRATEGY.md step 7): real UAE search volumes, a weekly Google ranking check
  * of the planned keywords, and the searches competitors rank for that we do not. This file is pure (request bodies,
  * response parsing, the spending guard) so tests/website-seo.test.ts covers it; dataforseo.ts does the calls.
  *
@@ -51,11 +51,8 @@ export const SERP_DEPTH = 30;
  * Upper estimates per call in USD, used only to refuse a call that could push the month over the budget. What a call
  * really cost comes back in the response (`cost`) and is what gets added to the month's spending.
  */
-export const ESTIMATE_USD = { volume: 0.1, difficulty: 0.05, serp: 0.003, ranked: 0.06, ideas: 0.1, backlinks: 0.06, ai: 0.15, crawl: 0.1, speed: 0.006, profile: 0.006, free: 0 } as const;
+export const ESTIMATE_USD = { volume: 0.1, difficulty: 0.05, serp: 0.003, ranked: 0.06, labs: 0.06, results: 0.005, ideas: 0.1, backlinks: 0.06, ai: 0.15, crawl: 0.1, speed: 0.006, profile: 0.006, free: 0 } as const;
 export type DfsKind = keyof typeof ESTIMATE_USD;
-
-/** The UAE sellers of the same products (website/SEO-STRATEGY.md section 2); editable in Website › Settings. */
-export const DEFAULT_COMPETITORS = ["uae.microless.com", "axhubs.com", "irix.ae", "lastbestprice.com", "promisestores.com", "costtocost.ae", "aldhahab.ae", "arabgamers.ae"];
 
 export interface DfsGapRow {
   keyword: string;
@@ -66,39 +63,27 @@ export interface DfsGapRow {
   difficulty?: number | null;
 }
 
+/** The shared connection: one login and one monthly budget for every project (what a project has of its own is in site_seo_projects). */
 export interface DfsSettings {
   login: string;
   /** Encrypted (lib/crypto); never sent to the browser. */
   password: string;
   /** Monthly cap in USD; 0 = no calls at all. */
   budgetUsd: number;
-  competitors: string[];
-  /** Spending in the current calendar month (UAE), reset when the month changes. */
+  /** The most one day may cost in USD, so a mistake cannot use up the month. */
+  dailyUsd: number;
+  /** Spending of all projects in the current calendar month (UAE), reset when the month changes. */
   spend: { month: string; usd: number };
-  /** The Monday (UAE day) of the last weekly ranking check. */
-  lastRankWeek: string | null;
   lastError: string;
-  /** The last competitor-gap result, so the page shows it without paying for it again. */
-  gap: { at: string; rows: DfsGapRow[] } | null;
-  /** The month ("2026-11") of the last monthly AI answers check, and when the link gap last ran. */
-  lastAiMonth: string | null;
-  linksAt: string | null;
-  /** The month of the last automatic site check (crawl, speed, links). */
-  lastAuditMonth: string | null;
 }
 
 export const DFS_DEFAULTS: DfsSettings = {
   login: "",
   password: "",
   budgetUsd: 10,
-  competitors: DEFAULT_COMPETITORS,
+  dailyUsd: 2,
   spend: { month: "", usd: 0 },
-  lastRankWeek: null,
   lastError: "",
-  gap: null,
-  lastAiMonth: null,
-  linksAt: null,
-  lastAuditMonth: null,
 };
 
 export const monthOf = (day: string) => day.slice(0, 7);
@@ -167,15 +152,18 @@ export const isTracked = (k: { status: string; priority: number; volume: number 
 /** Google Ads keyword ideas for up to 20 seed terms in one country, most searched first. */
 export const ideasBody = (seeds: string[], market: string) => [{ keywords: seeds.slice(0, 20), ...where(market), sort_by: "search_volume" }];
 /** The strongest sites linking to a domain (live links, internal links left out). */
-export const referringBody = (domain: string, limit = 300) => [{ target: domain, limit, order_by: ["rank,desc"], backlinks_status_type: "live", exclude_internal_backlinks: true }];
-/** `ours`: only searches about things we sell (OUR_TERMS), so a phone shop's list is not 500 phones. */
-export const rankedBody = (domain: string, limit = 500, ours = false) => [
+export const referringBody = (domain: string, limit = 300) => [{ target: domain, limit, order_by: ["rank,desc"], backlinks_status_type: "live", exclude_internal_backlinks: true, rank_scale: "one_hundred" }];
+/** `terms`: only searches about things we sell (OUR_TERMS for the shop), so a phone shop's list is not 500 phones. */
+export const rankedBody = (domain: string, limit = 500, terms: readonly string[] = [], market = "AE") => [
   {
     target: domain,
-    ...UAE,
+    ...where(market),
     limit,
     item_types: ["organic"],
-    filters: [["ranked_serp_element.serp_item.rank_group", "<=", 20], ...(ours ? ["and", ["keyword_data.keyword", "regex", `(${OUR_TERMS.join("|")})`]] : [])],
+    filters: [
+      ["ranked_serp_element.serp_item.rank_group", "<=", 20],
+      ...(terms.length ? ["and", ["keyword_data.keyword", "regex", `(${terms.map((t) => t.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`]] : []),
+    ],
     order_by: ["keyword_data.keyword_info.search_volume,desc"],
   },
 ];
@@ -278,10 +266,10 @@ export interface SerpRead {
   aiOverview: { cited: boolean; domains: string[] } | null;
 }
 
-const isGoto = (url: string) => /^https?:\/\/(www\.)?google\.[a-z.]+\/goto\?/i.test(url);
+export const isGoto = (url: string) => /^https?:\/\/(www\.)?google\.[a-z.]+\/goto\?/i.test(url);
 
 /** The site a result belongs to. A link Google kept wrapped is read from its breadcrumb ("https://irix.ae › laptops"); "" when that fails too. */
-function resultHost(i: Record<string, unknown>): string {
+export function resultHost(i: Record<string, unknown>): string {
   const url = str(i.url);
   if (!isGoto(url)) return hostOf(str(i.domain) || url);
   const crumb = hostOf(str(i.breadcrumb).split(/[\s›]/)[0] ?? "");
@@ -338,14 +326,14 @@ export function parseRanked(res: DfsResponse): { keyword: string; volume: number
 }
 
 /**
- * The competitor gap: searches where at least one competitor is in Google's top 20 for the UAE and we are not (and
- * that are not in our plan yet), most searched first.
+ * The competitor gap: searches where at least one competitor is in Google's top 20 and we are not (and that are not in
+ * our plan yet), most searched first. `fits` keeps the searches about what we sell.
  */
-export function gapRows(byDomain: Map<string, ReturnType<typeof parseRanked>>, ours: Set<string>, limit = 500): DfsGapRow[] {
+export function gapRows(byDomain: Map<string, ReturnType<typeof parseRanked>>, ours: Set<string>, limit = 500, fits: (keyword: string) => boolean = isOurs): DfsGapRow[] {
   const rows = new Map<string, DfsGapRow>();
   for (const [domain, list] of byDomain)
     for (const r of list) {
-      if (ours.has(r.keyword) || !isOurs(r.keyword)) continue;
+      if (ours.has(r.keyword) || !fits(r.keyword)) continue;
       const row = rows.get(r.keyword) ?? { keyword: r.keyword, volume: r.volume, difficulty: r.difficulty ?? null, competitors: [] };
       row.volume = row.volume ?? r.volume;
       if (!row.competitors.some((c) => c.domain === domain)) row.competitors.push({ domain, position: r.position });

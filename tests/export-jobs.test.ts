@@ -6,11 +6,11 @@ vi.mock("server-only", () => ({}));
 
 describe("what may go through the queue", () => {
   it("takes our download addresses", () => {
-    for (const u of ["/api/reports/pdf?r=pl&period=this-year", "/api/reports?r=gl&format=xlsx", "/api/accounts/export?list=invoices&ids=1,2&format=csv", "/api/documents/receipt/5/pdf", "/api/documents/invoice/5/pdf?doc=credit", "/api/quotes/7/pdf", "/api/projects/proposals/3/pdf", "/api/export?q=lenovo"]) expect(isExportUrl(u)).toBe(true);
+    for (const u of ["/api/reports/pdf?r=pl&period=this-year", "/api/reports?r=gl&format=xlsx", "/api/accounts/export?list=invoices&ids=1,2&format=csv", "/api/documents/receipt/5/pdf", "/api/documents/invoice/5/pdf?doc=credit", "/api/quotes/7/pdf", "/api/projects/proposals/3/pdf", "/api/export?q=lenovo", `/api/seo/export?${new URLSearchParams({ view: "links", q: "c++ * (شبكة) 'cabling'!", site: "zeronix.ae" })}`, "/api/seo/export?lookup=12&view=matching"]) expect(isExportUrl(u)).toBe(true);
   });
 
   it("refuses anything else: other sites, other pages, odd characters", () => {
-    for (const u of ["https://evil.example/x", "//evil.example/api/reports", "/api/admin/users", "/api/reports/../admin", "/accounts", "/api/quotes/7/pdf?x=1", "/api/reports?r=<x>", "", null, 5, `/api/reports?r=${"a".repeat(5000)}`]) expect(isExportUrl(u)).toBe(false);
+    for (const u of ["https://evil.example/x", "//evil.example/api/reports", "/api/admin/users", "/api/reports/../admin", "/accounts", "/api/quotes/7/pdf?x=1", "/api/seo/links", "/api/seo/export/../links?x=1", "/api/reports?r=<x>", "", null, 5, `/api/reports?r=${"a".repeat(5000)}`]) expect(isExportUrl(u)).toBe(false);
   });
 
   it("puts one document ahead of a report", () => {

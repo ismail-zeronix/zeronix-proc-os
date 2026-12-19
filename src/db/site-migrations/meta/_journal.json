@@ -148,6 +148,27 @@
       "when": 1797305260319,
       "tag": "0020_order_attribution",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797629383694,
+      "tag": "0021_seo_projects",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797635934707,
+      "tag": "0022_seo_links_lookups",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797644444618,
+      "tag": "0023_seo_guard_free_sources",
+      "breakpoints": true
     }
   ]
 }

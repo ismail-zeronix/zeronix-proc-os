@@ -168,7 +168,7 @@ function pageTitle(pathname: string): string {
   const app = appOfPath(pathname);
   if (!app) return "Zeronix";
   const under = (base: string) => pathname.startsWith(base + "/");
-  const item = navFor(app.key as AppKey, { accountant: true, closingStock: true })
+  const item = navFor(app.key as AppKey, { accountant: true, closingStock: true, admin: app.key === "seo" }, pathname)
     .flatMap((g) => g.items)
     .find((n) => pathname === n.href || (!n.exact && under(n.href)) || !!n.also?.some(under));
   return item && !item.exact ? item.label : app.label;

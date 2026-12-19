@@ -3,11 +3,11 @@
 Server code for the public website's control panel (WEBSITE-PLAN.md, TASKS.md Phase 17):
 
 - posts and the Markdown import;
-- the SEO checks;
+- the SEO app (`src/app/(app)/seo/`): one project per website (`seo-projects.ts`). Every SEO function takes the project it works for; the Google and DataForSEO logins and the monthly budget are shared. Links: `seo-links-core.ts` (requests, answers, Ahrefs and Search Console files) and `backlinks.ts` (the saved list; a link is marked lost only after a complete read). Look up a site and Keyword research: `seo-lookup-core.ts` and `seo-lookup.ts` (`site_seo_lookups`, shared by all projects, asked again after 7 days). Both take an `Asker`, so tests answer with samples and spend nothing. Every paid request goes through `dataforseo.ts` `call`, which asks the spending guard (`dfs-guard-core.ts`, `dfs-guard.ts`: month, day and hour limits, answers used again, the list `site_seo_calls`); `dfs-price.ts` prices a bulk button before it runs. Free sources: `bing-core.ts` and `bing.ts` (links, related searches), `ai-search.ts` (Google's AI numbers read by `gsc.ts`, visits from AI assistants). The Guide's text is in `src/app/(app)/seo/[site]/guide/`;
 - the site settings;
 - the read-only site API;
 - the analytics events and rollups;
-- the Search Console import.
+- the Search Console import, one property per project.
 
 The admin pages are in `src/app/(app)/website/`, and the API the public site calls is in `src/app/api/site/`.
 

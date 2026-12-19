@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { autoTracked, isOurs, isTracked, isUnreadable, NoCredit, OUR_TERMS, parseSerp, postedIds, rankedBody, stillWaiting, taskResult, type DfsResponse } from "@/lib/website/dataforseo-core";
 import { competingPages, crawlState, findings, issueCounts, looksAutomated, parseCrawlPages, parseInspection, parseLinkSummary, parseProfile, parseSpeed, type AuditFacts } from "@/lib/website/seo-audit-core";
 
-/** Website › SEO: the ranking check from DataForSEO's standard queue, the site check and the "what to do next" list. */
+/** The SEO app: the ranking check from DataForSEO's standard queue, the site check and the "what to do next" list. */
 
 const ok = (result: unknown[]): DfsResponse => ({ status_code: 20000, cost: 0, tasks: [{ status_code: 20000, result }] });
 const goto = (n: number) => `https://google.com/goto?url=CAES${n}`;
@@ -75,7 +75,7 @@ describe("ranking check", () => {
     for (const k of ["samsung s26 ultra", "playstation", "charlotte tilbury", "desk chair office", "coffee table", "laptop repair dubai", "used laptops", "fan", "casio watch"]) expect(isOurs(k), k).toBe(false);
     // DataForSEO refuses a regex over 1,000 characters
     expect(OUR_TERMS.join("|").length).toBeLessThan(990);
-    expect(rankedBody("irix.ae", 500, true)[0].filters).toHaveLength(3);
+    expect(rankedBody("irix.ae", 500, OUR_TERMS)[0].filters).toHaveLength(3);
     expect(rankedBody("irix.ae")[0].filters).toHaveLength(1);
   });
 });
@@ -116,11 +116,14 @@ describe("what to do next", () => {
   });
 
   it("puts what blocks everything first and says nothing without a reason", () => {
-    const fine: AuditFacts = { connected: true, budgetUsd: 10, lastError: "", aiAnswers: 4, aiFailed: 0, aiNamed: 1, gsc: true, impressions: 500, automated: 0, nearPageOne: 0, competing: 0, indexChecked: 400, notIndexed: 0, emptyCategories: [], crawlErrors: 0, linkingSites: 60, slowPages: 0, profileTodo: [] };
+    const fine: AuditFacts = { domain: "zeronix.ae", brand: "Zeronix", connected: true, budgetUsd: 10, lastError: "", aiAnswers: 4, aiFailed: 0, aiNamed: 1, gsc: true, impressions: 500, automated: 0, nearPageOne: 0, competing: 0, indexChecked: 400, notIndexed: 0, emptyCategories: [], crawlErrors: 0, linkingSites: 60, slowPages: 0, profileTodo: [] };
     expect(findings(fine)).toEqual([]);
     const list = findings({ ...fine, budgetUsd: 0, automated: 400, aiAnswers: 0, aiNamed: 0, aiFailed: 32 });
     expect(list.map((f) => f.severity)).toEqual(["error", "warning", "warning"]);
     expect(list[0].title).toContain("budget is $0");
     expect(list[1].title).toContain("80%");
+    // a fix opens inside the same project; the shared login opens the shared settings
+    expect(findings({ ...fine, gsc: false, crawlErrors: 2 }).map((f) => f.href)).toEqual(["/seo/zeronix.ae/settings", "/seo/zeronix.ae/site-check"]);
+    expect(list[0].href).toBe("/seo/settings/dataforseo");
   });
 });

@@ -14,6 +14,7 @@ export async function AppShell({
   app,
   badges,
   perms,
+  sidebarTop,
   fill = false,
   children,
 }: {
@@ -21,6 +22,8 @@ export async function AppShell({
   badges?: Record<string, number>;
   /** Extra permissions that show hidden sidebar groups (Accounts › Accountant). */
   perms?: NavPerms;
+  /** Above the sidebar's pages (SEO: the project switcher). */
+  sidebarTop?: React.ReactNode;
   /** The page fills the screen below the header and scrolls inside itself (Chat), instead of the page scrolling. */
   fill?: boolean;
   children: React.ReactNode;
@@ -28,7 +31,7 @@ export async function AppShell({
   const [open, settingsApps] = await Promise.all([(async () => (await cookies()).get("sidebar_state")?.value === "true")(), mySettingsApps()]);
   return (
     <SidebarProvider defaultOpen={open}>
-      <AppSidebar app={app} badges={badges} perms={{ ...perms, settingsApps }} />
+      <AppSidebar app={app} badges={badges} perms={{ ...perms, settingsApps }} top={sidebarTop} />
       <SidebarInset className={fill ? "h-svh overflow-hidden pb-(--mobile-nav-h)" : undefined}>
         <PortalHeader withSidebar />
         {fill ? (

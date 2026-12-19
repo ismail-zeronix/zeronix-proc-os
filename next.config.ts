@@ -46,6 +46,26 @@ const MOVED_SETTINGS = [
   { source: "/accounts/settings/documents", destination: "/sales/settings/terms" },
 ];
 
+/** December 2026: Website › SEO became the SEO app; the old pages were about zeronixtech.com, its first project. */
+const SEO_HOME = "/seo/zeronixtech.com";
+const MOVED_TO_SEO = [
+  ...Object.entries({
+    searches: "google",
+    opportunities: "google?view=near",
+    rankings: "rankings",
+    competitors: "competitors",
+    check: "site-check",
+    clusters: "keywords",
+    calendar: "keywords?view=calendar",
+    ideas: "keywords?view=ideas",
+    links: "backlinks",
+    ai: "ai-answers",
+  }).map(([tab, page]) => ({ source: "/website/seo", has: [{ type: "query" as const, key: "tab", value: tab }], destination: `${SEO_HOME}/${page}` })),
+  { source: "/website/seo", destination: SEO_HOME },
+  { source: "/website/settings/search-console", destination: `${SEO_HOME}/settings` },
+  { source: "/website/settings/dataforseo", destination: "/seo/settings/dataforseo" },
+];
+
 const nextConfig: NextConfig = {
   // The Docker build sets NEXT_OUTPUT=standalone (small image, `node server.js`). Local `npm run build` / `npm start`
   // stay as they were: standalone output needs symlink rights on Windows and does not run under `next start`.
@@ -96,6 +116,7 @@ const nextConfig: NextConfig = {
       ...EDIT_PAGES.map((r) => ({ ...r, permanent: false })),
       ...MOVED_FROM_INVENTORY.map((r) => ({ ...r, permanent: false })),
       ...MOVED_SETTINGS.map((r) => ({ ...r, permanent: false })),
+      ...MOVED_TO_SEO.map((r) => ({ ...r, permanent: false })),
     ];
   },
   turbopack: {

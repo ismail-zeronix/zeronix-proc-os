@@ -1,6 +1,7 @@
 import "server-only";
 import { sql } from "drizzle-orm";
 import { siteDb } from "@/db/site";
+import { storeHost } from "./seo-projects";
 
 /**
  * Results of an offer page or a collection (Website › Campaigns / Collections › Results), from the site's own tracker
@@ -60,7 +61,7 @@ export async function promoResults(kind: PromoKind, slug: string, from: Date, to
       order by created_at desc limit 20`),
     siteDb.execute<{ clicks: number; impressions: number }>(sql`
       select coalesce(sum(clicks), 0)::int as clicks, coalesce(sum(impressions), 0)::int as impressions
-      from site_search_daily where page = ${path} and day >= ${fromDay} and day <= ${toDay}`),
+      from site_search_daily where project_id = (select id from site_seo_projects where domain = ${storeHost()}) and page = ${path} and day >= ${fromDay} and day <= ${toDay}`),
   ]);
 
   const secs = sections.rows.map((r) => ({ section: r.section ?? "", views: num(r.views), clicks: num(r.clicks) }));

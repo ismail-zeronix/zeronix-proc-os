@@ -14,6 +14,9 @@ export interface TrendSeries {
 
 type Point = { label: string } & Record<string, number | string>;
 
+/** 1350 → "1,350", 12500 → "12.5K": a long number does not fit beside the axis. */
+const COMPACT = { format: (v: number) => (v < 10_000 ? v.toLocaleString("en-US") : v.toLocaleString("en-US", { notation: "compact", maximumFractionDigits: 1 })) };
+
 /**
  * Lines over time on ONE axis (never two). 2px lines, a hairline solid grid, a vertical crosshair with a tooltip
  * that lists every series, an end marker on the latest point, a legend, and the same data as a table.
@@ -47,7 +50,7 @@ export function TrendPanel({ title, hint, points, series, format = "count" }: { 
               <LineChart data={points} margin={{ top: 10, right: 14, bottom: 0, left: -12 }}>
                 <CartesianGrid vertical={false} stroke="var(--border)" />
                 <XAxis dataKey="label" tickLine={false} axisLine={{ stroke: "var(--border)" }} tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} minTickGap={24} />
-                <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={format === "aed" ? 52 : 44} tickFormatter={(v) => fmt(v).replace("AED ", "")} tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} />
+                <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={52} tickFormatter={(v) => (format === "aed" ? fmt(v).replace("AED ", "") : COMPACT.format(Number(v)))} tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} />
                 <Tooltip
                   cursor={{ stroke: "var(--border)", strokeWidth: 1 }}
                   content={({ active, payload, label }) =>

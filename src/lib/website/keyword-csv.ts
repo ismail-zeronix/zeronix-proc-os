@@ -1,5 +1,5 @@
 /**
- * Reads a keyword list (Website › SEO › Import). Our own research file (website/content/keywords.csv) and a Google
+ * Reads a keyword list (SEO › Keywords › Import). Our own research file (website/content/keywords.csv) and a Google
  * Keyword Planner export both work: the columns are found by name, and Keyword Planner's "Avg. monthly searches" and
  * "Competition (indexed value)" become volume and difficulty. No database here, so it can be tested.
  */

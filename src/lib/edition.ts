@@ -30,6 +30,9 @@ export const ZERONIX_ONLY_PATHS = [
   // the founders' Strategy app (founders only) and its attachments
   "/strategy",
   "/api/strategy/",
+  // the SEO app (zeronixtech.com and our other websites)
+  "/seo",
+  "/api/seo/",
   // Accounts › Payroll and its printed payslip
   "/accounts/payroll",
   "/print/payslip",

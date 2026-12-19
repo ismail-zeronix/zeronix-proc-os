@@ -20,6 +20,7 @@ import { slugify } from "./markdown";
 import { getBlogSettings, getBrand } from "./settings";
 import { MARKER, postPath, readingMinutes, tocOf } from "./post-parse";
 import { modelLeads } from "./same-model";
+import { storeProject } from "./seo-projects";
 import { viewsByPath } from "./analytics";
 import { campaignSitemap } from "./campaigns";
 import { liveCollections, publicCollections } from "./collections";
@@ -115,12 +116,13 @@ function blogFacets(list: Pick<Row, "type" | "blogCategory" | "topics" | "brands
 async function trending(pages: Set<string>) {
   const D = siteSchema.siteSearchDaily;
   const since = new Date(Date.now() - 28 * 86_400_000).toISOString().slice(0, 10);
+  const seo = await storeProject();
   const [rows, settings, brand] = await Promise.all([
     siteDb
       .select({ query: D.query, page: D.page, impressions: sql<number>`sum(${D.impressions})::int`, clicks: sql<number>`sum(${D.clicks})::int` })
       .from(D)
       // searches made in the UAE: the blog is for UAE buyers, and other countries bring odd ones (Dutch, part numbers)
-      .where(and(gte(D.day, since), eq(D.country, "ARE")))
+      .where(and(eq(D.projectId, seo?.id ?? 0), gte(D.day, since), eq(D.country, "ARE")))
       .groupBy(D.query, D.page),
     getBlogSettings(),
     getBrand(),

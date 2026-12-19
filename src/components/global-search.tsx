@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { Building2, FileText, Handshake, LayoutGrid, MessageCircle, Search, User } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { leaveVia } from "@/lib/leave";
@@ -35,6 +35,7 @@ interface SalesHits {
 /** Ctrl/⌘+K (or "/") anywhere: jump to a page, a product (Procurement), or a company, person or deal (Sales). */
 export function GlobalSearch({ apps, perms }: { apps: AppKey[]; perms?: NavPerms }) {
   const router = useRouter();
+  const pathname = usePathname();
   const hasProducts = apps.includes("procurement");
   const hasCrm = apps.includes("crm");
   // customers, quotes and orders open in Sales, or in Accounts for someone without Sales
@@ -43,7 +44,7 @@ export function GlobalSearch({ apps, perms }: { apps: AppKey[]; perms?: NavPerms
   const pages = [
     { href: "/", label: "Home", icon: LayoutGrid, group: "Zeronix" },
     { href: "/chat", label: "Chat", icon: MessageCircle, group: "Zeronix" },
-    ...searchPages(apps, perms).map((p) => ({ href: p.href, label: p.label, icon: p.icon, group: appByKey(p.app).label })),
+    ...searchPages(apps, perms, pathname).map((p) => ({ href: p.href, label: p.label, icon: p.icon, group: appByKey(p.app).label })),
   ];
   const groups = [...new Set(pages.map((p) => p.group))];
   const [open, setOpen] = useState(false);

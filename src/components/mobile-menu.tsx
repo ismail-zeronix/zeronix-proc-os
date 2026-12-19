@@ -33,7 +33,7 @@ export function MobileMenu({
 }) {
   const pathname = usePathname();
   const current = appOfPath(pathname);
-  const groups = current ? navFor(current.key as AppKey, perms) : [];
+  const groups = current ? navFor(current.key as AppKey, perms, pathname) : [];
   const switcher = APPS.filter((a) => visible.includes(a.key));
   const close = () => onOpenChange(false);
 

@@ -82,8 +82,11 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { key: "website-merchant", home: "website", group: "Shop", label: "Google Merchant Center", hint: "The product feed for Google Shopping, and its check", href: "/website/settings/merchant", editBy: "admin" },
   { key: "website-openai", home: "website", group: "Shop", label: "ChatGPT product feed", hint: "Products for organic ChatGPT search: no ads, no ChatGPT checkout", href: "/website/settings/openai", editBy: "admin" },
   { key: "website-blog", home: "website", group: "Search", label: "Blog", hint: "Trending searches: pin or hide them", href: "/website/settings/blog", editBy: "admin" },
-  { key: "website-gsc", home: "website", group: "Search", label: "Search Console", hint: "Clicks, impressions and queries from Google", href: "/website/settings/search-console", editBy: "admin" },
-  { key: "website-dataforseo", home: "website", group: "Search", label: "DataForSEO", hint: "Search volumes, rankings, competitors and the monthly budget", href: "/website/settings/dataforseo", editBy: "admin" },
+
+  // SEO: what its projects share (a project's own property, competitors and words are on its Project settings page)
+  { key: "seo-google", home: "seo", group: "Connections", label: "Google", hint: "One Google login that reads the Search Console of every project", href: "/seo/settings/google", editBy: "admin", need: { zeronix: true } },
+  { key: "seo-bing", home: "seo", group: "Connections", label: "Bing", hint: "Free links and keyword ideas from Bing Webmaster Tools, for every verified website", href: "/seo/settings/bing", editBy: "admin", need: { zeronix: true } },
+  { key: "seo-dataforseo", home: "seo", group: "Connections", label: "DataForSEO", hint: "The login for rankings, volumes, links and site checks, and one monthly budget for all projects", href: "/seo/settings/dataforseo", editBy: "admin", need: { zeronix: true } },
 ];
 
 /** Who is looking: the company's apps as this person has them, and what they may do. */

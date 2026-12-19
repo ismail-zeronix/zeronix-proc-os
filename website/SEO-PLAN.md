@@ -91,7 +91,7 @@ Do these in order. Steps 1–3 are on the server; Claude can do them when asked.
    - Add property → **Domain** → `zeronixtech.com`. Google gives a TXT record; add it in Hostinger DNS (keep the email records). This covers www and http too. (Or URL-prefix property with the HTML tag: copy only the `content="..."` value into `GOOGLE_SITE_VERIFICATION`.)
    - Sitemaps → submit `https://zeronixtech.com/sitemap.xml`.
    - URL inspection → **Request indexing** for the home page, /products, each category, each industry and each guide (about 10 a day is the limit).
-   - Settings → Users and permissions → add the service account email from Website › Settings › Search Console (Full or Restricted) so the daily import fills the Overview.
+   - Settings → Users and permissions → add the service account email from SEO › Settings › Google (Full or Restricted) so the daily import fills the Overview.
 5. **Bing Webmaster Tools** (bing.com/webmasters): Sign in → **Import from Google Search Console** (verifies and brings the sitemap in one step). Check Sitemaps shows `sitemap.xml`. This is what feeds ChatGPT search and Copilot.
 6. **IndexNow full submit** once:
    ```
@@ -113,7 +113,7 @@ Rules from `seo-geo`, applied to every guide, service page and category intro:
 - **Dates and authors:** visible published/updated dates and an author byline with job title (already built). Refresh the top pages every 3 months; pages untouched for 6+ months are cited less.
 - **Unique data:** e.g. "UAE business laptop price index" (monthly, from our own catalog prices), "What 50 Dubai SMEs bought this year". Original data is what assistants cite.
 - **Workflow:** `/seo cluster` → `/seo content-brief` → write → `/seo geo` and `/seo schema` on the draft → upload .md in Website › Content → publish (IndexNow pings automatically) → URL inspection in Search Console.
-- **Calendar (first 8 weeks):** one buying guide and one comparison a week from Website › SEO; a page per IT service with pricing ranges and FAQs; category intros for laptops, desktops, workstations with "how to choose" blocks.
+- **Calendar (first 8 weeks):** one buying guide and one comparison a week from SEO › Keywords; a page per IT service with pricing ranges and FAQs; category intros for laptops, desktops, workstations with "how to choose" blocks.
 
 ## Phase 4: brand presence off the site (owner and team, ongoing)
 
@@ -129,7 +129,7 @@ What makes ChatGPT and Perplexity name a company is mostly what *other* sites sa
 
 ## Phase 5: measure and repeat (monthly)
 
-- **Search Console** (already imported daily into Website › Overview and SEO): indexed pages, queries in positions 8–30 to improve, pages with impressions but a low CTR (rewrite title and description).
+- **Search Console** (already imported daily into the SEO app and Website › Overview): indexed pages, queries in positions 8–30 to improve, pages with impressions but a low CTR (rewrite title and description).
 - **Bing Webmaster:** indexed pages, IndexNow status, the "AI performance" report where shown.
 - **AI visibility check:** each month ask ChatGPT, Gemini, Claude, Perplexity and Copilot 10 fixed questions ("best business laptop supplier in Dubai", "where to buy a ThinkPad for a law firm in the UAE"...) and log whether Zeronix Tech is named or linked. `/seo geo https://zeronixtech.com` for the score.
 - **Website › Overview** sources already separate visits from chatgpt.com, perplexity.ai, gemini.google.com and copilot as referrers.

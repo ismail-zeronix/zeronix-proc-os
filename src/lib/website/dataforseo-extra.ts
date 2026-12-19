@@ -1,5 +1,5 @@
 /**
- * The pure parts of the newer DataForSEO tools in Website › SEO (tested in tests/website-seo.test.ts):
+ * The pure parts of the newer DataForSEO tools in the SEO app (tested in tests/website-seo.test.ts):
  * - Keyword ideas: Google Ads ideas for seed terms in one country, with buyer signals.
  * - Link gap: sites that link to several competitors but not to us.
  * - AI answers: what ChatGPT, Perplexity, Gemini and Claude answer to a buyer's question, and whether they name us.
@@ -180,7 +180,7 @@ export interface AiAnswer {
  * llm_responses/live: the answer text, the pages it cites (annotations and search results, each page once), whether it
  * names our brand, and whether it links to our site.
  */
-export function parseAi(res: DfsResponse, brand: string, ourHost: string): AiAnswer {
+export function parseAi(res: DfsResponse, brand: string | string[], ourHost: string): AiAnswer {
   const r = rec(taskResult(res)[0]);
   const texts: string[] = [];
   const sources = new Map<string, { domain: string; url: string; title: string }>();
@@ -201,8 +201,9 @@ export function parseAi(res: DfsResponse, brand: string, ourHost: string): AiAns
   const us = hostOf(ourHost);
   const found = [...sources.values()];
   const cited = found.some((s) => s.domain === us || s.domain.endsWith(`.${us}`)) || answer.toLowerCase().includes(us);
-  const name = brand.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const mentioned = cited || (name ? new RegExp(`\\b${name}\\b`, "i").test(answer) : false);
+  const names = [brand].flat().map((b) => b.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).filter(Boolean);
+  // not \b: a name may start or end with a letter \b does not know (Arabic)
+  const mentioned = cited || names.some((n) => new RegExp(`(?<![\\p{L}\\p{N}])${n}(?![\\p{L}\\p{N}])`, "iu").test(answer));
   return { model: str(r.model_name), answer: answer.slice(0, 8000), sources: found.slice(0, 30), mentioned, cited };
 }
 
@@ -214,7 +215,7 @@ export function aiSourceShare(checks: { sources: { domain: string }[] }[], ourHo
   return [...m.entries()].map(([domain, count]) => ({ domain: domain === us ? `${domain} (us)` : domain, count })).sort((a, b) => b.count - a.count || a.domain.localeCompare(b.domain));
 }
 
-/** Starter questions for the AI check: what a buyer in the UAE or abroad would ask. Editable on the AI answers tab. */
+/** Starter questions for the shop's AI check: what a buyer in the UAE or abroad would ask. Editable on the AI answers tab. */
 export const STARTER_AI_PROMPTS: { prompt: string; market: MarketCode }[] = [
   { prompt: "Which companies in Dubai supply business laptops in bulk to corporates? Name a few suppliers with their websites.", market: "AE" },
   { prompt: "Where can I buy MikroTik and Ubiquiti networking equipment in Dubai for an ISP project?", market: "AE" },

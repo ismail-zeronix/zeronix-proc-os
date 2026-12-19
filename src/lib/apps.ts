@@ -11,6 +11,7 @@ import {
   PackageSearch,
   Radar,
   Receipt,
+  SearchCheck,
   Settings,
   ShoppingCart,
   Target,
@@ -193,6 +194,18 @@ export const APPS = [
     color: "var(--series-3)",
   },
   {
+    // rankings, keywords, backlinks and site checks of our websites, one project per website (lib/website/seo-projects.ts)
+    key: "seo",
+    label: "SEO",
+    href: "/seo",
+    icon: SearchCheck,
+    blurb: "Google rankings, keywords and links of our websites",
+    defaultFor: ["admin"],
+    status: "live",
+    color: "var(--app-seo)",
+    zeronixOnly: true,
+  },
+  {
     // the founders' workspace: the Vision 2027 plan, its owners and progress (STRATEGY.md); admins only, never shown to staff
     key: "strategy",
     label: "Strategy",
@@ -220,7 +233,7 @@ export const APPS = [
 export type AppKey = (typeof APPS)[number]["key"];
 
 /** Apps whose access an admin can switch per user (admin-only apps are not offered to sales users). */
-export const GRANTABLE_APPS = APPS.filter((a) => a.key !== "admin" && !("always" in a) && !("adminOnly" in a));
+export const GRANTABLE_APPS = APPS.filter((a) => a.key !== "admin" && !("always" in a) && !("adminOnly" in a) && (!("zeronixOnly" in a) || zeronixFeatures()));
 
 /** Admin-only apps: a sales user never gets them, even if their saved list names one. */
 const ADMIN_ONLY = new Set<string>(["admin", ...APPS.filter((a) => "adminOnly" in a).map((a) => a.key)]);

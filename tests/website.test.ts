@@ -393,7 +393,9 @@ describe("Search Console", async () => {
     const rows = toSearchRows([
       { keys: ["2026-11-01", "https://zeronixtech.com/guides/x", "laptops for law firms", "are", "DESKTOP"], clicks: 2, impressions: 10, ctr: 0.2, position: 5 },
       { keys: ["2026-11-01", "https://zeronixtech.com/guides/x/", "laptops for law firms", "are", "DESKTOP"], clicks: 1, impressions: 30, ctr: 0.03, position: 9 },
-    ]);
+      // a domain property also sends its subdomains, which are other websites
+      { keys: ["2026-11-01", "https://shop.zeronixtech.com/guides/x", "laptops for law firms", "are", "DESKTOP"], clicks: 9, impressions: 90, ctr: 0.1, position: 1 },
+    ], "zeronixtech.com");
     expect(rows).toEqual([{ day: "2026-11-01", page: "/guides/x", query: "laptops for law firms", country: "ARE", device: "desktop", clicks: 3, impressions: 40, position: 8 }]);
   });
 });

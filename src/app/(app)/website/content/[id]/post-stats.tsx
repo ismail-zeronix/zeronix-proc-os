@@ -1,12 +1,13 @@
 import { pageReport } from "@/lib/website/analytics";
-import { getGsc, queriesForPage } from "@/lib/website/gsc";
+import { googleReady, queriesForPage } from "@/lib/website/gsc";
+import { storeProject } from "@/lib/website/seo-projects";
 
 const duration = (s: number) => (s >= 60 ? `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s` : `${s}s`);
 
 /** How a published post is doing: our tracker's numbers for 90 days, and its Google searches once Search Console is on. */
 export async function PostStats({ path }: { path: string }) {
-  const [r, gsc] = await Promise.all([pageReport(path), getGsc()]);
-  const queries = gsc?.credentials ? await queriesForPage(path) : null;
+  const [r, seo] = await Promise.all([pageReport(path), storeProject()]);
+  const queries = seo && (await googleReady(seo)) ? await queriesForPage(seo, path) : null;
   const facts: [string, string][] = [
     ["Views", String(r.views)],
     ["Visitors", String(r.visitors)],
@@ -29,7 +30,7 @@ export async function PostStats({ path }: { path: string }) {
         ))}
       </dl>
       {queries === null ? (
-        <p className="text-xs text-muted-foreground">Google searches for this page appear once Search Console is connected (Website › Settings).</p>
+        <p className="text-xs text-muted-foreground">Google searches for this page appear once Search Console is connected (SEO › Project settings).</p>
       ) : queries.length === 0 ? (
         <p className="text-xs text-muted-foreground">No Google searches for this page yet.</p>
       ) : (

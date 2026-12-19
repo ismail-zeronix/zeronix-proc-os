@@ -8,6 +8,9 @@ const csvCell = (v: unknown) => {
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
+/** Rows (the header first) as a .csv that Excel opens correctly: UTF-8 with BOM. */
+export const csvText = (rows: unknown[][]) => "\uFEFF" + rows.map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+
 const HEADER = [
   "Product", "Category", "Brand", "Model", "Part number", "Supplier", "Supplier type", "Price", "Currency",
   "Price basis", "Price AED", "Best price AED", "Diff vs best AED", "CPU", "RAM GB", "Storage", "Display", "GPU",
@@ -29,7 +32,7 @@ export function offersToCsv(products: ProductHit[]): string {
       ]);
     }
   }
-  return "﻿" + rows.map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+  return csvText(rows);
 }
 
 const fmt = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });

@@ -5,7 +5,7 @@
 **Goes with:**
 - `SEO-PLAN.md`: technical base, Search Console, AI search; phases 1–5, built 2026-11-04.
 - `content/seo-research.md`: industry clusters.
-- Website › SEO in the portal: keywords, rankings, competitor gap.
+- The SEO app in the portal (one project per website; zeronixtech.com is the first): keywords, rankings, competitor gap.
 
 ---
 
@@ -74,7 +74,7 @@
 
 ## 3. Which searches to target
 
-DataForSEO fills in real UAE volumes and difficulty: Website › SEO › Rankings › **Get volumes**.
+DataForSEO fills in real UAE volumes and difficulty: SEO › Keywords › **Get volumes**.
 
 | Tier | Intent | Examples | Page | Time to page one |
 |---|---|---|---|---|
@@ -128,17 +128,24 @@ A crawl of all 290 sitemap pages plus phone-speed measurements.
 
 **Portal:**
 - **Settings › Brand:** opening hours and a Google Maps link. **Settings › Store:** return window (days).
-- **Settings › DataForSEO:** API login (stored encrypted), monthly budget in USD, competitor domains.
-- **Website › SEO › Rankings:**
+- **The SEO app (2026-12-19):** what was Website › SEO is now its own app, with one project per website.
+- **SEO › Settings › DataForSEO:** API login (stored encrypted) and one monthly budget in USD. Competitor domains are in SEO › Project settings.
+- **SEO › Rankings, Keywords and Competitors:**
   - **Get volumes:** UAE monthly searches and difficulty for planned keywords.
   - **Check rankings now:** runs automatically every Monday after 06:00. It tracks Google UAE positions in the top 30 for priority 1–2 and live keywords, and shows the week-on-week move.
   - **Who ranks above us:** how often each site sits in the top ten.
   - **Competitor gap:** searches the competitors rank for in the UAE top 20 that we neither rank for nor plan. **Add** puts one in the plan as an idea.
   - Every call checks the monthly budget first and then adds its real cost; a budget of 0 switches everything off.
+- **SEO › Backlinks (2026-12-19):** every page that links to the site, the linking sites, the words they use, our most linked pages, and links won and lost. Refreshed weekly (about USD 0.15). **Import file** adds an Ahrefs "Backlinks" or a Search Console "Latest links" export; a link found twice is listed once. Sites to contact are under **To contact**.
+- **SEO › Look up a site (2026-12-19):** any website's estimated visits from Google, its best searches and pages, and its links. About USD 0.07, then free for a week; its links are another USD 0.08.
+- **SEO › Keyword research (2026-12-19):** one search's monthly volume, difficulty, price per click, 12-month trend and page one, plus longer, related and question searches. Tick the good ones and **Add to plan**. About USD 0.08, then free for a week.
 - **Countries (added 2026-11-29):** every keyword has a market (UAE, Saudi Arabia, Oman, Iraq, Kenya, Nigeria, Ethiopia, Uganda, Tanzania, Somalia, Ghana, Zimbabwe, Rwanda, Djibouti, DR Congo, Angola). Volumes and the Monday rank check use that country's Google. Keyword difficulty exists only for the UAE, Saudi Arabia, Kenya, Nigeria and Ghana. A CSV import may carry a `market` or `country` column. Sanctioned countries (Iran, Russia, Belarus, Syria, North Korea) are not in the list.
-- **Website › SEO › Keyword ideas:** **Find keywords** takes up to 20 seed terms and a country and returns Google Ads ideas with monthly searches, a 12-month trend, CPC and ads competition. "Buyer" marks searches with buy, price, wholesale, supplier, import and similar words. **Add** puts an idea in the plan in its own country; **Add N buyer searches** adds every buyer search shown.
-- **Website › SEO › Links:** **Find link gap** reads who links to up to 8 competitors and to us, then lists sites that link to two or more competitors and not to us (spam score over 40 left out). The team marks each one New, Contacted, Listed or Skipped, with notes. A site that starts linking to us turns Listed by itself.
-- **Website › SEO › AI answers:** buyer questions (8 starters, editable) go to ChatGPT, Perplexity, Gemini and Claude with web search on the 1st of each month or on **Ask AI now**. Each answer is marked Cited (links to zeronixtech.com), Named (mentions Zeronix) or Not named, and "Sites AI relies on" lists the sites the answers cite: the places to get listed.
+- **SEO › Keywords › Ideas:** **Find keywords** takes up to 20 seed terms and a country and returns Google Ads ideas with monthly searches, a 12-month trend, CPC and ads competition. "Buyer" marks searches with buy, price, wholesale, supplier, import and similar words. **Add** puts an idea in the plan in its own country; **Add N buyer searches** adds every buyer search shown.
+- **SEO › Guide (2026-12-19):** what the SEO words mean, how to research with each screen, and how to be found on Google, Bing, AI assistants and other websites. Read this first.
+- **Spending guard (2026-12-19):** a monthly budget and a daily limit (USD 2 to start), a price question before dear buttons, and the same question paid once. SEO › Settings › DataForSEO shows where the money went.
+- **Free sources (2026-12-19):** SEO › AI answers shows how often Google's AI Overviews and AI Mode show our pages (from Search Console, daily) and the visits AI assistants send. With a free key in SEO › Settings › Bing: links Bing knows (weekly) and Bing's related searches in Keyword research.
+- **SEO › Backlinks:** **Find link gap** reads who links to up to 8 competitors and to us, then lists sites that link to two or more competitors and not to us (spam score over 40 left out). The team marks each one New, Contacted, Listed or Skipped, with notes. A site that starts linking to us turns Listed by itself.
+- **SEO › AI answers:** buyer questions (8 starters, editable) go to ChatGPT, Perplexity, Gemini and Claude with web search on the 1st of each month or on **Ask AI now**. Each answer is marked Cited (links to zeronixtech.com), Named (mentions Zeronix) or Not named, and "Sites AI relies on" lists the sites the answers cite: the places to get listed.
 - **Code:** `src/lib/website/dataforseo-core.ts` and `dataforseo-extra.ts` (pure, tested), `dataforseo.ts` and `dataforseo-tools.ts`. Tables `site_keyword_ranks` (site migration 0005), plus `site_keyword_ideas`, `site_link_prospects`, `site_ai_prompts` and `site_ai_checks` and `site_keywords.market` (site migration 0007).
 - **Tests:** `tests/website-seo.test.ts`.
 
@@ -171,8 +178,8 @@ A crawl of all 290 sitemap pages plus phone-speed measurements.
    - turn on free listings.
 8. **DataForSEO:**
    - make an account and add credit (pay as you go);
-   - Settings › DataForSEO: API login, password and budget (start at USD 10);
-   - Website › SEO › Rankings: Get volumes, Check rankings now, Competitor gap.
+   - SEO › Settings › DataForSEO: API login, password and budget (start at USD 10);
+   - SEO › Keywords: Get volumes; Rankings: Check rankings now; Competitors: Competitor gap.
 9. **Links that cost nothing:**
    - **zeronix.ae:** link to zeronixtech.com from the header or footer and from relevant pages. This is the strongest link we own.
    - **Listings:** Yellow Pages UAE, Connect.ae, Pricena merchant listing, Dubai Chamber directory, ensun, bizaar.
@@ -225,7 +232,7 @@ A crawl of all 290 sitemap pages plus phone-speed measurements.
 | geo, agentic | llms.txt, llms-full.txt, AI crawlers allowed; Markdown copies, MCP server, agent skill, API catalog, WebMCP (2026-11-19, see `SEO-AGENTIC.md`) | Monthly AI-visibility check; isitagentready.com score |
 | local, maps | Settings fields and schema ready | GBP, reviews, citations (owner) |
 | backlinks | None yet | zeronix.ae links, directories, price-index PR |
-| cluster, content-brief, flow, sxo | Website › SEO plan | Volumes from DataForSEO |
+| cluster, content-brief, flow, sxo | SEO › Keywords | Volumes from DataForSEO |
 | dataforseo | Built (Rankings tab) | Owner connects an account |
 | programmatic | Industries; curated compare pages | Series hubs (ThinkPad, EliteBook) when the catalogue is larger |
 | competitor-pages | Compare pages | Guide: "Buying for a company: Zeronix vs Amazon/Noon" |
@@ -253,7 +260,7 @@ Sources: the Website app's data as copied from production on 6 December (Search 
 - Every ranking check had stored the results as "google.com", so our position was never found. Google wraps its links since November 2026. Checks now use DataForSEO's standard queue, which resolves them, at about half the price.
 - All 64 AI-answer checks failed with "Payment Required".
 
-**Website › SEO now has** Overview (what to do next), Searches (with In Google?), Opportunities, Rankings, Competitors, Site check (pages, phone speed, Google Business Profile), Clusters, Calendar, Keyword ideas, Links, AI answers. Every list has paging.
+**The SEO app (until 2026-12-19: Website › SEO) has** Overview (what to do next), Searches (with In Google?), Opportunities, Rankings, Competitors, Site check (pages, phone speed, Google Business Profile), Clusters, Calendar, Keyword ideas, Backlinks, Look up a site, Keyword research, AI answers. Every list has paging.
 
 **Next, in order**
 1. Set the DataForSEO monthly budget (USD 10), then press Check rankings now, Crawl the site and Ask AI now.

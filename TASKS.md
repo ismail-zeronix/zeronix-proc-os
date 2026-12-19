@@ -307,6 +307,14 @@ Owner 2026-12-03: one private place for Vision 2027, plan against execution. Dec
 - [ ] S.5 Before merging dev into saas: renumber 0076_strategy, 0077_founder, 0078_strategy_snapshots and 0079_strategy_simple after saas's 0079 (the app stays off there: zeronixOnly)
 - [ ] S.6 In production: tick Founder for Nabeel (4) and Noushad (6), set the monthly sales target, import the Vision 2027 file with STR=2, COM=4, SW=6, FIN=2, MKT=2, TECH=6, S1=4, S2=4
 
+## Phase 21: SEO app, one project per website (plan: ~/.claude/plans/https-github-com-every-app-ope-rustling-snowglobe-of-a8800bb2-60eb-4c18-ae81-ec36f083668f.md)
+- [x] SEO.1 [2026-12-19] The SEO app at /seo: Website › SEO moved in, zeronixtech.com is the first project, Add project, project settings, shared Google and DataForSEO logins (site migration 0021)
+- [x] SEO.2 [2026-12-19] Backlinks (every link, linking sites, link texts, our linked pages, new and lost, filters, export, Ahrefs and Search Console import, weekly refresh), Look up a site and Keyword research, answers kept 7 days (site migration 0022). Built against DataForSEO's documented answers with sample data; the first real reads are still to be checked on the live server
+- [x] SEO.2b [2026-12-19] DataForSEO spending guard (daily limit, price question, same question paid once, 200 requests an hour, where the money went), free sources (Google AI Overviews and AI Mode from Search Console, visits from AI assistants, Bing links and searches), and the Guide (site migration 0023)
+- [ ] SEO.3 Google Analytics and Clarity per project
+- [ ] SEO.4 SEO tools in the Claude connector, saved reports, Ask Claude
+- [ ] SEO.5 Alerts in the bell
+
 ## Later
 - [ ] L.2 / L.3 moved to Phase 16 (Prospecting)
 - [ ] L.4 Link emails to contacts/deals automatically and log them as activities; create a task from an email

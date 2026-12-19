@@ -1,5 +1,6 @@
-import { Activity, CircleHelp, ListChecks, LayoutTemplate, Megaphone, Percent, ShoppingCart, BadgeCheck, Boxes, FileMinus, Factory, Newspaper, Tags, Ban, BarChart3, ClipboardCheck, ListOrdered, Send, Database, Target, Upload, Globe, Inbox, MessagesSquare, Landmark, ListTree, NotebookPen, TriangleAlert, FolderKanban, Bot, Building2, ClipboardList, FileText, HandCoins, Banknote, History, Kanban, LayoutDashboard, Receipt, ReceiptText, Search, SlidersHorizontal, Sparkles, Truck, Users, UsersRound, SearchCheck, Wallet, type LucideIcon, PhoneCall, Package, ScanBarcode, Images, ShoppingBasket, Layers, Star } from "lucide-react";
+import { BookOpen, Activity, Link2, Swords, ScanSearch, TrendingUp, Plug, KeyRound, CircleHelp, ListChecks, LayoutTemplate, Megaphone, Percent, ShoppingCart, BadgeCheck, Boxes, FileMinus, Factory, Newspaper, Tags, Ban, BarChart3, ClipboardCheck, ListOrdered, Send, Database, Target, Upload, Globe, Inbox, MessagesSquare, Landmark, ListTree, NotebookPen, TriangleAlert, FolderKanban, Bot, Building2, ClipboardList, FileText, HandCoins, Banknote, History, Kanban, LayoutDashboard, Receipt, ReceiptText, Search, SlidersHorizontal, Sparkles, Truck, Users, UsersRound, Wallet, type LucideIcon, PhoneCall, Package, ScanBarcode, Images, ShoppingBasket, Layers, Star, Telescope, Binoculars } from "lucide-react";
 import type { AppKey } from "./apps";
+import { siteInPath } from "./website/seo-projects-core";
 
 export interface NavItem {
   href: string;
@@ -38,6 +39,8 @@ export interface NavPerms {
   seesAll?: boolean;
   /** Outreach for admins and "All data" users: overview, campaigns, newsletters, setup (lib/prospecting/access.ts). */
   outreachFull?: boolean;
+  /** SEO: the project whose pages the menu shows where the address names none (the only project, or nothing). */
+  seoSite?: string;
   /** Apps whose Settings this person may open (lib/settings/registry.ts): their sidebars show the Settings item. */
   settingsApps?: AppKey[];
 }
@@ -90,7 +93,6 @@ export const APP_NAV: Partial<Record<AppKey, NavGroup[]>> = {
         { href: "/website/content", label: "Content", icon: Newspaper },
         // dated offer pages built from sections (/offers/slug): Christmas, White Friday, National Day…
         { href: "/website/campaigns", label: "Campaigns", icon: Megaphone },
-        { href: "/website/seo", label: "SEO", icon: SearchCheck },
       ],
     },
     {
@@ -130,6 +132,51 @@ export const APP_NAV: Partial<Record<AppKey, NavGroup[]>> = {
       need: "admin",
       hideLabel: true,
       items: [{ href: "/admin/media", label: "Media library", icon: Images }],
+    },
+  ],
+  // SEO: one project per website. "[site]" is the project in the address (navFor fills it in), so a menu click never
+  // changes website
+  seo: [
+    {
+      label: "Project",
+      hideLabel: true,
+      items: [{ href: "/seo/[site]", label: "Overview", icon: LayoutDashboard, exact: true }],
+    },
+    {
+      label: "Search",
+      items: [
+        { href: "/seo/[site]/google", label: "Google search", icon: Search },
+        { href: "/seo/[site]/rankings", label: "Rankings", icon: TrendingUp },
+        { href: "/seo/[site]/research", label: "Keyword research", icon: Telescope },
+        { href: "/seo/[site]/keywords", label: "Keywords", icon: KeyRound },
+      ],
+    },
+    {
+      label: "Links and rivals",
+      items: [
+        { href: "/seo/[site]/backlinks", label: "Backlinks", icon: Link2 },
+        { href: "/seo/[site]/lookup", label: "Look up a site", icon: Binoculars },
+        { href: "/seo/[site]/competitors", label: "Competitors", icon: Swords },
+      ],
+    },
+    {
+      label: "Site and AI",
+      items: [
+        { href: "/seo/[site]/site-check", label: "Site check", icon: ScanSearch },
+        { href: "/seo/[site]/ai-answers", label: "AI answers", icon: Bot },
+      ],
+    },
+    {
+      label: "Help",
+      items: [{ href: "/seo/[site]/guide", label: "Guide", icon: BookOpen }],
+    },
+    {
+      label: "Setup",
+      need: "admin",
+      items: [
+        { href: "/seo/[site]/settings", label: "Project settings", icon: SlidersHorizontal },
+        { href: "/seo/settings", label: "Connections", icon: Plug },
+      ],
     },
   ],
   // Outreach (Prospecting with Newsletter inside, Phase 5): salesmen get Work; the rest is for admins and "All data" users
@@ -299,11 +346,17 @@ export const APP_NAV: Partial<Record<AppKey, NavGroup[]>> = {
   ],
 };
 
-/** The sidebar groups of an app, without the groups this user lacks the permission for. */
-export function navFor(app: AppKey, perms: NavPerms = {}): NavGroup[] {
-  return (APP_NAV[app] ?? [])
+/**
+ * The sidebar groups of an app, without the groups this user lacks the permission for. `pathname` is the page being shown:
+ * the SEO app's links stay inside the project it names, and links to a project are left out where there is none.
+ */
+export function navFor(app: AppKey, perms: NavPerms = {}, pathname = ""): NavGroup[] {
+  const groups = (APP_NAV[app] ?? [])
     .filter((g) => (g.need === "settingsApps" ? !!perms.settingsApps?.includes(app) : !g.need || perms[g.need]))
     .map((g) => ({ ...g, items: g.items.filter((i) => !i.need || perms[i.need]) }));
+  if (app !== "seo") return groups;
+  const site = siteInPath(pathname) ?? perms.seoSite;
+  return groups.map((g) => ({ ...g, items: g.items.flatMap((i) => (site ? [{ ...i, href: i.href.replace("[site]", site) }] : i.href.includes("[site]") ? [] : [i])) })).filter((g) => g.items.length);
 }
 
 /** Hover text for a sidebar badge. */
@@ -326,6 +379,6 @@ export const BADGE_LABELS: Record<string, string> = {
 };
 
 /** Pages offered in the Ctrl K "Go to" list, for the apps the user may open. */
-export function searchPages(apps: readonly AppKey[], perms: NavPerms = {}) {
-  return apps.flatMap((key) => navFor(key, perms).flatMap((g) => g.items.map((i) => ({ ...i, app: key }))));
+export function searchPages(apps: readonly AppKey[], perms: NavPerms = {}, pathname = "") {
+  return apps.flatMap((key) => navFor(key, perms, pathname).flatMap((g) => g.items.map((i) => ({ ...i, app: key }))));
 }

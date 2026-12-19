@@ -7,8 +7,10 @@ import { Segmented } from "@/components/segmented";
 import { requireApp } from "@/lib/auth/session";
 import { aedShort } from "@/lib/sales";
 import { overview, RANGES, type Overview } from "@/lib/website/analytics";
-import { getGsc, searchOverview } from "@/lib/website/gsc";
+import { googleReady, searchOverview } from "@/lib/website/gsc";
 import { contentCounts, setupChecks } from "@/lib/website/overview";
+import { storeProject } from "@/lib/website/seo-projects";
+import { seoPath } from "@/lib/website/seo-projects-core";
 import { StarterButton } from "./starter-button";
 import { PhoneCards } from "@/components/phone-cards";
 
@@ -19,12 +21,12 @@ const pct = (a: number, b: number) => (b ? `${((a / b) * 100).toFixed(1)}%` : "�
 const duration = (s: number) => (s >= 60 ? `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s` : `${s}s`);
 
 export default async function WebsiteOverviewPage({ searchParams }: PageProps<"/website">) {
-  const { user } = await requireApp("website");
+  const { user, apps } = await requireApp("website");
   const sp = await searchParams;
   const range = RANGES.find((r) => String(r) === String(sp.range ?? "")) ?? 30;
-  const [o, checks, n, gsc] = await Promise.all([overview(range), setupChecks(), contentCounts(), getGsc()]);
-  // Google numbers only once Search Console is connected (Website › Settings)
-  const search = gsc?.credentials ? await searchOverview(o.period.from, o.period.to) : null;
+  const [o, checks, n, seo] = await Promise.all([overview(range), setupChecks(), contentCounts(), storeProject()]);
+  // Google numbers only once this website's project in the SEO app has its Search Console property
+  const search = seo && (await googleReady(seo)) ? await searchOverview(seo, o.period.from, o.period.to) : null;
   const missing = checks.filter((c) => !c.ok);
 
   return (
@@ -148,10 +150,16 @@ export default async function WebsiteOverviewPage({ searchParams }: PageProps<"/
             </dl>
           ) : (
             <p className="text-sm text-muted-foreground">
-              Clicks, impressions, top queries and average position from Google Search Console appear here once it is connected in{" "}
-              <Link href="/website/settings/search-console" className="text-primary hover:underline">
-                Website › Settings › Search Console
-              </Link>
+              Clicks, impressions, top queries and average position from Google Search Console appear here once it is connected in the SEO app
+              {seo && user.role === "admin" ? (
+                <>
+                  {" "}(
+                  <Link href={seoPath(seo.domain, "settings")} className="text-primary hover:underline">
+                    Project settings
+                  </Link>
+                  )
+                </>
+              ) : null}
               .
             </p>
           )}
@@ -174,9 +182,11 @@ export default async function WebsiteOverviewPage({ searchParams }: PageProps<"/
           <section className="min-w-0 rounded-xl border bg-card">
             <header className="flex items-center gap-2 px-4 pt-3 pb-2">
               <h2 className="text-sm font-medium">Top Google searches</h2>
-              <Link href="/website/seo?tab=opportunities" className="ml-auto text-xs text-primary hover:underline">
-                Opportunities
-              </Link>
+              {seo && apps.includes("seo") && (
+                <Link href={seoPath(seo.domain, "google", { view: "near" })} className="ml-auto text-xs text-primary hover:underline">
+                  Opportunities
+                </Link>
+              )}
             </header>
             {search.top.length === 0 ? (
               <p className="px-4 pb-4 text-sm text-muted-foreground">No searches yet in this period.</p>

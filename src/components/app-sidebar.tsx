@@ -18,13 +18,13 @@ import {
 import { BADGE_LABELS, navFor, type NavItem, type NavPerms } from "@/lib/app-nav";
 import { appByKey, type AppKey } from "@/lib/apps";
 
-/** The left menu of one app. Pages come from lib/app-nav.ts; `badges` maps a badge name to its number. */
-export function AppSidebar({ app, badges = {}, perms }: { app: AppKey; badges?: Record<string, number>; perms?: NavPerms }) {
+/** The left menu of one app. Pages come from lib/app-nav.ts; `badges` maps a badge name to its number; `top` sits above them (SEO: which website). */
+export function AppSidebar({ app, badges = {}, perms, top }: { app: AppKey; badges?: Record<string, number>; perms?: NavPerms; top?: React.ReactNode }) {
   const pathname = usePathname();
   const { isMobile, setOpenMobile } = useSidebar();
   const def = appByKey(app);
 
-  const groups = navFor(app, perms);
+  const groups = navFor(app, perms, pathname);
   const close = () => isMobile && setOpenMobile(false);
   const under = (base: string) => pathname.startsWith(base + "/");
   const active = (n: NavItem) =>
@@ -51,6 +51,7 @@ export function AppSidebar({ app, badges = {}, perms }: { app: AppKey; badges?: 
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
+        {top}
         {groups.map((g) => (
           <SidebarGroup key={g.label}>
             {!g.hideLabel && <SidebarGroupLabel>{g.label}</SidebarGroupLabel>}

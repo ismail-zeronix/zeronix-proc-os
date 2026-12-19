@@ -1,11 +1,12 @@
 /**
- * Website › SEO › Overview and Site check, the pure parts (tests/website-seo-audit.test.ts): reading DataForSEO's site
+ * SEO › Overview and Site check, the pure parts (tests/website-seo-audit.test.ts): reading DataForSEO's site
  * crawl, Lighthouse speed test, link profile and Google Business Profile, Google's URL Inspection answer, and turning
  * all of it into a short "what to do next" list.
  * Docs: docs.dataforseo.com/v3 (on_page/task_post, on_page/summary, on_page/pages, on_page/lighthouse/live/json,
  * backlinks/summary/live, business_data/google/my_business_info/live).
  */
-import { hostOf, taskResult, UAE, type DfsResponse } from "./dataforseo-core";
+import { hostOf, taskResult, where, type DfsResponse } from "./dataforseo-core";
+import { seoPath } from "./seo-projects-core";
 
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -138,9 +139,10 @@ export function parseSpeed(res: DfsResponse): SpeedResult {
 
 // ---------- link profile and Google Business Profile ----------
 
-export const linkSummaryBody = (domain: string) => [{ target: domain, backlinks_status_type: "live", include_subdomains: true }];
+export const linkSummaryBody = (domain: string) => [{ target: domain, backlinks_status_type: "live", include_subdomains: true, exclude_internal_backlinks: true, rank_scale: "one_hundred" }];
 
 export interface LinkSummary {
+  /** How strong the whole site is, 0-100. */
   rank: number;
   backlinks: number;
   sites: number;
@@ -153,7 +155,7 @@ export function parseLinkSummary(res: DfsResponse): LinkSummary {
   return { rank: num(r.rank) ?? 0, backlinks: num(r.backlinks) ?? 0, sites: num(r.referring_main_domains) ?? num(r.referring_domains) ?? 0, spam: num(r.backlinks_spam_score) ?? 0, broken: num(r.broken_backlinks) ?? 0 };
 }
 
-export const profileBody = (name: string) => [{ keyword: name, ...UAE }];
+export const profileBody = (name: string, market = "AE") => [{ keyword: name, ...where(market) }];
 
 export interface ProfileResult {
   found: boolean;
@@ -260,12 +262,16 @@ export interface Finding {
 }
 
 export interface AuditFacts {
+  domain: string;
+  /** The name AI answers should mention. */
+  brand: string;
   connected: boolean;
   budgetUsd: number;
   lastError: string;
   aiAnswers: number;
   aiFailed: number;
   aiNamed: number;
+  /** The project has a Search Console property. */
   gsc: boolean;
   impressions: number;
   automated: number;
@@ -281,30 +287,29 @@ export interface AuditFacts {
   profileTodo: string[];
 }
 
-const seo = (tab: string, view = "") => `/website/seo?tab=${tab}${view ? `&view=${view}` : ""}`;
-
 /** The Overview's list, most serious first. Only says what the data shows. */
 export function findings(f: AuditFacts): Finding[] {
   const out: Finding[] = [];
+  const seo = (page: string, view = "") => seoPath(f.domain, page, { view });
   const add = (on: boolean, severity: Severity, title: string, detail: string, href: string) => {
     if (on) out.push({ severity, title, detail, href });
   };
-  const settings = "/website/settings/dataforseo";
+  const settings = "/seo/settings/dataforseo";
   add(!f.connected, "error", "DataForSEO is not connected", "Rankings, site checks and AI answers need it.", settings);
   add(f.connected && !(f.budgetUsd > 0), "error", "The DataForSEO budget is $0", "Credit in the account is not used until a monthly budget is set here. USD 10 covers everything on this page.", settings);
   add(Boolean(f.lastError), "error", "The last DataForSEO call failed", f.lastError, settings);
-  add(!f.gsc, "error", "Search Console is not connected", "Without it there are no real Google numbers.", "/website/settings");
-  add(Boolean(f.crawlErrors), "error", `${f.crawlErrors} ${f.crawlErrors === 1 ? "page" : "pages"} with errors`, "Broken pages, broken links or copied titles found by the last site crawl.", seo("check"));
-  add(f.notIndexed > 0, "error", `${f.notIndexed} of ${f.indexChecked} checked pages are not in Google`, "A page Google has not indexed cannot be found. Link to the best ones from guides and categories, and request indexing for them in Search Console.", seo("searches", "index"));
+  add(!f.gsc, "error", "Search Console is not connected", "Without it there are no real Google numbers.", seo("settings"));
+  add(Boolean(f.crawlErrors), "error", `${f.crawlErrors} ${f.crawlErrors === 1 ? "page" : "pages"} with errors`, "Broken pages, broken links or copied titles found by the last site crawl.", seo("site-check"));
+  add(f.notIndexed > 0, "error", `${f.notIndexed} of ${f.indexChecked} checked pages are not in Google`, "A page Google has not indexed cannot be found. Link to the best ones from guides and categories, and request indexing for them in Search Console.", seo("google", "index"));
   add(f.emptyCategories.length > 0, "error", `${f.emptyCategories.length} published categories have no products`, `${f.emptyCategories.slice(0, 6).join(", ")}${f.emptyCategories.length > 6 ? "…" : ""}. Empty pages are kept out of Google, so nobody finds us for them.`, "/website/categories");
-  add(f.linkingSites !== null && f.linkingSites < 30, "error", `Only ${f.linkingSites} ${f.linkingSites === 1 ? "site links" : "sites link"} to us`, "Links from other sites decide who reaches page one. Work through the Links list: directories, partners, suppliers.", seo("links"));
-  add(f.nearPageOne > 0, "warning", `${f.nearPageOne} searches almost on page one`, "Positions 8-30: improve the page and link to it from others.", seo("opportunities"));
-  add(f.competing > 0, "warning", `${f.competing} searches where our own pages compete`, "Google switches between several of our pages. Pick one page per search and link the others to it.", seo("opportunities", "competing"));
-  add(f.impressions >= 100 && f.automated / f.impressions > 0.3, "warning", `${Math.round((f.automated / Math.max(1, f.impressions)) * 100)}% of our Google views look automated`, "Desktop only, past page one and never clicked: more likely rank-checking tools than buyers. Check the search volume before writing more pages for them.", seo("searches"));
-  add(f.aiFailed > 0 && f.aiAnswers === 0, "warning", "The AI answers check has not worked yet", "Every question failed. With credit and a budget in place, press Ask AI now.", seo("ai"));
-  add(f.aiAnswers > 0 && f.aiNamed === 0, "warning", "No AI assistant names Zeronix yet", "Get listed on the sites their answers rely on.", seo("ai", "sites"));
-  add(f.slowPages > 0, "warning", `${f.slowPages} slow ${f.slowPages === 1 ? "page" : "pages"} on a phone`, "The main content takes over 2.5 seconds.", seo("check", "speed"));
-  add(f.profileTodo.length > 0, "warning", "The Google Business Profile needs work", f.profileTodo[0] ?? "", seo("check", "profile"));
-  add(f.connected && f.crawlErrors === null, "notice", "The site has not been crawled yet", "Press Crawl the site (under USD 0.10).", seo("check"));
+  add(f.linkingSites !== null && f.linkingSites < 30, "error", `Only ${f.linkingSites} ${f.linkingSites === 1 ? "site links" : "sites link"} to us`, "Links from other sites decide who reaches page one. Work through the sites to contact: directories, partners, suppliers.", seo("backlinks", "contact"));
+  add(f.nearPageOne > 0, "warning", `${f.nearPageOne} searches almost on page one`, "Positions 8-30: improve the page and link to it from others.", seo("google", "near"));
+  add(f.competing > 0, "warning", `${f.competing} searches where our own pages compete`, "Google switches between several of our pages. Pick one page per search and link the others to it.", seo("google", "competing"));
+  add(f.impressions >= 100 && f.automated / f.impressions > 0.3, "warning", `${Math.round((f.automated / Math.max(1, f.impressions)) * 100)}% of our Google views look automated`, "Desktop only, past page one and never clicked: more likely rank-checking tools than buyers. Check the search volume before writing more pages for them.", seo("google"));
+  add(f.aiFailed > 0 && f.aiAnswers === 0, "warning", "The AI answers check has not worked yet", "Every question failed. With credit and a budget in place, press Ask AI now.", seo("ai-answers", "questions"));
+  add(f.aiAnswers > 0 && f.aiNamed === 0, "warning", `No AI assistant names ${f.brand} yet`, "Get listed on the sites their answers rely on.", seo("ai-answers", "sites"));
+  add(f.slowPages > 0, "warning", `${f.slowPages} slow ${f.slowPages === 1 ? "page" : "pages"} on a phone`, "The main content takes over 2.5 seconds.", seo("site-check", "speed"));
+  add(f.profileTodo.length > 0, "warning", "The Google Business Profile needs work", f.profileTodo[0] ?? "", seo("site-check", "profile"));
+  add(f.connected && f.crawlErrors === null, "notice", "The site has not been crawled yet", "Press Crawl the site (under USD 0.10).", seo("site-check"));
   return out.sort((a, b) => RANK[a.severity] - RANK[b.severity]);
 }

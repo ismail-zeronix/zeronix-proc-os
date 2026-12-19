@@ -439,10 +439,65 @@ export const siteDaily = pgTable(
   (t) => [primaryKey({ columns: [t.day, t.path, t.source, t.metric] }), index("site_daily_metric_idx").on(t.metric, t.day)],
 );
 
+/**
+ * The websites of the SEO app (lib/website/seo-projects.ts), one row each. Every SEO table below carries its project, so
+ * two websites never mix. The DataForSEO login and budget and the Google login are shared (site_settings).
+ */
+export const siteSeoProjects = pgTable(
+  "site_seo_projects",
+  {
+    id: serial("id").primaryKey(),
+    /** Without www: "zeronixtech.com". Also the project's address in the portal (/seo/zeronixtech.com). */
+    domain: text("domain").notNull(),
+    name: text("name").notNull(),
+    /** Names that count as "named us" in an AI answer. */
+    brandWords: jsonb("brand_words").$type<string[]>().notNull().default([]),
+    /** The country its keywords are measured in unless a keyword says otherwise (MARKETS in dataforseo-core.ts). */
+    market: text("market").notNull().default("AE"),
+    /** Words a competitor's search must contain to be ours; empty = the shop's own list for the shop, everything for other sites. */
+    terms: jsonb("terms").$type<string[]>().notNull().default([]),
+    competitors: jsonb("competitors").$type<string[]>().notNull().default([]),
+    /** Search Console property: "sc-domain:zeronixtech.com" or "https://zeronixtech.com/"; "" = not connected. */
+    gscProperty: text("gsc_property").notNull().default(""),
+    gscImportedAt: timestamp("gsc_imported_at", { withTimezone: true }),
+    gscError: text("gsc_error").notNull().default(""),
+    /** The first import (16 months) is done. */
+    gscBackfilled: boolean("gsc_backfilled").notNull().default(false),
+    /** Why Google's index check last stopped. */
+    indexError: text("index_error").notNull().default(""),
+    /** Paid checks by themselves: rankings weekly, AI answers and site check monthly. Off until somebody turns it on. */
+    autoChecks: boolean("auto_checks").notNull().default(false),
+    /** The Monday of the last weekly ranking check, and the months ("2026-12") of the last monthly ones. */
+    lastRankWeek: text("last_rank_week"),
+    lastAiMonth: text("last_ai_month"),
+    lastAuditMonth: text("last_audit_month"),
+    /** The Monday of the last weekly read of every link to the site. */
+    lastLinkWeek: text("last_link_week"),
+    /** When Google's AI numbers (AI Overviews and AI Mode) were last read; null = never, so all of them are read. */
+    aiSearchAt: timestamp("ai_search_at", { withTimezone: true }),
+    /** When Bing Webmaster Tools' links were last read, and why that last failed. */
+    bingAt: timestamp("bing_at", { withTimezone: true }),
+    bingError: text("bing_error").notNull().default(""),
+    linksAt: timestamp("links_at", { withTimezone: true }),
+    /** The last competitor gap, so the page shows it without paying again. */
+    gap: jsonb("gap").$type<{ at: string; rows: { keyword: string; volume: number | null; competitors: { domain: string; position: number }[]; difficulty?: number | null }[] }>(),
+    /** Its part of the month's DataForSEO spending. */
+    spendMonth: text("spend_month").notNull().default(""),
+    spendUsd: real("spend_usd").notNull().default(0),
+    /** Archived: nothing runs and it leaves the list; its data stays. */
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("site_seo_projects_domain_uq").on(t.domain), uniqueIndex("site_seo_projects_property_uq").on(t.gscProperty).where(sql`${t.gscProperty} <> ''`)],
+);
+
 /** Google Search Console rows, imported daily. */
 export const siteSearchDaily = pgTable(
   "site_search_daily",
   {
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => siteSeoProjects.id),
     day: date("day").notNull(),
     page: text("page").notNull(),
     query: text("query").notNull(),
@@ -452,7 +507,53 @@ export const siteSearchDaily = pgTable(
     impressions: integer("impressions").notNull().default(0),
     position: real("position").notNull().default(0),
   },
-  (t) => [primaryKey({ columns: [t.day, t.page, t.query, t.country, t.device] }), index("site_search_daily_page_idx").on(t.page, t.day), index("site_search_daily_query_idx").on(t.query, t.day)],
+  (t) => [primaryKey({ columns: [t.projectId, t.day, t.page, t.query, t.country, t.device] }), index("site_search_daily_page_idx").on(t.projectId, t.page, t.day), index("site_search_daily_query_idx").on(t.projectId, t.query, t.day)],
+);
+
+/**
+ * Google's AI Overviews and AI Mode (Search Console, scope generativeAi): clicks and impressions per page, country and
+ * device. Google gives no searches and no position with them, and nothing before 18 May 2026.
+ */
+export const siteAiSearchDaily = pgTable(
+  "site_ai_search_daily",
+  {
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => siteSeoProjects.id),
+    day: date("day").notNull(),
+    page: text("page").notNull(),
+    country: text("country").notNull().default(""),
+    device: text("device").notNull().default(""),
+    clicks: integer("clicks").notNull().default(0),
+    impressions: integer("impressions").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.day, t.page, t.country, t.device] })],
+);
+
+/**
+ * Every paid DataForSEO request (lib/website/dfs-guard.ts): what it cost, and its answer while it may be used again
+ * instead of paying twice. "reused" rows cost nothing; their estimate is what was saved.
+ */
+export const siteSeoCalls = pgTable(
+  "site_seo_calls",
+  {
+    id: serial("id").primaryKey(),
+    projectId: integer("project_id").references(() => siteSeoProjects.id, { onDelete: "set null" }),
+    /** DfsKind in dataforseo-core.ts. */
+    kind: text("kind").notNull(),
+    path: text("path").notNull(),
+    /** Fingerprint of the question: address and body. */
+    key: text("key").notNull(),
+    /** The UAE day it counts in. */
+    day: date("day").notNull(),
+    status: text("status", { enum: ["running", "done", "failed", "reused"] }).notNull(),
+    estimateUsd: real("estimate_usd").notNull().default(0),
+    costUsd: real("cost_usd").notNull().default(0),
+    /** Compressed (gzip, base64); "" = not kept. */
+    answer: text("answer").notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("site_seo_calls_key_idx").on(t.key, t.createdAt), index("site_seo_calls_day_idx").on(t.day), index("site_seo_calls_at_idx").on(t.createdAt)],
 );
 
 /** The SEO plan: keywords we want to rank for, grouped in clusters, each aimed at one page and given a date. */
@@ -460,6 +561,9 @@ export const siteKeywords = pgTable(
   "site_keywords",
   {
     id: serial("id").primaryKey(),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => siteSeoProjects.id),
     keyword: text("keyword").notNull(),
     /** The country whose Google it is measured in (ISO 3166 alpha-2, MARKETS in lib/website/dataforseo-core.ts): volumes and rank checks use it. */
     market: text("market").notNull().default("AE"),
@@ -485,9 +589,9 @@ export const siteKeywords = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    uniqueIndex("site_keywords_keyword_market_uq").on(sql`lower(${t.keyword})`, t.market),
-    index("site_keywords_cluster_idx").on(t.cluster),
-    index("site_keywords_status_idx").on(t.status, t.plannedFor),
+    uniqueIndex("site_keywords_keyword_market_uq").on(t.projectId, sql`lower(${t.keyword})`, t.market),
+    index("site_keywords_cluster_idx").on(t.projectId, t.cluster),
+    index("site_keywords_status_idx").on(t.projectId, t.status, t.plannedFor),
   ],
 );
 
@@ -499,6 +603,9 @@ export const siteKeywordIdeas = pgTable(
   "site_keyword_ideas",
   {
     id: serial("id").primaryKey(),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => siteSeoProjects.id),
     market: text("market").notNull().default("AE"),
     keyword: text("keyword").notNull(),
     /** The seed terms that found it and the cluster it goes into when added. */
@@ -517,7 +624,7 @@ export const siteKeywordIdeas = pgTable(
     keywordId: integer("keyword_id").references(() => siteKeywords.id, { onDelete: "set null" }),
     foundAt: timestamp("found_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("site_keyword_ideas_uq").on(t.market, sql`lower(${t.keyword})`), index("site_keyword_ideas_status_idx").on(t.market, t.status)],
+  (t) => [uniqueIndex("site_keyword_ideas_uq").on(t.projectId, t.market, sql`lower(${t.keyword})`), index("site_keyword_ideas_status_idx").on(t.projectId, t.market, t.status)],
 );
 
 /**
@@ -528,8 +635,11 @@ export const siteLinkProspects = pgTable(
   "site_link_prospects",
   {
     id: serial("id").primaryKey(),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => siteSeoProjects.id),
     domain: text("domain").notNull(),
-    /** DataForSEO domain rank, 0-1000 (higher = stronger). */
+    /** DataForSEO domain rank, 0-100 (higher = stronger). */
     rank: integer("rank").notNull().default(0),
     spamScore: integer("spam_score").notNull().default(0),
     /** Each competitor it links to, with how many links. */
@@ -540,12 +650,86 @@ export const siteLinkProspects = pgTable(
     foundAt: timestamp("found_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("site_link_prospects_domain_uq").on(t.domain), index("site_link_prospects_status_idx").on(t.status)],
+  (t) => [uniqueIndex("site_link_prospects_domain_uq").on(t.projectId, t.domain), index("site_link_prospects_status_idx").on(t.projectId, t.status)],
+);
+
+/**
+ * Every link from another site to a project's website: read from DataForSEO once a week (lib/website/backlinks.ts), and
+ * added from an Ahrefs or Search Console export. One row per linking page and page it links to.
+ */
+export const siteBacklinks = pgTable(
+  "site_backlinks",
+  {
+    id: serial("id").primaryKey(),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => siteSeoProjects.id),
+    /** Short fingerprints of the linking page, and of it together with the page it links to (linkKeys in seo-links-core.ts). */
+    fromKey: text("from_key").notNull(),
+    key: text("key").notNull(),
+    /** The linking site without www. */
+    domainFrom: text("domain_from").notNull(),
+    urlFrom: text("url_from").notNull(),
+    /** "" = not known: Search Console names only the linking page. */
+    urlTo: text("url_to").notNull().default(""),
+    /** Our page: "/products/x", or "blog.zeronix.ae/x" on a subdomain. */
+    pathTo: text("path_to").notNull().default(""),
+    title: text("title").notNull().default(""),
+    country: text("country").notNull().default(""),
+    anchor: text("anchor").notNull().default(""),
+    /** anchor, image, redirect, canonical, alternate, meta; "" = not known. */
+    type: text("type").notNull().default(""),
+    /** null = not known. */
+    dofollow: boolean("dofollow"),
+    /** "nofollow sponsored ugc", as on the link. */
+    rel: text("rel").notNull().default(""),
+    /** How strong the linking site is, 0-100 (DataForSEO rank, else Ahrefs Domain Rating). */
+    domainRank: integer("domain_rank"),
+    /** 0-100; over 40 is likely spam. */
+    spam: integer("spam"),
+    /** Our page answers with an error. */
+    broken: boolean("broken").notNull().default(false),
+    firstSeen: date("first_seen"),
+    lastSeen: date("last_seen"),
+    /** Set when the link is gone; null = it is there. */
+    lostOn: date("lost_on"),
+    /** Who found it: dataforseo, ahrefs, gsc, bing. */
+    sources: jsonb("sources").$type<("dataforseo" | "ahrefs" | "gsc" | "bing")[]>().notNull().default([]),
+    /** The last DataForSEO read that had it; null = only from a file, so a read never calls it lost. */
+    checkedAt: timestamp("checked_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("site_backlinks_key_uq").on(t.projectId, t.key), index("site_backlinks_domain_idx").on(t.projectId, t.domainFrom), index("site_backlinks_from_idx").on(t.projectId, t.fromKey)],
+);
+
+/**
+ * Paid lookups kept so the same question is not paid for twice in a week (lib/website/seo-lookup.ts): another site's
+ * searches and pages ("site"), who links to it ("links"), and a researched keyword ("keyword"). Public facts, so every
+ * project shares them.
+ */
+export const siteSeoLookups = pgTable(
+  "site_seo_lookups",
+  {
+    id: serial("id").primaryKey(),
+    /** "bing" = free related searches from Bing Webmaster Tools. */
+    kind: text("kind", { enum: ["site", "links", "keyword", "bing"] }).notNull(),
+    /** The domain, or the keyword in lower case. */
+    target: text("target").notNull(),
+    /** Country code; "" for links, which have none. */
+    market: text("market").notNull().default(""),
+    data: jsonb("data").$type<Record<string, unknown>>().notNull(),
+    costUsd: real("cost_usd").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("site_seo_lookups_target_uq").on(t.kind, t.target, t.market), index("site_seo_lookups_kind_idx").on(t.kind, t.createdAt)],
 );
 
 /** Questions a buyer would ask an AI assistant ("where to buy MikroTik in Dubai for Kenya"), checked once a month. */
 export const siteAiPrompts = pgTable("site_ai_prompts", {
   id: serial("id").primaryKey(),
+  projectId: integer("project_id")
+    .notNull()
+    .references(() => siteSeoProjects.id),
   prompt: text("prompt").notNull(),
   market: text("market").notNull().default("AE"),
   active: boolean("active").notNull().default(true),
@@ -563,7 +747,7 @@ export const siteAiChecks = pgTable(
     engine: text("engine", { enum: ["chat_gpt", "perplexity", "gemini", "claude"] }).notNull(),
     model: text("model").notNull().default(""),
     checkedOn: date("checked_on").notNull(),
-    /** The answer names Zeronix. */
+    /** The answer names us (the project's brand words). */
     mentioned: boolean("mentioned").notNull().default(false),
     /** The answer links to our site. */
     cited: boolean("cited").notNull().default(false),
@@ -624,23 +808,33 @@ export const siteRankTasks = pgTable(
  * Whether Google has each page of the sitemap in its index (Search Console's URL Inspection, free), re-read weekly by
  * the worker (lib/website/index-check.ts).
  */
-export const sitePageIndex = pgTable("site_page_index", {
-  path: text("path").primaryKey(),
-  indexed: boolean("indexed").notNull().default(false),
-  /** Google's own words: "Submitted and indexed", "Discovered - currently not indexed"… */
-  coverage: text("coverage").notNull().default(""),
-  lastCrawl: timestamp("last_crawl", { withTimezone: true }),
-  checkedAt: timestamp("checked_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const sitePageIndex = pgTable(
+  "site_page_index",
+  {
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => siteSeoProjects.id),
+    path: text("path").notNull(),
+    indexed: boolean("indexed").notNull().default(false),
+    /** Google's own words: "Submitted and indexed", "Discovered - currently not indexed"… */
+    coverage: text("coverage").notNull().default(""),
+    lastCrawl: timestamp("last_crawl", { withTimezone: true }),
+    checkedAt: timestamp("checked_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.path] })],
+);
 
 /**
- * Website › SEO › Site check (lib/website/seo-audit.ts): one row per run of a site crawl, a page's speed test, our link
+ * SEO › Site check (lib/website/seo-audit.ts): one row per run of a site crawl, a page's speed test, our link
  * profile or the Google Business Profile. The newest "done" row of a kind is what the page shows; older ones are history.
  */
 export const siteSeoAudits = pgTable(
   "site_seo_audits",
   {
     id: serial("id").primaryKey(),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => siteSeoProjects.id),
     kind: text("kind", { enum: ["crawl", "speed", "links", "profile"] }).notNull(),
     /** The page path (speed), the domain (crawl, links) or the business name searched (profile). */
     target: text("target").notNull().default(""),
@@ -654,7 +848,7 @@ export const siteSeoAudits = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     finishedAt: timestamp("finished_at", { withTimezone: true }),
   },
-  (t) => [index("site_seo_audits_kind_idx").on(t.kind, t.createdAt)],
+  (t) => [index("site_seo_audits_kind_idx").on(t.projectId, t.kind, t.createdAt)],
 );
 
 /**
