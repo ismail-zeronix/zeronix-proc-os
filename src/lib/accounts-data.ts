@@ -1,11 +1,11 @@
 import "server-only";
 import { cache } from "react";
-import { and, asc, desc, eq, gte, isNull, sql, ilike, or } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, sql, ilike, or } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { ownersJson, type Owner } from "@/lib/company-owners";
+import type { Owner } from "@/lib/company-owners";
 import { dubaiToday } from "@/lib/dates";
 import { peekNumber } from "@/lib/doc-numbers";
-import { ageBucket, AGE_BUCKETS, buildStatement, invoiceState, type AgeBucket, type InvoiceState } from "@/lib/invoicing";
+import { buildStatement, invoiceState, type InvoiceState } from "@/lib/invoicing";
 import { paidByInvoice } from "@/lib/orders-data";
 import { likeOf, type ListState } from "@/lib/list-params";
 import { arDay } from "@/lib/paper-words";
@@ -168,43 +168,6 @@ async function getInvoiceUncached(id: number) {
   // what each line still has to give back
   const lines = items.map((i) => ({ ...i, left: exact(lineTotal(i, dp) - noteLines.filter((l) => l.invoiceItemId === i.id).reduce((s, l) => s + lineTotal(l, dp), 0)) }));
   return { ...inv, items, lines, payments: pays, credits, order, companyPhone: company?.phone ?? "", companyNameAr: company?.nameAr ?? "", paperLang: company?.paperLang ?? "", author, state: invoiceState(inv, paid, dubaiToday()) };
-}
-
-export interface Receivables {
-  open: InvoiceRow[];
-  owed: number;
-  overdue: number;
-  dueSoon: number;
-  collectedThisMonth: number;
-  buckets: { key: AgeBucket; label: string; amount: number; count: number }[];
-}
-
-/** What customers owe today: open invoices (most overdue first), totals, and the amounts by how late they are. */
-export async function receivables(): Promise<Receivables> {
-  const today = dubaiToday();
-  const all = await listInvoices();
-  const open = all
-    .filter((i) => i.state.balance > 0)
-    .sort((a, b) => b.state.daysOverdue - a.state.daysOverdue || a.dueDate.localeCompare(b.dueDate));
-  const buckets = AGE_BUCKETS.map((b) => ({ ...b, amount: 0, count: 0 }));
-  for (const i of open) {
-    const b = buckets.find((x) => x.key === ageBucket(i.state.daysOverdue))!;
-    b.amount = exact(b.amount + i.state.balance);
-    b.count++;
-  }
-  const monthStart = today.slice(0, 8) + "01";
-  const [c] = await db
-    .select({ s: sql<number>`coalesce(sum(${schema.payments.amount}), 0)::float` })
-    .from(schema.payments)
-    .where(and(isNull(schema.payments.voidedAt), gte(schema.payments.paidOn, monthStart)));
-  return {
-    open,
-    owed: exact(open.reduce((s, i) => s + i.state.balance, 0)),
-    overdue: exact(open.filter((i) => i.state.key === "overdue").reduce((s, i) => s + i.state.balance, 0)),
-    dueSoon: exact(open.filter((i) => i.state.key !== "overdue" && i.state.daysToDue <= 7).reduce((s, i) => s + i.state.balance, 0)),
-    collectedThisMonth: exact(c.s),
-    buckets,
-  };
 }
 
 /** The invoices a receipt paid. A voided receipt keeps showing what it had paid when it was voided. */
@@ -428,13 +391,12 @@ export interface CustomerRow {
   /** Sent quotes still waiting for an answer, and their value before VAT. */
   openQuotes: number;
   openQuotesValue: number;
-  orders: number;
   /** Orders not delivered yet. */
   toDeliver: number;
-  /** Every order that was not cancelled, with VAT. */
+  /** Invoiced less credit notes, with VAT. What was owed from before the books is not a sale. */
   sales: number;
-  lastOrder: string | null;
-  /** First won deal or first order. */
+  lastInvoice: string | null;
+  /** First won deal, order or invoice. */
   since: string | null;
   invoices: number;
   owed: number;
@@ -443,49 +405,46 @@ export interface CustomerRow {
 }
 
 /**
- * Customers: companies with a won deal or an order (a company turns into a customer by itself, nothing is copied), with
- * who looks after them, what is going on and what each owes. Only the ones the viewer may see; biggest overdue, then
- * biggest balance first.
+ * Customers, with who looks after them, what is going on, what they bought and what each owes. Only the ones the viewer
+ * may see; biggest overdue, then biggest balance first. Each kind of paper is read once and added up by customer, so a
+ * company with thousands of them waits no longer than one with ten.
  */
 export async function listCustomers(v: Viewer): Promise<CustomerRow[]> {
   const today = dubaiToday();
   // counts of deals and quotes only include the ones the viewer may see
   const quoteOk = quoteVisible(v, { dealId: sql`q.deal_id`, ownerId: sql`q.owner_id`, createdBy: sql`q.created_by` });
-  const companies = await db.execute<Omit<CustomerRow, "invoices" | "owed" | "overdue" | "lastPaid">>(sql`
+  const r = await db.execute<CustomerRow & Record<string, unknown>>(sql`
+    WITH who AS MATERIALIZED (SELECT c.* FROM contacts c JOIN contact_customers r ON r.contact_id = c.id WHERE ${companyVisible(v, sql`c.id`)}),
+    ppl AS (
+      SELECT DISTINCT ON (p.company_id) p.company_id, count(*) OVER (PARTITION BY p.company_id)::int AS n,
+        json_build_object('name', p.name, 'jobTitle', p.job_title, 'phone', coalesce(nullif(p.phone, ''), p.whatsapp), 'email', p.email) AS first
+      FROM contact_people p ORDER BY p.company_id, p.is_decision_maker DESC, p.id),
+    own AS (SELECT o.company_id, json_agg(json_build_object('id', u.id, 'name', u.name) ORDER BY o.position) AS list FROM company_owners o JOIN users u ON u.id = o.user_id GROUP BY 1),
+    dl AS (
+      SELECT d.company_id, count(*) FILTER (WHERE d.stage NOT IN ('won', 'lost') AND ${dealVisible(v, sql`d.id`)})::int AS open,
+        min(coalesce(d.closed_at, d.created_at)) FILTER (WHERE d.stage = 'won') AS won
+      FROM deals d GROUP BY 1),
+    qt AS (SELECT q.company_id, count(*)::int AS n, sum(q.subtotal)::float AS value FROM quotes q WHERE q.status = 'sent' AND q.valid_until >= ${today} AND ${quoteOk} GROUP BY 1),
+    so AS (SELECT o.company_id, count(*) FILTER (WHERE o.status = 'open')::int AS open, min(o.created_at) AS first FROM sales_orders o GROUP BY 1),
+    paid AS (SELECT a.invoice_id, sum(a.amount) AS amount FROM payment_allocations a WHERE a.voided_at IS NULL GROUP BY 1),
+    inv AS (
+      SELECT x.company_id, count(*) FILTER (WHERE x.kind = 'sale')::int AS n, sum(x.net) FILTER (WHERE x.kind = 'sale')::float AS sales, max(x.issue_date) FILTER (WHERE x.kind = 'sale') AS last,
+        min(x.issue_date) FILTER (WHERE x.kind = 'sale') AS first, sum(x.owed)::float AS owed, sum(x.owed) FILTER (WHERE x.due_date < ${today}::date)::float AS overdue
+      FROM (SELECT i.company_id, i.kind, i.issue_date, i.due_date, i.total - i.credited_total AS net, greatest(0, i.total - i.credited_total - coalesce(p.amount, 0)) AS owed
+        FROM invoices i LEFT JOIN paid p ON p.invoice_id = i.id WHERE i.status <> 'cancelled') x GROUP BY 1),
+    used AS (SELECT a.payment_id, sum(a.amount) AS amount FROM payment_allocations a WHERE a.voided_at IS NULL GROUP BY 1),
+    back AS (SELECT b.payment_id, sum(b.amount) AS amount FROM advance_refunds b WHERE b.voided_at IS NULL AND b.payment_id IS NOT NULL GROUP BY 1),
+    pay AS (
+      SELECT p.company_id, max(p.paid_on) AS last, sum(p.amount - coalesce(u.amount, 0) - coalesce(b.amount, 0))::float AS advance
+      FROM payments p LEFT JOIN used u ON u.payment_id = p.id LEFT JOIN back b ON b.payment_id = p.id WHERE p.voided_at IS NULL GROUP BY 1)
     SELECT c.id, c.name, c.region, c.tax_number AS trn, c.industry,
-      ${ownersJson(sql`c.id`, sql`c.owner_id`)} AS owners,
-      (SELECT json_build_object('name', p.name, 'jobTitle', p.job_title, 'phone', coalesce(nullif(p.phone, ''), p.whatsapp), 'email', p.email)
-        FROM contact_people p WHERE p.company_id = c.id ORDER BY p.is_decision_maker DESC, p.id LIMIT 1) AS contact,
-      (SELECT count(*)::int FROM contact_people p WHERE p.company_id = c.id) AS contacts,
-      (SELECT count(*)::int FROM deals d WHERE d.company_id = c.id AND d.stage NOT IN ('won', 'lost') AND ${dealVisible(v, sql`d.id`)}) AS "openDeals",
-      (SELECT count(*)::int FROM quotes q WHERE q.company_id = c.id AND q.status = 'sent' AND q.valid_until >= ${today} AND ${quoteOk}) AS "openQuotes",
-      (SELECT coalesce(sum(q.subtotal), 0)::float FROM quotes q WHERE q.company_id = c.id AND q.status = 'sent' AND q.valid_until >= ${today} AND ${quoteOk}) AS "openQuotesValue",
-      (SELECT count(*)::int FROM sales_orders o WHERE o.company_id = c.id AND o.status <> 'cancelled') AS orders,
-      (SELECT count(*)::int FROM sales_orders o WHERE o.company_id = c.id AND o.status = 'open') AS "toDeliver",
-      (SELECT coalesce(sum(o.total), 0)::float FROM sales_orders o WHERE o.company_id = c.id AND o.status <> 'cancelled') AS sales,
-      (SELECT to_char(max(o.created_at) AT TIME ZONE 'Asia/Dubai', 'YYYY-MM-DD') FROM sales_orders o WHERE o.company_id = c.id AND o.status <> 'cancelled') AS "lastOrder",
-      (SELECT coalesce(sum(p.amount - coalesce((SELECT sum(a.amount) FROM payment_allocations a WHERE a.payment_id = p.id AND a.voided_at IS NULL), 0) - coalesce((SELECT sum(r.amount) FROM advance_refunds r WHERE r.payment_id = p.id AND r.voided_at IS NULL), 0)), 0)::float
-        FROM payments p WHERE p.company_id = c.id AND p.voided_at IS NULL) AS advance,
-      to_char(least(
-        (SELECT min(o.created_at) FROM sales_orders o WHERE o.company_id = c.id),
-        (SELECT min(coalesce(d.closed_at, d.created_at)) FROM deals d WHERE d.company_id = c.id AND d.stage = 'won')
-      ) AT TIME ZONE 'Asia/Dubai', 'YYYY-MM-DD') AS since
-    FROM contacts c
-    JOIN contact_customers r ON r.contact_id = c.id
-    WHERE ${companyVisible(v, sql`c.id`)}`);
-  const ids = new Set(companies.rows.map((c) => c.id));
-  const [invoices, payments] = await Promise.all([listInvoices(), listPayments({ limit: 5000 })]);
-  const byId = new Map<number, CustomerRow>(companies.rows.map((c) => [c.id, { ...c, invoices: 0, owed: 0, overdue: 0, lastPaid: null }]));
-  for (const i of invoices) {
-    const c = byId.get(i.companyId);
-    if (!c || !ids.has(i.companyId)) continue;
-    if (i.status !== "cancelled") c.invoices++;
-    c.owed = exact(c.owed + i.state.balance);
-    if (i.state.key === "overdue") c.overdue = exact(c.overdue + i.state.balance);
-  }
-  for (const p of payments) {
-    const c = byId.get(p.companyId);
-    if (c && !p.voidedAt && (!c.lastPaid || p.paidOn > c.lastPaid)) c.lastPaid = p.paidOn;
-  }
-  return [...byId.values()].sort((a, b) => b.overdue - a.overdue || b.owed - a.owed || a.name.localeCompare(b.name));
+      coalesce(own.list, (SELECT json_agg(json_build_object('id', u.id, 'name', u.name)) FROM users u WHERE u.id = c.owner_id), '[]'::json) AS owners,
+      ppl.first AS contact, coalesce(ppl.n, 0) AS contacts, coalesce(dl.open, 0) AS "openDeals", coalesce(qt.n, 0) AS "openQuotes", coalesce(qt.value, 0) AS "openQuotesValue",
+      coalesce(so.open, 0) AS "toDeliver", coalesce(inv.n, 0) AS invoices, coalesce(inv.sales, 0) AS sales, inv.last::text AS "lastInvoice",
+      coalesce(inv.owed, 0) AS owed, coalesce(inv.overdue, 0) AS overdue, coalesce(pay.advance, 0) AS advance, pay.last::text AS "lastPaid",
+      least(to_char(least(so.first, dl.won) AT TIME ZONE 'Asia/Dubai', 'YYYY-MM-DD'), inv.first::text) AS since
+    FROM who c LEFT JOIN ppl ON ppl.company_id = c.id LEFT JOIN own ON own.company_id = c.id LEFT JOIN dl ON dl.company_id = c.id LEFT JOIN qt ON qt.company_id = c.id
+      LEFT JOIN so ON so.company_id = c.id LEFT JOIN inv ON inv.company_id = c.id LEFT JOIN pay ON pay.company_id = c.id
+    ORDER BY overdue DESC, owed DESC, c.name`);
+  return r.rows.map((c) => ({ ...c, sales: exact(c.sales), owed: exact(c.owed), overdue: exact(c.overdue), advance: exact(c.advance) }));
 }

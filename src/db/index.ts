@@ -67,6 +67,8 @@ const config: PoolConfig = {
   max: Number(process.env.DB_POOL_MAX ?? 10),
   // a database that does not answer fails the request in 10 s instead of hanging it
   connectionTimeoutMillis: 10_000,
+  // Postgres must not compile queries (JIT): for a screen's short queries that took 0.7 s to save 0.01 s
+  options: "-c jit=off",
 };
 
 export const pool: Pool = globalForDb.pgPool ?? new OrgPool(config);

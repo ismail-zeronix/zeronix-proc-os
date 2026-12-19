@@ -38,18 +38,21 @@ export async function currentViewer(): Promise<Viewer> {
   return viewerOf(access);
 }
 
-/** SQL condition: the deal with this id is one the viewer may see. */
+/**
+ * SQL condition: the deal with this id is one the viewer may see. Written as "one of these", here and below: the database
+ * then works out the person's own records once, not again for every row of a long list.
+ */
 export function dealVisible(v: Viewer, dealId: SQLWrapper): SQL {
   if (v.seesAll) return sql`TRUE`;
-  return sql`EXISTS (SELECT 1 FROM deal_assignees va WHERE va.deal_id = ${dealId} AND va.user_id = ${v.id})`;
+  return sql`${dealId} IN (SELECT va.deal_id FROM deal_assignees va WHERE va.user_id = ${v.id})`;
 }
 
 /** SQL condition: the company with this id is one the viewer may see (they are one of its owners, or are on one of its deals). */
 export function companyVisible(v: Viewer, companyId: SQLWrapper): SQL {
   if (v.seesAll) return sql`TRUE`;
-  return sql`(EXISTS (SELECT 1 FROM contacts vc WHERE vc.id = ${companyId} AND vc.owner_id = ${v.id})
-    OR EXISTS (SELECT 1 FROM company_owners vco WHERE vco.company_id = ${companyId} AND vco.user_id = ${v.id})
-    OR EXISTS (SELECT 1 FROM deals vd JOIN deal_assignees va ON va.deal_id = vd.id WHERE vd.company_id = ${companyId} AND va.user_id = ${v.id}))`;
+  return sql`${companyId} IN (SELECT vc.id FROM contacts vc WHERE vc.owner_id = ${v.id}
+    UNION ALL SELECT vco.company_id FROM company_owners vco WHERE vco.user_id = ${v.id}
+    UNION ALL SELECT vd.company_id FROM deals vd JOIN deal_assignees va ON va.deal_id = vd.id WHERE va.user_id = ${v.id})`;
 }
 
 /**

@@ -60,7 +60,7 @@ export default async function CustomersPage({ searchParams: asked }: PageProps<"
     [
       top.has(c.id) && "top",
       c.since && c.since >= monthAgo && "new",
-      c.orders > 1 && "repeat",
+      c.invoices > 1 && "repeat",
       !c.trn && "noTrn",
       !c.contact && "noContact",
     ].filter((f): f is Flag => !!f);

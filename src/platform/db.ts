@@ -14,7 +14,7 @@ const g = globalThis as unknown as { platformPool?: Pool };
 
 const pool =
   g.platformPool ??
-  new Pool({ connectionString: process.env.PLATFORM_DATABASE_URL ?? process.env.DATABASE_URL, max: Number(process.env.PLATFORM_DB_POOL_MAX ?? 3), connectionTimeoutMillis: 10_000, verify: (client, done) => void assertSaasDatabase(client).then(() => done(), done) });
+  new Pool({ connectionString: process.env.PLATFORM_DATABASE_URL ?? process.env.DATABASE_URL, max: Number(process.env.PLATFORM_DB_POOL_MAX ?? 3), connectionTimeoutMillis: 10_000, options: "-c jit=off", verify: (client, done) => void assertSaasDatabase(client).then(() => done(), done) });
 if (!g.platformPool) pool.on("error", (e) => console.error("[platform-db] idle connection error:", e.message));
 if (process.env.NODE_ENV !== "production") g.platformPool = pool;
 

@@ -84,18 +84,20 @@ export async function accountMovements(accountId: number, list: Pick<ListState, 
     ${from ? sql`AND x.date >= ${from}` : sql``}
     ${to ? sql`AND x.date <= ${to}` : sql``}
     ${list.q ? sql`AND (x.memo ILIKE ${like} OR x.who ILIKE ${like} OR x.number ILIKE ${like} OR x.description ILIKE ${like} OR x.debit::text LIKE ${like} OR x.credit::text LIKE ${like})` : sql``}`;
+  // the balance needs every line; the name of the other side is looked up for all of them only when it is searched
   const base = sql`WITH x AS (
     SELECT l.id, l.entry_id, l.line_no, e.number, e.date, e.memo, e.source_type, e.source_id, l.description, l.debit, l.credit,
-      sum(l.debit - l.credit) OVER (ORDER BY e.date, e.id, l.line_no) AS balance,
-      (e.reversal_of_id IS NOT NULL OR EXISTS (SELECT 1 FROM journal_entries r WHERE r.reversal_of_id = e.id)) AS undone,
-      ${bookedWho} AS who
+      sum(l.debit - l.credit) OVER (ORDER BY e.date, e.id, l.line_no) AS balance, e.reversal_of_id
+      ${list.q ? sql`, ${bookedWho} AS who` : sql``}
     FROM journal_lines l JOIN journal_entries e ON e.id = l.entry_id
     WHERE l.account_id = ${accountId})`;
-  const dir = list.dir === "asc" ? sql`ASC` : sql`DESC`;
+  const dir = list.dir === "asc" ? "ASC" : "DESC";
+  const order = (t: "x" | "l") => sql.raw(`${t}.date ${dir}, ${t}.entry_id ${dir}, ${t}.line_no ${dir}`);
   const [page, [sum]] = await Promise.all([
     rows<Movement & { debit: number; credit: number }>(sql`${base}
-      SELECT x.id, x.entry_id AS "entryId", x.number AS "entryNumber", x.date::text AS date, x.memo, x.who, x.source_type AS "sourceType", x.source_id AS "sourceId", x.debit::float AS "in", x.credit::float AS "out", x.balance::float AS balance, x.undone
-      FROM x WHERE ${filter} ORDER BY x.date ${dir}, x.entry_id ${dir}, x.line_no ${dir} LIMIT ${list.size} OFFSET ${list.offset}`),
+      SELECT l.id, l.entry_id AS "entryId", l.number AS "entryNumber", l.date::text AS date, l.memo, ${bookedWho} AS who, l.source_type AS "sourceType", l.source_id AS "sourceId", l.debit::float AS "in", l.credit::float AS "out", l.balance::float AS balance,
+        (l.reversal_of_id IS NOT NULL OR EXISTS (SELECT 1 FROM journal_entries r WHERE r.reversal_of_id = l.entry_id)) AS undone
+      FROM (SELECT x.* FROM x WHERE ${filter} ORDER BY ${order("x")} LIMIT ${list.size} OFFSET ${list.offset}) l JOIN journal_entries e ON e.id = l.entry_id ORDER BY ${order("l")}`),
     rows<{ n: number; i: number; o: number }>(sql`${base} SELECT count(*)::int AS n, coalesce(sum(x.debit), 0)::float AS i, coalesce(sum(x.credit), 0)::float AS o FROM x WHERE ${filter}`),
   ]);
   return {

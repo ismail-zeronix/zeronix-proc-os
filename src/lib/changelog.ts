@@ -87,6 +87,8 @@ export const RELEASES: Release[] = [
       { kind: "new", area: "accounts", text: "Check your books with the bank: add the statement as Excel or CSV, and each line finds its entry in your books. Enter what is missing straight from the line, and finish when the difference is zero. What was agreed cannot change afterwards without opening the statement again." },
       { kind: "new", area: "accounts", text: "Month end: one list of what to finish before you close a month, from orders with no invoice to cheques, bank statements, stock and VAT. Each line says what is open and takes you there. Close the month from the same page." },
       { kind: "new", area: "accounts", text: "Your books are checked every night against your papers: what customers owe, what you owe, advances, cheques, stock and VAT. If something does not agree, you get an alert with the amount." },
+      { kind: "improved", area: "portal", text: "Faster pages for companies with many papers: with 14,000 invoices, the list of customers and the bank page open up to six times faster." },
+      { kind: "fixed", area: "sales", text: "Customers: Sales now shows what you invoiced, less credit notes, also for invoices made without an order. Last paid is right for companies with very many receipts." },
       { kind: "fixed", area: "accounts", text: "A VAT return can be filed after its month was closed." },
       { kind: "new", area: "accounts", text: "Card is now its own way to pay, beside cash and bank transfer." },
       { kind: "improved", area: "sales", text: "Quotes and orders take part quantities, such as 12.5 m3 or 0.75 kg." },

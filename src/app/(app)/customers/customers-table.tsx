@@ -34,9 +34,9 @@ import { useMoney, useWords, TaxId } from "@/components/app/company-context";
 export type Flag = "top" | "new" | "repeat" | "noTrn" | "noContact";
 
 const FLAGS: Record<Flag, { label: string; icon: typeof Star; cls: string; title: string }> = {
-  top: { label: "Top", icon: Star, cls: "bg-warning-subtle text-warning-fg", title: "One of the biggest customers by sales orders" },
+  top: { label: "Top", icon: Star, cls: "bg-warning-subtle text-warning-fg", title: "One of the three biggest customers by what you invoiced" },
   new: { label: "New", icon: Sparkles, cls: "bg-info-subtle text-info-fg", title: "Became a customer in the last 30 days" },
-  repeat: { label: "Repeat", icon: Repeat, cls: "bg-success-subtle text-success-fg", title: "Ordered more than once" },
+  repeat: { label: "Repeat", icon: Repeat, cls: "bg-success-subtle text-success-fg", title: "Bought more than once" },
   noTrn: { label: "No tax number", icon: AlertTriangle, cls: "bg-pending-subtle text-pending-fg", title: "Save their tax number before the tax invoice" },
   noContact: { label: "No contact", icon: UserRound, cls: "bg-neutral-subtle text-neutral-fg", title: "Nobody saved at this company yet" },
 };
@@ -210,16 +210,16 @@ function CustomerTableRow({ c, users, canEdit, crm, quotes, prices, today, picke
         </TableCell>
         {prices && (<>
         <TableCell className="py-1.5 text-right">
-          {c.orders ? (
+          {c.invoices ? (
             <>
               <div className="tabular-nums">{aedShort(c.sales)}</div>
               <div className="text-xs text-muted-foreground">
-                {c.orders} sales order{c.orders === 1 ? "" : "s"}
-                {c.lastOrder && ` · ${when(c.lastOrder, today)}`}
+                {c.invoices} invoice{c.invoices === 1 ? "" : "s"}
+                {c.lastInvoice && ` · ${when(c.lastInvoice, today)}`}
               </div>
             </>
           ) : (
-            <span className="text-xs text-muted-foreground">{c.invoices ? `${c.invoices} invoice${c.invoices === 1 ? "" : "s"}` : "No sales yet"}</span>
+            <span className="text-xs text-muted-foreground">No sales yet</span>
           )}
         </TableCell>
         <TableCell className="py-1.5 text-right">
@@ -359,15 +359,15 @@ function CustomerCard({ c, users, canEdit, crm, quotes, prices }: RowProps) {
             <Progress c={c} prices={prices} />
           </div>
           {prices && <div className="text-right">
-            {c.owed || c.orders ? (
+            {c.owed || c.invoices ? (
               <>
                 <div className="text-sm font-medium tabular-nums">{c.owed ? money(c.owed) : aedShort(c.sales)}</div>
                 <div className={c.overdue ? "font-medium text-danger-fg" : "text-muted-foreground"}>
-                  {c.overdue ? `${money(c.overdue)} overdue` : c.owed ? "owes us" : `${c.orders} sales order${c.orders === 1 ? "" : "s"}`}
+                  {c.overdue ? `${money(c.overdue)} overdue` : c.owed ? "owes us" : `${c.invoices} invoice${c.invoices === 1 ? "" : "s"}`}
                 </div>
               </>
             ) : (
-              <span className="text-muted-foreground">{c.invoices ? `${c.invoices} invoice${c.invoices === 1 ? "" : "s"}` : "No sales yet"}</span>
+              <span className="text-muted-foreground">No sales yet</span>
             )}
           </div>}
         </div>
