@@ -1,10 +1,8 @@
 import "dotenv/config";
 import { SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { itemFlags, lineKindOf, parseItemsCsv, partNorm } from "@/lib/items";
+import { itemFlags, lineKindOf, partNorm } from "@/lib/items";
 import type { RoleKey } from "@/modules/roles";
-
-const UAE_CODES = ["SR", "ZR", "EX", "OS"];
 
 describe("item rules (no database)", () => {
   it("matches part numbers without case, spaces or dashes", () => {
@@ -26,19 +24,6 @@ describe("item rules (no database)", () => {
     expect(itemFlags({ kind: "goods", trackStock: true, trackSerials: true }, { stock: true, serials: false }, { kind: "goods", trackStock: true, trackSerials: false }).trackSerials).toBe(false);
     expect(lineKindOf("service")).toBe("service");
     expect(lineKindOf("goods")).toBe("product");
-  });
-
-  it("reads an item CSV and reports problems by line", () => {
-    const ok = parseItemsCsv('sku,name,category,sale_price,serials,kind\nL-1,"Laptop, 16 GB",Laptops,"3,450",yes,\n,Setup,,150,,service\n', UAE_CODES);
-    expect(ok.problems).toEqual([]);
-    expect(ok.rows).toHaveLength(2);
-    expect(ok.rows[0]).toMatchObject({ sku: "L-1", name: "Laptop, 16 GB", category: "Laptops", salePrice: 3450, trackStock: true, trackSerials: true, kind: "goods", unit: "pcs" });
-    expect(ok.rows[1]).toMatchObject({ kind: "service", trackStock: false, unit: "job" });
-    const bad = parseItemsCsv("sku,name,sale_price,vat_code\nA,One,abc,SR\nA,Two,1,XX\nB,,1,SR\n", UAE_CODES);
-    expect(bad.problems.join(" ")).toMatch(/Line 2 \(One\).*not a number/);
-    expect(bad.problems.join(" ")).toMatch(/Line 3 \(Two\).*VAT code/);
-    expect(bad.problems.join(" ")).toMatch(/Line 4: no name/);
-    expect(parseItemsCsv("sku,price\nA,1", UAE_CODES).problems[0]).toMatch(/name/);
   });
 
 });
@@ -163,18 +148,6 @@ describe.skipIf(!live)("items on documents (needs the test database)", () => {
     await expect(IA.saveCategory({ name: `${tag} MONITORS` })).rejects.toThrow(/already a category/);
     const [row] = await db.select().from(schema.itemCategories).where(D.eq(schema.itemCategories.id, c.id));
     expect(row).toMatchObject({ trackStock: true, trackSerials: true, kind: "goods" });
-  });
-
-  it("imports a CSV: new SKUs added, known SKUs updated, categories made", async () => {
-    await as(accountant);
-    const { rows } = parseItemsCsv(`sku,name,category,sale_price,serials\n${tag}-c1,${tag} Cam,${tag} Cameras,900,yes\n${tag}-m1,${tag} Mouse renamed,,45,\n`, UAE_CODES);
-    const r = await IA.importItems(rows);
-    expect(r).toEqual({ created: 1, updated: 1 });
-    const [cam] = await db.select().from(schema.items).where(D.eq(schema.items.sku, `${tag}-c1`));
-    expect(cam).toMatchObject({ trackSerials: true, trackStock: true, salePrice: 900 });
-    expect(cam.categoryId).toBeGreaterThan(0);
-    const [mouse] = await db.select({ name: schema.items.name }).from(schema.items).where(D.eq(schema.items.sku, `${tag}-m1`));
-    expect(mouse.name).toBe(`${tag} Mouse renamed`);
   });
 
   it("carries the item from quote to order to invoice, and an invoice line follows its item's kind", async () => {

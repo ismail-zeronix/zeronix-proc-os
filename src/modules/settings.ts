@@ -301,7 +301,7 @@ export const SETTINGS: readonly SettingsPage[] = [
       { key: "year", title: "Books", settings: [{ key: "org.fiscalYearStartMonth", label: "Financial year starts in", type: "choice", options: MONTHS, words: "fiscal year" }] },
       { key: "lock", title: "Closed periods", hint: "Nothing can be posted up to this day, by anyone", part: "lockDate", size: 4, words: "lock date close month reopen" },
       { key: "banks", title: "Bank and cash", hint: "Where money is kept", part: "banks", size: 6, words: "bank account iban cash box petty cash card" },
-      { key: "opening", title: "Start of the books", part: "opening", size: 4, words: "opening balances trial balance cut-over import" },
+      { key: "opening", title: "Start of the books", part: "opening", size: 4, words: "opening balances trial balance cut-over import bring in customers suppliers items excel csv zoho quickbooks tally" },
       { key: "posting", title: "Posting accounts", hint: "Where sales and each kind of expense are booked. Changes count for new documents only.", part: "posting", size: 10, words: "chart of accounts default accounts" },
     ],
   },

@@ -1,6 +1,7 @@
 import { Plus } from "lucide-react";
 import Link from "next/link";
 import { DataTable } from "@/components/data-table";
+import { ImportLink } from "@/components/import-link";
 import { ListPager, SortHead } from "@/components/list-controls";
 import { LIST_PAGE } from "@/components/list-page";
 import { ListSearch } from "@/components/list-search";
@@ -10,11 +11,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { requirePage } from "@/lib/access/guard";
 import { can, seesCosts } from "@/lib/auth/session";
+import { importKinds } from "@/lib/import-center/load";
 import { itemsHave } from "@/lib/items";
 import { listCategories, listItems, type ItemRow } from "@/lib/items-data";
 import { matching, pageOf, readList, sortRows, param } from "@/lib/list-params";
 
-import { CategoriesPopover, ImportItemsDialog, ItemDialog, ItemRowMenu, type CategoryOption, type ItemDraft } from "./item-ui";
+import { CategoriesPopover, ItemDialog, ItemRowMenu, type CategoryOption, type ItemDraft } from "./item-ui";
 import { companyMoney } from "@/lib/org";
 
 export const metadata = { title: "Items" };
@@ -120,7 +122,7 @@ export default async function ItemsPage({ searchParams: asked }: PageProps<"/ite
         <div className="ml-auto flex items-center gap-1.5">
           <ListSearch placeholder="Code, part number, name…" />
           {edit && <CategoriesPopover categories={categories} have={have} canDelete={remove} />}
-          {edit && newButton && <ImportItemsDialog />}
+          {importKinds(access).includes("items") && <ImportLink kind="items" />}
           {newButton}
         </div>
       </PageToolbar>

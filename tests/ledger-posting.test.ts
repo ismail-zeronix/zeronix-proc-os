@@ -3,7 +3,7 @@ import { SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createTestOrg } from "./helpers/orgs";
 import { journalProblem } from "@/lib/ledger/journal";
-import { buildOpening, parseAmount, parseTrialBalance, suggestAccount } from "@/lib/ledger/opening";
+import { buildOpening, suggestAccount } from "@/lib/ledger/opening";
 import { billCostAccount, billLines, creditNoteLines, expenseLines, invoiceLines, receiptLines, supplierPaymentLines } from "@/lib/ledger/rules";
 
 let cookieValue: string | undefined;
@@ -83,41 +83,6 @@ describe("posting rules", () => {
 });
 
 describe("opening balances from Zoho", () => {
-  it("reads amounts the way exports write them", () => {
-    expect(parseAmount("1,234.50")).toBe(1234.5);
-    expect(parseAmount("(200.00)")).toBe(-200);
-    expect(parseAmount("AED 75")).toBe(75);
-    expect(parseAmount("")).toBe(0);
-    expect(parseAmount(null)).toBe(0);
-    expect(parseAmount(12)).toBe(12);
-  });
-
-  it("reads a Zoho trial balance: finds the header, skips totals, nets each line to one side", () => {
-    const grid = [
-      ["Zeronix Technology LLC"],
-      ["Trial Balance", "As of 31/12/2026"],
-      [],
-      ["Account", "Account Code", "Net Debit", "Net Credit"],
-      ["Assets", null, null, null],
-      ["Accounts Receivable", "1200", "15,750.00", ""],
-      ["Emirates NBD", "1001", "40,000.00", null],
-      ["Accounts Payable", "2000", "", "9,000.00"],
-      ["VAT Payable", "2100", "", "1,250.00"],
-      ["Owner's Equity", "3000", "100.00", "45,600.00"],
-      ["Total", null, "55,750.00", "55,750.00"],
-    ];
-    const { rows, problem } = parseTrialBalance(grid);
-    expect(problem).toBeNull();
-    expect(rows).toEqual([
-      { name: "Accounts Receivable", code: "1200", debit: 15750, credit: 0 },
-      { name: "Emirates NBD", code: "1001", debit: 40000, credit: 0 },
-      { name: "Accounts Payable", code: "2000", debit: 0, credit: 9000 },
-      { name: "VAT Payable", code: "2100", debit: 0, credit: 1250 },
-      { name: "Owner's Equity", code: "3000", debit: 0, credit: 45500 },
-    ]);
-    expect(parseTrialBalance([["Name", "Amount"]]).problem).toMatch(/No header row/);
-  });
-
   it("suggests our accounts: last mapping, same name, then known Zoho names", () => {
     const accounts = [
       { id: 1, code: "1210", name: "Accounts receivable", systemKey: "ar" },
@@ -143,9 +108,9 @@ describe("opening balances from Zoho", () => {
         { name: "Accounts Payable", accountId: 4, debit: 0, credit: 9000 },
         { name: "Equity", accountId: 5, debit: 0, credit: 46000 },
       ],
-      arAccountId: 1,
-      apAccountId: 4,
-      equityAccountId: 9,
+      accounts: { ar: 1, ap: 4, customerAdvances: 6, supplierAdvances: 7, equity: 9 },
+      customerAdvances: [],
+      supplierAdvances: [],
       customers: [
         { id: 11, name: "Acme", amount: 10000 },
         { id: 12, name: "Globex", amount: 5000 },
@@ -153,15 +118,18 @@ describe("opening balances from Zoho", () => {
       suppliers: [{ id: 21, name: "Mitsumi", amount: 9000 }],
     });
     expect(journalProblem(plan.lines)).toBeNull();
-    expect(plan.arUnmatched).toBe(750);
-    expect(plan.apUnmatched).toBe(0);
-    expect(plan.imbalance).toBe(750); // 55,750 debits against 55,000 credits
+    expect(plan.customers).toBe(750);
+    expect(plan.suppliers).toBe(0);
+    expect(plan.trial).toBe(750); // 55,750 debits against 55,000 credits
     expect(plan.lines.filter((l) => l.account === 1).map((l) => [l.partyId ?? null, l.debit])).toEqual([
       [11, 10000],
       [12, 5000],
-      [null, 750],
     ]);
-    expect(plan.lines.find((l) => l.account === 9)).toMatchObject({ credit: 750 });
+    // the part with no paper, and the two sides that do not agree, both stay in sight on opening balance equity
+    expect(plan.lines.filter((l) => l.account === 9).map((l) => [l.debit ?? 0, l.credit ?? 0])).toEqual([
+      [750, 0],
+      [0, 750],
+    ]);
     expect(sum(plan.lines, "debit")).toBe(sum(plan.lines, "credit"));
   });
 });

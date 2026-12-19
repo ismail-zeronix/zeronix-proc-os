@@ -9,8 +9,9 @@ export interface SheetGrid {
 }
 
 const MAX_SHEETS = 40;
-const MAX_ROWS = 5000;
-const MAX_COLS = 40;
+/** More than any list that is taken in (lib/import-center/kinds.ts), so a longer file is refused, never cut short. */
+const MAX_ROWS = 5200;
+const MAX_COLS = 120;
 
 function cellValue(v: ExcelJS.CellValue): Cell {
   if (v == null) return null;

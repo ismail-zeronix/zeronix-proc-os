@@ -205,7 +205,10 @@ describe.skipIf(!live)("goods, services and the opening balances through the rea
     const oldBill = await P.createBill({ kind: "opening", supplierId, billDate: old, termsDays: 0, category: "cogs", lines: [{ description: "Old balance", qty: 1, unitCost: 300 }], vatPct: 0 });
     const earlyPay = await A.recordPayment(inv.id, { paidOn: day(45), amount: 100, method: "cash" });
     const ar = await accountId("ar");
-    const posted = await O.postOpeningBalances({ rows: [{ name: "Accounts Receivable", code: "", debit: 700, credit: 0, accountId: ar }] });
+    const posted = await db.transaction(async (tx) => {
+      const { postOpeningTx } = await import("@/lib/import-center/agreement");
+      return postOpeningTx(tx, orgId, accountant, [{ name: "Accounts Receivable", debit: 700, credit: 0, accountId: ar }], { accept: true, stocked: false });
+    });
     const frozen = /opening balances are already posted/;
     await expect(A.createOpeningInvoice({ companyId, number: `${tag}-OLD2`, issueDate: old, termsDays: 0, total: 50 })).rejects.toThrow(frozen);
     await expect(P.createBill({ kind: "opening", supplierId, billDate: old, termsDays: 0, category: "cogs", lines: [{ description: "x", qty: 1, unitCost: 5 }], vatPct: 0 })).rejects.toThrow(frozen);

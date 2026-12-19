@@ -20,6 +20,7 @@ import {
 import type { ChatCard } from "@/lib/chat/types";
 import type { Grant, SettingLock } from "@/lib/access/resolve";
 import type { SellerSnapshot } from "@/lib/seller-types";
+import type { ImportMade } from "@/lib/import-center/made";
 
 /**
  * Organisations (tenants): one row per customer company. Every new table carries organization_id, and the accounting tables also get
@@ -2216,3 +2217,51 @@ export interface PayslipAttendance {
   hours: number;
 }
 
+/**
+ * The import centre (/import): one file brought in from another system. While it is open its rows are checked and put
+ * right on the screen; an import writes them all at once, and can be taken back until something uses them.
+ */
+export const importBatches = pgTable(
+  "import_batches",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: orgId(),
+    /** customers, suppliers, items, stock, receivables, payables, trial_balance (lib/import-center/kinds.ts). */
+    kind: text("kind").notNull(),
+    fileName: text("file_name").notNull(),
+    sheet: text("sheet").notNull().default(""),
+    /** The headings of the file, and which of its columns is which field. */
+    headers: jsonb("headers").$type<string[]>().notNull(),
+    columns: jsonb("columns").$type<Record<string, number>>().notNull().default({}),
+    options: jsonb("options").$type<{ dates?: "dmy" | "mdy"; update?: boolean }>().notNull().default({}),
+    status: text("status", { enum: ["open", "done", "undone"] }).notNull().default("open"),
+    /** What the import did, in numbers. */
+    result: jsonb("result").$type<Record<string, number>>(),
+    createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    doneBy: integer("done_by").references(() => users.id, { onDelete: "set null" }),
+    doneAt: timestamp("done_at", { withTimezone: true }),
+    undoneAt: timestamp("undone_at", { withTimezone: true }),
+  },
+  (t) => [index("import_batches_kind_idx").on(t.organizationId, t.kind, t.status), uniqueIndex("import_batches_open_uq").on(t.organizationId, t.kind).where(sql`status = 'open'`), orgPolicy()],
+);
+
+export const importRows = pgTable(
+  "import_rows",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: orgId(),
+    batchId: integer("batch_id")
+      .notNull()
+      .references(() => importBatches.id, { onDelete: "cascade" }),
+    /** The row's number in the file, as Excel shows it. */
+    rowNo: integer("row_no").notNull(),
+    cells: jsonb("cells").$type<string[]>().notNull(),
+    /** What was put right on the screen, by field: wins over the file. */
+    edits: jsonb("edits").$type<Record<string, string>>().notNull().default({}),
+    skipped: boolean("skipped").notNull().default(false),
+    /** What this row made, so the import can be taken back (lib/import-center/run.ts). */
+    made: jsonb("made").$type<ImportMade[]>().notNull().default([]),
+  },
+  (t) => [index("import_rows_batch_idx").on(t.batchId, t.rowNo), orgPolicy()],
+);

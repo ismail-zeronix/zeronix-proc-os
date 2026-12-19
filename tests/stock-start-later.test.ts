@@ -23,11 +23,11 @@ describe.skipIf(!live)("starting stock after the books (throwaway organisation)"
   let D: typeof import("drizzle-orm");
   let J: typeof import("@/app/(app)/journals/actions");
   let INV: typeof import("@/app/(app)/stock/actions");
-  let O: typeof import("@/app/(app)/settings/opening-actions");
   const tag = `ZZSTL${Date.now()}`;
   let orgId = 0;
   let today = "";
   let item = 0;
+  let meId = 0;
   const acc = async (key: string) => (await db.select({ id: schema.ledgerAccounts.id }).from(schema.ledgerAccounts).where(D.and(D.eq(schema.ledgerAccounts.organizationId, orgId), D.eq(schema.ledgerAccounts.systemKey, key))))[0].id;
   const balance = async (key: string) =>
     Number((await db.execute<{ b: number }>(D.sql`SELECT coalesce(sum(l.debit - l.credit), 0)::float b FROM journal_lines l JOIN accounts a ON a.id = l.account_id WHERE l.organization_id = ${orgId} AND a.system_key = ${key}`)).rows[0].b);
@@ -37,14 +37,13 @@ describe.skipIf(!live)("starting stock after the books (throwaway organisation)"
     D = await import("drizzle-orm");
     J = await import("@/app/(app)/journals/actions");
     INV = await import("@/app/(app)/stock/actions");
-    O = await import("@/app/(app)/settings/opening-actions");
     today = (await import("@/lib/dates")).dubaiToday();
     orgId = (await createTestOrg({ name: tag }))[0].id;
     mockOrg.id = orgId;
     await (await import("@/lib/ledger/setup")).ledgerReady(orgId);
     const start = new Date(Date.parse(`${today}T00:00:00Z`) - 20 * 86_400_000).toISOString().slice(0, 10);
     await db.update(schema.accountingSettings).set({ cutoverDate: start }).where(D.eq(schema.accountingSettings.organizationId, orgId));
-    const me = (await db.insert(schema.users).values({ name: tag, email: `${tag}@example.test`, passwordHash: "x", role: "accountant" }).returning({ id: schema.users.id }))[0].id;
+    const me = (meId = (await db.insert(schema.users).values({ name: tag, email: `${tag}@example.test`, passwordHash: "x", role: "accountant" }).returning({ id: schema.users.id }))[0].id);
     await db.insert(schema.attendancePunches).values({ userId: me, day: today });
     cookieValue = await new SignJWT({ name: tag, email: `${tag}@example.test`, role: "sales", sv: 1 }).setProtectedHeader({ alg: "HS256" }).setSubject(String(me)).setIssuedAt().setExpirationTime("1h").sign(new TextEncoder().encode(process.env.AUTH_SECRET));
     item = (await (await import("@/app/(app)/items/actions")).saveItem({ name: `${tag} Cable`, trackStock: true })).id;
@@ -75,6 +74,8 @@ describe.skipIf(!live)("starting stock after the books (throwaway organisation)"
 
   it("refuses an opening balance for stock once the shelf was counted on a later day", async () => {
     await INV.startStock({ date: today, lines: [{ itemId: item, qty: 1, unitCost: 50, serials: [] }] });
-    await expect(O.postOpeningBalances({ rows: [{ name: "Stock on hand", code: "", debit: 700, credit: 0, accountId: await acc("inventory") }] })).rejects.toThrow(/Stock on hand.*stock was counted/);
+    const { postOpeningTx } = await import("@/lib/import-center/agreement");
+    const rows = [{ name: "Stock on hand", debit: 700, credit: 0, accountId: await acc("inventory") }];
+    await expect(db.transaction((tx) => postOpeningTx(tx, orgId, meId, rows, { accept: true, stocked: true }))).rejects.toThrow(/Stock on hand.*stock was counted/);
   });
 });

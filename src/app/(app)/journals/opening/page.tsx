@@ -1,13 +1,11 @@
-import { eq } from "drizzle-orm";
+import { Import } from "lucide-react";
 import Link from "next/link";
-import { schema } from "@/db";
 import { Block, Page, PageHead } from "@/components/app/page";
-import { BackfillCard, CutoverForm, TrialBalanceImport } from "@/components/opening-ledger-ui";
+import { BackfillCard, CutoverForm } from "@/components/opening-ledger-ui";
+import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requirePage } from "@/lib/access/guard";
-import { postableAccounts } from "@/lib/ledger/data";
 import { ledgerInUse, ledgerStart } from "@/lib/ledger/documents";
-
 import { ledgerChecks, openingEntry } from "@/lib/ledger/opening-data";
 import { ensureLedger } from "@/lib/ledger/setup";
 import { withOrg } from "@/lib/org";
@@ -38,16 +36,11 @@ function Step({ n, title, done, children }: { n: number; title: string; done?: b
 export default async function OpeningPage() {
   const { orgId } = await requirePage("books.edit");
   const { amount } = await companyMoney();
-  const { start, opening, posted, keys } = await withOrg(orgId, async (tx) => {
+  const { start, opening, posted } = await withOrg(orgId, async (tx) => {
     await ensureLedger(tx, orgId);
-    const keys = await tx
-      .select({ id: schema.ledgerAccounts.id, key: schema.ledgerAccounts.systemKey })
-      .from(schema.ledgerAccounts)
-      .where(eq(schema.ledgerAccounts.organizationId, orgId));
-    return { start: await ledgerStart(tx, orgId), opening: await openingEntry(tx, orgId), posted: await ledgerInUse(tx, orgId), keys };
+    return { start: await ledgerStart(tx, orgId), opening: await openingEntry(tx, orgId), posted: await ledgerInUse(tx, orgId) };
   });
-  const [accounts, { checks }] = await Promise.all([postableAccounts(orgId), ledgerChecks(orgId)]);
-  const idOf = (k: string) => keys.find((x) => x.key === k)?.id ?? 0;
+  const { checks } = await ledgerChecks(orgId);
 
   return (
     <Page narrow>
@@ -71,15 +64,17 @@ export default async function OpeningPage() {
             <Link href={`/journals/${opening.id}`} className="font-mono font-medium hover:underline">
               {opening.number}
             </Link>{" "}
-            on {longDay(opening.date)} ({amount(opening.total)} each side). To change it, reverse that entry from its page and import again.
+            on {longDay(opening.date)} ({amount(opening.total)} each side). To change it, reverse that entry from its page and bring it in again.
           </p>
         ) : (
           <>
             <p className="text-sm text-muted-foreground">
-              What you owned and owed on {longDay(addDays(start, -1))}. A new company has none: skip this. What customers owe and what you owe suppliers is split by
-              name from the open invoices and bills here, so statements are right from the first day.
+              What you owned and owed on {longDay(addDays(start, -1))}. A new company has none: skip this. Otherwise bring in the unpaid invoices and bills,
+              the stock and the trial balance of your old system; they are compared before anything is booked.
             </p>
-            <TrialBalanceImport accounts={accounts} arId={idOf("ar")} apId={idOf("ap")} />
+            <Button size="sm" className="w-fit" nativeButton={false} render={<Link href="/import" />}>
+              <Import /> Bring in your data
+            </Button>
           </>
         )}
       </Step>

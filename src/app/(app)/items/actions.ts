@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import { salesCodes } from "@/lib/tax/doc-tax";
 import { companyBook } from "@/lib/org";
 import { revalidatePath } from "next/cache";
@@ -12,7 +12,7 @@ import { seesCosts } from "@/lib/auth/session";
 import type { Right } from "@/modules";
 import { dubaiToday } from "@/lib/dates";
 import { takeNumber } from "@/lib/doc-numbers";
-import { itemFlags, itemsHave, partNorm, STARTER_CATEGORIES, type ItemCsvRow } from "@/lib/items";
+import { itemFlags, itemsHave, partNorm, STARTER_CATEGORIES } from "@/lib/items";
 import { itemUsage } from "@/lib/items-data";
 import { addCategories } from "@/lib/industry-apply";
 import { itemHasMoves } from "@/lib/inventory/engine";
@@ -220,81 +220,4 @@ export async function addStarterCategories() {
   });
   refresh();
   return { added };
-}
-
-/* ---------- CSV import ---------- */
-
-const importRow = z.object({
-  sku: z.string().trim().max(40),
-  name: z.string().trim().min(1).max(200),
-  category: z.string().trim().max(80),
-  brand: z.string().trim().max(80),
-  partNumber: z.string().trim().max(80),
-  unit: z.string().trim().max(20),
-  kind: z.enum(["goods", "service"]),
-  salePrice: money,
-  purchasePrice: money,
-  taxCode,
-  trackStock: z.boolean(),
-  trackSerials: z.boolean(),
-  reorderLevel: z.number().min(0).nullable(),
-  description: z.string().trim().max(1000),
-});
-
-/**
- * Items from a CSV the browser has already read (lib/items.ts parseItemsCsv). A known SKU is updated, a new one added;
- * categories named in the file are made when missing. All or nothing.
- */
-export async function importItems(rows: ItemCsvRow[]) {
-  await itemAccess("items.make");
-  const me = await itemAccess("items.edit");
-  const list = parseInput(z.array(importRow).min(1, "Nothing to import").max(1000, "Import at most 1,000 items at a time"), rows);
-  for (const c of new Set(list.map((r) => r.taxCode))) await salesCode(c);
-  const result = await db.transaction(async (tx) => {
-    await setTxOrg(tx, me.orgId);
-    // categories by name, made when missing
-    const cats = new Map((await tx.select({ id: C.id, name: C.name }).from(C).where(eq(C.organizationId, me.orgId))).map((c) => [c.name.toLowerCase(), c.id]));
-    for (const name of [...new Set(list.map((r) => r.category).filter(Boolean))]) {
-      if (cats.has(name.toLowerCase())) continue;
-      const [c] = await tx.insert(C).values({ organizationId: me.orgId, name, sort: cats.size + 1 }).returning({ id: C.id });
-      cats.set(name.toLowerCase(), c.id);
-    }
-    const skus = list.map((r) => r.sku.toLowerCase()).filter(Boolean);
-    const existing = skus.length
-      ? new Map((await tx.select({ id: I.id, sku: I.sku, salePrice: I.salePrice, purchasePrice: I.purchasePrice, kind: I.kind, trackStock: I.trackStock, trackSerials: I.trackSerials }).from(I).where(and(eq(I.organizationId, me.orgId), inArray(sql`lower(${I.sku})`, skus)))).map((i) => [i.sku.toLowerCase(), i]))
-      : new Map<string, { id: number; sku: string; salePrice: number | null; purchasePrice: number | null; kind: "goods" | "service"; trackStock: boolean; trackSerials: boolean }>();
-    let created = 0;
-    let updated = 0;
-    for (const r of list) {
-      const found = r.sku ? existing.get(r.sku.toLowerCase()) : undefined;
-      const flags = itemFlags(r, me.have, found);
-      const values = {
-        name: r.name,
-        description: r.description,
-        categoryId: r.category ? (cats.get(r.category.toLowerCase()) ?? null) : null,
-        brand: r.brand,
-        partNumber: r.partNumber,
-        partNorm: partNorm(r.partNumber),
-        unit: r.unit || (flags.kind === "service" ? "job" : "pcs"),
-        ...flags,
-        salePrice: me.prices ? r.salePrice : (found?.salePrice ?? null),
-        purchasePrice: me.costs ? r.purchasePrice : (found?.purchasePrice ?? null),
-        taxCode: r.taxCode,
-        reorderLevel: flags.trackStock ? r.reorderLevel : null,
-        updatedAt: new Date(),
-      };
-      if (found) {
-        await tx.update(I).set(values).where(eq(I.id, found.id));
-        updated++;
-      } else {
-        const sku = r.sku || (await freeSku(tx));
-        await tx.insert(I).values({ ...values, sku, organizationId: me.orgId, createdBy: me.user.id });
-        created++;
-      }
-    }
-    await audit(tx, { userId: me.user.id, orgId: me.orgId, action: "item.import", entity: "item", summary: `Items imported: ${created} added, ${updated} updated` });
-    return { created, updated };
-  });
-  refresh();
-  return result;
 }

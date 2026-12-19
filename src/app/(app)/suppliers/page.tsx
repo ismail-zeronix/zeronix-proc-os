@@ -8,8 +8,10 @@ import { ContactButton } from "@/components/contacts/contact-window";
 import { ContactsSwitch } from "@/components/contacts/contacts-switch";
 import { can } from "@/lib/auth/session";
 import { ListSearch } from "@/components/list-search";
+import { ImportLink } from "@/components/import-link";
 import { PageToolbar } from "@/components/page-toolbar";
 import { requirePage } from "@/lib/access/guard";
+import { importKinds } from "@/lib/import-center/load";
 import { termsLabel } from "@/lib/invoicing";
 import { matching, pageOf, readList, sortRows } from "@/lib/list-params";
 import { supplierBalances } from "@/lib/purchases-data";
@@ -36,6 +38,7 @@ export default async function AccountsSuppliersPage({ searchParams }: PageProps<
       <PageToolbar title="Suppliers" meta={`${everyone.length} suppliers · we owe ${money(everyone.reduce((s, r) => s + r.owed, 0))}`}>
         <ListSearch placeholder="Search supplier" />
         <ContactsSwitch on="suppliers" />
+        {importKinds(access).includes("suppliers") && <ImportLink kind="suppliers" />}
         {can(access, "suppliers.make") && (
           <ContactButton role="supplier" goTo="/suppliers" defaultOpen={sp.new === "1"}>
             <Plus /> New supplier

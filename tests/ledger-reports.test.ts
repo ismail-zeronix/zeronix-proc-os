@@ -223,6 +223,7 @@ describe("Excel export", () => {
       },
       "Zeronix",
       "Downloaded",
+      "OMR",
     );
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(buf as unknown as ArrayBuffer);
@@ -241,7 +242,7 @@ describe("Excel export", () => {
     expect(row.getCell(1).alignment?.indent).toBe(1);
     expect(row.getCell(2).type).toBe(ExcelJS.ValueType.Date);
     expect(row.getCell(3).value).toBe(1234.5);
-    expect(row.getCell(3).numFmt).toContain("#,##0.00");
+    expect(row.getCell(3).numFmt).toBe("#,##0.000;(#,##0.000)");
     expect(find("Sub").getCell(1).font?.bold).toBe(true);
     expect(find("Total").getCell(1).value).toBe("Total");
     expect(ws.pageSetup.orientation).toBe("landscape");

@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, FolderTree, MoreHorizontal, Pencil, Plus, Power, Sparkles, Trash2, Upload } from "lucide-react";
+import { FolderTree, MoreHorizontal, Pencil, Plus, Power, Sparkles, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -13,9 +13,9 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
-import { defaultUnit, ITEM_CSV_TEMPLATE, parseItemsCsv, type ItemCsvRow, type ItemKind, type ItemsHave } from "@/lib/items";
+import { defaultUnit, type ItemKind, type ItemsHave } from "@/lib/items";
 import { errorText } from "@/lib/user-error";
-import { addStarterCategories, deleteCategory, deleteItem, importItems, saveCategory, saveItem, setItemActive } from "./actions";
+import { addStarterCategories, deleteCategory, deleteItem, saveCategory, saveItem, setItemActive } from "./actions";
 import { unitsOf, useBook, useLists, useVat } from "@/components/app/company-context";
 import { salesCodes, taxCodeOptions } from "@/lib/tax/doc-tax";
 
@@ -367,88 +367,5 @@ export function CategoriesPopover({ categories, have, canDelete }: { categories:
         )}
       </PopoverContent>
     </Popover>
-  );
-}
-
-/** Import items from a CSV (Excel: Save as CSV). Read here in the browser; only the rows go to the server. */
-export function ImportItemsDialog() {
-  const [open, setOpen] = useState(false);
-  const [pending, run] = useRun();
-  const [read, setRead] = useState<{ rows: ItemCsvRow[]; problems: string[] } | null>(null);
-  const book = useBook();
-  const [fileName, setFileName] = useState("");
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => {
-        if (o) {
-          setRead(null);
-          setFileName("");
-        }
-        setOpen(o);
-      }}
-    >
-      <DialogTrigger render={<Button variant="outline" size="sm" />}>
-        <Upload /> Import
-      </DialogTrigger>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Import items</DialogTitle>
-          <DialogDescription>A CSV with a header row. A SKU that already exists is updated; blank SKUs get the next number.</DialogDescription>
-        </DialogHeader>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="w-fit"
-          onClick={() => {
-            const url = URL.createObjectURL(new Blob([ITEM_CSV_TEMPLATE], { type: "text/csv" }));
-            const a = document.createElement("a");
-            a.href = url;
-            a.download = "items-template.csv";
-            a.click();
-            URL.revokeObjectURL(url);
-          }}
-        >
-          <Download /> Template
-        </Button>
-        <Input
-          type="file"
-          accept=".csv,text/csv"
-          onChange={async (e) => {
-            const file = e.target.files?.[0];
-            if (!file) return;
-            setFileName(file.name);
-            setRead(parseItemsCsv(await file.text(), salesCodes(book)));
-          }}
-        />
-        {read && (
-          <div className="grid gap-1 text-sm">
-            <p>
-              {fileName}: <strong>{read.rows.length}</strong> item{read.rows.length === 1 ? "" : "s"} read.
-            </p>
-            {read.problems.length > 0 && (
-              <ul className="max-h-32 list-disc overflow-y-auto pl-5 text-xs text-danger-fg">
-                {read.problems.slice(0, 20).map((p) => (
-                  <li key={p}>{p}</li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
-        <DialogFooter>
-          <Button
-            pending={pending}
-            disabled={!read || !read.rows.length || read.problems.length > 0}
-            onClick={() => read && run(() => importItems(read.rows), "Items imported", (r) => {
-              const x = r as { created: number; updated: number };
-              toast.message(`${x.created} added, ${x.updated} updated`);
-              setOpen(false);
-            })}
-          >
-            Import {read?.rows.length ?? ""}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }

@@ -37,9 +37,27 @@ export async function partyBalancesAt(tx: Tx, cutover: string): Promise<{ custom
                WHERE a.applied_on < ${cutover} AND a.voided_at IS NULL AND bb.kind IN ('bill', 'opening') GROUP BY bb.supplier_id) p ON p.supplier_id = s.id
     ORDER BY s.name`);
   return {
-    customers: customers.rows.filter((r) => Math.abs(r.amount) >= 0.005),
-    suppliers: suppliers.rows.filter((r) => Math.abs(r.amount) >= 0.005),
+    customers: customers.rows.filter((r) => Math.abs(r.amount) >= 0.0005),
+    suppliers: suppliers.rows.filter((r) => Math.abs(r.amount) >= 0.0005),
   };
+}
+
+/**
+ * Money paid in advance and not used yet on the evening before the cut-over: receipts and payments dated before it, less
+ * what was set against a paper or paid back by then.
+ */
+export async function advancesAt(tx: Tx, cutover: string): Promise<{ customers: PartyBalance[]; suppliers: PartyBalance[] }> {
+  const left = async (side: "customer" | "supplier") => {
+    const [pay, who, alloc, back] = side === "customer" ? [sql`payments`, sql`company_id`, sql`payment_allocations`, sql`payment_id`] : [sql`supplier_payments`, sql`supplier_id`, sql`supplier_payment_allocations`, sql`supplier_payment_id`];
+    const r = await tx.execute<{ id: number; name: string; amount: number }>(sql`
+      SELECT c.id, c.name, sum(p.amount
+          - coalesce((SELECT sum(a.amount) FROM ${alloc} a WHERE a.payment_id = p.id AND a.voided_at IS NULL AND a.applied_on < ${cutover}), 0)
+          - coalesce((SELECT sum(r.amount) FROM advance_refunds r WHERE r.${back} = p.id AND r.voided_at IS NULL AND r.refunded_on < ${cutover}), 0))::float AS amount
+      FROM ${pay} p JOIN contacts c ON c.id = p.${who}
+      WHERE p.voided_at IS NULL AND p.paid_on < ${cutover} GROUP BY c.id, c.name ORDER BY c.name`);
+    return r.rows.filter((x) => Math.abs(x.amount) >= 0.0005).map((x) => ({ ...x, amount: exact(x.amount) }));
+  };
+  return { customers: await left("customer"), suppliers: await left("supplier") };
 }
 
 export interface LedgerCheck {
@@ -91,6 +109,9 @@ export function ledgerChecks(orgId: number): Promise<{ start: string | null; che
       { label: "VAT on sales since the cut-over", hint: "Invoices less credit notes against VAT output", documents: exact(Number(v.output)), ledger: await accountBalance(tx, orgId, "vat_output", -1, { from: start, skipOpening: true }) },
       { label: "VAT on purchases since the cut-over", hint: "Bills and expenses against VAT input", documents: exact(Number(v.input)), ledger: await accountBalance(tx, orgId, "vat_input", 1, { from: start, skipOpening: true }) },
     ];
+    // what did not agree on the first day waits here until somebody finds it
+    const waiting = await accountBalance(tx, orgId, "opening_equity", -1);
+    if (waiting) rows.push({ label: "Opening balance equity", hint: "Differences of the opening balances. Clear it with a journal when you know what they are", documents: 0, ledger: waiting });
     return { start, checks: rows.map((r) => ({ ...r, difference: exact(r.ledger - r.documents) })) };
   });
 }

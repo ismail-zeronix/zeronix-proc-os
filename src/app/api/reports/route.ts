@@ -23,7 +23,7 @@ export async function GET(req: NextRequest) {
   if (sp.get("format") === "xlsx") {
     const org = await orgProfile();
     const when = new Date().toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: TZ });
-    const file = await reportToXlsx(report, org.legalName, `Downloaded by ${access.user.name} on ${when}. Amounts in ${org.baseCurrency}.`);
+    const file = await reportToXlsx(report, org.legalName, `Downloaded by ${access.user.name} on ${when}. Amounts in ${org.baseCurrency}.`, org.baseCurrency);
     return new Response(new Uint8Array(file), {
       headers: { ...headers, "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Content-Disposition": `attachment; filename="${name}.xlsx"` },
     });

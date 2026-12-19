@@ -1,9 +1,9 @@
 import "server-only";
 import { PassThrough } from "node:stream";
 import ExcelJS from "exceljs";
+import { currencyFormat } from "@/lib/currency";
 import type { Cell, Column, Report } from "@/lib/reports";
 
-const MONEY = "#,##0.00;(#,##0.00)";
 const ACCENT = "FFEFF3F6";
 
 /** A real date for Excel from YYYY-MM-DD (noon UTC, so no time zone can move it to another day). */
@@ -14,10 +14,14 @@ const toDate = (s: string) => new Date(`${s}T12:00:00Z`);
  * and dates as dates, bold totals and indented account trees. Text goes in as text, so a value starting with "=" stays
  * words and is never run as a formula.
  *
+ * Amounts have the decimals of `currency`: three for OMR.
+ *
  * Rows are written out as they are made instead of being kept in memory, and the work pauses often: a long report (the
  * limit is 200,000 rows) shares this process with the web server, and must not hold up anyone's screen.
  */
-export async function reportToXlsx(r: Report, company: string, generated: string): Promise<Buffer> {
+export async function reportToXlsx(r: Report, company: string, generated: string, currency: string): Promise<Buffer> {
+  const figure = `#,##0.${"0".repeat(currencyFormat(currency).decimals)}`;
+  const MONEY = `${figure};(${figure})`;
   const breathe = () => new Promise((done) => setImmediate(done));
   const chunks: Buffer[] = [];
   const out = new PassThrough();

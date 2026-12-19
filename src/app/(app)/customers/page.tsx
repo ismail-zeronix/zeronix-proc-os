@@ -3,6 +3,7 @@ import { ListPager, SortHead } from "@/components/list-controls";
 import { LIST_PAGE } from "@/components/list-page";
 import { ContactButton } from "@/components/contacts/contact-window";
 import { ContactsSwitch } from "@/components/contacts/contacts-switch";
+import { ImportLink } from "@/components/import-link";
 import { PageToolbar } from "@/components/page-toolbar";
 import { Segmented } from "@/components/segmented";
 import { listCustomers, type CustomerRow } from "@/lib/accounts-data";
@@ -10,6 +11,7 @@ import { requirePage } from "@/lib/access/guard";
 import { can } from "@/lib/auth/session";
 import { viewerOf } from "@/lib/auth/visibility";
 import { dubaiToday } from "@/lib/dates";
+import { importKinds } from "@/lib/import-center/load";
 import { pageOf, readList, sortRows, param } from "@/lib/list-params";
 import { addDays } from "@/lib/quotation";
 import { customerOwnerUsers } from "@/lib/sales-data";
@@ -93,6 +95,7 @@ export default async function CustomersPage({ searchParams: asked }: PageProps<"
           }))}
         />
         <ContactsSwitch on="customers" />
+        {importKinds(access).includes("customers") && <ImportLink kind="customers" />}
         {can(access, "customers.make") && (
           <ContactButton role="customer" goTo="/customers" defaultOpen={param(searchParams.new) === "1"}>
             <Plus /> New customer

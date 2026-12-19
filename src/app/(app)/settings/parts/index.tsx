@@ -307,9 +307,14 @@ async function Opening({ access, card }: Ctx) {
       title={card.title}
       flush
       action={
-        <Button size="sm" variant="outline" nativeButton={false} render={<Link href="/journals/opening" />}>
-          {start && used ? "Look" : "Set up"}
-        </Button>
+        <span className="flex gap-2">
+          <Button size="sm" variant="outline" nativeButton={false} render={<Link href="/import" />}>
+            Bring in your data
+          </Button>
+          <Button size="sm" variant="outline" nativeButton={false} render={<Link href="/journals/opening" />}>
+            {start && used ? "Look" : "Set up"}
+          </Button>
+        </span>
       }
     >
       <Fixed

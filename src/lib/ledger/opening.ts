@@ -1,62 +1,9 @@
 /**
- * Opening balances from Zoho, with no database: read a trial balance export, suggest our account for each line, and
- * build the one opening entry. lib/ledger/opening-data.ts feeds it the customer and supplier balances at cut-over.
+ * Opening balances, with no database: which of our accounts each line of the old system's trial balance is, and the one
+ * opening entry made of it. lib/import-center/agreement.ts feeds it the open papers and the opening count.
  */
 import { fromMilli, sumMinor, toMilli } from "@/lib/money";
 import type { PostLine } from "./post";
-
-export type Cell = string | number | null;
-
-export interface TbRow {
-  name: string;
-  code: string;
-  debit: number;
-  credit: number;
-}
-
-/** "1,234.56", "(1,234.56)", "AED 1,234", "-50" → number; empty → 0. */
-export function parseAmount(v: Cell): number {
-  if (v == null) return 0;
-  if (typeof v === "number") return Number.isFinite(v) ? v : 0;
-  const s = v.trim();
-  if (!s) return 0;
-  const negative = /^\(.*\)$/.test(s) || s.startsWith("-");
-  const n = Number(s.replace(/[()\s,]|AED|INR|USD|Dr|Cr/gi, "").replace(/^-/, ""));
-  return Number.isFinite(n) ? (negative ? -n : n) : 0;
-}
-
-const text = (v: Cell) => (v == null ? "" : String(v).trim());
-
-/**
- * Reads a trial balance grid (Zoho's export, or any sheet with Account / Debit / Credit columns). Net Debit / Net
- * Credit columns win over plain Debit / Credit; heading and total rows are skipped; each row comes back on one side.
- */
-export function parseTrialBalance(grid: Cell[][]): { rows: TbRow[]; problem: string | null } {
-  const headerAt = grid.findIndex((r) => r.some((c) => /account/i.test(text(c))) && r.some((c) => /debit/i.test(text(c))) && r.some((c) => /credit/i.test(text(c))));
-  if (headerAt < 0) return { rows: [], problem: "No header row with Account, Debit and Credit columns was found. Export the trial balance from your old system as Excel (XLSX) or CSV." };
-  const h = grid[headerAt].map(text);
-  const col = (...res: RegExp[]) => {
-    for (const re of res) {
-      const i = h.findIndex((x) => re.test(x));
-      if (i >= 0) return i;
-    }
-    return -1;
-  };
-  const nameCol = col(/^account( name)?$/i, /account(?! code| no| number)/i);
-  const codeCol = col(/account (code|no|number)/i, /^code$/i);
-  const debitCol = col(/net debit/i, /closing.*debit/i, /debit/i);
-  const creditCol = col(/net credit/i, /closing.*credit/i, /credit/i);
-  const rows: TbRow[] = [];
-  for (const r of grid.slice(headerAt + 1)) {
-    const name = text(r[nameCol]);
-    if (!name || /^(grand )?total\b/i.test(name)) continue;
-    const net = toMilli(parseAmount(r[debitCol])) - toMilli(parseAmount(r[creditCol]));
-    if (net === 0) continue;
-    rows.push({ name, code: codeCol >= 0 ? text(r[codeCol]) : "", debit: net > 0 ? fromMilli(net) : 0, credit: net < 0 ? fromMilli(-net) : 0 });
-  }
-  if (!rows.length) return { rows, problem: "The sheet has the right columns but no balances in them." };
-  return { rows, problem: null };
-}
 
 export interface AccountLite {
   id: number;
@@ -65,10 +12,12 @@ export interface AccountLite {
   systemKey: string | null;
 }
 
-/** Zoho names that mean one of our system accounts. First match wins. */
+/** Names in other systems that mean one of our system accounts. First match wins. */
 const HINTS: [RegExp, string][] = [
-  [/accounts? receivable|debtors|trade receivable/i, "ar"],
-  [/accounts? payable|creditors|trade payable/i, "ap"],
+  [/advances? from customer|customer (advance|deposit)|unearned|ايرادات مقدمة/i, "customer_advances"],
+  [/advances? to supplier|supplier advance|vendor advance|advances? paid/i, "supplier_advances"],
+  [/accounts? receivable|debtors|trade receivable|^customers$|العملاء|المدينون/i, "ar"],
+  [/accounts? payable|creditors|trade payable|^suppliers$|الموردون|الموردين|الدائنون/i, "ap"],
   [/input vat|vat (input|receivable|recoverable)|tax receivable/i, "vat_input"],
   [/output vat|vat output/i, "vat_output"],
   [/vat payable|tax payable|vat control/i, "vat_payable"],
@@ -80,7 +29,6 @@ const HINTS: [RegExp, string][] = [
   [/drawings|owner'?s? (equity|current|drawing)/i, "owner_current"],
   [/capital/i, "share_capital"],
   [/cost of goods sold|cost of sales|cogs/i, "cogs"],
-  [/advance from customer|customer advance|unearned/i, "customer_advances"],
   [/prepaid/i, "prepaid"],
   [/deposit/i, "deposits"],
   [/salar(y|ies) payable/i, "salaries_payable"],
@@ -93,8 +41,8 @@ const HINTS: [RegExp, string][] = [
   [/bank|current account|enbd|adcb|mashreq|fab\b|rakbank|cbd\b|adib|dib\b/i, "bank"],
 ];
 
-/** Our account for a Zoho line: what was picked last time, then the same code or name, then a known name. */
-export function suggestAccount(row: Pick<TbRow, "name" | "code">, accounts: AccountLite[], saved: Record<string, number> = {}): number | null {
+/** Our account for a line of the old trial balance: what was picked last time, then the same code or name, then a known name. */
+export function suggestAccount(row: { name: string; code: string }, accounts: readonly AccountLite[], saved: Record<string, number> = {}): number | null {
   const remembered = saved[row.name];
   if (remembered && accounts.some((a) => a.id === remembered)) return remembered;
   const lower = row.name.toLowerCase();
@@ -116,64 +64,85 @@ export function suggestAccount(row: Pick<TbRow, "name" | "code">, accounts: Acco
 export interface PartyBalance {
   id: number;
   name: string;
-  /** Customers: what they owe (positive). Suppliers: what we owe them (positive). */
+  /** What customers owe, what we owe suppliers, or what was paid in advance: always above zero. */
   amount: number;
+}
+
+export interface OpeningAccounts {
+  ar: number;
+  ap: number;
+  customerAdvances: number;
+  supplierAdvances: number;
+  equity: number;
 }
 
 export interface OpeningPlan {
   lines: PostLine[];
-  /** Zoho's receivables minus what the portal's open invoices add up to (put on receivables without a customer). */
-  arUnmatched: number;
-  apUnmatched: number;
-  /** Debits minus credits of the trial balance itself (put on Opening balance equity). */
-  imbalance: number;
+  /** Debits less credits of the trial balance itself. */
+  trial: number;
+  /** What the trial balance says customers owe (less their advances) more than the papers here. */
+  customers: number;
+  /** The same for what we owe suppliers. */
+  suppliers: number;
 }
 
 /**
- * The opening entry. Mapped rows become lines; the receivables and payables rows are split per customer and supplier
- * (so statements and ageing work from day one), with any difference to Zoho kept visible as an unmatched line; if the
- * trial balance does not balance, the difference goes to Opening balance equity.
+ * The opening entry. Receivables, payables and advances are posted from the papers here, by name, so statements and
+ * ageing are right from the first day and always agree with the ledger; every other line comes from the trial balance.
+ * Whatever does not agree (the papers against the trial balance, or its own two sides) goes to Opening balance equity,
+ * where it stays in sight until somebody finds it.
+ *
+ * Many systems keep advances inside receivables and payables, so a side is compared with its advances taken off.
  */
 export function buildOpening(p: {
-  rows: { accountId: number; debit: number; credit: number; name: string }[];
-  arAccountId: number;
-  apAccountId: number;
-  equityAccountId: number;
-  customers: PartyBalance[];
-  suppliers: PartyBalance[];
+  rows: readonly { accountId: number; debit: number; credit: number; name: string }[];
+  accounts: OpeningAccounts;
+  customers: readonly PartyBalance[];
+  suppliers: readonly PartyBalance[];
+  customerAdvances: readonly PartyBalance[];
+  supplierAdvances: readonly PartyBalance[];
 }): OpeningPlan {
+  const A = p.accounts;
   const lines: PostLine[] = [];
   const side = (minor: number) => (minor > 0 ? { debit: fromMilli(minor) } : { credit: fromMilli(-minor) });
-  const net = (r: { debit: number; credit: number }) => toMilli(r.debit) - toMilli(r.credit);
   const byAccount = new Map<number, { minor: number; names: string[] }>();
   for (const r of p.rows) {
     const cur = byAccount.get(r.accountId) ?? { minor: 0, names: [] };
-    cur.minor += net(r);
+    cur.minor += toMilli(r.debit) - toMilli(r.credit);
     cur.names.push(r.name);
     byAccount.set(r.accountId, cur);
   }
+  const trial = sumMinor([...byAccount.values()].map((x) => x.minor));
 
-  const split = (accountId: number, parties: PartyBalance[], partyType: "customer" | "supplier", sign: 1 | -1) => {
-    const total = byAccount.get(accountId)?.minor ?? 0;
-    let assigned = 0;
-    for (const c of parties) {
-      const m = toMilli(c.amount) * sign;
-      if (m === 0) continue;
-      assigned += m;
-      lines.push({ account: accountId, ...side(m), partyType, partyId: c.id, description: `Opening balance: ${c.name}` });
+  /** One side: its papers by name, and what the trial balance had on its two accounts (debits above zero). */
+  const party = (type: "customer" | "supplier", parts: [account: number, sign: 1 | -1, words: string, list: readonly PartyBalance[]][]) => {
+    let papers = 0;
+    let old = 0;
+    for (const [account, sign, words, list] of parts) {
+      old += byAccount.get(account)?.minor ?? 0;
+      byAccount.delete(account);
+      for (const c of list) {
+        const m = toMilli(c.amount) * sign;
+        if (m === 0) continue;
+        papers += m;
+        lines.push({ account, ...side(m), partyType: type, partyId: c.id, description: `${words}: ${c.name}` });
+      }
     }
-    const rest = total - assigned;
-    if (rest !== 0) lines.push({ account: accountId, ...side(rest), description: `Opening balance not matched to a ${partyType} here` });
-    byAccount.delete(accountId);
-    return fromMilli(rest * sign);
+    return old - papers;
   };
-  const arUnmatched = split(p.arAccountId, p.customers, "customer", 1);
-  const apUnmatched = split(p.apAccountId, p.suppliers, "supplier", -1);
+  const customers = party("customer", [
+    [A.ar, 1, "Opening balance", p.customers],
+    [A.customerAdvances, -1, "Advance at the start", p.customerAdvances],
+  ]);
+  const suppliers = party("supplier", [
+    [A.ap, -1, "Opening balance", p.suppliers],
+    [A.supplierAdvances, 1, "Advance at the start", p.supplierAdvances],
+  ]);
 
-  for (const [accountId, { minor, names }] of byAccount) {
-    if (minor !== 0) lines.push({ account: accountId, ...side(minor), description: `Opening balance (old system: ${names.join(", ").slice(0, 200)})` });
-  }
-  const imbalance = sumMinor(lines.map((l) => toMilli(l.debit ?? 0) - toMilli(l.credit ?? 0)));
-  if (imbalance !== 0) lines.push({ account: p.equityAccountId, ...side(-imbalance), description: "Trial balance did not balance: difference to opening balance equity" });
-  return { lines, arUnmatched, apUnmatched, imbalance: fromMilli(imbalance) };
+  for (const [account, { minor, names }] of byAccount)
+    if (minor !== 0) lines.push({ account, ...side(minor), description: `Opening balance (old system: ${names.join(", ").slice(0, 200)})` });
+  if (customers) lines.push({ account: A.equity, ...side(customers), description: "What customers owe: the old trial balance against the open invoices here" });
+  if (suppliers) lines.push({ account: A.equity, ...side(suppliers), description: "What we owe suppliers: the old trial balance against the open bills here" });
+  if (trial) lines.push({ account: A.equity, ...side(-trial), description: "The old trial balance did not balance" });
+  return { lines, trial: fromMilli(trial), customers: fromMilli(customers), suppliers: suppliers ? fromMilli(-suppliers) : 0 };
 }

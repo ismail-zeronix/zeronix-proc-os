@@ -27,7 +27,7 @@ export function rateOnDay(book: Pick<Book, "tax" | "vatFrom">, earlier: { vatPct
 }
 
 /** The standard rate's code in every regime: the one a credit note gives tax back on. */
-const STANDARD = "SR";
+export const STANDARD = "SR";
 
 /** The standard rate of the company's country, in percent. */
 export const standardRate = (book: Pick<Book, "tax">): number => regimeFor(book.tax).code(STANDARD).ratePct;

@@ -44,11 +44,11 @@ export function Done({ result, name, mail }: { result: SetupResult; name: string
             )}
           </div>
         )}
-        {result.moving && <p className="text-sm">Next: bring in your balances. You need the trial balance of your old system, as Excel or CSV.</p>}
+        {result.moving && <p className="text-sm">Next: bring in your customers, items and balances from your old system, as Excel or CSV.</p>}
         <div className="flex flex-wrap gap-2">
           {result.moving && (
-            <Button onClick={() => open("/journals/opening")}>
-              Bring in my balances <ArrowRight className="rtl:rotate-180" />
+            <Button onClick={() => open("/import")}>
+              Bring in my data <ArrowRight className="rtl:rotate-180" />
             </Button>
           )}
           <Button variant={result.moving ? "outline" : "default"} onClick={() => open("/")}>

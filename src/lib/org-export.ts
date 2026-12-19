@@ -14,7 +14,7 @@ import { PRODUCT } from "@/lib/product";
 /** Columns never exported: password and token hashes, encrypted credentials, keys. */
 const HIDDEN_COLUMN = /(password|secret|token|hash|_enc$|api_key)/i;
 /** Tables that are working state, not the organisation's records. */
-const SKIP_TABLES = new Set(["invites", "password_resets", "export_jobs", "error_log"]);
+const SKIP_TABLES = new Set(["invites", "password_resets", "export_jobs", "error_log", "import_rows"]);
 
 /** The query runner: the app's db (row-level security) or the platform's (all organisations, so filtered here). */
 type Exec = { execute: (q: SQL) => Promise<{ rows: Record<string, unknown>[] }> };
