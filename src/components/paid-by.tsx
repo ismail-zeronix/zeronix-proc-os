@@ -4,6 +4,7 @@ import { AccountPicker, pickedAccount, type BankOption } from "@/components/acco
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { dubaiToday } from "@/lib/dates";
+import type { FromBank } from "@/lib/from-bank";
 import { ALL_METHODS, methodLabel, type PaymentMethod } from "@/lib/invoicing";
 
 /** Cash, bank transfer, card or cheque, as one small switch. */
@@ -42,6 +43,8 @@ export interface PaidByValue {
 }
 
 export const paidByStart = (): PaidByValue => ({ method: "bank", bankAccountId: null, reference: "", chequeNumber: "", chequeBank: "", chequeDate: dubaiToday() });
+/** Filled in from a line of a bank statement. */
+export const paidByFrom = (b: FromBank, accounts: BankOption[]): PaidByValue => ({ ...paidByStart(), method: accounts.find((a) => a.id === b.account)?.kind === "card" ? "card" : "bank", bankAccountId: b.account, reference: b.reference || "Bank statement" });
 
 /** Nothing the server would send back is missing. */
 export const paidByReady = (v: PaidByValue) => (v.method === "cheque" ? !!v.chequeNumber.trim() && !!v.chequeDate : v.method !== "bank" || !!v.reference.trim());

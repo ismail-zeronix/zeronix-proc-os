@@ -1503,6 +1503,70 @@ export const bankMoves = pgTable(
   ],
 );
 
+/**
+ * A statement from the bank for one account, read from its file. One at a time per account: it is worked through until
+ * the bank and the books agree (status done), then the next one follows on from its closing balance.
+ */
+export const bankStatements = pgTable(
+  "bank_statements",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: orgId(),
+    bankAccountId: integer("bank_account_id")
+      .notNull()
+      .references((): AnyPgColumn => bankAccounts.id),
+    fileName: text("file_name").notNull().default(""),
+    fromOn: date("from_on").notNull(),
+    toOn: date("to_on").notNull(),
+    opening: numeric("opening", { precision: 15, scale: 3, mode: "number" }).notNull(),
+    closing: numeric("closing", { precision: 15, scale: 3, mode: "number" }).notNull(),
+    /** First statement of an account only: entries (journal lines) of earlier days that the bank did not have yet when it starts. */
+    waiting: integer("waiting").array().notNull().default(sql`'{}'`),
+    status: text("status", { enum: ["open", "done"] }).notNull().default("open"),
+    doneAt: timestamp("done_at", { withTimezone: true }),
+    doneBy: integer("done_by").references(() => users.id, { onDelete: "set null" }),
+    createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("bank_statements_one_open_uq").on(t.bankAccountId).where(sql`status = 'open'`), index("bank_statements_account_idx").on(t.organizationId, t.bankAccountId, t.id), orgPolicy()],
+);
+
+/** One line of the bank's statement, as the bank wrote it. Plus is money in, minus is money out. */
+export const bankStatementLines = pgTable(
+  "bank_statement_lines",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: orgId(),
+    statementId: integer("statement_id")
+      .notNull()
+      .references(() => bankStatements.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    bookedOn: date("booked_on").notNull(),
+    description: text("description").notNull().default(""),
+    reference: text("reference").notNull().default(""),
+    amount: numeric("amount", { precision: 15, scale: 3, mode: "number" }).notNull(),
+  },
+  (t) => [index("bank_statement_lines_statement_idx").on(t.statementId, t.position), check("bank_statement_lines_amount", sql`amount <> 0`), orgPolicy()],
+);
+
+/** Which entries of our books a line of the statement is: one, or several that add up to it. An entry is matched once. */
+export const bankMatches = pgTable(
+  "bank_matches",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: orgId(),
+    statementLineId: integer("statement_line_id")
+      .notNull()
+      .references(() => bankStatementLines.id, { onDelete: "cascade" }),
+    journalLineId: integer("journal_line_id")
+      .notNull()
+      .references((): AnyPgColumn => journalLines.id),
+    createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("bank_matches_journal_line_uq").on(t.journalLineId), index("bank_matches_line_idx").on(t.statementLineId), orgPolicy()],
+);
+
 /** How much of a voucher went to which bill. Works like payment_allocations. */
 export const supplierPaymentAllocations = pgTable(
   "supplier_payment_allocations",

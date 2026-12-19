@@ -11,6 +11,7 @@ import { Segmented } from "@/components/segmented";
 import { StatStrip } from "@/components/stat-strip";
 import { requirePage } from "@/lib/access/guard";
 import { dubaiToday } from "@/lib/dates";
+import { readFromBank } from "@/lib/from-bank";
 import { bankAccountOptions } from "@/lib/ledger/data";
 import { currentOrgId } from "@/lib/org";
 import { matching, pageOf, readList, sortRows } from "@/lib/list-params";
@@ -58,7 +59,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
         <Segmented items={months.map((m) => ({ href: m === thisMonth ? "/expenses" : `/expenses?month=${m}`, label: monthName(m), title: monthName(m), active: m === month }))} />
         <ListSearch placeholder="Search expense, paid to, category" />
         <div className="ml-auto">
-          <ExpenseDialog orders={orders} invoices={invoices} accounts={accounts} defaultOpen={sp.new === "1"} />
+          <ExpenseDialog orders={orders} invoices={invoices} accounts={accounts} defaultOpen={sp.new === "1"} bank={readFromBank(sp)} />
         </div>
       </PageToolbar>
       <StatStrip

@@ -15,6 +15,7 @@ import { directInvoiceSchema, priceInvoice, type DirectInvoiceInput } from "@/li
 import { dueDateFor, invoiceState, methodLabel, termsLabel } from "@/lib/invoicing";
 import { lineUnit } from "@/lib/item-units";
 import { assertUnits, lineItems } from "@/lib/items-check";
+import { layMatches, liftMatches } from "@/lib/ledger/bank-matches";
 import { pickPaymentAccount, postAllocationDoc, postInvoiceDoc, postReceiptDoc, reversePayment, undoInvoiceDoc } from "@/lib/ledger/documents";
 import { stockDiffers } from "@/lib/ledger/stock-docs";
 import { exact, money } from "@/lib/money";
@@ -215,15 +216,18 @@ export async function editReceipt(paymentId: number, input: PaymentEditInput, co
     ];
     await saveVersion(tx, { docType: "payment", docId: p.id, version, reason, changes, before: { ...p, allocations: rows }, userId: me.id });
 
+    let held: Awaited<ReturnType<typeof liftMatches>> = [];
     const repost = p.paidOn !== d.paidOn || p.amount !== amount || oldAccount !== bankAccountId;
     if (repost) {
       await assertOpenDays(tx, orgId, [p.paidOn, d.paidOn, ...rows.map((a) => a.appliedOn)], "Post the difference as a journal entry, or ask your accountant.");
+      held = await liftMatches(tx, "receipt", p.id);
       await reversePayment(tx, orgId, p.id, `${p.number} corrected: ${reason}`, me.id);
     }
     await tx.update(P).set({ paidOn: d.paidOn, amount, method: d.method, bankAccountId, reference: d.reference, notes: d.notes }).where(eq(P.id, p.id));
     for (const x of now) if (x.now !== x.amount || x.on !== x.a.appliedOn) await tx.update(A).set({ amount: x.now, appliedOn: x.on }).where(eq(A.id, x.a.id));
     if (repost) {
       await postReceiptDoc(tx, orgId, p.id, me.id);
+      await layMatches(tx, "receipt", p.id, held, me.id);
       // an advance applied on a later day has its own entry
       for (const x of now) if (x.on !== d.paidOn) await postAllocationDoc(tx, orgId, x.a.id, me.id);
     }

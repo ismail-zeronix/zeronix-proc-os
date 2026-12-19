@@ -20,6 +20,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { dubaiToday } from "@/lib/dates";
+import type { FromBank } from "@/lib/from-bank";
 import { MethodPicker, PaidBy, paidByReady, paidBySent, paidByStart } from "@/components/paid-by";
 import { SPOT_METHODS, type SpotMethod } from "@/lib/invoicing";
 import { billTax, CATEGORIES } from "@/lib/purchases";
@@ -135,17 +136,18 @@ export interface ExpenseEdit {
 }
 
 /** Money spent on the spot: the expense and its payment in one step. With `edit`, a saved one is corrected. */
-export function ExpenseDialog({ orders, invoices, defaultOpen = false, accounts = [], edit }: { orders: OrderOption[]; invoices: OrderOption[]; defaultOpen?: boolean; accounts?: BankOption[]; edit?: ExpenseEdit }) {
+export function ExpenseDialog({ orders, invoices, defaultOpen = false, accounts = [], edit, bank }: { /** Started from a line of a bank statement. */ bank?: FromBank | null; orders: OrderOption[]; invoices: OrderOption[]; defaultOpen?: boolean; accounts?: BankOption[]; edit?: ExpenseEdit }) {
   const { money } = useMoney();
   const book = useBook();
+  const router = useRouter();
   const [open, setOpen] = useState(defaultOpen);
   const [pending, run] = useRun();
   const [reason, setReason] = useState("");
   const blank = edit
     ? { ...edit, amount: String(edit.amount), taxCode: edit.taxCode === NO_VAT ? "OS" : edit.taxCode, orderId: edit.orderId ? `o${edit.orderId}` : edit.invoiceId ? `i${edit.invoiceId}` : "" }
-    : { paidOn: dubaiToday(), category: "transport", supplier: null as PickedContact | null, paidTo: "", description: "", amount: "", taxCode: "OS", method: "cash" as SpotMethod, reference: "", orderId: "", notes: "" };
+    : { paidOn: dubaiToday(), category: "transport", supplier: null as PickedContact | null, paidTo: "", description: "", amount: "", taxCode: "OS", method: "cash" as SpotMethod, reference: "", orderId: "", notes: "", ...(bank ? { paidOn: bank.on, amount: String(bank.amount), method: (accounts.find((a) => a.id === bank.account)?.kind === "card" ? "card" : "bank") as SpotMethod, reference: bank.reference || "Bank statement" } : {}) };
   const [f, setF] = useState(blank);
-  const [bankAccountId, setBankAccountId] = useState<number | null>(edit?.bankAccountId ?? null);
+  const [bankAccountId, setBankAccountId] = useState<number | null>(edit?.bankAccountId ?? bank?.account ?? null);
   const vat = useVat(f.paidOn);
   const t = billTax([{ qty: 1, unitCost: num(f.amount), taxCode: vat ? f.taxCode : NO_VAT }], book);
   const can = num(f.amount) > 0 && f.description.trim().length >= 2 && (!!f.supplier || !!f.paidTo.trim()) && (f.method !== "bank" || !!f.reference.trim()) && (!edit || reason.trim().length >= 3);
@@ -157,7 +159,7 @@ export function ExpenseDialog({ orders, invoices, defaultOpen = false, accounts 
         if (o) {
           setF(blank);
           setReason("");
-          setBankAccountId(edit?.bankAccountId ?? null);
+          setBankAccountId(edit?.bankAccountId ?? bank?.account ?? null);
         }
       }}
     >
@@ -177,7 +179,7 @@ export function ExpenseDialog({ orders, invoices, defaultOpen = false, accounts 
       <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{edit ? `Correct ${edit.number}` : "New expense"}</DialogTitle>
-          <DialogDescription>{edit ? "Its payment changes with it. The expense as it was is kept." : "Paid on the spot. For a supplier invoice paid later, use Bills."}</DialogDescription>
+          <DialogDescription>{edit ? "Its payment changes with it. The expense as it was is kept." : bank ? `The bank shows ${money(bank.amount)}. With VAT on the receipt, enter the amount before it: the total must stay the same.` : "Paid on the spot. For a supplier invoice paid later, use Bills."}</DialogDescription>
         </DialogHeader>
         <div className="grid grid-cols-2 gap-3">
           <div className="grid gap-1.5">
@@ -252,7 +254,10 @@ export function ExpenseDialog({ orders, invoices, defaultOpen = false, accounts 
                   return edit ? editExpense(edit.id, values, { reason, version: edit.version }) : createExpense(values);
                 },
                 edit ? `${edit.number} corrected` : "Expense saved",
-                () => setOpen(false),
+                () => {
+                  setOpen(false);
+                  if (bank) router.push(bank.back);
+                },
               )
             }
           >

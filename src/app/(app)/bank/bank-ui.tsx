@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowLeftRight, Ban, Check, Landmark, RotateCcw, Undo2 } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactElement } from "react";
 import { createExpense } from "@/app/(app)/bills/actions";
 import type { BankOption } from "@/components/account-picker";
 import { useBook, useMoney, useVat } from "@/components/app/company-context";
@@ -15,12 +15,23 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { MOVE_LABELS, OWNER_ACCOUNTS, OWNER_LABELS, type MoveKind, type OwnerAccount } from "@/lib/bank-moves";
 import { dubaiToday } from "@/lib/dates";
 import { accountFits, paymentMethodOf } from "@/lib/ledger/settings-rules";
+import { roundMoney } from "@/lib/money";
 import { billTax } from "@/lib/purchases";
 import { longDay } from "@/lib/quotation";
-import { NO_VAT, purchaseCodes, taxCodeOptions } from "@/lib/tax/doc-tax";
+import { chargedRate, NO_VAT, purchaseCodes, taxCodeOptions } from "@/lib/tax/doc-tax";
 import { cancelBankMove, clearCheque, createBankMove, returnCheque, unclearCheque } from "./actions";
 
 type What = MoveKind | "charge";
+
+/** An entry started from a line of a bank statement: what it is and what the bank says about it. */
+export interface MoveStart {
+  what: What;
+  on: string;
+  /** As on the statement: a charge has its VAT in it. */
+  amount: number;
+  in: boolean;
+  reference: string;
+}
 
 const ABOUT: Record<What, string> = {
   transfer: "From one of your accounts to another, or cash taken from or put in the bank. Nothing is earned or spent.",
@@ -56,19 +67,22 @@ function AccountSelect({ id, label, accounts, value, onChange }: { id: string; l
  * Money that moved without an invoice or a bill: a transfer, owner money, a bank charge or interest. A charge is saved as
  * an expense (category Bank charges), so its VAT and its place in the reports are the same as any other cost.
  */
-export function NewMoveDialog({ accounts, here, charges, defaultOpen = false }: { accounts: BankOption[]; /** The account whose page this is. */ here?: number; /** May this person enter expenses? */ charges: boolean; defaultOpen?: boolean }) {
+export function NewMoveDialog({ accounts, here, charges, defaultOpen = false, start, onClose, onMade }: { accounts: BankOption[]; /** The account whose page this is. */ here?: number; /** May this person enter expenses? */ charges: boolean; defaultOpen?: boolean; /** Opened from a bank line: filled in, with no button of its own. */ start?: MoveStart; onClose?: () => void; onMade?: (made: { sourceType: "bank_move" | "expense"; id: number }) => void }) {
   const { money } = useMoney();
   const book = useBook();
   const banks = accounts.filter((a) => paymentMethodOf(a.kind) === "bank");
   const first = here ?? (banks.find((a) => a.isDefault) ?? banks[0] ?? accounts[0])?.id ?? null;
   const other = (accounts.find((a) => a.id !== first && a.isDefault) ?? accounts.find((a) => a.id !== first))?.id ?? null;
   const blank = { what: (accounts.length > 1 ? "transfer" : "owner_in") as What, on: dubaiToday(), amount: "", from: first, to: other, account: first, owner: "owner_current" as OwnerAccount, tax: "SR", reference: "", notes: "" };
-  const [open, setOpen] = useState(defaultOpen);
-  const [f, setF] = useState(blank);
+  const first0 = start ? { ...blank, what: start.what, on: start.on, amount: String(start.amount), reference: start.reference, ...(start.in && start.what === "transfer" ? { from: other, to: first } : {}) } : blank;
+  const [open, setOpen] = useState(defaultOpen || !!start);
+  const [f, setF] = useState(first0);
   const [pending, save] = useSave();
   const set = (x: Partial<typeof blank>) => setF({ ...f, ...x });
   const vat = useVat(f.on);
-  const amount = num(f.amount);
+  // the bank takes its fee and the VAT in one sum: what was the fee itself
+  const inclusive = !!start && f.what === "charge" && vat;
+  const amount = inclusive ? roundMoney(num(f.amount) / (1 + chargedRate(f.tax, book) / 100), book.decimals) : num(f.amount);
   const t = billTax([{ qty: 1, unitCost: amount, taxCode: vat ? f.tax : NO_VAT }], book);
   const transfer = f.what === "transfer";
   const ready = amount > 0 && !!f.on && (transfer ? !!f.from && !!f.to && f.from !== f.to : !!f.account);
@@ -100,24 +114,34 @@ export function NewMoveDialog({ accounts, here, charges, defaultOpen = false }: 
             reference: f.reference,
             notes: f.notes,
           });
-    save(run, (r) => `${r.number} saved`, { after: () => setOpen(false) });
+    save(run, onMade ? undefined : (r) => `${r.number} saved`, {
+      after: (r) => {
+        setOpen(false);
+        onClose?.();
+        onMade?.({ sourceType: f.what === "charge" ? "expense" : "bank_move", id: r.id });
+      },
+    });
   };
 
+  const trigger: ReactElement = (
+    <DialogTrigger
+      render={
+        <Button size="sm">
+          <ArrowLeftRight /> Transfer or other entry
+        </Button>
+      }
+    />
+  );
   return (
     <Dialog
       open={open}
       onOpenChange={(o) => {
-        if (o) setF(blank);
+        if (o) setF(first0);
         setOpen(o);
+        if (!o) onClose?.();
       }}
     >
-      <DialogTrigger
-        render={
-          <Button size="sm">
-            <ArrowLeftRight /> Transfer or other entry
-          </Button>
-        }
-      />
+      {!start && trigger}
       <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Money moved</DialogTitle>
@@ -156,7 +180,7 @@ export function NewMoveDialog({ accounts, here, charges, defaultOpen = false }: 
         )}
         <div className="grid grid-cols-2 gap-3">
           <div className="grid gap-1.5">
-            <Label htmlFor="bm-amount">{f.what === "charge" && vat ? "Amount before VAT" : "Amount"}</Label>
+            <Label htmlFor="bm-amount">{inclusive ? "Amount with its VAT" : f.what === "charge" && vat ? "Amount before VAT" : "Amount"}</Label>
             <Input id="bm-amount" inputMode="decimal" value={f.amount} onChange={(e) => set({ amount: e.target.value })} />
           </div>
           <div className="grid gap-1.5">

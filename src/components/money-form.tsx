@@ -9,13 +9,14 @@ import { createVoucher, supplierOpenItems } from "@/app/(app)/bills/actions";
 import type { BankOption } from "@/components/account-picker";
 import { BackButton } from "@/components/back-button";
 import { ContactPicker, type PickedContact } from "@/components/contacts/contact-picker";
-import { PaidBy, paidByReady, paidBySent, paidByStart } from "@/components/paid-by";
+import { PaidBy, paidByFrom, paidByReady, paidBySent, paidByStart } from "@/components/paid-by";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dubaiToday } from "@/lib/dates";
+import type { FromBank } from "@/lib/from-bank";
 import { fromMilli, sumMinor, toMilli } from "@/lib/money";
 import { longDay } from "@/lib/quotation";
 import { errorText } from "@/lib/user-error";
@@ -41,7 +42,7 @@ const num = (s: string) => {
  * Money in from a customer (a receipt) or out to a supplier (a voucher). Pick who, type the amount and tick what it pays:
  * ticking fills the document from what is left. Anything not used stays as an advance, to apply later.
  */
-export function MoneyForm({ party, initial, preselect, accounts }: { party: "customer" | "supplier"; initial: PickedContact | null; /** A document to tick straight away. */ preselect?: number; accounts: BankOption[] }) {
+export function MoneyForm({ party, initial, preselect, accounts, bank }: { /** Started from a line of a bank statement. */ bank?: FromBank | null; party: "customer" | "supplier"; initial: PickedContact | null; /** A document to tick straight away. */ preselect?: number; accounts: BankOption[] }) {
   const { money } = useMoney();
   const vat = useVat();
   const router = useRouter();
@@ -50,9 +51,9 @@ export function MoneyForm({ party, initial, preselect, accounts }: { party: "cus
   const [who, setWho] = useState<PickedContact | null>(initial);
   const [items, setItems] = useState<OpenItem[]>([]);
   const [advance, setAdvance] = useState(0);
-  const [paidOn, setPaidOn] = useState(dubaiToday());
-  const [amount, setAmount] = useState("");
-  const [by, setBy] = useState(paidByStart);
+  const [paidOn, setPaidOn] = useState(bank?.on ?? dubaiToday());
+  const [amount, setAmount] = useState(bank ? String(bank.amount) : "");
+  const [by, setBy] = useState(() => (bank ? paidByFrom(bank, accounts) : paidByStart()));
   const [notes, setNotes] = useState("");
   const [ticked, setTicked] = useState<Record<number, string>>({});
 
@@ -128,7 +129,7 @@ export function MoneyForm({ party, initial, preselect, accounts }: { party: "cus
           ? await createReceipt({ ...base, companyId: who!.id, allocations: parts.map((p) => ({ invoiceId: p.id, amount: p.amount })) })
           : await createVoucher({ ...base, supplierId: who!.id, allocations: parts.map((p) => ({ billId: p.id, amount: p.amount })) });
         toast.success(`${customer ? "Receipt" : "Voucher"} ${r.number} saved${r.advance > 0 ? `, ${money(r.advance)} kept as an advance` : ""}`);
-        router.replace(customer ? "/payments-in" : "/payments-out");
+        router.replace(bank?.back ?? (customer ? "/payments-in" : "/payments-out"));
         router.refresh();
       } catch (e) {
         toast.error(errorText(e));
@@ -138,7 +139,7 @@ export function MoneyForm({ party, initial, preselect, accounts }: { party: "cus
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <BackButton fallback={customer ? "/payments-in" : "/payments-out"} />
+        <BackButton fallback={bank ? bank.back : customer ? "/payments-in" : "/payments-out"} />
         <div className="grid min-w-0 flex-1 leading-tight">
           <h1 className="truncate text-base font-semibold">{customer ? "New receipt" : "New voucher"}</h1>
           <span className="truncate text-xs text-muted-foreground">{customer ? "Money received from a customer" : "Money paid to a supplier"}. Tick what it pays; the rest stays as an advance.</span>

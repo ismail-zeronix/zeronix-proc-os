@@ -12,6 +12,7 @@ import { sameNumberYear } from "@/lib/doc-numbers";
 import { dueDateFor, methodLabel, termsLabel } from "@/lib/invoicing";
 import { lineUnit } from "@/lib/item-units";
 import { assertUnits, lineItems } from "@/lib/items-check";
+import { layMatches, liftMatches } from "@/lib/ledger/bank-matches";
 import { pickPaymentAccount, postBillDoc, postSupplierAllocationDoc, postSupplierPaymentDoc, reverseSupplierPayment, undoBillDoc } from "@/lib/ledger/documents";
 import { stockDiffers } from "@/lib/ledger/stock-docs";
 import { exact, money } from "@/lib/money";
@@ -217,16 +218,21 @@ export async function editExpense(billId: number, input: ExpenseInput, correctio
     ]);
     await saveVersion(tx, { docType: "bill", docId: b.id, version, reason, changes, before: { ...b, lines: old, payment: p }, userId: me.id });
 
+    let held: Awaited<ReturnType<typeof liftMatches>> = [];
     const repost = oldAccount !== bankAccountId || booked(b, old) !== booked(header, lines);
     if (repost) {
       await assertOpenDays(tx, orgId, [b.billDate, d.paidOn], "Post the difference as a journal entry, or ask your accountant.");
+      held = await liftMatches(tx, "expense", b.id);
       await undoBillDoc(tx, orgId, b, `${b.number} corrected: ${reason}`, me.id, false);
     }
     await tx.update(B).set(header).where(eq(B.id, b.id));
     await tx.update(I).set(line).where(eq(I.id, old[0].id));
     await tx.update(P).set({ supplierId, paidTo, paidOn: d.paidOn, amount: t.total, method: d.method, bankAccountId, reference: d.reference }).where(eq(P.id, p.id));
     await tx.update(A).set({ amount: t.total, appliedOn: d.paidOn }).where(eq(A.id, a.id));
-    if (repost) await postBillDoc(tx, orgId, b.id, me.id, { stock: false });
+    if (repost) {
+      await postBillDoc(tx, orgId, b.id, me.id, { stock: false });
+      await layMatches(tx, "expense", b.id, held, me.id);
+    }
     await audit(tx, {
       userId: me.id,
       action: "expense.correct",
@@ -293,15 +299,18 @@ export async function editSupplierPayment(paymentId: number, input: PaymentEditI
     ];
     await saveVersion(tx, { docType: "supplier_payment", docId: p.id, version, reason, changes, before: { ...p, allocations: rows }, userId: me.id });
 
+    let held: Awaited<ReturnType<typeof liftMatches>> = [];
     const repost = p.paidOn !== d.paidOn || p.amount !== amount || oldAccount !== bankAccountId;
     if (repost) {
       await assertOpenDays(tx, orgId, [p.paidOn, d.paidOn, ...rows.map((a) => a.appliedOn)], "Post the difference as a journal entry, or ask your accountant.");
+      held = await liftMatches(tx, "supplier_payment", p.id);
       await reverseSupplierPayment(tx, orgId, p.id, `${p.number} corrected: ${reason}`, me.id);
     }
     await tx.update(P).set({ paidOn: d.paidOn, amount, method: d.method, bankAccountId, reference: d.reference, notes: d.notes }).where(eq(P.id, p.id));
     for (const x of now) if (x.now !== x.amount || x.on !== x.a.appliedOn) await tx.update(A).set({ amount: x.now, appliedOn: x.on }).where(eq(A.id, x.a.id));
     if (repost) {
       await postSupplierPaymentDoc(tx, orgId, p.id, me.id);
+      await layMatches(tx, "supplier_payment", p.id, held, me.id);
       for (const x of now) if (x.on !== d.paidOn) await postSupplierAllocationDoc(tx, orgId, x.a.id, me.id);
     }
     await audit(tx, {

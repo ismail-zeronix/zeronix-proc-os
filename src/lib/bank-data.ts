@@ -28,6 +28,9 @@ export interface MoneyAccount {
   monthIn: number;
   monthOut: number;
   lastOn: string | null;
+  /** The last day the bank and the books were found to agree, and a statement that is being worked through. */
+  agreedTo: string | null;
+  openStatement: number | null;
 }
 
 /** Every account with what it holds; a switched-off one only while the page asks for it by id. */
@@ -38,13 +41,15 @@ export async function moneyAccounts(id?: number): Promise<MoneyAccount[]> {
       coalesce(sum(l.debit - l.credit), 0)::float AS balance,
       coalesce(sum(l.debit) FILTER (WHERE e.date >= ${month}), 0)::float AS "monthIn",
       coalesce(sum(l.credit) FILTER (WHERE e.date >= ${month}), 0)::float AS "monthOut",
-      max(e.date)::text AS "lastOn"
+      max(e.date)::text AS "lastOn",
+      (SELECT max(s.to_on)::text FROM bank_statements s WHERE s.bank_account_id = b.id AND s.status = 'done') AS "agreedTo",
+      (SELECT s.id FROM bank_statements s WHERE s.bank_account_id = b.id AND s.status = 'open') AS "openStatement"
     FROM bank_accounts b
     LEFT JOIN journal_lines l ON l.account_id = b.account_id
     LEFT JOIN journal_entries e ON e.id = l.entry_id
     WHERE ${id ? sql`b.id = ${id}` : sql`b.is_active`}
     GROUP BY b.id ORDER BY array_position(ARRAY['bank', 'card', 'cash', 'petty'], b.kind), b.is_default DESC, b.name`);
-  return list.map((a) => ({ ...a, id: Number(a.id), accountId: Number(a.accountId), balance: num(a.balance), monthIn: num(a.monthIn), monthOut: num(a.monthOut) }));
+  return list.map((a) => ({ ...a, id: Number(a.id), accountId: Number(a.accountId), balance: num(a.balance), monthIn: num(a.monthIn), monthOut: num(a.monthOut), openStatement: a.openStatement == null ? null : Number(a.openStatement) }));
 }
 
 export interface Movement {
@@ -67,6 +72,11 @@ export interface Movement {
 
 export const MOVEMENT_SORTS = ["date"] as const;
 
+/** Who is on the other side of entry `e` (its line `l`): the customer, the supplier, or the name an expense was paid to. */
+export const bookedWho = sql`coalesce((SELECT c.name FROM journal_lines o JOIN contacts c ON c.id = o.party_id WHERE o.entry_id = l.entry_id AND o.party_id IS NOT NULL ORDER BY o.line_no LIMIT 1),
+  CASE WHEN e.source_type = 'expense' THEN (SELECT coalesce(c.name, b.paid_to) FROM bills b LEFT JOIN contacts c ON c.id = b.supplier_id WHERE b.id = e.source_id) END,
+  CASE WHEN e.source_type = 'cheque' THEN (SELECT c.name FROM cheques q LEFT JOIN payments p ON p.id = q.payment_id LEFT JOIN supplier_payments v ON v.id = q.supplier_payment_id JOIN contacts c ON c.id = coalesce(p.company_id, v.supplier_id) WHERE q.id = e.source_id) END)`;
+
 /** What went through one account, with the balance after each line (worked out over all of them, whatever is searched). */
 export async function accountMovements(accountId: number, list: Pick<ListState, "q" | "dir" | "size" | "offset">, from?: string, to?: string): Promise<{ rows: Movement[]; total: number; in: number; out: number }> {
   const like = likeOf(list.q);
@@ -78,9 +88,7 @@ export async function accountMovements(accountId: number, list: Pick<ListState, 
     SELECT l.id, l.entry_id, l.line_no, e.number, e.date, e.memo, e.source_type, e.source_id, l.description, l.debit, l.credit,
       sum(l.debit - l.credit) OVER (ORDER BY e.date, e.id, l.line_no) AS balance,
       (e.reversal_of_id IS NOT NULL OR EXISTS (SELECT 1 FROM journal_entries r WHERE r.reversal_of_id = e.id)) AS undone,
-      coalesce((SELECT c.name FROM journal_lines o JOIN contacts c ON c.id = o.party_id WHERE o.entry_id = l.entry_id AND o.party_id IS NOT NULL ORDER BY o.line_no LIMIT 1),
-        CASE WHEN e.source_type = 'expense' THEN (SELECT coalesce(c.name, b.paid_to) FROM bills b LEFT JOIN contacts c ON c.id = b.supplier_id WHERE b.id = e.source_id) END,
-        CASE WHEN e.source_type = 'cheque' THEN (SELECT c.name FROM cheques q LEFT JOIN payments p ON p.id = q.payment_id LEFT JOIN supplier_payments v ON v.id = q.supplier_payment_id JOIN contacts c ON c.id = coalesce(p.company_id, v.supplier_id) WHERE q.id = e.source_id) END) AS who
+      ${bookedWho} AS who
     FROM journal_lines l JOIN journal_entries e ON e.id = l.entry_id
     WHERE l.account_id = ${accountId})`;
   const dir = list.dir === "asc" ? sql`ASC` : sql`DESC`;

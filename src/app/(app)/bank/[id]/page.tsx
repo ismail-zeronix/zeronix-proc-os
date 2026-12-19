@@ -1,4 +1,4 @@
-import { FileSpreadsheet } from "lucide-react";
+import { FileSpreadsheet, ListChecks } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Figure, Figures } from "@/components/app/figures";
@@ -56,6 +56,11 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
         {can(access, "reports.see") && (
           <Button variant="outline" size="sm" nativeButton={false} title="Print it or take it out as Excel" render={<Link href={`/reports?r=gl&account=${a.accountId}${range ? `&from=${range.from}&to=${range.to}` : "&period=this-year"}`} />}>
             <FileSpreadsheet /> Report
+          </Button>
+        )}
+        {(a.kind === "bank" || a.kind === "card") && (
+          <Button variant="outline" size="sm" nativeButton={false} title="Check it with the bank's statement" render={<Link href={`${path}/statements`} />}>
+            <ListChecks /> Statements
           </Button>
         )}
         {can(access, "bank.make") && a.isActive && <NewMoveDialog accounts={options} here={a.id} charges={can(access, "expenses.make")} />}

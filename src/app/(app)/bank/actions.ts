@@ -9,6 +9,7 @@ import { audit } from "@/lib/audit";
 import { MOVE_KINDS, MOVE_LABELS, OWNER_ACCOUNTS } from "@/lib/bank-moves";
 import { dubaiToday } from "@/lib/dates";
 import { takeNumber } from "@/lib/doc-numbers";
+import { dropMatches, liveEntries } from "@/lib/ledger/bank-matches";
 import { assertInLedgerPeriod, pickPaymentAccount, postBankMove, postChequeDoc, reverseDocument } from "@/lib/ledger/documents";
 import { money } from "@/lib/money";
 import { companyBook, currentOrgId, setTxOrg } from "@/lib/org";
@@ -159,6 +160,7 @@ export async function unclearCheque(chequeId: number) {
       .update(C)
       .set({ status: "held", clearedOn: null, bankAccountId: c.direction === "in" ? null : c.bankAccountId })
       .where(eq(C.id, c.id));
+    for (const e of await liveEntries(tx, "cheque", c.id)) await dropMatches(tx, e.id);
     await reverseDocument(tx, orgId, "cheque", c.id, `cheque ${c.number} taken back`, me.id);
     await audit(tx, { userId: me.id, action: "cheque.unclear", entity: "cheque", entityId: c.id, summary: `Cheque ${c.number} (${p.number}) taken back: marked by mistake`, before: { clearedOn: c.clearedOn } });
   });

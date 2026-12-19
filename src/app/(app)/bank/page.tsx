@@ -48,7 +48,7 @@ export default async function BankPage({ searchParams }: PageProps<"/bank">) {
                 <TableHead>Account</TableHead>
                 <TableHead className="hidden text-right xl:table-cell">In this month</TableHead>
                 <TableHead className="hidden text-right xl:table-cell">Out this month</TableHead>
-                <TableHead className="hidden sm:table-cell">Last entry</TableHead>
+                <TableHead className="hidden sm:table-cell">Agrees with the bank</TableHead>
                 <TableHead className="text-right">Balance</TableHead>
               </TableRow>
             </TableHeader>
@@ -71,7 +71,13 @@ export default async function BankPage({ searchParams }: PageProps<"/bank">) {
                     </TableCell>
                     <TableCell className="hidden text-right text-muted-foreground xl:table-cell">{a.monthIn ? M(a.monthIn) : "-"}</TableCell>
                     <TableCell className="hidden text-right text-muted-foreground xl:table-cell">{a.monthOut ? M(a.monthOut) : "-"}</TableCell>
-                    <TableCell className="hidden text-xs whitespace-nowrap text-muted-foreground sm:table-cell">{a.lastOn ? longDay(a.lastOn) : "nothing yet"}</TableCell>
+                    <TableCell className="hidden text-xs whitespace-nowrap text-muted-foreground sm:table-cell">
+                      {(a.kind === "bank" || a.kind === "card") && (
+                        <Link href={`/bank/${a.id}/statements${a.openStatement ? `/${a.openStatement}` : ""}`} className="hover:underline">
+                          {a.openStatement ? <span className="text-warning-fg">being checked</span> : a.agreedTo ? `up to ${longDay(a.agreedTo)}` : "not checked yet"}
+                        </Link>
+                      )}
+                    </TableCell>
                     <TableCell className="text-right font-medium">{M(a.balance)}</TableCell>
                   </TableRow>
                 );

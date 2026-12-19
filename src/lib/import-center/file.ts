@@ -46,6 +46,19 @@ async function grids(file: File): Promise<{ name: string; rows: Cell[][] }[]> {
   return [{ name: "", rows: parseCsv(text, csvDelimiter(text)) }];
 }
 
+/** A table with the given fields, every row below its headings as it stands; several sheets that could be it: their names. */
+export async function readTable(file: File, fields: readonly ImportField[], sheet?: string): Promise<ReadFile | { sheets: string[] }> {
+  if (file.type === "application/pdf" || /\.pdf$/i.test(file.name)) throw new UserError("A PDF cannot be read. Download the statement from your bank as Excel or CSV.");
+  const all = (await grids(file)).map((g) => ({ ...g, at: findHeader(g.rows, fields) })).filter((g) => g.at >= 0 && g.rows.length > g.at + 1);
+  if (!all.length) throw new UserError("No list was found in that file. One row must name the columns, such as Date, Description, Debit, Credit and Balance.");
+  if (!sheet && all.length > 1) return { sheets: all.map((g) => g.name) };
+  const pick = all.find((g) => g.name === sheet) ?? all[0];
+  if (pick.rows.length > MAX_IMPORT_ROWS) throw new UserError(`The file has more than ${MAX_IMPORT_ROWS.toLocaleString("en-US")} rows. Download the statement for a shorter time.`);
+  const headers = pick.rows[pick.at].map(cellText);
+  while (headers.length && !headers.at(-1)) headers.pop();
+  return { sheet: pick.name, headers, rows: pick.rows.slice(pick.at + 1).map((r, i) => ({ no: pick.at + i + 2, cells: headers.map((_, c) => cellText(r[c]).slice(0, 1000)) })) };
+}
+
 /**
  * The list in a file: its headings and its rows, without the titles above them and the totals below. Several sheets that
  * could be it: their names, and the person says which.

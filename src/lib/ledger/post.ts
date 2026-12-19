@@ -7,6 +7,7 @@ import { currencyFormat } from "@/lib/currency";
 import { fitsCurrency, fromMinor, sumMinor, toMinor } from "@/lib/money";
 import { addDays, longDay } from "@/lib/quotation";
 import type { Tx } from "@/lib/tx";
+import { dropMatches } from "./bank-matches";
 import { journalProblem } from "./journal";
 import { purposeOf } from "./period";
 import { ensureLedger } from "./setup";
@@ -171,6 +172,8 @@ export async function reverseEntry(tx: Tx, p: { orgId: number; entryId: number; 
   if (e.reversalOfId) throw new UserError(`${e.number} is itself a reversal. Post a new journal instead.`);
   const [done] = await tx.select({ number: schema.journalEntries.number }).from(schema.journalEntries).where(eq(schema.journalEntries.reversalOfId, e.id));
   if (done) throw new UserError(`${e.number} was already reversed by ${done.number}.`);
+  // a cheque that came back was at the bank, and both stay on its statement (taken back by mistake: see unclearCheque)
+  if (e.sourceType !== "cheque") await dropMatches(tx, e.id);
   const lines = await tx
     .select({ line: schema.journalLines, taxCode: schema.taxCodes.code })
     .from(schema.journalLines)

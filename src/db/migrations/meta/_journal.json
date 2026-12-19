@@ -127,6 +127,13 @@
       "when": 1797693846738,
       "tag": "0017_bank_and_cheques",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797695944289,
+      "tag": "0018_bank_statements",
+      "breakpoints": true
     }
   ]
 }
