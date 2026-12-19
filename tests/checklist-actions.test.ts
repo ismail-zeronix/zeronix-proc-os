@@ -173,7 +173,7 @@ describe.skipIf(!live)("project checklist (needs the dev database)", () => {
     expect(type.defaultSections).toEqual(["Panels", "Inverter", "Mounting"]);
     await A.addTemplate(key, "survey", "Roof survey");
     await A.addTemplate(key, "handover", "Grid connection approval");
-    const [tpl] = await db.select().from(schema.projectTaskTemplates).where(eq(schema.projectTaskTemplates.typeKey, key));
+    const tpl = (await db.select().from(schema.projectTaskTemplates).where(eq(schema.projectTaskTemplates.typeKey, key))).find((x) => x.title === "Roof survey")!;
     await A.updateTemplate(tpl.id, { title: "Roof and shading survey", offsetDays: 2, required: false });
     // a new project of that type starts with those sections and tasks
     await as(seller, "seller");
