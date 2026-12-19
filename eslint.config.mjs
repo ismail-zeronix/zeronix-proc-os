@@ -16,6 +16,11 @@ const eslintConfig = defineConfig([
       ],
     },
   },
+  // a value read in a component before its own line crashes the page only once the code runs: TypeScript does not see it
+  {
+    files: ["src/**/*.tsx"],
+    rules: { "@typescript-eslint/no-use-before-define": ["error", { functions: false, classes: false, variables: true, typedefs: false, ignoreTypeReferences: true }] },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

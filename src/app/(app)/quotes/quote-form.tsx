@@ -76,6 +76,9 @@ export function QuoteForm({
   const book = useBook();
   const router = useRouter();
   const lists = useLists();
+  // cost and margin only for whoever may see them (Settings › People and roles); the others never receive them
+  const me = useCompany();
+  const costs = me.rights.includes("margin.see");
   const [pending, start] = useTransition();
   const [company, setCompany] = useState<Co | null>(initial.company);
   const [choices, setChoices] = useState<Choices | null>(initialChoices);
@@ -190,9 +193,6 @@ export function QuoteForm({
   const label = "text-xs font-medium text-muted-foreground";
   const group = "grid gap-3 border-t p-3 first:border-t-0";
   const groupTitle = "text-[11px] font-semibold tracking-wide text-muted-foreground uppercase";
-  // cost and margin only for whoever may see them (Settings › People and roles); the others never receive them
-  const me = useCompany();
-  const costs = me.rights.includes("margin.see");
   // leads and deals only for a company with CRM switched on
   const crm = me.features.includes("crm");
   const cols = costs ? "sm:grid-cols-[1.5rem_minmax(0,1fr)_4.5rem_6rem_5rem_6.5rem_7rem_2rem]" : "sm:grid-cols-[1.5rem_minmax(0,1fr)_4.5rem_6.5rem_7rem_2rem]";
