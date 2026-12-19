@@ -19,7 +19,7 @@ import { ensureLedger } from "./setup";
 export async function partyBalancesAt(tx: Tx, cutover: string): Promise<{ customers: PartyBalance[]; suppliers: PartyBalance[] }> {
   const customers = await tx.execute<{ id: number; name: string; amount: number }>(sql`
     SELECT c.id, c.name, round((coalesce(i.total, 0) - coalesce(cn.total, 0) - coalesce(p.total, 0))::numeric, 3)::float AS amount
-    FROM companies c
+    FROM contacts c
     LEFT JOIN (SELECT company_id, sum(total) total FROM invoices
                WHERE issue_date < ${cutover} AND NOT (kind = 'opening' AND status = 'cancelled') GROUP BY company_id) i ON i.company_id = c.id
     LEFT JOIN (SELECT inv.company_id, sum(cn.total) total FROM credit_notes cn JOIN invoices inv ON inv.id = cn.invoice_id
@@ -30,7 +30,7 @@ export async function partyBalancesAt(tx: Tx, cutover: string): Promise<{ custom
     ORDER BY c.name`);
   const suppliers = await tx.execute<{ id: number; name: string; amount: number }>(sql`
     SELECT s.id, s.name, round((coalesce(b.total, 0) - coalesce(p.total, 0))::numeric, 3)::float AS amount
-    FROM suppliers s
+    FROM contacts s
     JOIN (SELECT supplier_id, sum(total) total FROM bills
           WHERE bill_date < ${cutover} AND status <> 'void' AND kind IN ('bill', 'opening') GROUP BY supplier_id) b ON b.supplier_id = s.id
     LEFT JOIN (SELECT bb.supplier_id, sum(a.amount) total FROM supplier_payment_allocations a JOIN bills bb ON bb.id = a.bill_id

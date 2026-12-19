@@ -55,13 +55,13 @@ async function hitsFor(rule: RuleKey, cfg: RuleConfig, h: WorkHours, today: stri
     case "lead_not_contacted":
       return (
         await rows(sql`SELECT d.id, d.title, c.name AS company, d.created_at AS start, ${TEAM} AS team
-          FROM deals d JOIN companies c ON c.id = d.company_id WHERE d.stage = 'new'`)
+          FROM deals d JOIN contacts c ON c.id = d.company_id WHERE d.stage = 'new'`)
       ).map((r) => deal(r, timerTimeline(date(r.start), cfg, "hours", h)));
 
     case "deal_no_quote":
       return (
         await rows(sql`SELECT d.id, d.title, c.name AS company, d.stage_changed_at AS start, ${TEAM} AS team
-          FROM deals d JOIN companies c ON c.id = d.company_id
+          FROM deals d JOIN contacts c ON c.id = d.company_id
           WHERE d.stage IN ('requirement', 'sourcing')
             AND NOT EXISTS (SELECT 1 FROM quotes q WHERE q.deal_id = d.id AND q.status IN ('sent', 'accepted'))`)
       ).map((r) => deal(r, timerTimeline(date(r.start), cfg, "days", h)));
@@ -69,20 +69,20 @@ async function hitsFor(rule: RuleKey, cfg: RuleConfig, h: WorkHours, today: stri
     case "deal_follow_up":
       return (
         await rows(sql`SELECT d.id, d.title, c.name AS company, d.follow_up_at AS at, ${TEAM} AS team
-          FROM deals d JOIN companies c ON c.id = d.company_id WHERE d.follow_up_at IS NOT NULL AND ${OPEN_DEAL}`)
+          FROM deals d JOIN contacts c ON c.id = d.company_id WHERE d.follow_up_at IS NOT NULL AND ${OPEN_DEAL}`)
       ).map((r) => deal(r, momentTimeline(date(r.at), cfg, h)));
 
     case "deal_quiet":
       return (
         await rows(sql`SELECT d.id, d.title, c.name AS company, ${TEAM} AS team,
             greatest(d.created_at, coalesce((SELECT max(a.at) FROM activities a WHERE a.deal_id = d.id), d.created_at)) AS start
-          FROM deals d JOIN companies c ON c.id = d.company_id WHERE ${OPEN_DEAL} AND d.stage <> 'new'`)
+          FROM deals d JOIN contacts c ON c.id = d.company_id WHERE ${OPEN_DEAL} AND d.stage <> 'new'`)
       ).map((r) => deal(r, timerTimeline(date(r.start), cfg, "days", h)));
 
     case "deal_close_passed":
       return (
         await rows(sql`SELECT d.id, d.title, c.name AS company, d.expected_close AS day, ${TEAM} AS team
-          FROM deals d JOIN companies c ON c.id = d.company_id
+          FROM deals d JOIN contacts c ON c.id = d.company_id
           WHERE ${OPEN_DEAL} AND d.expected_close IS NOT NULL AND d.expected_close <= ${shiftDay(today, cfg.warn)}::date`)
       ).map((r) => deal(r, dateTimeline(dayText(r.day), cfg, h)));
 
@@ -91,7 +91,7 @@ async function hitsFor(rule: RuleKey, cfg: RuleConfig, h: WorkHours, today: stri
       const list = await rows(sql`SELECT q.id, q.number, q.sent_at, q.valid_until, c.name AS company, d.title AS deal_title,
           array_remove(array_cat(${TEAM}, ARRAY[q.owner_id]), NULL) AS team,
           (SELECT max(a.at) FROM activities a WHERE a.deal_id = q.deal_id AND a.type IN ${CONTACT} AND a.at > q.sent_at) AS contacted
-        FROM quotes q JOIN companies c ON c.id = q.company_id LEFT JOIN deals d ON d.id = q.deal_id
+        FROM quotes q JOIN contacts c ON c.id = q.company_id LEFT JOIN deals d ON d.id = q.deal_id
         WHERE q.status = 'sent' AND q.sent_at IS NOT NULL AND (d.id IS NULL OR ${OPEN_DEAL})
           ${rule === "quote_expiring" ? sql`AND q.valid_until <= ${shiftDay(today, cfg.warn)}::date AND q.valid_until >= ${shiftDay(today, -14)}::date` : sql`AND q.valid_until >= ${today}::date`}`);
       return list.map((r) => ({
@@ -130,7 +130,7 @@ async function hitsFor(rule: RuleKey, cfg: RuleConfig, h: WorkHours, today: stri
       return (
         await rows(sql`SELECT p.id, p.number, p.target_date, d.title, c.name AS company,
             CASE WHEN p.manager_id IS NOT NULL THEN ARRAY[p.manager_id] ELSE ${TEAM} END AS team
-          FROM projects p JOIN deals d ON d.id = p.deal_id JOIN companies c ON c.id = d.company_id
+          FROM projects p JOIN deals d ON d.id = p.deal_id JOIN contacts c ON c.id = d.company_id
           WHERE d.kind = 'project' AND d.stage = 'won' AND p.status NOT IN ('completed', 'closed', 'cancelled')
             AND p.target_date IS NOT NULL AND p.target_date <= ${shiftDay(today, cfg.warn)}::date`)
       ).map((r) => ({

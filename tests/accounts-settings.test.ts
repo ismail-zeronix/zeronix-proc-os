@@ -82,7 +82,7 @@ describe.skipIf(!live)("Accounts settings (throwaway organisation)", () => {
     plain = await mk("plain", "sales");
     admin = await mk("admin", "admin");
     await db.insert(schema.attendancePunches).values([accountant, plain, admin].map((userId) => ({ userId, day: day(0) })));
-    supplierId = (await db.insert(schema.suppliers).values({ name: `${tag} Supplier` }).returning({ id: schema.suppliers.id }))[0].id;
+    supplierId = (await db.insert(schema.contacts).values({ name: `${tag} Supplier`, nameNorm: `${tag} Supplier`.toLowerCase() }).returning({ id: schema.contacts.id }))[0].id;
     saved = await db.select({ key: schema.settings.key, value: schema.settings.value }).from(schema.settings).where(D.inArray(schema.settings.key, KEYS));
     await as(accountant);
   });
@@ -199,7 +199,7 @@ describe.skipIf(!live)("Accounts settings (throwaway organisation)", () => {
   });
 
   it("will not reuse an invoice number, and checks the IBAN", async () => {
-    const [c] = await db.insert(schema.companies).values({ name: `${tag} C`, nameNorm: `${tag.toLowerCase()}c`, address: "Dubai" }).returning({ id: schema.companies.id });
+    const [c] = await db.insert(schema.contacts).values({ name: `${tag} C`, nameNorm: `${tag.toLowerCase()}c`, street: "Dubai" }).returning({ id: schema.contacts.id });
     const prefix = `S${String(Date.now()).slice(-6)}`;
     await as(admin);
     expect(await Set.saveNumbers("invoice", { prefix, year: "none", digits: 3, yearly: false, next: 5 })).toBe(`${prefix}-005`);

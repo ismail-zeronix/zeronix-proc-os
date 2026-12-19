@@ -18,9 +18,9 @@ export default async function NewDealPage({ searchParams }: PageProps<"/crm/new"
     projectTypes(),
     Number.isInteger(companyId) && companyId > 0
       ? db
-          .select({ id: schema.companies.id, name: schema.companies.name })
-          .from(schema.companies)
-          .where(and(eq(schema.companies.id, companyId), companyVisible(viewerOf(access), schema.companies.id)))
+          .select({ id: schema.contacts.id, name: schema.contacts.name })
+          .from(schema.contacts)
+          .where(and(eq(schema.contacts.id, companyId), companyVisible(viewerOf(access), schema.contacts.id)))
       : Promise.resolve([]),
   ]);
   // only admins and "All data" users give deals to other people

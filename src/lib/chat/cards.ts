@@ -3,6 +3,7 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { can, canAny, type Access } from "@/lib/auth/session";
 import { canSeeCompany, canSeeDeal, canSeeInvoice, canSeeOrder, canSeeQuote, viewerOf } from "@/lib/auth/visibility";
+import { contactSides } from "@/lib/contacts/guard";
 import { dayLabel, dubaiToday } from "@/lib/dates";
 import { invoiceState, orderStatusLabel } from "@/lib/invoicing";
 import { quoteStatusLabel } from "@/lib/quotation";
@@ -60,11 +61,11 @@ export async function resolveCards(access: Access, refs: string[]): Promise<Card
             stage: schema.deals.stage,
             valueAed: schema.deals.valueAed,
             checks: schema.deals.checks,
-            company: schema.companies.name,
+            company: schema.contacts.name,
             projectId: schema.projects.id,
           })
           .from(schema.deals)
-          .innerJoin(schema.companies, eq(schema.companies.id, schema.deals.companyId))
+          .innerJoin(schema.contacts, eq(schema.contacts.id, schema.deals.companyId))
           .leftJoin(schema.projects, eq(schema.projects.dealId, schema.deals.id))
           .where(eq(schema.deals.id, id));
         if (!d) return missing(type, id);
@@ -92,10 +93,10 @@ export async function resolveCards(access: Access, refs: string[]): Promise<Card
       }
       case "quote": {
         const [q] = await db
-          .select({ number: schema.quotes.number, status: schema.quotes.status, total: schema.quotes.total, validUntil: schema.quotes.validUntil, dealId: schema.quotes.dealId, title: sql<string>`coalesce(${schema.deals.title}, 'Instant quote')`, company: schema.companies.name })
+          .select({ number: schema.quotes.number, status: schema.quotes.status, total: schema.quotes.total, validUntil: schema.quotes.validUntil, dealId: schema.quotes.dealId, title: sql<string>`coalesce(${schema.deals.title}, 'Instant quote')`, company: schema.contacts.name })
           .from(schema.quotes)
           .leftJoin(schema.deals, eq(schema.deals.id, schema.quotes.dealId))
-          .innerJoin(schema.companies, eq(schema.companies.id, schema.quotes.companyId))
+          .innerJoin(schema.contacts, eq(schema.contacts.id, schema.quotes.companyId))
           .where(eq(schema.quotes.id, id));
         if (!q) return missing(type, id);
         if (!can(a, "quotes.see") || !(await canSeeQuote(v, id))) return restricted(type, id);
@@ -123,9 +124,9 @@ export async function resolveCards(access: Access, refs: string[]): Promise<Card
       }
       case "order": {
         const [o] = await db
-          .select({ number: schema.salesOrders.number, status: schema.salesOrders.status, total: schema.salesOrders.total, dealId: schema.salesOrders.dealId, dn: schema.salesOrders.dnNumber, company: schema.companies.name })
+          .select({ number: schema.salesOrders.number, status: schema.salesOrders.status, total: schema.salesOrders.total, dealId: schema.salesOrders.dealId, dn: schema.salesOrders.dnNumber, company: schema.contacts.name })
           .from(schema.salesOrders)
-          .innerJoin(schema.companies, eq(schema.companies.id, schema.salesOrders.companyId))
+          .innerJoin(schema.contacts, eq(schema.contacts.id, schema.salesOrders.companyId))
           .where(eq(schema.salesOrders.id, id));
         if (!o) return missing(type, id);
         if (!can(a, "orders.see") || !(await canSeeOrder(v, id))) return restricted(type, id);
@@ -168,19 +169,19 @@ export async function resolveCards(access: Access, refs: string[]): Promise<Card
       }
       case "company": {
         const [c] = await db
-          .select({ name: schema.companies.name, emirate: schema.companies.emirate, industry: schema.companies.industry, owner: schema.users.name })
-          .from(schema.companies)
-          .leftJoin(schema.users, eq(schema.users.id, schema.companies.ownerId))
-          .where(eq(schema.companies.id, id));
+          .select({ name: schema.contacts.name, region: schema.contacts.region, industry: schema.contacts.industry, owner: schema.users.name })
+          .from(schema.contacts)
+          .leftJoin(schema.users, eq(schema.users.id, schema.contacts.ownerId))
+          .where(eq(schema.contacts.id, id));
         if (!c) return missing(type, id);
-        if (!canAny(a, "customers.see", "leads.see") || !(await canSeeCompany(v, id))) return restricted(type, id);
+        if (!(await contactSides(a, id)).sales) return restricted(type, id);
         return {
           ref,
           type,
           id,
           title: c.name,
-          subtitle: [c.industry, c.emirate].filter(Boolean).join(" · ") || "Company",
-          href: can(a, "customers.see") ? `/customers/${id}` : `/crm/companies/${id}`,
+          subtitle: [c.industry, c.region].filter(Boolean).join(" · ") || "Company",
+          href: can(a, "customers.see") ? `/customers/${id}` : `/contacts/${id}`,
           facts: c.owner ? [`Owner: ${c.owner}`] : [],
         };
       }

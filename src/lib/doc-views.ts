@@ -9,9 +9,9 @@ import type { Book } from "@/lib/book";
 import { dubaiToday } from "@/lib/dates";
 import { exact, money } from "@/lib/money";
 import { bankFor } from "@/lib/seller";
-import { regionAddress, type Words } from "@/lib/countries/words";
+import { addressText } from "@/lib/contacts/address";
 import { registeredOn } from "@/lib/book";
-import { companyBook, companyWords } from "@/lib/org";
+import { companyBook } from "@/lib/org";
 
 type Order = NonNullable<Awaited<ReturnType<typeof getOrder>>>;
 type Invoice = NonNullable<Awaited<ReturnType<typeof getInvoice>>>;
@@ -20,9 +20,9 @@ type Invoice = NonNullable<Awaited<ReturnType<typeof getInvoice>>>;
 const items = (rows: { id: number; description: string; qty: number; unitPrice: number; taxCode?: string; serials?: string[] }[]) =>
   rows.map((i) => ({ id: i.id, description: i.serials?.length ? `${i.description}\nS/N: ${i.serials.join(", ")}` : i.description, qty: i.qty, unitPrice: i.unitPrice, taxCode: i.taxCode }));
 
-function customerLines(o: Order, w: Words): string[] {
+function customerLines(o: Order): string[] {
   return [
-    o.company.address || regionAddress(o.company.emirate, w),
+    addressText(o.company),
     o.contact ? `Attn: ${o.contact.name}${o.contact.jobTitle ? `, ${o.contact.jobTitle}` : ""}` : "",
     o.contact?.phone || o.company.phone || "",
   ];
@@ -41,7 +41,7 @@ export async function proformaDoc(o: Order): Promise<SalesDocData> {
       ...(o.customerRef ? ([["Your PO", o.customerRef]] as [string, string][]) : []),
       ["Terms", termsLabel(o.termsDays)],
     ],
-    to: { name: o.company.name, lines: customerLines(o, await companyWords()), trn: o.company.trn },
+    to: { name: o.company.name, lines: customerLines(o), trn: o.company.taxNumber },
     shipTo: o.deliveryAddress ? { label: "Deliver to", lines: [o.deliveryAddress] } : undefined,
     items: items(o.items),
     showPrices: true,
@@ -59,7 +59,7 @@ export async function proformaDoc(o: Order): Promise<SalesDocData> {
 
 /** Delivery note: quantities only, signature boxes for both sides. */
 /** `plain`: the version without our details, which shows prices and the total value instead (see print/order). */
-export function deliveryDoc(o: Order, w: Words, plain = false, book?: Book): SalesDocData {
+export function deliveryDoc(o: Order, plain = false, book?: Book): SalesDocData {
   return {
     noVat: !!book && o.vatPct === 0 && !registeredOn(book, dubaiToday(o.createdAt)),
     title: "DELIVERY NOTE",
@@ -69,7 +69,7 @@ export function deliveryDoc(o: Order, w: Words, plain = false, book?: Book): Sal
       ["Order", o.number],
       ...(o.customerRef ? ([["Your PO", o.customerRef]] as [string, string][]) : []),
     ],
-    to: { name: o.company.name, lines: customerLines(o, w) },
+    to: { name: o.company.name, lines: customerLines(o) },
     shipTo: o.deliveryAddress ? { label: "Delivered to", lines: [o.deliveryAddress] } : undefined,
     items: items(o.items),
     showPrices: plain,
@@ -173,7 +173,7 @@ export function debitDoc(b: NonNullable<Awaited<ReturnType<typeof getBill>>>, de
       ...(d.supplierRef ? ([["Your credit note", d.supplierRef]] as [string, string][]) : []),
       ["Value after this note", money(after, cur)],
     ],
-    to: { name: b.payee, lines: [b.supplier?.address ?? ""], trn: b.supplier?.trn ?? "" },
+    to: { name: b.payee, lines: [b.supplier ? addressText(b.supplier) : ""], trn: b.supplier?.taxNumber ?? "" },
     items: d.items.map((i) => ({ id: i.id, description: i.description, qty: i.qty, unitPrice: i.unitCost, taxCode: i.taxCode })),
     showPrices: true,
     vatPerLine: registered,

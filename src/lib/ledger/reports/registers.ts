@@ -51,7 +51,7 @@ async function agedPayables(p: ReportParams): Promise<Report> {
       (b.total
         - coalesce((SELECT sum(a.amount) FROM supplier_payment_allocations a WHERE a.bill_id = b.id AND a.voided_at IS NULL AND a.applied_on <= ${p.to}), 0)
         - coalesce((SELECT sum(d.total) FROM debit_notes d WHERE d.bill_id = b.id AND d.issue_date <= ${p.to}), 0))::float AS balance
-    FROM bills b LEFT JOIN suppliers s ON s.id = b.supplier_id
+    FROM bills b LEFT JOIN contacts s ON s.id = b.supplier_id
     WHERE b.bill_date <= ${p.to} AND b.status <> 'void' AND b.kind IN ('bill', 'opening')`);
   return buildAgeing({
     title: "We owe suppliers",
@@ -99,7 +99,7 @@ async function customerStatement(p: ReportParams): Promise<Report> {
 
 async function supplierStatement(p: ReportParams): Promise<Report> {
   if (!p.party) return pickFirst("Supplier statement", "supplier", p.label);
-  const [supplier] = await rows<{ name: string }>(sql`SELECT name FROM suppliers WHERE id = ${p.party}`);
+  const [supplier] = await rows<{ name: string }>(sql`SELECT name FROM contacts WHERE id = ${p.party}`);
   if (!supplier) return pickFirst("Supplier statement", "supplier", p.label);
   const bills = await rows<{ date: string; number: string; amount: number; ref: string; due: string }>(sql`
     SELECT bill_date::text AS date, number, total::float AS amount, supplier_ref AS ref, due_date::text AS due
@@ -207,8 +207,8 @@ async function refundRegister(p: ReportParams): Promise<Report> {
     SELECT r.number, r.refunded_on::text AS date, coalesce(c.name, s.name, x.paid_to, '') AS who, CASE r.party WHEN 'customer' THEN 'Paid to customer' ELSE 'Received from supplier' END AS direction,
       coalesce(pc.number, x.number) AS of, r.method, r.reference, r.reason, r.amount::float AS amount
     FROM advance_refunds r
-    LEFT JOIN payments pc ON pc.id = r.payment_id LEFT JOIN companies c ON c.id = pc.company_id
-    LEFT JOIN supplier_payments x ON x.id = r.supplier_payment_id LEFT JOIN suppliers s ON s.id = x.supplier_id
+    LEFT JOIN payments pc ON pc.id = r.payment_id LEFT JOIN contacts c ON c.id = pc.company_id
+    LEFT JOIN supplier_payments x ON x.id = r.supplier_payment_id LEFT JOIN contacts s ON s.id = x.supplier_id
     WHERE r.voided_at IS NULL AND r.refunded_on BETWEEN ${p.from} AND ${p.to} ORDER BY r.refunded_on, r.id LIMIT ${cap(p)}`);
   return {
     title: "Refunds of advances",
@@ -233,7 +233,7 @@ async function refundRegister(p: ReportParams): Promise<Report> {
 async function debitRegister(p: ReportParams): Promise<Report> {
   const list = await rows<{ number: string; date: string; bill: string; billId: number; name: string; reason: string; net: number; vat: number; gross: number }>(sql`
     SELECT d.number, d.issue_date::text AS date, b.number AS bill, b.id AS "billId", coalesce(s.name, b.paid_to) AS name, d.reason, d.subtotal::float AS net, d.vat_amount::float AS vat, d.total::float AS gross
-    FROM debit_notes d JOIN bills b ON b.id = d.bill_id LEFT JOIN suppliers s ON s.id = b.supplier_id
+    FROM debit_notes d JOIN bills b ON b.id = d.bill_id LEFT JOIN contacts s ON s.id = b.supplier_id
     WHERE d.issue_date BETWEEN ${p.from} AND ${p.to} ORDER BY d.issue_date, d.id LIMIT ${cap(p)}`);
   const links: Record<number, string> = {};
   list.forEach((r, i) => (links[i] = `/bills/${r.billId}`));
@@ -264,7 +264,7 @@ async function receiptRegister(p: ReportParams): Promise<Report> {
   const list = await rows<{ id: number; number: string; date: string; name: string; invoice: string | null; method: string; ref: string; amount: number; voided: boolean }>(sql`
     SELECT x.id, x.number, x.paid_on::text AS date, c.name, x.method, x.reference AS ref, x.amount::float AS amount, x.voided_at IS NOT NULL AS voided,
       (SELECT string_agg(i.number, ', ' ORDER BY a.id) FROM payment_allocations a JOIN invoices i ON i.id = a.invoice_id WHERE a.payment_id = x.id AND (a.voided_at IS NULL OR a.voided_at = x.voided_at)) AS invoice
-    FROM payments x JOIN companies c ON c.id = x.company_id
+    FROM payments x JOIN contacts c ON c.id = x.company_id
     WHERE x.paid_on BETWEEN ${p.from} AND ${p.to} ORDER BY x.paid_on, x.id LIMIT ${cap(p)}`);
   const live = list.filter((r) => !r.voided);
   const links: Record<number, string> = {};
@@ -295,7 +295,7 @@ async function receiptRegister(p: ReportParams): Promise<Report> {
 async function billRegister(p: ReportParams): Promise<Report> {
   const list = await rows<{ id: number; number: string; date: string; name: string; ref: string; category: string; kind: string; net: number; vat: number; gross: number; status: string }>(sql`
     SELECT b.id, b.number, b.bill_date::text AS date, coalesce(s.name, b.paid_to) AS name, b.supplier_ref AS ref, b.category, b.kind, b.subtotal::float AS net, b.vat_amount::float AS vat, b.total::float AS gross, b.status
-    FROM bills b LEFT JOIN suppliers s ON s.id = b.supplier_id
+    FROM bills b LEFT JOIN contacts s ON s.id = b.supplier_id
     WHERE b.bill_date BETWEEN ${p.from} AND ${p.to} ORDER BY b.bill_date, b.id LIMIT ${cap(p)}`);
   const live = list.filter((r) => r.status !== "void");
   const links: Record<number, string> = {};
@@ -331,7 +331,7 @@ async function paymentsMade(p: ReportParams): Promise<Report> {
   const list = await rows<{ id: number; number: string; date: string; name: string; bill: string | null; method: string; ref: string; amount: number; voided: boolean }>(sql`
     SELECT x.id, x.number, x.paid_on::text AS date, coalesce(s.name, x.paid_to) AS name, x.method, x.reference AS ref, x.amount::float AS amount, x.voided_at IS NOT NULL AS voided,
       (SELECT string_agg(b.number, ', ' ORDER BY a.id) FROM supplier_payment_allocations a JOIN bills b ON b.id = a.bill_id WHERE a.payment_id = x.id AND (a.voided_at IS NULL OR a.voided_at = x.voided_at)) AS bill
-    FROM supplier_payments x LEFT JOIN suppliers s ON s.id = x.supplier_id
+    FROM supplier_payments x LEFT JOIN contacts s ON s.id = x.supplier_id
     WHERE x.paid_on BETWEEN ${p.from} AND ${p.to} ORDER BY x.paid_on, x.id LIMIT ${cap(p)}`);
   const live = list.filter((r) => !r.voided);
   const links: Record<number, string> = {};
@@ -363,7 +363,7 @@ async function purchases(p: ReportParams): Promise<Report> {
   const live = sql`b.status <> 'void' AND b.kind IN ('bill', 'expense') AND b.bill_date BETWEEN ${p.from} AND ${p.to}`;
   const bySupplier = await rows<{ id: number | null; name: string; n: number; net: number; vat: number }>(sql`
     SELECT b.supplier_id AS id, coalesce(s.name, b.paid_to) AS name, count(*)::int AS n, sum(b.subtotal - b.credited_net)::float AS net, sum(b.vat_amount)::float AS vat
-    FROM bills b LEFT JOIN suppliers s ON s.id = b.supplier_id WHERE ${live} GROUP BY 1, 2 ORDER BY net DESC`);
+    FROM bills b LEFT JOIN contacts s ON s.id = b.supplier_id WHERE ${live} GROUP BY 1, 2 ORDER BY net DESC`);
   const byCategory = await rows<{ category: string; n: number; net: number; vat: number }>(sql`
     SELECT b.category, count(*)::int AS n, sum(b.subtotal - b.credited_net)::float AS net, sum(b.vat_amount)::float AS vat
     FROM bills b WHERE ${live} GROUP BY 1 ORDER BY net DESC`);

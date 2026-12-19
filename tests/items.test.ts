@@ -114,19 +114,15 @@ describe.skipIf(!live)("items on documents (needs the test database)", () => {
   afterAll(async () => {
     await db.delete(schema.settings).where(D.inArray(schema.settings.key, ["invoice_prefix", "invoice_next_number", "invoice_digits", "quote_trn"]));
     if (savedSeries.length) await db.insert(schema.settings).values(savedSeries);
-    const companies = await db.select({ id: schema.companies.id }).from(schema.companies).where(D.like(schema.companies.name, `${tag}%`));
+    const companies = await db.select({ id: schema.contacts.id }).from(schema.contacts).where(D.like(schema.contacts.name, `${tag}%`));
     const cids = companies.map((c) => c.id);
     if (cids.length) {
+      await db.delete(schema.bills).where(D.inArray(schema.bills.supplierId, cids));
       await db.delete(schema.invoices).where(D.inArray(schema.invoices.companyId, cids));
       await db.delete(schema.salesOrders).where(D.inArray(schema.salesOrders.companyId, cids));
       const deals = await db.select({ id: schema.deals.id }).from(schema.deals).where(D.inArray(schema.deals.companyId, cids));
       if (deals.length) await db.delete(schema.tasks).where(D.and(D.eq(schema.tasks.relatedType, "deal"), D.inArray(schema.tasks.relatedId, deals.map((d) => d.id))));
-      await db.delete(schema.companies).where(D.inArray(schema.companies.id, cids));
-    }
-    const sups = await db.select({ id: schema.suppliers.id }).from(schema.suppliers).where(D.like(schema.suppliers.name, `${tag}%`));
-    if (sups.length) {
-      await db.delete(schema.bills).where(D.inArray(schema.bills.supplierId, sups.map((s) => s.id)));
-      await db.delete(schema.suppliers).where(D.inArray(schema.suppliers.id, sups.map((s) => s.id)));
+      await db.delete(schema.contacts).where(D.inArray(schema.contacts.id, cids));
     }
     await db.delete(schema.items).where(D.like(schema.items.name, `${tag}%`));
     await db.delete(schema.itemCategories).where(D.like(schema.itemCategories.name, `${tag}%`));
@@ -185,7 +181,7 @@ describe.skipIf(!live)("items on documents (needs the test database)", () => {
     await as(admin, "admin");
     const laptop = await IA.saveItem({ name: `${tag} Laptop B`, trackStock: true, salePrice: 1000 });
     const setup = await IA.saveItem({ name: `${tag} Setup`, kind: "service", salePrice: 100 });
-    const { id: dealId } = await S.createDeal({ companyName: `${tag} Buyer LLC`, emirate: "Dubai", contactName: "Sara", requirement: "laptops" });
+    const { id: dealId } = await S.createDeal({ companyName: `${tag} Buyer LLC`, region: "Dubai", contactName: "Sara", requirement: "laptops" });
     await Q.addItem(dealId, { description: "Laptop B", qty: 2, unitPriceAed: 1000, itemId: laptop.id });
     await Q.addItem(dealId, { description: "Setup", qty: 1, unitPriceAed: 100, itemId: setup.id });
     const q = await Q.createQuote(dealId, { vatPct: 5 });
@@ -209,7 +205,7 @@ describe.skipIf(!live)("items on documents (needs the test database)", () => {
   it("keeps the item on bills and refuses an item of another company", async () => {
     await as(accountant);
     const it = await IA.saveItem({ name: `${tag} Switch`, trackStock: true, purchasePrice: 700 });
-    const [sup] = await db.insert(schema.suppliers).values({ name: `${tag} Supplier` }).returning({ id: schema.suppliers.id });
+    const [sup] = await db.insert(schema.contacts).values({ name: `${tag} Supplier`, nameNorm: `${tag} Supplier`.toLowerCase() }).returning({ id: schema.contacts.id });
     const b = await P.createBill({ supplierId: sup.id, supplierRef: `${tag}-B1`, billDate: today, termsDays: 30, category: "cogs", lines: [{ description: "Switch", qty: 3, unitCost: 700, itemId: it.id }] });
     const [line] = await db.select({ itemId: schema.billItems.itemId }).from(schema.billItems).where(D.eq(schema.billItems.billId, b.id));
     expect(line.itemId).toBe(it.id);

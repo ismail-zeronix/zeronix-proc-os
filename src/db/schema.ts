@@ -180,27 +180,6 @@ export const users = pgTable("users", {
   // one owner per company: handing over moves the role, never copies it
   (t) => [uniqueIndex("users_one_owner_uq").on(t.organizationId).where(sql`role = 'owner'`), orgPolicy()]);
 
-export const suppliers = pgTable("suppliers", {
-  id: serial("id").primaryKey(),
-  organizationId: orgId(),
-  name: text("name").notNull(),
-  contactName: text("contact_name").notNull().default(""),
-  phone: text("phone").notNull().default(""),
-  location: text("location").notNull().default(""),
-  notes: text("notes").notNull().default(""),
-  isActive: boolean("is_active").notNull().default(true),
-  // what Accounts needs to pay them (Purchases)
-  trn: text("trn").notNull().default(""),
-  email: text("email").notNull().default(""),
-  address: text("address").notNull().default(""),
-  /** Days we have to pay their bills (0 = cash). */
-  termsDays: integer("terms_days").notNull().default(30),
-  bankName: text("bank_name").notNull().default(""),
-  iban: text("iban").notNull().default(""),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-},
-  (t) => [uniqueIndex("suppliers_org_name_uq").on(t.organizationId, t.name), orgPolicy()]);
-
 /**
  * Item categories: one flat list per organisation that groups items in lists, filters and reports. They never decide a
  * ledger account. A category presets what a new item in it is like (kind, unit, VAT code, stock and serial tracking).
@@ -506,36 +485,87 @@ export const mailSentLog = pgTable(
 
 // ---------- Sales ----------
 
-/** A customer or prospect company. */
-export const companies = pgTable(
-  "companies",
+/**
+ * A company (or person) we deal with: prospect, customer, supplier or several of these at once. Kept once, so what they
+ * owe us and what we owe them is one question. What it is to us stands in contact_customers and contact_suppliers.
+ * Written only through lib/contacts/save.ts (tests/contacts.test.ts watches it).
+ */
+export const contacts = pgTable(
+  "contacts",
   {
     id: serial("id").primaryKey(),
     organizationId: orgId(),
+    /** The legal name, as on a tax invoice. */
     name: text("name").notNull(),
+    nameAr: text("name_ar").notNull().default(""),
     /** Lower-case name without spaces/punctuation, to spot duplicates ("ABC Trading LLC" = "abc trading llc"). */
     nameNorm: text("name_norm").notNull(),
     industry: text("industry").notNull().default(""),
-    emirate: text("emirate").notNull().default(""),
+    /** Tax number as their own country calls it: TRN (UAE), VATIN (Oman). */
+    taxNumber: text("tax_number").notNull().default(""),
+    /** Trade licence (UAE), commercial registration (Oman). */
+    registrationNo: text("registration_no").notNull().default(""),
+    /** ISO code, "AE"; empty when it is not known (an old record marked as abroad). New ones start in our own country. */
+    country: text("country").notNull().default(""),
+    /** The address in parts, printed on papers by lib/contacts/address.ts (an order's delivery address wins when it has one). */
+    street: text("street").notNull().default(""),
+    area: text("area").notNull().default(""),
+    city: text("city").notNull().default(""),
+    /** Emirate, governorate, or whatever their country has. */
+    region: text("region").notNull().default(""),
+    postcode: text("postcode").notNull().default(""),
     website: text("website").notNull().default(""),
     phone: text("phone").notNull().default(""),
-    tradeLicenseNo: text("trade_license_no").notNull().default(""),
-    trn: text("trn").notNull().default(""),
-    /** Billing address printed on invoices (an order's delivery address wins when it has one). */
-    address: text("address").notNull().default(""),
+    /** Where invoices, statements and payment notes go. */
+    email: text("email").notNull().default(""),
     /** Where we first found them (see lib/sales.ts SOURCES). */
     source: text("source").notNull().default(""),
     notes: text("notes").notNull().default(""),
-    /** Added as a customer in Accounts, before any deal or order. Others become customers by winning a deal or getting an order. */
-    isCustomer: boolean("is_customer").notNull().default(false),
     ownerId: integer("owner_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("companies_name_norm_idx").on(t.nameNorm), orgPolicy()],
+  (t) => [index("contacts_name_norm_idx").on(t.organizationId, t.nameNorm), index("contacts_tax_number_idx").on(t.organizationId, t.taxNumber), orgPolicy()],
 );
 
 /**
- * Everyone who looks after a customer, in display order. The first one is also stored as companies.owner_id (the main
+ * The contact buys from us. The row is made by whoever adds a customer, and by the database itself (contact_role) with
+ * the first order, invoice, payment received or won deal.
+ */
+export const contactCustomers = pgTable(
+  "contact_customers",
+  {
+    contactId: integer("contact_id")
+      .primaryKey()
+      .references(() => contacts.id, { onDelete: "cascade" }),
+    organizationId: orgId(),
+    /** Days they have to pay; empty = the company's usual terms (Settings). */
+    termsDays: integer("terms_days"),
+    /** The most they may owe us, with VAT; empty = no limit. Going over it warns, never blocks. */
+    creditLimit: numeric("credit_limit", { precision: 14, scale: 3, mode: "number" }),
+    since: timestamp("since", { withTimezone: true }).notNull().defaultNow(),
+  },
+  () => [orgPolicy()],
+);
+
+/** We buy from the contact. The database makes the row with the first bill or payment made, if nobody did before. */
+export const contactSuppliers = pgTable(
+  "contact_suppliers",
+  {
+    contactId: integer("contact_id")
+      .primaryKey()
+      .references(() => contacts.id, { onDelete: "cascade" }),
+    organizationId: orgId(),
+    /** Days we have to pay; empty = the company's usual terms (Settings). */
+    termsDays: integer("terms_days"),
+    bankName: text("bank_name").notNull().default(""),
+    iban: text("iban").notNull().default(""),
+    since: timestamp("since", { withTimezone: true }).notNull().defaultNow(),
+  },
+  () => [orgPolicy()],
+);
+
+/**
+ * Everyone who looks after a customer, in display order. The first one is also stored as contacts.owner_id (the main
  * owner); a company with no rows here falls back to that column alone.
  */
 export const companyOwners = pgTable(
@@ -544,7 +574,7 @@ export const companyOwners = pgTable(
     organizationId: orgId(),
     companyId: integer("company_id")
       .notNull()
-      .references(() => companies.id, { onDelete: "cascade" }),
+      .references(() => contacts.id, { onDelete: "cascade" }),
     userId: integer("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
@@ -553,15 +583,15 @@ export const companyOwners = pgTable(
   (t) => [primaryKey({ columns: [t.companyId, t.userId] }), index("company_owners_user_idx").on(t.userId), orgPolicy()],
 );
 
-/** A person at a company. */
-export const contacts = pgTable(
-  "contacts",
+/** Someone who works at a contact. */
+export const contactPeople = pgTable(
+  "contact_people",
   {
     organizationId: orgId(),
     id: serial("id").primaryKey(),
     companyId: integer("company_id")
       .notNull()
-      .references(() => companies.id, { onDelete: "cascade" }),
+      .references(() => contacts.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     jobTitle: text("job_title").notNull().default(""),
     email: text("email").notNull().default(""),
@@ -570,7 +600,7 @@ export const contacts = pgTable(
     isDecisionMaker: boolean("is_decision_maker").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("contacts_company_idx").on(t.companyId), index("contacts_email_idx").on(t.email), orgPolicy()],
+  (t) => [index("contact_people_company_idx").on(t.companyId), index("contact_people_email_idx").on(t.email), orgPolicy()],
 );
 
 /** One opportunity. A lead is simply a deal at stage "new". */
@@ -582,8 +612,8 @@ export const deals = pgTable(
     title: text("title").notNull(),
     companyId: integer("company_id")
       .notNull()
-      .references(() => companies.id, { onDelete: "cascade" }),
-    contactId: integer("contact_id").references(() => contacts.id, { onDelete: "set null" }),
+      .references(() => contacts.id, { onDelete: "cascade" }),
+    personId: integer("person_id").references(() => contactPeople.id, { onDelete: "set null" }),
     /** Stage key from lib/sales.ts STAGES. */
     stage: text("stage").notNull().default("new"),
     /** "product" = a supply deal; "project" = site work (CCTV, cabling...) with a row in `projects` (Projects app). */
@@ -620,9 +650,9 @@ export const activities = pgTable(
     /** How a call or message went (CALL_OUTCOMES in lib/sales.ts); counted for the salesman's day and the KPIs. */
     outcome: text("outcome"),
     dealId: integer("deal_id").references(() => deals.id, { onDelete: "cascade" }),
-    companyId: integer("company_id").references(() => companies.id, { onDelete: "cascade" }),
+    companyId: integer("company_id").references(() => contacts.id, { onDelete: "cascade" }),
     /** The person spoken to; defaults to the deal's main contact. */
-    contactId: integer("contact_id").references(() => contacts.id, { onDelete: "set null" }),
+    personId: integer("person_id").references(() => contactPeople.id, { onDelete: "set null" }),
     userId: integer("user_id").references(() => users.id, { onDelete: "set null" }),
     at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -700,8 +730,8 @@ export const quotes = pgTable(
     /** The customer, always set (the deal's company when there is a deal). */
     companyId: integer("company_id")
       .notNull()
-      .references(() => companies.id, { onDelete: "cascade" }),
-    contactId: integer("contact_id").references(() => contacts.id, { onDelete: "set null" }),
+      .references(() => contacts.id, { onDelete: "cascade" }),
+    personId: integer("person_id").references(() => contactPeople.id, { onDelete: "set null" }),
     /** The salesperson the quote is in the name of (may differ from who typed it). */
     ownerId: integer("owner_id").references(() => users.id, { onDelete: "set null" }),
     /** Payment terms offered, in days after the invoice (0 = cash); carried to the order. */
@@ -831,8 +861,8 @@ export const salesOrders = pgTable(
     dealId: integer("deal_id").references(() => deals.id),
     companyId: integer("company_id")
       .notNull()
-      .references(() => companies.id),
-    contactId: integer("contact_id").references(() => contacts.id, { onDelete: "set null" }),
+      .references(() => contacts.id),
+    personId: integer("person_id").references(() => contactPeople.id, { onDelete: "set null" }),
     /** The customer's LPO / PO number and date. */
     customerRef: text("customer_ref").notNull().default(""),
     customerRefDate: date("customer_ref_date"),
@@ -914,7 +944,7 @@ export const invoices = pgTable(
     dealId: integer("deal_id").references(() => deals.id),
     companyId: integer("company_id")
       .notNull()
-      .references(() => companies.id),
+      .references(() => contacts.id),
     issueDate: date("issue_date").notNull(),
     supplyDate: date("supply_date").notNull(),
     termsDays: integer("terms_days").notNull(),
@@ -1034,7 +1064,7 @@ export const payments = pgTable(
     invoiceId: integer("invoice_id").references(() => invoices.id),
     companyId: integer("company_id")
       .notNull()
-      .references(() => companies.id),
+      .references(() => contacts.id),
     paidOn: date("paid_on").notNull(),
     amount: numeric("amount", { precision: 15, scale: 3, mode: "number" }).notNull(),
     /** cash, bank */
@@ -1087,7 +1117,7 @@ export const bills = pgTable(
     currency: docCurrency(),
     number: text("number").notNull(),
     kind: text("kind", { enum: ["bill", "expense", "opening"] }).notNull().default("bill"),
-    supplierId: integer("supplier_id").references(() => suppliers.id),
+    supplierId: integer("supplier_id").references(() => contacts.id),
     /** Who was paid when there is no supplier record (landlord, DEWA, a staff member). */
     paidTo: text("paid_to").notNull().default(""),
     /** The supplier's own invoice number. */
@@ -1270,7 +1300,7 @@ export const supplierPayments = pgTable(
     number: text("number").notNull(),
     /** Only on vouchers from before allocations existed. Read supplier_payment_allocations instead. */
     billId: integer("bill_id").references(() => bills.id),
-    supplierId: integer("supplier_id").references(() => suppliers.id),
+    supplierId: integer("supplier_id").references(() => contacts.id),
     /** Who was paid when there is no supplier record (an expense to a landlord, DEWA, a staff member). */
     paidTo: text("paid_to").notNull().default(""),
     paidOn: date("paid_on").notNull(),
@@ -1939,7 +1969,7 @@ export const journalLines = pgTable(
     debitFc: numeric("debit_fc", { precision: 19, scale: 3, mode: "number" }).notNull().default(0),
     creditFc: numeric("credit_fc", { precision: 19, scale: 3, mode: "number" }).notNull().default(0),
     description: text("description").notNull().default(""),
-    /** Customer (companies.id) or supplier (suppliers.id) the line is about: AR/AP per party. */
+    /** The contact the line is about, and as what (AR per customer, AP per supplier). */
     partyType: text("party_type", { enum: ["customer", "supplier"] }),
     partyId: integer("party_id"),
     /** Tax code and the taxable amount, so the VAT return can be built from the ledger. */

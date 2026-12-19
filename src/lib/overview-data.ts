@@ -43,7 +43,7 @@ export async function salesByWeek(v: Viewer, weeks = 10): Promise<{ label: strin
 export async function topCustomers(v: Viewer, from: string, to: string, limit = 5): Promise<{ id: number; name: string; sold: number; invoices: number }[]> {
   const r = await rows<{ id: number; name: string; sold: number; invoices: number }>(sql`
     SELECT c.id, c.name, sum(i.subtotal)::float AS sold, count(*)::int AS invoices
-    FROM invoices i JOIN companies c ON c.id = i.company_id
+    FROM invoices i JOIN contacts c ON c.id = i.company_id
     WHERE i.kind = 'sale' AND i.status <> 'cancelled' AND i.issue_date BETWEEN ${from} AND ${to} AND ${invoiceVisible(v, sql`i.id`)}
     GROUP BY 1, 2 ORDER BY 3 DESC LIMIT ${limit}`);
   return r.map((x) => ({ ...x, id: Number(x.id), sold: num(x.sold) }));
@@ -83,7 +83,7 @@ export async function paidOut(from: string, to: string): Promise<number> {
 export async function topSuppliers(from: string, to: string, limit = 5): Promise<{ id: number; name: string; net: number; bills: number }[]> {
   const r = await rows<{ id: number; name: string; net: number; bills: number }>(sql`
     SELECT s.id, s.name, sum(b.subtotal)::float AS net, count(*)::int AS bills
-    FROM bills b JOIN suppliers s ON s.id = b.supplier_id
+    FROM bills b JOIN contacts s ON s.id = b.supplier_id
     WHERE b.kind = 'bill' AND b.status <> 'void' AND b.bill_date BETWEEN ${from} AND ${to}
     GROUP BY 1, 2 ORDER BY 3 DESC LIMIT ${limit}`);
   return r.map((x) => ({ ...x, id: Number(x.id), net: num(x.net) }));

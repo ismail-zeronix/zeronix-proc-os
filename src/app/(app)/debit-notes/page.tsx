@@ -26,7 +26,7 @@ export default async function DebitNotesPage({ searchParams }: PageProps<"/debit
   const sp = await searchParams;
   const list = readList(sp, ["date", "total", "supplier"], { sort: "date", dir: "desc" });
   const d = schema.debitNotes;
-  const payee = sql<string>`coalesce(${schema.suppliers.name}, ${schema.bills.paidTo})`;
+  const payee = sql<string>`coalesce(${schema.contacts.name}, ${schema.bills.paidTo})`;
   const found = list.q ? or(ilike(d.number, likeOf(list.q)), ilike(payee, likeOf(list.q)), ilike(schema.bills.number, likeOf(list.q)), ilike(d.reason, likeOf(list.q)), ilike(d.supplierRef, likeOf(list.q))) : undefined;
   const by = { date: d.issueDate, total: d.total, supplier: payee }[list.sort] ?? d.issueDate;
   const [rows, [{ n }]] = await Promise.all([
@@ -34,12 +34,12 @@ export default async function DebitNotesPage({ searchParams }: PageProps<"/debit
       .select({ id: d.id, number: d.number, issueDate: d.issueDate, reason: d.reason, total: d.total, billId: schema.bills.id, billNumber: schema.bills.number, supplierId: schema.bills.supplierId, payee })
       .from(d)
       .innerJoin(schema.bills, eq(schema.bills.id, d.billId))
-      .leftJoin(schema.suppliers, eq(schema.suppliers.id, schema.bills.supplierId))
+      .leftJoin(schema.contacts, eq(schema.contacts.id, schema.bills.supplierId))
       .where(found)
       .orderBy(list.dir === "asc" ? asc(by) : desc(by), desc(d.id))
       .limit(list.size)
       .offset(list.offset),
-    db.select({ n: count() }).from(d).innerJoin(schema.bills, eq(schema.bills.id, d.billId)).leftJoin(schema.suppliers, eq(schema.suppliers.id, schema.bills.supplierId)).where(found),
+    db.select({ n: count() }).from(d).innerJoin(schema.bills, eq(schema.bills.id, d.billId)).leftJoin(schema.contacts, eq(schema.contacts.id, schema.bills.supplierId)).where(found),
   ]);
   const head = (label: string, col: string, align?: "right") => <SortHead label={label} col={col} path={PATH} sp={sp} list={list} align={align} />;
   return (

@@ -250,8 +250,8 @@ describe.skipIf(!live)("the platform console (needs the test database)", () => {
     expect(access).toMatchObject({ orgId, role: { key: "owner" }, support: { adminId, readOnly: true } });
     await expect(assertCan("customers.make")).rejects.toThrow(/read-only support view/);
     // the database itself refuses: the connection is in read-only mode for this request
-    await expect(db.insert(schema.companies).values({ name: `${tag} sneaky`, nameNorm: "sneaky" })).rejects.toThrow();
-    const n = await db.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM companies`);
+    await expect(db.insert(schema.contacts).values({ name: `${tag} sneaky`, nameNorm: "sneaky" })).rejects.toThrow();
+    const n = await db.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM contacts`);
     expect(n.rows[0].n).toBe(0);
     // without the platform sign-in the visit is over
     const platform = jar.get("zp_platform")!;
@@ -268,7 +268,7 @@ describe.skipIf(!live)("the platform console (needs the test database)", () => {
     const { assertCan } = await import("@/lib/access/guard");
     expect((await loadAccess())?.support).toMatchObject({ readOnly: false });
     await expect(assertCan("customers.make")).resolves.toBeTruthy();
-    await db.insert(schema.companies).values({ name: `${tag} fixed`, nameNorm: `${tag.toLowerCase()} fixed` });
+    await db.insert(schema.contacts).values({ name: `${tag} fixed`, nameNorm: `${tag.toLowerCase()} fixed` });
     // but never the person's own account
     const { signOutEverywhere } = await import("@/app/(app)/account/actions");
     await expect(signOutEverywhere()).rejects.toThrow(/support visit/);
@@ -304,7 +304,7 @@ describe.skipIf(!live)("the platform console (needs the test database)", () => {
     // someone joined and worked in it, so it cannot be deleted at once
     const { acceptInvite } = await import("@/lib/invites");
     await acceptInvite(made.inviteUrl.split("/invite/")[1], { name: "Zaid", password: "zaid-password" });
-    await adminQuery("INSERT INTO companies (organization_id, name, name_norm) VALUES ($1, 'Their customer', 'theircustomer')", [cid]);
+    await adminQuery("INSERT INTO contacts (organization_id, name, name_norm) VALUES ($1, 'Their customer', 'theircustomer')", [cid]);
 
     expect(await A.scheduleDeletionAction(cid, name, "leaving")).toMatchObject({ ok: false, error: expect.stringMatching(/Pause the company first/) });
     expect(await A.setStatusAction(cid, "suspended", "closing")).toEqual({ ok: true });
@@ -318,7 +318,7 @@ describe.skipIf(!live)("the platform console (needs the test database)", () => {
 
     const [left] = await adminQuery<Record<string, number>>(
       `SELECT (SELECT count(*)::int FROM organizations WHERE id = $1) AS orgs, (SELECT count(*)::int FROM users WHERE organization_id = $1) AS users,
-              (SELECT count(*)::int FROM companies WHERE organization_id = $1) AS companies, (SELECT count(*)::int FROM brand_profile WHERE organization_id = $1) AS brand,
+              (SELECT count(*)::int FROM contacts WHERE organization_id = $1) AS companies, (SELECT count(*)::int FROM brand_profile WHERE organization_id = $1) AS brand,
               (SELECT count(*)::int FROM invites WHERE organization_id = $1) AS invites`,
       [cid],
     );

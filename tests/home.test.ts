@@ -143,6 +143,10 @@ describe("the menu of apps and its tabs (modules/nav.ts)", () => {
     expect(navAppOf(g, "/credit-notes/3")?.key).toBe("sales");
     expect(navAppOf(g, "/crm/deals/4")?.key).toBe("deals");
     expect(navAppOf(g, "/debit-notes/2")?.key).toBe("purchases");
+    // a contact belongs to CRM when the person has it; Sales only borrows the address
+    expect(navAppOf(g, "/contacts/3")?.key).toBe("deals");
+    expect(navAppOf(g, "/customers/3")?.key).toBe("sales");
+    expect(navAppOf(g, "/suppliers/3")?.key).toBe("purchases");
     expect(navAppOf(g, "/settings/people")).toBeUndefined();
     expect(navAppOf(g, "/notifications")).toBeUndefined();
     // a page this person may not open has no app in their menu
@@ -183,7 +187,7 @@ describe.skipIf(!live)("home data for one person (throwaway organisations)", () 
     ali = await mk("ali", "sales", 1000);
     sara = await mk("sara", "sales");
     boss = await mk("boss", "admin");
-    const company = (await db.insert(schema.companies).values({ name: `${tag} Customer`, nameNorm: `${tag.toLowerCase()} customer` }).returning({ id: schema.companies.id }))[0].id;
+    const company = (await db.insert(schema.contacts).values({ name: `${tag} Customer`, nameNorm: `${tag.toLowerCase()} customer` }).returning({ id: schema.contacts.id }))[0].id;
     const deal = async (title: string, who: number) => {
       const id = (await db.insert(schema.deals).values({ title, companyId: company, stage: "contacted", ownerId: who, valueAed: 500, followUpAt: yesterday }).returning({ id: schema.deals.id }))[0].id;
       await db.insert(schema.dealAssignees).values({ dealId: id, userId: who });

@@ -26,8 +26,8 @@ afterAll(async () => {
   if (made.supplierPayments.length) await db.delete(schema.supplierPayments).where(D.inArray(schema.supplierPayments.id, made.supplierPayments));
   if (made.bills.length) await db.delete(schema.bills).where(D.inArray(schema.bills.id, made.bills));
   if (made.invoices.length) await db.delete(schema.invoices).where(D.inArray(schema.invoices.id, made.invoices));
-  if (made.company) await db.delete(schema.companies).where(D.eq(schema.companies.id, made.company));
-  if (made.supplier) await db.delete(schema.suppliers).where(D.eq(schema.suppliers.id, made.supplier));
+  if (made.company) await db.delete(schema.contacts).where(D.eq(schema.contacts.id, made.company));
+  if (made.supplier) await db.delete(schema.contacts).where(D.eq(schema.contacts.id, made.supplier));
 });
 
 describe("the Accounts sidebar badges (one query)", () => {
@@ -37,8 +37,8 @@ describe("the Accounts sidebar badges (one query)", () => {
     const [sqlBefore, slowBefore] = await Promise.all([accountsBadges(), bySlowWay()]);
     expect({ overdue: sqlBefore.overdue, billsDue: sqlBefore.billsDue }).toEqual(slowBefore);
 
-    made.company = (await db.insert(schema.companies).values({ name: `${tag} C`, nameNorm: `${tag.toLowerCase()} c` }).returning({ id: schema.companies.id }))[0].id;
-    made.supplier = (await db.insert(schema.suppliers).values({ name: `${tag} S` }).returning({ id: schema.suppliers.id }))[0].id;
+    made.company = (await db.insert(schema.contacts).values({ name: `${tag} C`, nameNorm: `${tag.toLowerCase()} c` }).returning({ id: schema.contacts.id }))[0].id;
+    made.supplier = (await db.insert(schema.contacts).values({ name: `${tag} S`, nameNorm: `${tag} S`.toLowerCase() }).returning({ id: schema.contacts.id }))[0].id;
     let n = 0;
     const invoice = async (p: { due: string; paid?: number; voidedPaid?: number; credited?: number; status?: string }) => {
       n++;

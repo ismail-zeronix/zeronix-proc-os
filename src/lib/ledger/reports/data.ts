@@ -183,12 +183,11 @@ async function trialBalance(tx: Tx, orgId: number, p: ReportParams, start: strin
 async function linesOf(tx: Tx, orgId: number, from: string, to: string, accountId: number | null, limit: number) {
   const res = await tx.execute<LedgerLine & { accountId: number }>(sql`
     SELECT l.account_id AS "accountId", e.id AS "entryId", e.number, e.date::text AS date, e.memo, l.description,
-      CASE l.party_type WHEN 'customer' THEN c.name WHEN 'supplier' THEN s.name END AS party,
+      c.name AS party,
       l.debit::float AS debit, l.credit::float AS credit
     FROM journal_lines l
     JOIN journal_entries e ON e.id = l.entry_id
-    LEFT JOIN companies c ON l.party_type = 'customer' AND c.id = l.party_id
-    LEFT JOIN suppliers s ON l.party_type = 'supplier' AND s.id = l.party_id
+    LEFT JOIN contacts c ON c.id = l.party_id
     WHERE l.organization_id = ${orgId} AND e.date BETWEEN ${from} AND ${to}
       ${accountId ? sql`AND l.account_id = ${accountId}` : sql``}
     ORDER BY e.date, e.id, l.line_no
@@ -319,10 +318,10 @@ export async function reportPickOptions(kind: "account" | "customer" | "supplier
       return (await accountsOf(tx, orgId)).filter((a) => !a.isGroup).map((a) => ({ id: a.id, label: `${a.code} ${a.name}` }));
     }
     if (kind === "customer") {
-      const res = await tx.execute<{ id: number; name: string }>(sql`SELECT DISTINCT c.id, c.name FROM companies c JOIN invoices i ON i.company_id = c.id ORDER BY c.name`);
+      const res = await tx.execute<{ id: number; name: string }>(sql`SELECT DISTINCT c.id, c.name FROM contacts c JOIN invoices i ON i.company_id = c.id ORDER BY c.name`);
       return res.rows.map((r) => ({ id: Number(r.id), label: r.name }));
     }
-    const res = await tx.execute<{ id: number; name: string }>(sql`SELECT DISTINCT s.id, s.name FROM suppliers s JOIN bills b ON b.supplier_id = s.id ORDER BY s.name`);
+    const res = await tx.execute<{ id: number; name: string }>(sql`SELECT DISTINCT s.id, s.name FROM contacts s JOIN bills b ON b.supplier_id = s.id ORDER BY s.name`);
     return res.rows.map((r) => ({ id: Number(r.id), label: r.name }));
   });
 }

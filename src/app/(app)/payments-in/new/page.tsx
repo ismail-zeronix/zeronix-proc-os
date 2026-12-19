@@ -13,7 +13,7 @@ export default async function NewReceiptPage({ searchParams }: PageProps<"/payme
   await requirePage("receipts.make");
   const sp = await searchParams;
   const companyId = Number(param(sp.company)) || 0;
-  const [company] = companyId ? await db.select({ id: schema.companies.id, name: schema.companies.name }).from(schema.companies).where(eq(schema.companies.id, companyId)) : [];
+  const [company] = companyId ? await db.select({ id: schema.contacts.id, name: schema.contacts.name }).from(schema.contacts).where(eq(schema.contacts.id, companyId)) : [];
   const accounts = await bankAccountOptions(await currentOrgId());
   return <MoneyForm party="customer" accounts={accounts} initial={company ?? null} preselect={Number(param(sp.invoice)) || undefined} />;
 }

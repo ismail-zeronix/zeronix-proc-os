@@ -110,13 +110,13 @@ export const salesOverview = cache(async (userId: number, team: boolean, range: 
     db.execute<{ id: number; title: string; company: string; idle: number; stage: string }>(sql`
       SELECT d.id, d.title, c.name AS company, d.stage,
         floor(extract(epoch FROM (now() - greatest(d.created_at, coalesce((SELECT max(a.at) FROM activities a WHERE a.deal_id = d.id), d.created_at)))) / 86400)::int AS idle
-      FROM deals d JOIN companies c ON c.id = d.company_id
+      FROM deals d JOIN contacts c ON c.id = d.company_id
       WHERE d.stage NOT IN ('won','lost') AND ${scope}
         AND greatest(d.created_at, coalesce((SELECT max(a.at) FROM activities a WHERE a.deal_id = d.id), d.created_at)) < now() - interval '3 days'
       ORDER BY idle DESC LIMIT 30`),
     db.execute<{ id: number; title: string; company: string; close: string; v: number | null }>(sql`
       SELECT d.id, d.title, c.name AS company, d.expected_close::text AS close, d.value_aed::float AS v
-      FROM deals d JOIN companies c ON c.id = d.company_id
+      FROM deals d JOIN contacts c ON c.id = d.company_id
       WHERE d.stage NOT IN ('won','lost') AND d.expected_close IS NOT NULL AND d.expected_close <= (${today}::date + 14) AND ${scope}
       ORDER BY d.expected_close LIMIT 30`),
   ]);

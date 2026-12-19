@@ -1,3 +1,4 @@
+import { newContact } from "./helpers/contacts";
 import "dotenv/config";
 import { SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -61,13 +62,13 @@ describe.skipIf(!live)("sales actions (needs the dev database)", () => {
   });
 
   afterAll(async () => {
-    const cs = await db.select({ id: schema.companies.id }).from(schema.companies).where(inArray(schema.companies.ownerId, userIds));
-    const names = await db.select({ id: schema.companies.id, name: schema.companies.name }).from(schema.companies);
+    const cs = await db.select({ id: schema.contacts.id }).from(schema.contacts).where(inArray(schema.contacts.ownerId, userIds));
+    const names = await db.select({ id: schema.contacts.id, name: schema.contacts.name }).from(schema.contacts);
     const ids = [...new Set([...cs.map((c) => c.id), ...names.filter((n) => n.name.includes(tag)).map((n) => n.id)])];
     if (ids.length) {
       const deals = await db.select({ id: schema.deals.id }).from(schema.deals).where(inArray(schema.deals.companyId, ids));
       if (deals.length) await db.delete(schema.tasks).where(and(eq(schema.tasks.relatedType, "deal"), inArray(schema.tasks.relatedId, deals.map((d) => d.id))));
-      await db.delete(schema.companies).where(inArray(schema.companies.id, ids));
+      await db.delete(schema.contacts).where(inArray(schema.contacts.id, ids));
     }
     await db.delete(schema.tasks).where(inArray(schema.tasks.createdBy, userIds));
     await db.delete(schema.attendancePunches).where(inArray(schema.attendancePunches.userId, userIds));
@@ -79,7 +80,7 @@ describe.skipIf(!live)("sales actions (needs the dev database)", () => {
     await as(seller, "seller");
     const res = await A.createDeal({
       companyName: `${tag} Alpha Trading LLC`,
-      emirate: "Dubai",
+      region: "Dubai",
       contactName: "Ahmed Khan",
       contactPhone: "+971500000001",
       contactEmail: "ahmed@alpha.test",
@@ -98,7 +99,7 @@ describe.skipIf(!live)("sales actions (needs the dev database)", () => {
     const tasks = await db.select().from(schema.tasks).where(eq(schema.tasks.relatedId, res.id));
     expect(tasks).toHaveLength(1);
     expect(tasks[0]).toMatchObject({ relatedType: "deal", assignedTo: seller, status: "open", priority: "high" });
-    const [contact] = await db.select().from(schema.contacts).where(eq(schema.contacts.id, deal.contactId!));
+    const [contact] = await db.select().from(schema.contactPeople).where(eq(schema.contactPeople.id, deal.personId!));
     expect(contact.email).toBe("ahmed@alpha.test");
   });
 
@@ -106,7 +107,7 @@ describe.skipIf(!live)("sales actions (needs the dev database)", () => {
     await as(seller, "seller");
     const res = await A.createDeal({ companyName: `${tag} ALPHA trading l.l.c.`, requirement: "servers" });
     expect(res.reusedCompany).toContain("Alpha Trading");
-    const rows = await db.select().from(schema.companies).where(eq(schema.companies.nameNorm, (await import("@/lib/sales")).normName(`${tag} Alpha Trading`)));
+    const rows = await db.select().from(schema.contacts).where(eq(schema.contacts.nameNorm, (await import("@/lib/contacts/match")).normName(`${tag} Alpha Trading`)));
     expect(rows).toHaveLength(1);
   });
 
@@ -126,7 +127,7 @@ describe.skipIf(!live)("sales actions (needs the dev database)", () => {
     const acts = await db.select().from(schema.activities).where(eq(schema.activities.dealId, id));
     expect(acts.map((a) => a.type).sort()).toEqual(["call", "created", "stage"]);
     const call = acts.find((a) => a.type === "call")!;
-    expect(call).toMatchObject({ outcome: "interested", contactId: deal.contactId });
+    expect(call).toMatchObject({ outcome: "interested", personId: deal.personId });
     // the follow-up lives on the deal only: no extra "Follow up" task
     const tasks = await db.select().from(schema.tasks).where(eq(schema.tasks.relatedId, id));
     expect(tasks.some((t) => t.title.startsWith("Follow up"))).toBe(false);
@@ -190,26 +191,17 @@ describe.skipIf(!live)("sales actions (needs the dev database)", () => {
     expect(d.checks).toEqual({ need: true, trn: true });
   });
 
-  it("does not allow the same company twice, even with different punctuation", async () => {
-    await as(seller, "seller");
-    const id = await A.createCompany({ name: `${tag} Zeta Contracting` });
-    await expect(A.createCompany({ name: `${tag} zeta contracting llc` })).rejects.toThrow(/already/i);
-    const other = await A.createCompany({ name: `${tag} Eta Contracting` });
-    await expect(A.updateCompany(other, { name: `${tag} Zeta Contracting` })).rejects.toThrow(/already exists/i);
-    await A.updateCompany(id, { name: `${tag} Zeta Contracting`, emirate: "Sharjah" }); // saving itself is fine
-  });
-
   it("rejects a bad email on a contact", async () => {
     await as(seller, "seller");
-    const cid = await A.createCompany({ name: `${tag} Theta` });
-    await expect(A.createContact(cid, { name: "Bad", email: "not-an-email" })).rejects.toThrow(/email/i);
-    await A.createContact(cid, { name: "Good", email: "good@theta.test", isDecisionMaker: true });
+    const cid = await newContact({ name: `${tag} Theta` });
+    await expect(A.addPerson(cid, { name: "Bad", email: "not-an-email" })).rejects.toThrow(/email/i);
+    await A.addPerson(cid, { name: "Good", email: "good@theta.test", isDecisionMaker: true });
   });
 
   it("blocks everything for a role without leads and deals", async () => {
     await as(outsider, "outsider");
     await expect(A.createDeal({ companyName: `${tag} Nope`, requirement: "x" })).rejects.toThrow(/may not/i);
-    await expect(A.createCompany({ name: `${tag} Nope2` })).rejects.toThrow(/may not/i);
+    await expect(newContact({ name: `${tag} Nope2` })).rejects.toThrow(/may not/i);
     await expect(A.moveDeal(1, "won")).rejects.toThrow(/may not/i);
     await expect(T.createTask({ title: "x", related: { type: "deal", id: 1 } })).rejects.toThrow(/may not/i);
   });
@@ -228,11 +220,11 @@ describe.skipIf(!live)("sales actions (needs the dev database)", () => {
 
   it("lets only an admin delete a company", async () => {
     await as(seller, "seller");
-    const cid = await A.createCompany({ name: `${tag} Kappa` });
+    const cid = await newContact({ name: `${tag} Kappa` });
     await expect(A.deleteCompany(cid)).rejects.toThrow(/admin/i);
     await as(boss, "boss", "admin");
     await A.deleteCompany(cid);
-    expect(await db.select().from(schema.companies).where(eq(schema.companies.id, cid))).toHaveLength(0);
+    expect(await db.select().from(schema.contacts).where(eq(schema.contacts.id, cid))).toHaveLength(0);
   });
 
   it("can give a deal to several people, main owner first, and only people who can open Sales", async () => {

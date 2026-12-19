@@ -70,8 +70,8 @@ const summaryColumns = {
   number: schema.quotes.number,
   dealId: schema.quotes.dealId,
   dealTitle: sql<string>`coalesce(${schema.deals.title}, '')`,
-  companyId: schema.companies.id,
-  companyName: schema.companies.name,
+  companyId: schema.contacts.id,
+  companyName: schema.contacts.name,
   status: schema.quotes.status,
   validUntil: schema.quotes.validUntil,
   subtotal: schema.quotes.subtotal,
@@ -93,7 +93,7 @@ function summaryQuery() {
     .select(summaryColumns)
     .from(schema.quotes)
     .leftJoin(schema.deals, eq(schema.deals.id, schema.quotes.dealId))
-    .innerJoin(schema.companies, eq(schema.companies.id, schema.quotes.companyId))
+    .innerJoin(schema.contacts, eq(schema.contacts.id, schema.quotes.companyId))
     .leftJoin(schema.users, eq(schema.users.id, sql`coalesce(${schema.quotes.ownerId}, ${schema.quotes.createdBy})`));
 }
 
@@ -123,7 +123,7 @@ export async function getQuote(id: number, v: Viewer) {
       createdBy: schema.quotes.createdBy,
       termsDays: schema.quotes.termsDays,
       notes: schema.quotes.notes,
-      contactId: sql<number | null>`coalesce(${schema.quotes.contactId}, ${schema.deals.contactId})`,
+      personId: sql<number | null>`coalesce(${schema.quotes.personId}, ${schema.deals.personId})`,
       dealStage: schema.deals.stage,
     })
     .from(schema.quotes)
@@ -131,8 +131,8 @@ export async function getQuote(id: number, v: Viewer) {
     .where(eq(schema.quotes.id, id));
   const [items, company, contact, author] = await Promise.all([
     db.select().from(schema.quoteItems).where(eq(schema.quoteItems.quoteId, id)).orderBy(asc(schema.quoteItems.position), asc(schema.quoteItems.id)),
-    db.select().from(schema.companies).where(eq(schema.companies.id, q.companyId)).then((r) => r[0]),
-    full.contactId ? db.select().from(schema.contacts).where(eq(schema.contacts.id, full.contactId)).then((r) => r[0] ?? null) : Promise.resolve(null),
+    db.select().from(schema.contacts).where(eq(schema.contacts.id, q.companyId)).then((r) => r[0]),
+    full.personId ? db.select().from(schema.contactPeople).where(eq(schema.contactPeople.id, full.personId)).then((r) => r[0] ?? null) : Promise.resolve(null),
     // the quote is signed by its salesperson, even when someone else typed it
     (q.ownerId ?? full.createdBy)
       ? db

@@ -47,8 +47,8 @@ export default async function ProposalPage({ params }: PageProps<"/projects/list
     quotesOfDeal(p.dealId),
     proposalBrand(),
     termsLibrary(),
-    p.contactId ? db.select().from(schema.contacts).where(eq(schema.contacts.id, p.contactId)).then((r) => r[0] ?? null) : Promise.resolve(null),
-    db.select({ trn: schema.companies.trn }).from(schema.companies).where(eq(schema.companies.id, p.companyId)).then((r) => r[0] ?? null),
+    p.personId ? db.select().from(schema.contactPeople).where(eq(schema.contactPeople.id, p.personId)).then((r) => r[0] ?? null) : Promise.resolve(null),
+    db.select({ trn: schema.contacts.taxNumber }).from(schema.contacts).where(eq(schema.contacts.id, p.companyId)).then((r) => r[0] ?? null),
     bankDetails(),
   ]);
   // the quote this proposal goes with: the accepted one, else the newest open one (quotes come newest first)

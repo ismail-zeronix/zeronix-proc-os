@@ -157,7 +157,7 @@ async function getInvoiceUncached(id: number) {
           .from(schema.salesOrders)
           .where(eq(schema.salesOrders.id, inv.orderId))
       : Promise.resolve([]),
-    db.select({ phone: schema.companies.phone }).from(schema.companies).where(eq(schema.companies.id, inv.companyId)),
+    db.select({ phone: schema.contacts.phone }).from(schema.contacts).where(eq(schema.contacts.id, inv.companyId)),
     inv.createdBy ? db.select({ name: schema.users.name }).from(schema.users).where(eq(schema.users.id, inv.createdBy)).then((r) => r[0] ?? null) : Promise.resolve(null),
   ]);
   const paid = exact(pays.filter((p) => !p.voidedAt).reduce((s, p) => s + p.amount, 0));
@@ -216,11 +216,11 @@ const receiptDocuments = sql<{ id: number; number: string; amount: number }[]>`(
 /** Money received belongs to its customer: whoever may see the customer. */
 const seenBy = (v?: Viewer) => (v && !v.seesAll ? companyVisible(v, schema.payments.companyId) : undefined);
 const paymentSearch = (q?: string) =>
-  q ? or(ilike(schema.payments.number, likeOf(q)), ilike(schema.companies.name, likeOf(q)), ilike(schema.payments.reference, likeOf(q))) : undefined;
+  q ? or(ilike(schema.payments.number, likeOf(q)), ilike(schema.contacts.name, likeOf(q)), ilike(schema.payments.reference, likeOf(q))) : undefined;
 
 /** Receipts, newest first, with the invoices each paid and what is left of it as an advance. */
 export async function listPayments(opts: { limit?: number; offset?: number; companyId?: number; q?: string; sort?: "date" | "amount" | "number" | "customer"; dir?: "asc" | "desc"; v?: Viewer } = {}) {
-  const by = { date: schema.payments.paidOn, amount: schema.payments.amount, number: schema.payments.number, customer: schema.companies.name }[opts.sort ?? "date"];
+  const by = { date: schema.payments.paidOn, amount: schema.payments.amount, number: schema.payments.number, customer: schema.contacts.name }[opts.sort ?? "date"];
   const rows = await db
     .select({
       id: schema.payments.id,
@@ -231,12 +231,12 @@ export async function listPayments(opts: { limit?: number; offset?: number; comp
       reference: schema.payments.reference,
       voidedAt: schema.payments.voidedAt,
       companyId: schema.payments.companyId,
-      customerName: schema.companies.name,
+      customerName: schema.contacts.name,
       byName: schema.users.name,
       documents: receiptDocuments,
     })
     .from(schema.payments)
-    .innerJoin(schema.companies, eq(schema.companies.id, schema.payments.companyId))
+    .innerJoin(schema.contacts, eq(schema.contacts.id, schema.payments.companyId))
     .leftJoin(schema.users, eq(schema.users.id, schema.payments.createdBy))
     .where(and(opts.companyId ? eq(schema.payments.companyId, opts.companyId) : undefined, paymentSearch(opts.q), seenBy(opts.v)))
     .orderBy(opts.dir === "asc" ? asc(by) : desc(by), desc(schema.payments.id))
@@ -255,7 +255,7 @@ export async function paymentTotals(q?: string, v?: Viewer) {
       bank: sql<number>`coalesce(sum(${schema.payments.amount}) FILTER (WHERE ${schema.payments.voidedAt} IS NULL AND ${schema.payments.method} <> 'cash'), 0)::float`,
     })
     .from(schema.payments)
-    .innerJoin(schema.companies, eq(schema.companies.id, schema.payments.companyId))
+    .innerJoin(schema.contacts, eq(schema.contacts.id, schema.payments.companyId))
     .where(and(paymentSearch(q), seenBy(v)));
   return r;
 }
@@ -275,12 +275,12 @@ export async function getPayment(id: number) {
       voidReason: schema.payments.voidReason,
       sellerSnapshot: schema.payments.sellerSnapshot,
       companyId: schema.payments.companyId,
-      customerName: schema.companies.name,
-      customerTrn: schema.companies.trn,
+      customerName: schema.contacts.name,
+      customerTrn: schema.contacts.taxNumber,
       byName: schema.users.name,
     })
     .from(schema.payments)
-    .innerJoin(schema.companies, eq(schema.companies.id, schema.payments.companyId))
+    .innerJoin(schema.contacts, eq(schema.contacts.id, schema.payments.companyId))
     .leftJoin(schema.users, eq(schema.users.id, schema.payments.createdBy))
     .where(eq(schema.payments.id, id));
   if (!p) return null;
@@ -320,7 +320,7 @@ export async function openInvoices(companyId: number) {
  * payments in date order with the running balance.
  */
 export async function statement(companyId: number, from: string, to: string) {
-  const [company] = await db.select().from(schema.companies).where(eq(schema.companies.id, companyId));
+  const [company] = await db.select().from(schema.contacts).where(eq(schema.contacts.id, companyId));
   if (!company) return null;
   const [invs, credits, pays, refunds] = await Promise.all([
     db
@@ -404,10 +404,9 @@ export async function accountsBadges(): Promise<{ toInvoice: number; overdue: nu
 export interface CustomerRow {
   id: number;
   name: string;
-  emirate: string;
+  region: string;
   trn: string;
   industry: string;
-  address: string;
   /** Main owner first. */
   owners: Owner[];
   /** The decision maker, else the first contact. */
@@ -443,11 +442,11 @@ export async function listCustomers(v: Viewer): Promise<CustomerRow[]> {
   // counts of deals and quotes only include the ones the viewer may see
   const quoteOk = quoteVisible(v, { dealId: sql`q.deal_id`, ownerId: sql`q.owner_id`, createdBy: sql`q.created_by` });
   const companies = await db.execute<Omit<CustomerRow, "invoices" | "owed" | "overdue" | "lastPaid">>(sql`
-    SELECT c.id, c.name, c.emirate, c.trn, c.industry, c.address,
+    SELECT c.id, c.name, c.region, c.tax_number AS trn, c.industry,
       ${ownersJson(sql`c.id`, sql`c.owner_id`)} AS owners,
       (SELECT json_build_object('name', p.name, 'jobTitle', p.job_title, 'phone', coalesce(nullif(p.phone, ''), p.whatsapp), 'email', p.email)
-        FROM contacts p WHERE p.company_id = c.id ORDER BY p.is_decision_maker DESC, p.id LIMIT 1) AS contact,
-      (SELECT count(*)::int FROM contacts p WHERE p.company_id = c.id) AS contacts,
+        FROM contact_people p WHERE p.company_id = c.id ORDER BY p.is_decision_maker DESC, p.id LIMIT 1) AS contact,
+      (SELECT count(*)::int FROM contact_people p WHERE p.company_id = c.id) AS contacts,
       (SELECT count(*)::int FROM deals d WHERE d.company_id = c.id AND d.stage NOT IN ('won', 'lost') AND ${dealVisible(v, sql`d.id`)}) AS "openDeals",
       (SELECT count(*)::int FROM quotes q WHERE q.company_id = c.id AND q.status = 'sent' AND q.valid_until >= ${today} AND ${quoteOk}) AS "openQuotes",
       (SELECT coalesce(sum(q.subtotal), 0)::float FROM quotes q WHERE q.company_id = c.id AND q.status = 'sent' AND q.valid_until >= ${today} AND ${quoteOk}) AS "openQuotesValue",
@@ -461,12 +460,9 @@ export async function listCustomers(v: Viewer): Promise<CustomerRow[]> {
         (SELECT min(o.created_at) FROM sales_orders o WHERE o.company_id = c.id),
         (SELECT min(coalesce(d.closed_at, d.created_at)) FROM deals d WHERE d.company_id = c.id AND d.stage = 'won')
       ) AT TIME ZONE 'Asia/Dubai', 'YYYY-MM-DD') AS since
-    FROM companies c
-    WHERE (c.is_customer
-        OR EXISTS (SELECT 1 FROM sales_orders o WHERE o.company_id = c.id)
-        OR EXISTS (SELECT 1 FROM invoices i WHERE i.company_id = c.id)
-        OR EXISTS (SELECT 1 FROM deals d WHERE d.company_id = c.id AND d.stage = 'won'))
-      AND ${companyVisible(v, sql`c.id`)}`);
+    FROM contacts c
+    JOIN contact_customers r ON r.contact_id = c.id
+    WHERE ${companyVisible(v, sql`c.id`)}`);
   const ids = new Set(companies.rows.map((c) => c.id));
   const [invoices, payments] = await Promise.all([listInvoices(), listPayments({ limit: 5000 })]);
   const byId = new Map<number, CustomerRow>(companies.rows.map((c) => [c.id, { ...c, invoices: 0, owed: 0, overdue: 0, lastPaid: null }]));

@@ -180,7 +180,7 @@ describe.skipIf(!live)("chat channels, deal threads, replies and reactions (need
     userIds = [ali, bina, carl, boss];
     const { dubaiToday } = await import("@/lib/dates");
     await db.insert(schema.attendancePunches).values(userIds.map((userId) => ({ userId, day: dubaiToday() })));
-    companyId = (await db.insert(schema.companies).values({ name: `${tag} Trading`, nameNorm: `${tag}trading`.toLowerCase(), ownerId: ali }).returning({ id: schema.companies.id }))[0].id;
+    companyId = (await db.insert(schema.contacts).values({ name: `${tag} Trading`, nameNorm: `${tag}trading`.toLowerCase(), ownerId: ali }).returning({ id: schema.contacts.id }))[0].id;
     dealId = (await db.insert(schema.deals).values({ title: `${tag} 20 laptops`, companyId, ownerId: ali }).returning({ id: schema.deals.id }))[0].id;
     await db.insert(schema.dealAssignees).values([
       { dealId, userId: ali, position: 0 },
@@ -192,7 +192,7 @@ describe.skipIf(!live)("chat channels, deal threads, replies and reactions (need
     const ch = await db.select({ id: schema.chatMembers.channelId }).from(schema.chatMembers).where(inArray(schema.chatMembers.userId, userIds));
     if (ch.length) await db.delete(schema.chatChannels).where(inArray(schema.chatChannels.id, [...new Set(ch.map((c) => c.id))]));
     await C.deleteDealThread(dealId);
-    await db.delete(schema.companies).where(eq(schema.companies.id, companyId));
+    await db.delete(schema.contacts).where(eq(schema.contacts.id, companyId));
     await db.delete(schema.attendancePunches).where(inArray(schema.attendancePunches.userId, userIds));
     await db.delete(schema.users).where(inArray(schema.users.id, userIds));
   });
@@ -335,7 +335,7 @@ describe.skipIf(!live)("mention cards (needs the dev database)", () => {
     userIds = [ali, bina, carl];
     const { dubaiToday } = await import("@/lib/dates");
     await db.insert(schema.attendancePunches).values(userIds.map((userId) => ({ userId, day: dubaiToday() })));
-    companyId = (await db.insert(schema.companies).values({ name: `${tag} Trading`, nameNorm: `${tag}trading`.toLowerCase(), ownerId: ali }).returning({ id: schema.companies.id }))[0].id;
+    companyId = (await db.insert(schema.contacts).values({ name: `${tag} Trading`, nameNorm: `${tag}trading`.toLowerCase(), ownerId: ali }).returning({ id: schema.contacts.id }))[0].id;
     dealId = (await db.insert(schema.deals).values({ title: `${tag} CCTV`, companyId, ownerId: ali, valueAed: 12500 }).returning({ id: schema.deals.id }))[0].id;
     await db.insert(schema.dealAssignees).values([
       { dealId, userId: ali, position: 0 },
@@ -347,7 +347,7 @@ describe.skipIf(!live)("mention cards (needs the dev database)", () => {
     const ch = await db.select({ id: schema.chatMembers.channelId }).from(schema.chatMembers).where(inArray(schema.chatMembers.userId, userIds));
     if (ch.length) await db.delete(schema.chatChannels).where(inArray(schema.chatChannels.id, [...new Set(ch.map((c) => c.id))]));
     await db.delete(schema.tasks).where(inArray(schema.tasks.createdBy, userIds));
-    await db.delete(schema.companies).where(eq(schema.companies.id, companyId));
+    await db.delete(schema.contacts).where(eq(schema.contacts.id, companyId));
     await db.delete(schema.attendancePunches).where(inArray(schema.attendancePunches.userId, userIds));
     await db.delete(schema.users).where(inArray(schema.users.id, userIds));
   });
@@ -466,7 +466,7 @@ describe.skipIf(!live)("status, mute, card buttons and search (needs the dev dat
     userIds = [ali, bina, carl];
     const { dubaiToday } = await import("@/lib/dates");
     await db.insert(schema.attendancePunches).values(userIds.map((userId) => ({ userId, day: dubaiToday() })));
-    companyId = (await db.insert(schema.companies).values({ name: `${tag} Co`, nameNorm: `${tag}co`.toLowerCase(), ownerId: ali }).returning({ id: schema.companies.id }))[0].id;
+    companyId = (await db.insert(schema.contacts).values({ name: `${tag} Co`, nameNorm: `${tag}co`.toLowerCase(), ownerId: ali }).returning({ id: schema.contacts.id }))[0].id;
     dealId = (await db.insert(schema.deals).values({ title: `${tag} switches`, companyId, ownerId: ali }).returning({ id: schema.deals.id }))[0].id;
     await db.insert(schema.dealAssignees).values({ dealId, userId: ali, position: 0 });
   });
@@ -476,7 +476,7 @@ describe.skipIf(!live)("status, mute, card buttons and search (needs the dev dat
     if (ch.length) await db.delete(schema.chatChannels).where(inArray(schema.chatChannels.id, [...new Set(ch.map((c) => c.id))]));
     await db.delete(schema.chatPrefs).where(inArray(schema.chatPrefs.userId, userIds));
     await db.delete(schema.tasks).where(inArray(schema.tasks.createdBy, userIds));
-    await db.delete(schema.companies).where(eq(schema.companies.id, companyId));
+    await db.delete(schema.contacts).where(eq(schema.contacts.id, companyId));
     await db.delete(schema.attendancePunches).where(inArray(schema.attendancePunches.userId, userIds));
     await db.delete(schema.users).where(inArray(schema.users.id, userIds));
   });

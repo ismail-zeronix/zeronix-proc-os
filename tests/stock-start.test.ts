@@ -87,8 +87,8 @@ describe.skipIf(!live)("starting stock and adjusting it (throwaway organisation)
     mockOrg.id = orgId;
     accountant = (await db.insert(schema.users).values({ name: `${tag}-acc`, email: `${tag}-acc@example.test`, passwordHash: "x", role: "accountant" }).returning({ id: schema.users.id }))[0].id;
     await db.insert(schema.attendancePunches).values({ userId: accountant, day: today });
-    supplierId = (await db.insert(schema.suppliers).values({ organizationId: orgId, name: `${tag} Supplier`, termsDays: 30 }).returning({ id: schema.suppliers.id }))[0].id;
-    companyId = (await db.insert(schema.companies).values({ name: `${tag} Customer`, nameNorm: `${tag.toLowerCase()} customer`, emirate: "Dubai" }).returning({ id: schema.companies.id }))[0].id;
+    supplierId = (await db.insert(schema.contacts).values({ organizationId: orgId, name: `${tag} Supplier`, nameNorm: `${tag} Supplier`.toLowerCase() }).returning({ id: schema.contacts.id }))[0].id;
+    companyId = (await db.insert(schema.contacts).values({ name: `${tag} Customer`, nameNorm: `${tag.toLowerCase()} customer`, region: "Dubai" }).returning({ id: schema.contacts.id }))[0].id;
     saved = await db.select({ key: schema.settings.key, value: schema.settings.value }).from(schema.settings).where(D.inArray(schema.settings.key, SETTING_KEYS));
     for (const [key, value] of [["invoice_prefix", `${tag}-`], ["invoice_next_number", "1"], ["invoice_digits", "3"], ["quote_trn", "100000000000003"]] as const)
       await db.insert(schema.settings).values({ key, value }).onConflictDoUpdate({ target: [schema.settings.organizationId, schema.settings.key], set: { value } });
@@ -117,8 +117,8 @@ describe.skipIf(!live)("starting stock and adjusting it (throwaway organisation)
       await tx.execute(sql`DELETE FROM invoices WHERE company_id = ${companyId}`);
       await tx.execute(sql`DELETE FROM tasks WHERE created_by = ${accountant}`);
       await tx.execute(sql`DELETE FROM activities WHERE company_id = ${companyId}`);
-      await tx.execute(sql`DELETE FROM companies WHERE id = ${companyId}`);
-      await tx.execute(sql`DELETE FROM suppliers WHERE id = ${supplierId}`);
+      await tx.execute(sql`DELETE FROM contacts WHERE id = ${companyId}`);
+      await tx.execute(sql`DELETE FROM contacts WHERE id = ${supplierId}`);
       await tx.execute(sql`DELETE FROM stock_adjustments WHERE organization_id = ${orgId}`);
       await tx.execute(sql`DELETE FROM items WHERE organization_id = ${orgId}`);
       await tx.execute(sql`DELETE FROM audit_log WHERE user_id = ${accountant}`);

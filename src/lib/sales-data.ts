@@ -1,11 +1,12 @@
 import "server-only";
-import { and, asc, desc, eq, ilike, inArray, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { cache } from "react";
 import { alias } from "drizzle-orm/pg-core";
 import { db, schema } from "@/db";
 import { peopleWhoCan } from "@/lib/access/people";
-import { companyVisible, dealVisible, type Viewer } from "@/lib/auth/visibility";
-import { normName, temperature, type Checks, type StageKey, type Temperature } from "@/lib/sales";
+import { dealVisible, type Viewer } from "@/lib/auth/visibility";
+import { salesSide } from "@/lib/contacts/data";
+import { temperature, type Checks, type StageKey, type Temperature } from "@/lib/sales";
 
 const owner = alias(schema.users, "owner");
 
@@ -19,7 +20,7 @@ export interface DealRow {
   source: string;
   companyId: number;
   companyName: string;
-  contactId: number | null;
+  personId: number | null;
   contactName: string;
   ownerId: number | null;
   ownerName: string;
@@ -44,9 +45,9 @@ const dealColumns = {
   kind: schema.deals.kind,
   source: schema.deals.source,
   companyId: schema.deals.companyId,
-  companyName: schema.companies.name,
-  contactId: schema.deals.contactId,
-  contactName: sql<string>`coalesce(${schema.contacts.name}, '')`,
+  companyName: schema.contacts.name,
+  personId: schema.deals.personId,
+  contactName: sql<string>`coalesce(${schema.contactPeople.name}, '')`,
   ownerId: schema.deals.ownerId,
   ownerName: sql<string>`coalesce(${owner.name}, '')`,
   assignees: sql<{ id: number; name: string }[]>`(SELECT coalesce(json_agg(json_build_object('id', u.id, 'name', u.name) ORDER BY a.position, u.name), '[]'::json) FROM deal_assignees a JOIN users u ON u.id = a.user_id WHERE a.deal_id = ${schema.deals.id})`,
@@ -65,8 +66,8 @@ function dealQuery() {
   return db
     .select(dealColumns)
     .from(schema.deals)
-    .innerJoin(schema.companies, eq(schema.companies.id, schema.deals.companyId))
-    .leftJoin(schema.contacts, eq(schema.contacts.id, schema.deals.contactId))
+    .innerJoin(schema.contacts, eq(schema.contacts.id, schema.deals.companyId))
+    .leftJoin(schema.contactPeople, eq(schema.contactPeople.id, schema.deals.personId))
     .leftJoin(owner, eq(owner.id, schema.deals.ownerId));
 }
 
@@ -109,8 +110,8 @@ export async function listDeals(v: Viewer, opts: DealFilter & { q?: string; limi
     where.push(
       or(
         ilike(schema.deals.title, like(q)),
-        ilike(schema.companies.name, like(q)),
         ilike(schema.contacts.name, like(q)),
+        ilike(schema.contactPeople.name, like(q)),
         ilike(schema.deals.requirement, like(q)),
       ),
     );
@@ -164,150 +165,76 @@ export async function dealActivities(dealId: number) {
     .limit(200);
 }
 
-export interface CompanyRow {
-  id: number;
-  name: string;
-  industry: string;
-  emirate: string;
-  website: string;
-  phone: string;
-  source: string;
-  ownerName: string;
-  contacts: number;
-  openDeals: number;
-  createdAt: Date;
-}
-
-/** One page of companies (A-Z) and how many match in all. */
-export async function listCompanies(v: Viewer, q?: string, page = 1, pageSize = 50): Promise<{ rows: CompanyRow[]; total: number }> {
-  const term = q?.trim();
-  const mine = dealVisible(v, sql`d.id`);
-  const where = and(
-    companyVisible(v, schema.companies.id),
-    term ? or(ilike(schema.companies.name, like(term)), ilike(schema.companies.website, like(term)), ilike(schema.companies.phone, like(term))) : undefined,
-  );
-  const rowsQuery = db
-    .select({
-      id: schema.companies.id,
-      name: schema.companies.name,
-      industry: schema.companies.industry,
-      emirate: schema.companies.emirate,
-      website: schema.companies.website,
-      phone: schema.companies.phone,
-      source: schema.companies.source,
-      ownerName: sql<string>`coalesce(${owner.name}, '')`,
-      createdAt: schema.companies.createdAt,
-      contacts: sql<number>`(SELECT count(*)::int FROM contacts c WHERE c.company_id = ${schema.companies.id})`,
-      openDeals: sql<number>`(SELECT count(*)::int FROM deals d WHERE d.company_id = ${schema.companies.id} AND d.stage NOT IN ('won','lost') AND ${mine})`,
-    })
-    .from(schema.companies)
-    .leftJoin(owner, eq(owner.id, schema.companies.ownerId))
-    .where(where)
-    .orderBy(asc(schema.companies.name), asc(schema.companies.id))
-    .limit(pageSize)
-    .offset((Math.max(1, page) - 1) * pageSize);
-  const [rows, [n]] = await Promise.all([rowsQuery, db.select({ total: sql<number>`count(*)::int` }).from(schema.companies).where(where)]);
-  return { rows, total: n?.total ?? 0 };
-}
-
 /** One company with its contacts, the deals the viewer may see and their history. Null when hidden from the viewer. */
-export const getCompany = cache(getCompanyUncached);
-
-async function getCompanyUncached(id: number, v: Viewer) {
-  const [company] = await db
-    .select({ c: schema.companies, ownerName: sql<string>`coalesce(${owner.name}, '')` })
-    .from(schema.companies)
-    .leftJoin(owner, eq(owner.id, schema.companies.ownerId))
-    .where(and(eq(schema.companies.id, id), companyVisible(v, schema.companies.id)));
-  if (!company) return null;
-  const [contacts, deals, activities] = await Promise.all([
-    db.select().from(schema.contacts).where(eq(schema.contacts.companyId, id)).orderBy(desc(schema.contacts.isDecisionMaker), asc(schema.contacts.name)),
-    dealQuery().where(and(eq(schema.deals.companyId, id), dealVisible(v, schema.deals.id))).orderBy(desc(schema.deals.createdAt)),
-    db
-      .select({
-        id: schema.activities.id,
-        type: schema.activities.type,
-        body: schema.activities.body,
-        at: schema.activities.at,
-        dealId: schema.activities.dealId,
-        dealTitle: schema.deals.title,
-        userName: sql<string>`coalesce(${schema.users.name}, '')`,
-      })
-      .from(schema.activities)
-      .leftJoin(schema.users, eq(schema.users.id, schema.activities.userId))
-      .leftJoin(schema.deals, eq(schema.deals.id, schema.activities.dealId))
-      // company notes, plus the history of the deals the viewer is on
-      .where(
-        and(
-          eq(schema.activities.companyId, id),
-          v.seesAll ? undefined : or(sql`${schema.activities.dealId} IS NULL`, dealVisible(v, schema.activities.dealId)),
-        ),
-      )
-      .orderBy(desc(schema.activities.at))
-      .limit(50),
-  ]);
-  return { ...company.c, ownerName: company.ownerName, contacts, deals: deals.map(toRow), activities };
+/** The deals with one contact that this person may see, newest first. */
+export async function dealsOfContact(v: Viewer, id: number) {
+  const rows = await dealQuery().where(and(eq(schema.deals.companyId, id), dealVisible(v, schema.deals.id))).orderBy(desc(schema.deals.createdAt));
+  return rows.map(toRow);
 }
 
-/** One page of contacts (A-Z) and how many match in all. */
-export async function listContacts(v: Viewer, q?: string, page = 1, pageSize = 50) {
+/**
+ * What was written about one contact: its notes, and the history of the deals with it the viewer is on. `notesOnly`
+ * is for whoever knows it only as a supplier: nothing of the sales side.
+ */
+export async function contactHistory(v: Viewer, id: number, notesOnly = false) {
+  const a = schema.activities;
+  return db
+    .select({ id: a.id, type: a.type, body: a.body, at: a.at, dealId: a.dealId, dealTitle: schema.deals.title, userName: sql<string>`coalesce(${schema.users.name}, '')` })
+    .from(a)
+    .leftJoin(schema.users, eq(schema.users.id, a.userId))
+    .leftJoin(schema.deals, eq(schema.deals.id, a.dealId))
+    .where(and(eq(a.companyId, id), notesOnly ? and(isNull(a.dealId), eq(a.type, "note")) : v.seesAll ? undefined : or(isNull(a.dealId), dealVisible(v, a.dealId))))
+    .orderBy(desc(a.at))
+    .limit(50);
+}
+
+/** One page of people (A-Z) and how many match in all. People of a supplier show only to who may see suppliers. */
+export async function listPeople(v: Viewer, q?: string, page = 1, pageSize = 50, suppliers = false) {
   const term = q?.trim();
   const where = and(
-    companyVisible(v, schema.companies.id),
+    salesSide(v, { sales: true, suppliers }, sql`${schema.contacts.id}`),
     term
       ? or(
+          ilike(schema.contactPeople.name, like(term)),
+          ilike(schema.contactPeople.email, like(term)),
+          ilike(schema.contactPeople.phone, like(term)),
           ilike(schema.contacts.name, like(term)),
-          ilike(schema.contacts.email, like(term)),
-          ilike(schema.contacts.phone, like(term)),
-          ilike(schema.companies.name, like(term)),
         )
       : undefined,
   );
   const rowsQuery = db
     .select({
-      id: schema.contacts.id,
-      name: schema.contacts.name,
-      jobTitle: schema.contacts.jobTitle,
-      email: schema.contacts.email,
-      phone: schema.contacts.phone,
-      whatsapp: schema.contacts.whatsapp,
-      isDecisionMaker: schema.contacts.isDecisionMaker,
-      companyId: schema.contacts.companyId,
-      companyName: schema.companies.name,
+      id: schema.contactPeople.id,
+      name: schema.contactPeople.name,
+      jobTitle: schema.contactPeople.jobTitle,
+      email: schema.contactPeople.email,
+      phone: schema.contactPeople.phone,
+      whatsapp: schema.contactPeople.whatsapp,
+      isDecisionMaker: schema.contactPeople.isDecisionMaker,
+      companyId: schema.contactPeople.companyId,
+      companyName: schema.contacts.name,
     })
-    .from(schema.contacts)
-    .innerJoin(schema.companies, eq(schema.companies.id, schema.contacts.companyId))
+    .from(schema.contactPeople)
+    .innerJoin(schema.contacts, eq(schema.contacts.id, schema.contactPeople.companyId))
     .where(where)
-    .orderBy(asc(schema.contacts.name), asc(schema.contacts.id))
+    .orderBy(asc(schema.contactPeople.name), asc(schema.contactPeople.id))
     .limit(pageSize)
     .offset((Math.max(1, page) - 1) * pageSize);
   const count = db
     .select({ total: sql<number>`count(*)::int` })
-    .from(schema.contacts)
-    .innerJoin(schema.companies, eq(schema.companies.id, schema.contacts.companyId))
+    .from(schema.contactPeople)
+    .innerJoin(schema.contacts, eq(schema.contacts.id, schema.contactPeople.companyId))
     .where(where);
   const [rows, [n]] = await Promise.all([rowsQuery, count]);
   return { rows, total: n?.total ?? 0 };
 }
 
-/** Companies for the "pick a company" box, best matches first. */
-export async function searchCompanies(v: Viewer, q: string, limit = 8) {
-  const term = q.trim();
-  if (!term) return [];
+export async function peopleOfCompany(companyId: number) {
   return db
-    .select({ id: schema.companies.id, name: schema.companies.name, emirate: schema.companies.emirate, industry: schema.companies.industry })
-    .from(schema.companies)
-    .where(and(ilike(schema.companies.name, like(term)), companyVisible(v, schema.companies.id)))
-    .orderBy(asc(schema.companies.name))
-    .limit(limit);
-}
-
-export async function contactsOfCompany(companyId: number) {
-  return db
-    .select({ id: schema.contacts.id, name: schema.contacts.name, jobTitle: schema.contacts.jobTitle, email: schema.contacts.email, phone: schema.contacts.phone })
-    .from(schema.contacts)
-    .where(eq(schema.contacts.companyId, companyId))
-    .orderBy(desc(schema.contacts.isDecisionMaker), asc(schema.contacts.name));
+    .select({ id: schema.contactPeople.id, name: schema.contactPeople.name, jobTitle: schema.contactPeople.jobTitle, email: schema.contactPeople.email, phone: schema.contactPeople.phone, whatsapp: schema.contactPeople.whatsapp, isDecisionMaker: schema.contactPeople.isDecisionMaker })
+    .from(schema.contactPeople)
+    .where(eq(schema.contactPeople.companyId, companyId))
+    .orderBy(desc(schema.contactPeople.isDecisionMaker), asc(schema.contactPeople.name));
 }
 
 /** Open follow-up tasks of one deal. */
@@ -377,7 +304,7 @@ export const salesPulse = cache(async (userId: number, seesAll: boolean) => {
     db.execute<{ id: number; title: string; company_name: string; stage: string; idle_days: number }>(sql`
       SELECT d.id, d.title, c.name AS company_name, d.stage,
              floor(extract(epoch FROM (now() - greatest(d.created_at, coalesce((SELECT max(a.at) FROM activities a WHERE a.deal_id = d.id), d.created_at)))) / 86400)::int AS idle_days
-      FROM deals d JOIN companies c ON c.id = d.company_id
+      FROM deals d JOIN contacts c ON c.id = d.company_id
       WHERE d.stage NOT IN ('won','lost') AND ${mine}
         AND greatest(d.created_at, coalesce((SELECT max(a.at) FROM activities a WHERE a.deal_id = d.id), d.created_at)) < now() - interval '3 days'
       ORDER BY idle_days DESC LIMIT 6`),
@@ -407,13 +334,3 @@ export const salesPulse = cache(async (userId: number, seesAll: boolean) => {
 /** Who a quote can be in the name of. */
 export const salesPeople = () => peopleWhoCan("quotes.make");
 
-/** A company with the same name (ignoring case and punctuation), to stop the same customer being added twice. */
-export async function duplicateCompany(name: string, exceptId?: number) {
-  const norm = normName(name);
-  if (!norm) return null;
-  const [dup] = await db
-    .select({ id: schema.companies.id, name: schema.companies.name })
-    .from(schema.companies)
-    .where(and(eq(schema.companies.nameNorm, norm), exceptId ? ne(schema.companies.id, exceptId) : undefined));
-  return dup ?? null;
-}

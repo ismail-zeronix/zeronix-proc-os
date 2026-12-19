@@ -74,19 +74,19 @@ export const homeNeeds = cache(async (access: Access): Promise<Need[]> => {
     return { key: "late", count: f.n, hint: few(f) };
   });
   add("billsDue", has("payouts.make"), async () => {
-    const f = await counted(sql`SELECT coalesce(s.name, b.paid_to) AS name, b.due_date AS pos FROM bills b LEFT JOIN suppliers s ON s.id = b.supplier_id WHERE b.kind IN ('bill', 'opening') AND b.status <> 'void' AND b.due_date <= ${today}::date + 7 AND ${OWED_OUT} > 0`);
+    const f = await counted(sql`SELECT coalesce(s.name, b.paid_to) AS name, b.due_date AS pos FROM bills b LEFT JOIN contacts s ON s.id = b.supplier_id WHERE b.kind IN ('bill', 'opening') AND b.status <> 'void' AND b.due_date <= ${today}::date + 7 AND ${OWED_OUT} > 0`);
     return { key: "billsDue", count: f.n, hint: few(f) };
   });
   add("quotes", has("quotes.make"), async () => {
-    const f = await counted(sql`SELECT c.name, q.valid_until AS pos FROM quotes q JOIN companies c ON c.id = q.company_id WHERE q.status = 'sent' AND ${quoteVisible(v, { dealId: sql`q.deal_id`, ownerId: sql`q.owner_id`, createdBy: sql`q.created_by` })}`);
+    const f = await counted(sql`SELECT c.name, q.valid_until AS pos FROM quotes q JOIN contacts c ON c.id = q.company_id WHERE q.status = 'sent' AND ${quoteVisible(v, { dealId: sql`q.deal_id`, ownerId: sql`q.owner_id`, createdBy: sql`q.created_by` })}`);
     return { key: "quotes", count: f.n, hint: few(f) };
   });
   add("deliver", has("deliveries.make"), async () => {
-    const f = await counted(sql`SELECT c.name, o.created_at AS pos FROM sales_orders o JOIN companies c ON c.id = o.company_id WHERE o.status = 'open' AND ${orderVisible(v, { dealId: sql`o.deal_id`, quoteId: sql`o.quote_id` })}`);
+    const f = await counted(sql`SELECT c.name, o.created_at AS pos FROM sales_orders o JOIN contacts c ON c.id = o.company_id WHERE o.status = 'open' AND ${orderVisible(v, { dealId: sql`o.deal_id`, quoteId: sql`o.quote_id` })}`);
     return { key: "deliver", count: f.n, hint: few(f) };
   });
   add("toInvoice", has("orders.see") && has("invoices.make"), async () => {
-    const f = await counted(sql`SELECT c.name, o.created_at AS pos FROM sales_orders o JOIN companies c ON c.id = o.company_id WHERE o.status = 'delivered' AND ${orderVisible(v, { dealId: sql`o.deal_id`, quoteId: sql`o.quote_id` })}`);
+    const f = await counted(sql`SELECT c.name, o.created_at AS pos FROM sales_orders o JOIN contacts c ON c.id = o.company_id WHERE o.status = 'delivered' AND ${orderVisible(v, { dealId: sql`o.deal_id`, quoteId: sql`o.quote_id` })}`);
     return { key: "toInvoice", count: f.n, hint: few(f) };
   });
   add("low", has("stock.see"), async () => {

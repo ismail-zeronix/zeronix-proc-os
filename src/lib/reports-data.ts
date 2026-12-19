@@ -84,8 +84,8 @@ async function vatReport(from: string, to: string, period: string): Promise<Repo
       WHERE kind = 'sale' AND issue_date BETWEEN ${from} AND ${to} ORDER BY issue_date, number`),
     rows<{ number: string; issue_date: string; invoice: string; customer_name: string; subtotal: number; vat_amount: number }>(sql`SELECT c.number, c.issue_date::text, i.number invoice, i.customer_name, c.subtotal::float, c.vat_amount::float FROM credit_notes c
       JOIN invoices i ON i.id = c.invoice_id WHERE i.kind = 'sale' AND c.issue_date BETWEEN ${from} AND ${to} ORDER BY c.issue_date, c.number`),
-    rows<{ number: string; bill_date: string; payee: string; trn: string; supplier_ref: string; category: string; subtotal: number; vat_amount: number }>(sql`SELECT b.number, b.bill_date::text, coalesce(s.name, b.paid_to) payee, coalesce(s.trn, '') trn, b.supplier_ref, b.category, b.subtotal::float, b.vat_amount::float
-      FROM bills b LEFT JOIN suppliers s ON s.id = b.supplier_id WHERE b.status <> 'void' AND b.kind <> 'opening' AND b.bill_date BETWEEN ${from} AND ${to} ORDER BY b.bill_date, b.number`),
+    rows<{ number: string; bill_date: string; payee: string; trn: string; supplier_ref: string; category: string; subtotal: number; vat_amount: number }>(sql`SELECT b.number, b.bill_date::text, coalesce(s.name, b.paid_to) payee, coalesce(s.tax_number, '') trn, b.supplier_ref, b.category, b.subtotal::float, b.vat_amount::float
+      FROM bills b LEFT JOIN contacts s ON s.id = b.supplier_id WHERE b.status <> 'void' AND b.kind <> 'opening' AND b.bill_date BETWEEN ${from} AND ${to} ORDER BY b.bill_date, b.number`),
     rows<{ subtotal: number; vat_amount: number }>(sql`SELECT subtotal::float, vat_amount::float FROM debit_notes WHERE vat_amount > 0 AND issue_date BETWEEN ${from} AND ${to}`),
   ]);
   const sum = (a: { subtotal: number; vat_amount: number }[], k: "subtotal" | "vat_amount") => exact(a.reduce((s, r) => s + n(r[k]), 0));

@@ -69,7 +69,7 @@ describe.skipIf(!live)("notifications (needs the dev database)", () => {
     await db.insert(schema.attendancePunches).values(userIds.map((userId) => ({ userId, day: dubaiToday() })));
 
     // a Qualified deal that reached the stage 6 days ago with no quote, and a task 4 days overdue
-    [{ id: companyId }] = await db.insert(schema.companies).values({ name: `${tag} Trading`, nameNorm: tag.toLowerCase() }).returning({ id: schema.companies.id });
+    [{ id: companyId }] = await db.insert(schema.contacts).values({ name: `${tag} Trading`, nameNorm: tag.toLowerCase() }).returning({ id: schema.contacts.id });
     const sixDaysAgo = new Date(Date.now() - 6 * 86400_000);
     [{ id: dealId }] = await db
       .insert(schema.deals)
@@ -85,7 +85,7 @@ describe.skipIf(!live)("notifications (needs the dev database)", () => {
 
   afterAll(async () => {
     await db.delete(schema.tasks).where(D.inArray(schema.tasks.assignedTo, userIds));
-    if (companyId) await db.delete(schema.companies).where(D.eq(schema.companies.id, companyId));
+    if (companyId) await db.delete(schema.contacts).where(D.eq(schema.contacts.id, companyId));
     await db.delete(schema.attendancePunches).where(D.inArray(schema.attendancePunches.userId, userIds));
     await db.delete(schema.users).where(D.inArray(schema.users.id, userIds));
     await bus.closeBus();

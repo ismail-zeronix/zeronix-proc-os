@@ -1,26 +1,16 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { CustomerPicker, type PickedCustomer } from "@/components/party-pickers";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { ContactPicker, type PickedContact } from "@/components/contacts/contact-picker";
 
-/** Step one of New credit note: whose invoice. The page then lists that customer's invoices. */
-export function NoteCustomerPick({ value }: { value: PickedCustomer | null }) {
+/** Whose invoice the credit note is for; the page then lists their invoices. */
+export function NoteCustomerPick({ value }: { value: PickedContact | null }) {
   const router = useRouter();
-  return <CustomerPicker id="cn-co" value={value} onChange={(c) => router.replace(c ? `/credit-notes/new?company=${c.id}` : "/credit-notes/new")} />;
+  return <ContactPicker id="cn-co" role="customer" value={value} onChange={(c) => router.replace(c ? `/credit-notes/new?company=${c.id}` : "/credit-notes/new")} />;
 }
 
-/** Step one of New debit note: whose bill. */
-export function NoteSupplierPick({ value, suppliers }: { value: number | null; suppliers: { id: number; name: string }[] }) {
+/** The same for a debit note: pick the supplier, then one of their bills. */
+export function NoteSupplierPick({ value }: { value: PickedContact | null }) {
   const router = useRouter();
-  return (
-    <NativeSelect id="dn-sup" value={value ? String(value) : ""} onChange={(e) => router.replace(e.target.value ? `/debit-notes/new?supplier=${e.target.value}` : "/debit-notes/new")}>
-      <NativeSelectOption value="">Pick the supplier</NativeSelectOption>
-      {suppliers.map((s) => (
-        <NativeSelectOption key={s.id} value={String(s.id)}>
-          {s.name}
-        </NativeSelectOption>
-      ))}
-    </NativeSelect>
-  );
+  return <ContactPicker id="dn-sup" role="supplier" value={value} onChange={(c) => router.replace(c ? `/debit-notes/new?supplier=${c.id}` : "/debit-notes/new")} />;
 }

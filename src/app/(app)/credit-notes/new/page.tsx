@@ -17,7 +17,7 @@ export default async function NewCreditNotePage({ searchParams }: PageProps<"/cr
   const { money } = await companyMoney();
   const sp = await searchParams;
   const companyId = Number(Array.isArray(sp.company) ? sp.company[0] : sp.company) || 0;
-  const [company] = companyId ? await db.select({ id: schema.companies.id, name: schema.companies.name }).from(schema.companies).where(eq(schema.companies.id, companyId)) : [];
+  const [company] = companyId ? await db.select({ id: schema.contacts.id, name: schema.contacts.name }).from(schema.contacts).where(eq(schema.contacts.id, companyId)) : [];
   const all = company ? await listInvoices({ companyId: company.id }) : [];
   const rows = all.filter((i) => i.kind === "sale" && i.status !== "cancelled" && i.total - i.creditedTotal > 0);
   const opening = all.filter((i) => i.kind === "opening" && i.status !== "cancelled").length;

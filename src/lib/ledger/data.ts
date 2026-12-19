@@ -103,8 +103,8 @@ export function postableAccounts(orgId: number): Promise<AccountOption[]> {
 export function partyOptions(orgId: number) {
   return withOrg(orgId, async (tx) => {
     const [customers, suppliers] = await Promise.all([
-      tx.select({ id: schema.companies.id, name: schema.companies.name }).from(schema.companies).orderBy(asc(schema.companies.name)),
-      tx.select({ id: schema.suppliers.id, name: schema.suppliers.name }).from(schema.suppliers).orderBy(asc(schema.suppliers.name)),
+      tx.select({ id: schema.contacts.id, name: schema.contacts.name }).from(schema.contactCustomers).innerJoin(schema.contacts, eq(schema.contacts.id, schema.contactCustomers.contactId)).orderBy(asc(schema.contacts.name)),
+      tx.select({ id: schema.contacts.id, name: schema.contacts.name }).from(schema.contactSuppliers).innerJoin(schema.contacts, eq(schema.contacts.id, schema.contactSuppliers.contactId)).orderBy(asc(schema.contacts.name)),
     ]);
     return { customers, suppliers };
   });
@@ -264,14 +264,13 @@ export function getJournal(orgId: number, id: number) {
         description: l.description,
         partyType: l.partyType,
         partyId: l.partyId,
-        partyName: sql<string | null>`CASE ${l.partyType} WHEN 'customer' THEN ${schema.companies.name} WHEN 'supplier' THEN ${schema.suppliers.name} END`,
+        partyName: sql<string | null>`${schema.contacts.name}`,
         taxCode: schema.taxCodes.code,
         taxBase: l.taxBase,
       })
       .from(l)
       .innerJoin(schema.ledgerAccounts, eq(schema.ledgerAccounts.id, l.accountId))
-      .leftJoin(schema.companies, and(eq(l.partyType, "customer"), eq(schema.companies.id, l.partyId)))
-      .leftJoin(schema.suppliers, and(eq(l.partyType, "supplier"), eq(schema.suppliers.id, l.partyId)))
+      .leftJoin(schema.contacts, eq(schema.contacts.id, l.partyId))
       .leftJoin(schema.taxCodes, eq(schema.taxCodes.id, l.taxCodeId))
       .where(eq(l.entryId, id))
       .orderBy(asc(l.lineNo));

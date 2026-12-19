@@ -1,6 +1,7 @@
 /** Sales rules and lists in one place: stages, sources, the genuine-lead checklist and its Hot / Warm / Cold label. */
 import type { Book } from "@/lib/book";
-import { wordsOf } from "@/lib/countries/words";
+import { hasAddress, type AddressParts } from "@/lib/contacts/address";
+import { termsOf } from "@/lib/contacts/country";
 import { regimeFor } from "@/lib/tax/regime";
 
 export const STAGES = [
@@ -137,14 +138,6 @@ export function temperature(checks: Checks): Temperature {
   return t;
 }
 
-/** Lower-case letters and digits only, so "ABC Trading L.L.C." and "abc trading llc" compare equal. */
-export function normName(name: string): string {
-  return name
-    .toLowerCase()
-    .replace(/l\.l\.c\.?|fz[- ]?(llc|co|e)|\bltd\b|\blimited\b|\bfzco\b|\bfze\b|\bllc\b/g, "")
-    .replace(/[^a-z0-9؀-ۿ]+/g, "");
-}
-
 /** Short labels for tabs. */
 export const STAGE_SHORT: Record<string, string> = {
   new: "New",
@@ -162,7 +155,7 @@ export function daysSince(d: Date | string, now = new Date()): number {
   return Math.max(0, Math.floor((now.getTime() - new Date(d).getTime()) / 86400_000));
 }
 
-/** Null when the tax number is fine (or empty) for the company's country. */
+/** Null when our own tax number is fine (or empty) for our country. A contact's is checked by termsOf() of its country. */
 export const trnProblem = (trn: string, book: Pick<Book, "tax">): string | null => regimeFor(book.tax).validateTaxId(trn);
 
 export interface CustomerGap {
@@ -172,13 +165,13 @@ export interface CustomerGap {
   blocksInvoice: boolean;
 }
 
-/** What is missing on a customer before documents go out. Winning the deal is never blocked by it. */
-export function customerGaps(c: { trn: string; address: string; emirate: string }, book: Pick<Book, "tax" | "country" | "code">, contact: { email: string; phone: string; whatsapp: string } | null): CustomerGap[] {
+/** What is missing on a customer before documents go out, by the rules of their own country. Winning the deal is never blocked by it. */
+export function customerGaps(c: AddressParts & { taxNumber: string }, contact: { email: string; phone: string; whatsapp: string } | null): CustomerGap[] {
   const gaps: CustomerGap[] = [];
-  if (!c.address.trim() && !c.emirate.trim()) gaps.push({ key: "address", label: "Billing address", blocksInvoice: true });
-  const w = wordsOf(book);
-  if (!c.trn.trim()) gaps.push({ key: "trn", label: `${w.taxId} (if they are VAT-registered)`, blocksInvoice: false });
-  else if (trnProblem(c.trn, book)) gaps.push({ key: "trnFormat", label: `${w.taxId}: ${w.taxIdHint}`, blocksInvoice: true });
+  if (!hasAddress(c)) gaps.push({ key: "address", label: "Billing address", blocksInvoice: true });
+  const w = termsOf(c.country);
+  if (!c.taxNumber.trim()) gaps.push({ key: "trn", label: `${w.taxId} (if they are VAT-registered)`, blocksInvoice: false });
+  else if (w.taxIdProblem(c.taxNumber)) gaps.push({ key: "trnFormat", label: `${w.taxId}: ${w.taxIdHint}`, blocksInvoice: true });
   if (!contact) gaps.push({ key: "contact", label: "Primary contact person", blocksInvoice: false });
   else if (!contact.email.trim() && !contact.phone.trim() && !contact.whatsapp.trim()) gaps.push({ key: "contactReach", label: "Contact email or phone", blocksInvoice: false });
   return gaps;

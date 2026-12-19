@@ -5,8 +5,9 @@ import { LIST_PAGE } from "@/components/list-page";
 import { PAGE_SIZE, Pager, pageParam } from "@/components/pager";
 import { Input } from "@/components/ui/input";
 import { requirePage } from "@/lib/access/guard";
+import { can } from "@/lib/auth/session";
 import { viewerOf } from "@/lib/auth/visibility";
-import { listContacts } from "@/lib/sales-data";
+import { listPeople } from "@/lib/sales-data";
 import { ContactBulkActions } from "../bulk-actions";
 
 export const metadata = { title: "People" };
@@ -16,7 +17,7 @@ export default async function ContactsPage({ searchParams }: PageProps<"/crm/con
   const sp = await searchParams;
   const q = String((Array.isArray(sp.q) ? sp.q[0] : sp.q) ?? "").trim();
   const page = pageParam(sp.page);
-  const { rows, total } = await listContacts(viewerOf(access), q, page, PAGE_SIZE);
+  const { rows, total } = await listPeople(viewerOf(access), q, page, PAGE_SIZE, can(access, "suppliers.see"));
   const icon = "inline-flex size-7 items-center justify-center rounded-md border text-muted-foreground hover:bg-muted hover:text-foreground [&_svg]:size-3.5";
   const emails = Object.fromEntries(rows.filter((p) => p.email).map((p) => [p.id, p.email]));
   return (
@@ -24,23 +25,23 @@ export default async function ContactsPage({ searchParams }: PageProps<"/crm/con
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <h1 className="text-sm font-semibold">People</h1>
         <span className="text-xs text-muted-foreground">
-          {total.toLocaleString("en-US")} {q ? "match" : "people"} · add people from a company page
+          {total.toLocaleString("en-US")} {q ? "match" : "people"} · add people on the page of a contact
         </span>
         <form action="/crm/contacts" className="relative ml-auto w-64 max-w-full">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input name="q" defaultValue={q} placeholder="Name, email, phone, company" className="h-8 pl-8" aria-label="Search contacts" />
+          <Input name="q" defaultValue={q} placeholder="Name, email, phone, contact" className="h-8 pl-8" aria-label="Search people" />
         </form>
       </div>
       <DataTable
-        noun="contact"
+        noun="person"
         total={total}
         acrossPages={false}
-        empty={q ? "Nobody matches." : "No contacts yet."}
+        empty={q ? "Nobody matches." : "Nobody yet."}
         actions={<ContactBulkActions emails={emails} />}
         pager={<Pager path="/crm/contacts" params={sp} page={page} total={total} showSingle />}
         columns={[
           { label: "Name", className: "py-1.5 font-medium" },
-          { label: "Company", className: "py-1.5" },
+          { label: "Contact", className: "py-1.5" },
           { label: "Job title", className: "py-1.5" },
           { label: "Email", className: "py-1.5" },
           { label: "Reach", className: "py-1.5" },
@@ -52,7 +53,7 @@ export default async function ContactsPage({ searchParams }: PageProps<"/crm/con
               {p.name}
               {p.isDecisionMaker && <span className="ml-2 text-xs font-normal text-muted-foreground">decision maker</span>}
             </span>,
-            <Link key="c" href={`/crm/companies/${p.companyId}`} className="hover:underline">
+            <Link key="c" href={`/contacts/${p.companyId}`} className="hover:underline">
               {p.companyName}
             </Link>,
             p.jobTitle || "-",

@@ -78,8 +78,8 @@ describe.skipIf(!live)("reports on real tables (needs the dev database)", () => 
     accountant = (await db.insert(schema.users).values({ name: `${tag}-acc`, email: `${tag}-acc@example.test`, passwordHash: "x", role: "accountant" }).returning({ id: schema.users.id }))[0].id;
     await db.insert(schema.attendancePunches).values({ userId: accountant, day: today });
     cookieValue = await new SignJWT({ name: tag, email: `${tag}@example.test`, role: "sales" }).setProtectedHeader({ alg: "HS256" }).setSubject(String(accountant)).setIssuedAt().setExpirationTime("1h").sign(new TextEncoder().encode(process.env.AUTH_SECRET));
-    companyId = (await db.insert(schema.companies).values({ name: `${tag} Customer LLC`, nameNorm: `${tag.toLowerCase()}customerllc` }).returning({ id: schema.companies.id }))[0].id;
-    supplierId = (await db.insert(schema.suppliers).values({ name: `${tag} Supplier` }).returning({ id: schema.suppliers.id }))[0].id;
+    companyId = (await db.insert(schema.contacts).values({ name: `${tag} Customer LLC`, nameNorm: `${tag.toLowerCase()}customerllc` }).returning({ id: schema.contacts.id }))[0].id;
+    supplierId = (await db.insert(schema.contacts).values({ name: `${tag} Supplier`, nameNorm: `${tag} Supplier`.toLowerCase() }).returning({ id: schema.contacts.id }))[0].id;
     // a sale of 5000 + 250 VAT (written directly: an order and its numbering are not what is tested here)
     await db.insert(schema.invoices).values({ number: `${tag}-S1`, kind: "sale", companyId, issueDate: "2019-03-10", supplyDate: "2019-03-10", termsDays: 30, dueDate: "2019-04-09", customerName: `${tag} Customer LLC`, vatPct: 5, subtotal: 5000, vatAmount: 250, total: 5250 });
     // an opening balance in the same year: owed, but not a sale of the period
@@ -97,8 +97,8 @@ describe.skipIf(!live)("reports on real tables (needs the dev database)", () => 
       await db.delete(schema.bills).where(inArray(schema.bills.id, bills));
     }
     await db.delete(schema.invoices).where(eq(schema.invoices.companyId, companyId));
-    await db.delete(schema.companies).where(eq(schema.companies.id, companyId));
-    await db.delete(schema.suppliers).where(eq(schema.suppliers.id, supplierId));
+    await db.delete(schema.contacts).where(eq(schema.contacts.id, companyId));
+    await db.delete(schema.contacts).where(eq(schema.contacts.id, supplierId));
     await db.delete(schema.attendancePunches).where(eq(schema.attendancePunches.userId, accountant));
     await db.delete(schema.users).where(eq(schema.users.id, accountant));
     await pool.end();

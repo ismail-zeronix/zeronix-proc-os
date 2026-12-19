@@ -64,19 +64,19 @@ describe.skipIf(!live)("quote actions (needs the dev database)", () => {
     // actions refuse to run for someone who has not punched in today
     const { dubaiToday } = await import("@/lib/dates");
     await db.insert(schema.attendancePunches).values(userIds.map((userId) => ({ userId, day: dubaiToday() })));
-    supplierId = (await db.insert(schema.suppliers).values({ name: `${tag} Supplier` }).returning({ id: schema.suppliers.id }))[0].id;
+    supplierId = (await db.insert(schema.contacts).values({ name: `${tag} Supplier`, nameNorm: `${tag} Supplier`.toLowerCase() }).returning({ id: schema.contacts.id }))[0].id;
   });
 
   afterAll(async () => {
-    const cs = await db.select({ id: schema.companies.id, name: schema.companies.name }).from(schema.companies).where(like(schema.companies.name, `%${tag}%`));
+    const cs = await db.select({ id: schema.contacts.id, name: schema.contacts.name }).from(schema.contacts).where(like(schema.contacts.name, `%${tag}%`));
     if (cs.length) {
       const ids = cs.map((c) => c.id);
       const deals = await db.select({ id: schema.deals.id }).from(schema.deals).where(inArray(schema.deals.companyId, ids));
       if (deals.length) await db.delete(schema.tasks).where(and(eq(schema.tasks.relatedType, "deal"), inArray(schema.tasks.relatedId, deals.map((d) => d.id))));
-      await db.delete(schema.companies).where(inArray(schema.companies.id, ids)); // deals, items, quotes go with it
+      await db.delete(schema.contacts).where(inArray(schema.contacts.id, ids)); // deals, items, quotes go with it
     }
     await db.delete(schema.tasks).where(inArray(schema.tasks.createdBy, userIds));
-    await db.delete(schema.suppliers).where(eq(schema.suppliers.id, supplierId));
+    await db.delete(schema.contacts).where(eq(schema.contacts.id, supplierId));
     await db.delete(schema.attendancePunches).where(inArray(schema.attendancePunches.userId, userIds));
     await db.delete(schema.users).where(inArray(schema.users.id, userIds));
     await pool.end();

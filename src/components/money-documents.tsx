@@ -3,7 +3,7 @@ import { methodLabel, type StatementLine } from "@/lib/invoicing";
 import { longDay } from "@/lib/quotation";
 import { amountInWords } from "@/lib/words";
 import { money as moneyIn, type CurrencyFormat } from "@/lib/money";
-import { regionAddress, wordsOf } from "@/lib/countries/words";
+import { wordsOf } from "@/lib/countries/words";
 
 const safeColor = (c: string) => (/^#[0-9a-f]{6}$/i.test(c) ? c : "#2a78d6");
 
@@ -255,7 +255,8 @@ export function VoucherDocument({ v, brand }: { v: VoucherData; brand: QuoteBran
 }
 
 export interface StatementData {
-  customer: { name: string; emirate: string; trn: string };
+  /** `taxId`: what the customer's own country calls the number. */
+  customer: { name: string; address: string; trn: string; taxId: string };
   from: string;
   to: string;
   opening: number;
@@ -281,10 +282,10 @@ export function StatementDocument({ s, brand }: { s: StatementData; brand: Quote
       <section className="mt-4">
         <div className="text-[11px] font-semibold tracking-wider text-neutral-500 uppercase">Customer</div>
         <div className="font-semibold">{s.customer.name}</div>
-        {s.customer.emirate && <div>{regionAddress(s.customer.emirate, wordsOf(brand.book))}</div>}
+        {s.customer.address && <div className="whitespace-pre-line">{s.customer.address}</div>}
         {s.customer.trn && (
           <div>
-            {wordsOf(brand.book).taxId}: {s.customer.trn}
+            {s.customer.taxId}: {s.customer.trn}
           </div>
         )}
       </section>

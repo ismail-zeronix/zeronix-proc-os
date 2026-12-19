@@ -1,3 +1,4 @@
+import { partyOf } from "@/lib/contacts/party";
 import "server-only";
 import { desc, eq, or } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -40,10 +41,6 @@ export async function listRefunds(who: { companyId?: number; supplierId?: number
 export async function getRefund(id: number) {
   const [x] = await base().where(eq(r.id, id));
   if (!x) return null;
-  const who = x.companyId
-    ? (await db.select({ name: schema.companies.name, address: schema.companies.address, trn: schema.companies.trn }).from(schema.companies).where(eq(schema.companies.id, x.companyId)))[0]
-    : x.supplierId
-      ? (await db.select({ name: schema.suppliers.name, address: schema.suppliers.address, trn: schema.suppliers.trn }).from(schema.suppliers).where(eq(schema.suppliers.id, x.supplierId)))[0]
-      : undefined;
-  return { ...x, paymentNumber: x.customerPayment ?? x.supplierPayment ?? "", who: who ?? { name: "", address: "", trn: "" } };
+  const [who] = await db.select().from(schema.contacts).where(eq(schema.contacts.id, x.companyId ?? x.supplierId ?? 0));
+  return { ...x, paymentNumber: x.customerPayment ?? x.supplierPayment ?? "", who: who ? partyOf(who) : { name: "", address: "", trn: "", taxId: "" } };
 }

@@ -288,7 +288,7 @@ export async function listChannelsFor(userId: number): Promise<ChannelSummary[]>
     FROM chat_members m
     JOIN chat_channels c ON c.id = m.channel_id
     LEFT JOIN deals d ON c.record_type = 'deal' AND d.id = c.record_id
-    LEFT JOIN companies co ON co.id = d.company_id
+    LEFT JOIN contacts co ON co.id = d.company_id
     LEFT JOIN projects p ON p.deal_id = d.id
     LEFT JOIN LATERAL (
       SELECT body, kind, user_id FROM chat_messages
@@ -359,14 +359,14 @@ export async function channelSummary(channelId: number, userId: number): Promise
       id: schema.chatChannels.id,
       recordId: schema.chatChannels.recordId,
       title: schema.deals.title,
-      company: schema.companies.name,
+      company: schema.contacts.name,
       projectId: schema.projects.id,
       role: schema.chatMembers.role,
     })
     .from(schema.chatChannels)
     .innerJoin(schema.chatMembers, and(eq(schema.chatMembers.channelId, schema.chatChannels.id), eq(schema.chatMembers.userId, userId)))
     .innerJoin(schema.deals, eq(schema.deals.id, schema.chatChannels.recordId))
-    .leftJoin(schema.companies, eq(schema.companies.id, schema.deals.companyId))
+    .leftJoin(schema.contacts, eq(schema.contacts.id, schema.deals.companyId))
     .leftJoin(schema.projects, eq(schema.projects.dealId, schema.deals.id))
     .where(and(eq(schema.chatChannels.id, channelId), eq(schema.chatChannels.kind, "record")));
   if (!row) return null;

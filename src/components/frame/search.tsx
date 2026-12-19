@@ -19,7 +19,7 @@ interface Doc {
   companyName: string;
 }
 interface Hits {
-  companies: { id: number; name: string; emirate: string; industry: string }[];
+  companies: { id: number; name: string; region: string; industry: string }[];
   contacts: { id: number; name: string; email: string; companyId: number; companyName: string }[];
   deals: { id: number; title: string; stage: string; companyName: string }[];
   quotes: Doc[];
@@ -93,8 +93,8 @@ export function FrameSearch({ holds, settings }: { holds: Holds; /** May open th
   const crmOnly = !holds.rights.has("customers.see");
   const found: { heading: string; lines: Line[] }[] = d
     ? [
-        { heading: "Customers", lines: d.companies.map((c) => ({ id: `c${c.id}`, icon: Building2, title: c.name, hint: [c.emirate, c.industry].filter(Boolean).join(" · "), href: crmOnly ? `/crm/companies/${c.id}` : `/customers/${c.id}` })) },
-        { heading: "People", lines: d.contacts.map((p) => ({ id: `p${p.id}`, icon: User, title: p.name, hint: p.companyName, href: holds.rights.has("leads.see") ? `/crm/companies/${p.companyId}` : `/customers/${p.companyId}` })) },
+        { heading: "Customers", lines: d.companies.map((c) => ({ id: `c${c.id}`, icon: Building2, title: c.name, hint: [c.region, c.industry].filter(Boolean).join(" · "), href: crmOnly ? `/contacts/${c.id}` : `/customers/${c.id}` })) },
+        { heading: "People", lines: d.contacts.map((p) => ({ id: `p${p.id}`, icon: User, title: p.name, hint: p.companyName, href: holds.rights.has("leads.see") ? `/contacts/${p.companyId}` : `/customers/${p.companyId}` })) },
         { heading: "Invoices", lines: d.invoices.map(doc("invoices", ReceiptText, (s) => (s === "cancelled" ? "cancelled" : ""))) },
         { heading: "Quotes", lines: d.quotes.map(doc("quotes", FileText, quoteStatusLabel)) },
         { heading: "Orders", lines: d.orders.map(doc("orders", FileText, orderStatusLabel)) },

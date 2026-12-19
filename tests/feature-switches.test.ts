@@ -1,3 +1,4 @@
+import { newContact } from "./helpers/contacts";
 import "dotenv/config";
 import { SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -62,8 +63,8 @@ describe.skipIf(!live)("switched-off features in the other apps (throwaway organ
     await db.insert(schema.attendancePunches).values({ userId: admin, day: today });
     await db.insert(schema.settings).values({ key: "quote_trn", value: "100000000000003" });
     cookieValue = await new SignJWT({ name: tag, email: `${tag}@example.test`, role: "admin" }).setProtectedHeader({ alg: "HS256" }).setSubject(String(admin)).setIssuedAt().setExpirationTime("1h").sign(new TextEncoder().encode(process.env.AUTH_SECRET));
-    companyId = (await A.createCustomerFromAccounts({ name: `${tag} Customer`, address: "Muscat" })).id;
-    supplierId = await P.createSupplierFromAccounts({ name: `${tag} Supplier` });
+    companyId = await newContact({ name: `${tag} Customer`, street: "Muscat" }, "customer");
+    supplierId = await newContact({ name: `${tag} Supplier` }, "supplier");
   });
 
   afterAll(() => {

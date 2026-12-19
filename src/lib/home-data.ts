@@ -176,7 +176,7 @@ export async function todoFor(access: Access): Promise<Todo[]> {
     jobs.push(
       rows<{ id: number; title: string; stage: string; company: string; contact: string | null; due: string }>(sql`
         SELECT d.id, d.title, d.stage, c.name AS company, ct.name AS contact, to_char(d.follow_up_at AT TIME ZONE ${TZ}, 'YYYY-MM-DD') AS due
-        FROM deals d JOIN companies c ON c.id = d.company_id LEFT JOIN contacts ct ON ct.id = d.contact_id
+        FROM deals d JOIN contacts c ON c.id = d.company_id LEFT JOIN contact_people ct ON ct.id = d.person_id
         WHERE d.stage NOT IN ('won', 'lost') AND (d.follow_up_at AT TIME ZONE ${TZ})::date <= ${today}::date
           AND EXISTS (SELECT 1 FROM deal_assignees a WHERE a.deal_id = d.id AND a.user_id = ${me})
         ORDER BY d.follow_up_at LIMIT 25`).then((r) =>
@@ -189,7 +189,7 @@ export async function todoFor(access: Access): Promise<Todo[]> {
       rows<{ id: number; number: string; company: string; total: number; until: string; days: number }>(sql`
         SELECT q.id, q.number, c.name AS company, q.total::float AS total, q.valid_until::text AS until,
           coalesce(extract(day FROM now() - q.sent_at), 0)::int AS days
-        FROM quotes q JOIN companies c ON c.id = q.company_id
+        FROM quotes q JOIN contacts c ON c.id = q.company_id
         WHERE q.status = 'sent' AND (q.valid_until <= ${today}::date + 3 OR q.sent_at <= now() - interval '7 days')
           AND (coalesce(q.owner_id, q.created_by) = ${me} OR (q.deal_id IS NOT NULL AND EXISTS (SELECT 1 FROM deal_assignees a WHERE a.deal_id = q.deal_id AND a.user_id = ${me})))
         ORDER BY q.valid_until LIMIT 25`).then((r) =>
@@ -231,7 +231,7 @@ export async function todoFor(access: Access): Promise<Todo[]> {
     jobs.push(
       rows<{ id: number; number: string; company: string; total: number; day: string }>(sql`
         SELECT o.id, o.number, c.name AS company, o.total::float AS total, coalesce(o.delivered_on, o.created_at::date)::text AS day
-        FROM sales_orders o JOIN companies c ON c.id = o.company_id
+        FROM sales_orders o JOIN contacts c ON c.id = o.company_id
         LEFT JOIN quotes oq ON oq.id = o.quote_id LEFT JOIN deals od ON od.id = coalesce(o.deal_id, oq.deal_id)
         WHERE o.status = 'delivered' AND coalesce(od.owner_id, oq.owner_id, o.created_by) = ${me}
         ORDER BY o.delivered_on NULLS LAST LIMIT 25`).then((r) =>
@@ -282,7 +282,7 @@ export const ageingOut = () => ageingOf(sql`SELECT ${OWED_OUT} AS owed, b.due_da
 export async function billsDueSoon(limit = 6): Promise<{ id: number; number: string; supplier: string; due: string; owed: number }[]> {
   const r = await rows<{ id: number; number: string; supplier: string; due: string; owed: number }>(sql`
     SELECT b.id, b.number, coalesce(s.name, b.paid_to, '') AS supplier, b.due_date::text AS due, ${OWED_OUT}::float AS owed
-    FROM bills b LEFT JOIN suppliers s ON s.id = b.supplier_id
+    FROM bills b LEFT JOIN contacts s ON s.id = b.supplier_id
     WHERE b.kind IN ('bill', 'opening') AND b.status <> 'void' AND ${OWED_OUT} > 0
     ORDER BY b.due_date, b.id LIMIT ${limit}`);
   return r.map((b) => ({ ...b, id: Number(b.id), owed: Number(b.owed) }));
@@ -295,7 +295,7 @@ export async function ordersToDeliver(v: Viewer, limit = 8): Promise<{ id: numbe
   const r = await rows<{ id: number; number: string; company: string; day: string; lines: number }>(sql`
     SELECT o.id, o.number, c.name AS company, (o.created_at AT TIME ZONE ${TZ})::date::text AS day,
       (SELECT count(*)::int FROM sales_order_items it WHERE it.order_id = o.id) AS lines
-    FROM sales_orders o JOIN companies c ON c.id = o.company_id
+    FROM sales_orders o JOIN contacts c ON c.id = o.company_id
     WHERE o.status = 'open' AND ${orderVisible(v, { dealId: sql`o.deal_id`, quoteId: sql`o.quote_id` })}
     ORDER BY o.created_at, o.id LIMIT ${limit}`);
   return r.map((o) => ({ ...o, id: Number(o.id), lines: Number(o.lines) }));
@@ -308,7 +308,7 @@ export async function deliveredLately(v: Viewer, limit = 6): Promise<{ today: nu
   const [list, [n]] = await Promise.all([
     rows<{ id: number; number: string; dn: string; company: string; day: string }>(sql`
       SELECT o.id, o.number, coalesce(o.dn_number, '') AS dn, c.name AS company, o.delivered_on::text AS day
-      FROM sales_orders o JOIN companies c ON c.id = o.company_id
+      FROM sales_orders o JOIN contacts c ON c.id = o.company_id
       WHERE o.delivered_on IS NOT NULL AND o.status IN ('delivered', 'invoiced') AND ${vis}
       ORDER BY o.delivered_on DESC, o.id DESC LIMIT ${limit}`),
     rows<{ n: number }>(sql`SELECT count(*)::int AS n FROM sales_orders o WHERE o.delivered_on = ${today}::date AND o.status IN ('delivered', 'invoiced') AND ${vis}`),
@@ -337,7 +337,7 @@ export async function whoIsIn(): Promise<{ inside: { id: number; name: string }[
 export async function latestQuotes(v: Viewer, limit = 6): Promise<{ id: number; number: string; company: string; day: string; status: string; total: number }[]> {
   const r = await rows<{ id: number; number: string; company: string; day: string; status: string; total: number }>(sql`
     SELECT q.id, q.number, c.name AS company, (q.created_at AT TIME ZONE ${TZ})::date::text AS day, q.status, q.total::float AS total
-    FROM quotes q JOIN companies c ON c.id = q.company_id
+    FROM quotes q JOIN contacts c ON c.id = q.company_id
     WHERE ${quoteVisible(v, { dealId: sql`q.deal_id`, ownerId: sql`q.owner_id`, createdBy: sql`q.created_by` })}
     ORDER BY q.created_at DESC, q.id DESC LIMIT ${limit}`);
   return r.map((q) => ({ ...q, id: Number(q.id), total: Number(q.total) }));
@@ -347,7 +347,7 @@ export async function latestQuotes(v: Viewer, limit = 6): Promise<{ id: number; 
 export async function latestPayments(limit = 6): Promise<{ id: number; number: string; company: string; day: string; method: string; amount: number; voided: boolean }[]> {
   const r = await rows<{ id: number; number: string; company: string; day: string; method: string; amount: number; voided: boolean }>(sql`
     SELECT p.id, p.number, coalesce(c.name, '') AS company, p.paid_on::text AS day, p.method, p.amount::float AS amount, p.voided_at IS NOT NULL AS voided
-    FROM payments p LEFT JOIN companies c ON c.id = p.company_id
+    FROM payments p LEFT JOIN contacts c ON c.id = p.company_id
     ORDER BY p.paid_on DESC, p.id DESC LIMIT ${limit}`);
   return r.map((p) => ({ ...p, id: Number(p.id), amount: Number(p.amount) }));
 }

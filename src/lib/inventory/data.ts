@@ -96,9 +96,9 @@ export async function docRefs(orgId: number, refs: readonly { sourceType: string
   if (bills.length)
     jobs.push(
       db
-        .select({ id: schema.bills.id, kind: schema.bills.kind, number: schema.bills.number, party: schema.suppliers.name })
+        .select({ id: schema.bills.id, kind: schema.bills.kind, number: schema.bills.number, party: schema.contacts.name })
         .from(schema.bills)
-        .leftJoin(schema.suppliers, eq(schema.suppliers.id, schema.bills.supplierId))
+        .leftJoin(schema.contacts, eq(schema.contacts.id, schema.bills.supplierId))
         .where(inArray(schema.bills.id, bills))
         .then((rows) => rows.forEach((r) => out.set(refKey(r.kind === "expense" ? "expense" : "bill", r.id), { number: r.number, href: `/bills/${r.id}`, party: r.party }))),
     );

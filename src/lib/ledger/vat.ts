@@ -120,23 +120,23 @@ export async function vatProblems(periodFrom: string, to: string): Promise<Probl
           AND abs(i.vat_amount - round(coalesce((SELECT sum(round(it.qty * it.unit_price, 3)) FROM invoice_items it WHERE it.invoice_id = i.id AND it.tax_code = 'SR'), 0) * 0.05, 3)) > 0.05
       UNION ALL
       SELECT i.id, i.number, i.issue_date::text, i.customer_name, i.total::float, ${`Zero-rated line for a customer in ${w.country}`}
-        FROM invoices i JOIN companies c ON c.id = i.company_id
-        WHERE i.kind = 'sale' AND i.status <> 'cancelled' AND i.issue_date BETWEEN ${from} AND ${to} AND c.emirate <> '' AND c.emirate <> ${w.outside}
+        FROM invoices i JOIN contacts c ON c.id = i.company_id
+        WHERE i.kind = 'sale' AND i.status <> 'cancelled' AND i.issue_date BETWEEN ${from} AND ${to} AND c.country = ${org.country}
           AND EXISTS (SELECT 1 FROM invoice_items it WHERE it.invoice_id = i.id AND it.tax_code = 'ZR')
     ) x ORDER BY x.date, x.number`);
   const bills = await execRows<Doc>(sql`
     SELECT x.id, x.number, x.date, x.who, x.amount, x.check FROM (
       SELECT b.id, b.number, b.bill_date::text AS date, coalesce(s.name, b.paid_to) AS who, b.vat_amount::float AS amount, ${`VAT reclaimed with no supplier ${w.taxId}`} AS check
-        FROM bills b LEFT JOIN suppliers s ON s.id = b.supplier_id
-        WHERE b.status <> 'void' AND b.kind <> 'opening' AND b.bill_date BETWEEN ${from} AND ${to} AND b.vat_amount > 0 AND coalesce(trim(s.trn), '') = ''
+        FROM bills b LEFT JOIN contacts s ON s.id = b.supplier_id
+        WHERE b.status <> 'void' AND b.kind <> 'opening' AND b.bill_date BETWEEN ${from} AND ${to} AND b.vat_amount > 0 AND coalesce(trim(s.tax_number), '') = ''
       UNION ALL
       SELECT b.id, b.number, b.bill_date::text, coalesce(s.name, b.paid_to), b.vat_amount::float, 'VAT reclaimed with no supplier invoice number'
-        FROM bills b LEFT JOIN suppliers s ON s.id = b.supplier_id
+        FROM bills b LEFT JOIN contacts s ON s.id = b.supplier_id
         WHERE b.status <> 'void' AND b.kind = 'bill' AND b.bill_date BETWEEN ${from} AND ${to} AND b.vat_amount > 0 AND trim(b.supplier_ref) = ''
       UNION ALL
       SELECT b.id, b.number, b.bill_date::text, coalesce(s.name, b.paid_to), b.total::float, ${`Reverse charge on a supplier with a local ${w.taxId}`}
-        FROM bills b JOIN suppliers s ON s.id = b.supplier_id
-        WHERE b.status <> 'void' AND b.bill_date BETWEEN ${from} AND ${to} AND trim(s.trn) <> ''
+        FROM bills b JOIN contacts s ON s.id = b.supplier_id
+        WHERE b.status <> 'void' AND b.bill_date BETWEEN ${from} AND ${to} AND trim(s.tax_number) <> ''
           AND EXISTS (SELECT 1 FROM bill_items it WHERE it.bill_id = b.id AND it.tax_code = 'RC')
     ) x ORDER BY x.date, x.number`);
   const late = await execRows<Doc>(sql`
@@ -177,36 +177,37 @@ export async function vatCheckReport(p: ReportParams): Promise<Report> {
 
 // ---- FTA Audit File
 
-const toCountry = (emirate: string) => (emirate === "Outside UAE" ? "OUTSIDE UAE" : "AE"); // country-ok
+/** The country a customer or supplier is in; an old record only known to be abroad says so. */
+const countryCell = (code: string) => code || "OUTSIDE UAE"; // country-ok
 
 /** Everything the audit file carries for a period, as CSV. */
 export async function fafFile(orgId: number, periodFrom: string, to: string): Promise<string> {
   const org = await orgProfile(orgId);
   const from = fromRegistration(org, periodFrom);
   const dp = bookOf(org).decimals;
-  const purchaseLines = await execRows<{ who: string | null; trn: string | null; date: string; ref: string; number: string; line: number; description: string; qty: number; cost: number; code: string; vat: number; sign: number }>(sql`
-    SELECT coalesce(s.name, b.paid_to) AS who, s.trn, b.bill_date::text AS date, b.supplier_ref AS ref, b.number, it.position AS line, it.description, it.qty::float AS qty, it.unit_cost::float AS cost, it.tax_code AS code, b.vat_amount::float AS vat, 1 AS sign
-    FROM bill_items it JOIN bills b ON b.id = it.bill_id LEFT JOIN suppliers s ON s.id = b.supplier_id
+  const purchaseLines = await execRows<{ who: string | null; trn: string | null; date: string; ref: string; number: string; line: number; description: string; qty: number; cost: number; code: string; vat: number; sign: number; country: string | null }>(sql`
+    SELECT coalesce(s.name, b.paid_to) AS who, s.tax_number AS trn, b.bill_date::text AS date, b.supplier_ref AS ref, b.number, it.position AS line, it.description, it.qty::float AS qty, it.unit_cost::float AS cost, it.tax_code AS code, b.vat_amount::float AS vat, 1 AS sign, s.country
+    FROM bill_items it JOIN bills b ON b.id = it.bill_id LEFT JOIN contacts s ON s.id = b.supplier_id
     WHERE b.status <> 'void' AND b.kind <> 'opening' AND b.bill_date BETWEEN ${from} AND ${to}
     UNION ALL
-    SELECT coalesce(s.name, b.paid_to), s.trn, d.issue_date::text, d.supplier_ref, d.number, it.position, it.description, it.qty::float, it.unit_cost::float, it.tax_code, d.vat_amount::float, -1
-    FROM debit_note_items it JOIN debit_notes d ON d.id = it.debit_note_id JOIN bills b ON b.id = d.bill_id LEFT JOIN suppliers s ON s.id = b.supplier_id
+    SELECT coalesce(s.name, b.paid_to), s.tax_number, d.issue_date::text, d.supplier_ref, d.number, it.position, it.description, it.qty::float, it.unit_cost::float, it.tax_code, d.vat_amount::float, -1, s.country
+    FROM debit_note_items it JOIN debit_notes d ON d.id = it.debit_note_id JOIN bills b ON b.id = d.bill_id LEFT JOIN contacts s ON s.id = b.supplier_id
     WHERE d.issue_date BETWEEN ${from} AND ${to}
     ORDER BY 3, 5, 6`);
-  const supplyLines = await execRows<{ who: string; trn: string; emirate: string; date: string; number: string; line: number; description: string; qty: number; price: number; code: string; vat: number; sign: number }>(sql`
-    SELECT i.customer_name AS who, i.customer_trn AS trn, c.emirate, i.issue_date::text AS date, i.number, it.position AS line, it.description, it.qty::float AS qty, it.unit_price::float AS price, it.tax_code AS code, i.vat_amount::float AS vat, 1 AS sign
-    FROM invoice_items it JOIN invoices i ON i.id = it.invoice_id JOIN companies c ON c.id = i.company_id
+  const supplyLines = await execRows<{ who: string; trn: string; country: string; date: string; number: string; line: number; description: string; qty: number; price: number; code: string; vat: number; sign: number }>(sql`
+    SELECT i.customer_name AS who, i.customer_trn AS trn, c.country, i.issue_date::text AS date, i.number, it.position AS line, it.description, it.qty::float AS qty, it.unit_price::float AS price, it.tax_code AS code, i.vat_amount::float AS vat, 1 AS sign
+    FROM invoice_items it JOIN invoices i ON i.id = it.invoice_id JOIN contacts c ON c.id = i.company_id
     WHERE i.kind = 'sale' AND i.issue_date BETWEEN ${from} AND ${to}
     UNION ALL
-    SELECT i.customer_name, i.customer_trn, co.emirate, n.issue_date::text, n.number, it.position, it.description, it.qty::float, it.unit_price::float, it.tax_code, n.vat_amount::float, -1
-    FROM credit_note_items it JOIN credit_notes n ON n.id = it.credit_note_id JOIN invoices i ON i.id = n.invoice_id JOIN companies co ON co.id = i.company_id
+    SELECT i.customer_name, i.customer_trn, co.country, n.issue_date::text, n.number, it.position, it.description, it.qty::float, it.unit_price::float, it.tax_code, n.vat_amount::float, -1
+    FROM credit_note_items it JOIN credit_notes n ON n.id = it.credit_note_id JOIN invoices i ON i.id = n.invoice_id JOIN contacts co ON co.id = i.company_id
     WHERE i.kind = 'sale' AND n.issue_date BETWEEN ${from} AND ${to}
     ORDER BY 4, 5, 6`);
 
   const purchaseVat = splitVat(purchaseLines.map((r) => ({ doc: r.number, code: r.code, net: lineCost({ qty: r.qty, unitCost: r.cost }, dp), vat: r.vat })));
   const purchases: FafPurchase[] = purchaseLines.map((r, i) => ({
     supplier: r.who ?? "",
-    country: "AE",
+    country: countryCell(r.country ?? org.country),
     trn: r.trn ?? "",
     invoiceDate: r.date,
     invoiceNo: r.ref || r.number,
@@ -221,7 +222,7 @@ export async function fafFile(orgId: number, periodFrom: string, to: string): Pr
   const supplyVat = splitVat(supplyLines.map((r) => ({ doc: r.number, code: r.code, net: lineTotal({ qty: r.qty, unitPrice: r.price }, dp), vat: r.vat })));
   const supplies: FafSupply[] = supplyLines.map((r, i) => ({
     customer: r.who,
-    country: toCountry(r.emirate),
+    country: countryCell(r.country),
     trn: r.trn,
     invoiceDate: r.date,
     invoiceNo: r.number,

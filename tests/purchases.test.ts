@@ -80,7 +80,7 @@ describe.skipIf(!live)("purchases (needs the dev database)", () => {
     seller = await mk("seller", "sales");
     userIds = [accountant, seller];
     await db.insert(schema.attendancePunches).values(userIds.map((userId) => ({ userId, day: today })));
-    supplierId = (await db.insert(schema.suppliers).values({ name: `${tag} Distribution`, termsDays: 30 }).returning({ id: schema.suppliers.id }))[0].id;
+    supplierId = (await db.insert(schema.contacts).values({ name: `${tag} Distribution`, nameNorm: `${tag} Distribution`.toLowerCase() }).returning({ id: schema.contacts.id }))[0].id;
   });
 
   afterAll(async () => {
@@ -92,7 +92,7 @@ describe.skipIf(!live)("purchases (needs the dev database)", () => {
       if (pays.length) await db.delete(schema.supplierPayments).where(inArray(schema.supplierPayments.id, pays.map((p) => p.id)));
       await db.delete(schema.bills).where(inArray(schema.bills.id, ids));
     }
-    await db.delete(schema.suppliers).where(like(schema.suppliers.name, `${tag}%`));
+    await db.delete(schema.contacts).where(like(schema.contacts.name, `${tag}%`));
     await db.delete(schema.attendancePunches).where(inArray(schema.attendancePunches.userId, userIds));
     await db.delete(schema.users).where(inArray(schema.users.id, userIds));
     await pool.end();

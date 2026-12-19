@@ -51,7 +51,7 @@ export async function listOrders(v: Viewer, opts: { companyId?: number; dealId?:
       number: schema.salesOrders.number,
       status: schema.salesOrders.status,
       companyId: schema.salesOrders.companyId,
-      companyName: schema.companies.name,
+      companyName: schema.contacts.name,
       dealId: schema.salesOrders.dealId,
       dealTitle: sql<string>`coalesce(${schema.deals.title}, '')`,
       customerRef: schema.salesOrders.customerRef,
@@ -63,7 +63,7 @@ export async function listOrders(v: Viewer, opts: { companyId?: number; dealId?:
       ownerName: schema.users.name,
     })
     .from(schema.salesOrders)
-    .innerJoin(schema.companies, eq(schema.companies.id, schema.salesOrders.companyId))
+    .innerJoin(schema.contacts, eq(schema.contacts.id, schema.salesOrders.companyId))
     .leftJoin(schema.deals, eq(schema.deals.id, schema.salesOrders.dealId))
     .innerJoin(schema.quotes, eq(schema.quotes.id, schema.salesOrders.quoteId))
     // the deal's owner, or the salesperson of the instant quote
@@ -94,8 +94,8 @@ export async function getOrder(id: number, v: Viewer) {
   if (!o) return null;
   const [items, [company], contact, [quote], [deal], invs, author] = await Promise.all([
     db.select().from(schema.salesOrderItems).where(eq(schema.salesOrderItems.orderId, id)).orderBy(asc(schema.salesOrderItems.position), asc(schema.salesOrderItems.id)),
-    db.select().from(schema.companies).where(eq(schema.companies.id, o.companyId)),
-    o.contactId ? db.select().from(schema.contacts).where(eq(schema.contacts.id, o.contactId)).then((r) => r[0] ?? null) : Promise.resolve(null),
+    db.select().from(schema.contacts).where(eq(schema.contacts.id, o.companyId)),
+    o.personId ? db.select().from(schema.contactPeople).where(eq(schema.contactPeople.id, o.personId)).then((r) => r[0] ?? null) : Promise.resolve(null),
     db.select({ id: schema.quotes.id, number: schema.quotes.number }).from(schema.quotes).where(eq(schema.quotes.id, o.quoteId)),
     o.dealId ? db.select({ id: schema.deals.id, title: schema.deals.title, ownerId: schema.deals.ownerId }).from(schema.deals).where(eq(schema.deals.id, o.dealId)) : Promise.resolve([]),
     db.select().from(schema.invoices).where(eq(schema.invoices.orderId, id)).orderBy(desc(schema.invoices.createdAt)),

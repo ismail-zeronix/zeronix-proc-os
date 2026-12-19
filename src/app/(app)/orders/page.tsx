@@ -21,8 +21,8 @@ import { listOrders } from "@/lib/orders-data";
 
 import { getSetting } from "@/lib/settings";
 import { AppLink } from "@/components/app-link";
-import { companyMoney, companyWords } from "@/lib/org";
-import { regionAddress } from "@/lib/countries/words";
+import { companyMoney } from "@/lib/org";
+import { addressText } from "@/lib/contacts/address";
 
 export const metadata = { title: "Orders" };
 
@@ -39,7 +39,7 @@ const VIEWS = [
  */
 export default async function OrdersPage({ searchParams: asked }: PageProps<"/orders">) {
   const access = await requirePage("orders.see");
-  const [{ money }, words] = await Promise.all([companyMoney(), companyWords()]);
+  const { money } = await companyMoney();
   const searchParams = await asked;
   const prices = can(access, "prices.see");
   const customers = can(access, "customers.see");
@@ -62,9 +62,9 @@ export default async function OrdersPage({ searchParams: asked }: PageProps<"/or
         nextInvoiceNumber(),
         getSetting("quote_trn"),
         db
-          .select({ id: schema.salesOrders.id, deliveryAddress: schema.salesOrders.deliveryAddress, address: schema.companies.address, emirate: schema.companies.emirate, trn: schema.companies.trn })
+          .select({ id: schema.salesOrders.id, deliveryAddress: schema.salesOrders.deliveryAddress, street: schema.contacts.street, area: schema.contacts.area, city: schema.contacts.city, region: schema.contacts.region, postcode: schema.contacts.postcode, country: schema.contacts.country, trn: schema.contacts.taxNumber })
           .from(schema.salesOrders)
-          .innerJoin(schema.companies, eq(schema.companies.id, schema.salesOrders.companyId))
+          .innerJoin(schema.contacts, eq(schema.contacts.id, schema.salesOrders.companyId))
           .where(inArray(schema.salesOrders.id, shown.length ? shown.map((r) => r.id) : [0])),
       ])
     : ["", "", []];
@@ -159,7 +159,7 @@ export default async function OrdersPage({ searchParams: asked }: PageProps<"/or
                       orderNumber={o.number}
                       termsDays={o.termsDays}
                       deliveredOn={o.deliveredOn ?? ""}
-                      address={d?.deliveryAddress || d?.address || regionAddress(d?.emirate ?? "", words)}
+                      address={d?.deliveryAddress || (d ? addressText(d) : "")}
                       total={o.total}
                       customerTrn={d?.trn ?? ""}
                       nextNumber={nextNumber}

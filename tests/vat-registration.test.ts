@@ -135,8 +135,8 @@ describe.skipIf(!live)("a company that is not registered for VAT (needs the dev 
     mockOrg.id = org;
     owner = (await db.insert(schema.users).values({ name: `${tag} owner`, email: `${tag.toLowerCase()}@example.test`, passwordHash: "x", role: "owner" }).returning({ id: schema.users.id }))[0].id;
     await db.insert(schema.attendancePunches).values({ userId: owner, day: today });
-    customer = (await db.insert(schema.companies).values({ name: `${tag} Customer LLC`, nameNorm: `${tag.toLowerCase()} customer`, address: "Office 1, Dubai" }).returning({ id: schema.companies.id }))[0].id;
-    supplier = (await db.insert(schema.suppliers).values({ name: `${tag} Supplier LLC` }).returning({ id: schema.suppliers.id }))[0].id;
+    customer = (await db.insert(schema.contacts).values({ name: `${tag} Customer LLC`, nameNorm: `${tag.toLowerCase()} customer`, street: "Office 1, Dubai" }).returning({ id: schema.contacts.id }))[0].id;
+    supplier = (await db.insert(schema.contacts).values({ name: `${tag} Supplier LLC`, nameNorm: `${tag} Supplier LLC`.toLowerCase() }).returning({ id: schema.contacts.id }))[0].id;
     // the books are on from the start of the year
     await (await import("@/lib/ledger/setup")).ledgerReady(org);
     await H.adminQuery("UPDATE accounting_settings SET cutover_date = $2 WHERE organization_id = $1", [org, `${today.slice(0, 4)}-01-01`]);

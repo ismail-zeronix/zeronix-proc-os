@@ -1,5 +1,7 @@
 "use server";
 
+import { hasAddress } from "@/lib/contacts/address";
+import { termsOf } from "@/lib/contacts/country";
 import { and, asc, eq, ne } from "drizzle-orm";
 import { dayString } from "@/lib/validation";
 import { revalidatePath } from "next/cache";
@@ -14,7 +16,7 @@ import { quoteDecided } from "@/lib/notifications/events";
 
 import { acceptQuote } from "@/lib/quote-accept";
 import { audit } from "@/lib/audit";
-import { stageLabel, trnProblem } from "@/lib/sales";
+import { stageLabel } from "@/lib/sales";
 import { parseInput, UserError } from "@/lib/user-error";
 import { registeredOn } from "@/lib/book";
 import { exact, money, roundMoney } from "@/lib/money";
@@ -59,9 +61,9 @@ export async function convertQuoteToOrder(quoteId: number, input: ConvertInput) 
     if (invoiced) throw new UserError(`This quote is already invoice ${invoiced.number}.`);
     // an instant quote has no deal: the customer and contact come from the quote
     const [deal] = q.dealId ? await tx.select().from(schema.deals).where(eq(schema.deals.id, q.dealId)) : [];
-    const [company] = await tx.select({ name: schema.companies.name, trn: schema.companies.trn }).from(schema.companies).where(eq(schema.companies.id, q.companyId));
+    const [company] = await tx.select({ name: schema.contacts.name, taxNumber: schema.contacts.taxNumber, country: schema.contacts.country }).from(schema.contacts).where(eq(schema.contacts.id, q.companyId));
     if (!company) throw new UserError("This quote has no customer.");
-    const badTrn = trnProblem(company.trn, await companyBook());
+    const badTrn = company.taxNumber ? termsOf(company.country).taxIdProblem(company.taxNumber) : null;
     if (badTrn) throw new UserError(`${badTrn} Fix ${company.name}'s billing details on the customer's page before making the order.`);
     const items = await tx.select().from(schema.quoteItems).where(eq(schema.quoteItems.quoteId, quoteId)).orderBy(asc(schema.quoteItems.position), asc(schema.quoteItems.id));
     if (!items.length) throw new UserError("This quote has no lines.");
@@ -79,7 +81,7 @@ export async function convertQuoteToOrder(quoteId: number, input: ConvertInput) 
         quoteId,
         dealId: q.dealId,
         companyId: q.companyId,
-        contactId: q.contactId ?? deal?.contactId ?? null,
+        personId: q.personId ?? deal?.personId ?? null,
         customerRef: d.customerRef,
         customerRefDate: d.customerRefDate ?? null,
         termsDays: d.termsDays,
@@ -159,9 +161,9 @@ export async function markDelivered(orderId: number, input: z.input<typeof deliv
         .limit(1);
       if (inv && d.deliveredOn < inv.issueDate) throw new UserError(`The delivery date cannot be before invoice ${inv.number} (${inv.issueDate}).`);
     }
-    // the delivery note needs somewhere it went: the order's delivery address, or the customer's address / emirate
-    const [c] = await tx.select({ address: schema.companies.address, emirate: schema.companies.emirate }).from(schema.companies).where(eq(schema.companies.id, o.companyId));
-    if (!(d.deliveryAddress ?? o.deliveryAddress).trim() && !c?.address.trim() && !c?.emirate.trim()) throw new UserError("Add the delivery address before marking it delivered.");
+    // the delivery note needs somewhere it went: the order's delivery address, or the customer's own
+    const [c] = await tx.select().from(schema.contacts).where(eq(schema.contacts.id, o.companyId));
+    if (!(d.deliveryAddress ?? o.deliveryAddress).trim() && !(c && hasAddress(c))) throw new UserError("Add the delivery address before marking it delivered.");
     const dnNumber = await takeNumber(tx, "delivery", d.deliveredOn);
     await tx
       .update(schema.salesOrders)

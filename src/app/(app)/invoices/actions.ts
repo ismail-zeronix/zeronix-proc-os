@@ -25,15 +25,15 @@ import { fromMilli, sumMinor, toMilli, exact, money, roundMoney } from "@/lib/mo
 import { quoteDecided } from "@/lib/notifications/events";
 
 import { acceptQuote } from "@/lib/quote-accept";
-import { normName, trnProblem } from "@/lib/sales";
-import { duplicateCompany } from "@/lib/sales-data";
 import { getSetting } from "@/lib/settings";
 import { assertInLedgerPeriod, assertOpeningDate, assertOpeningOpen, pickPaymentAccount, postAllocationDoc, postAllocationRemoved, postInvoiceDoc, postReceiptDoc, reversePayment } from "@/lib/ledger/documents";
-import { currentOrgId, setTxOrg, withOrg, companyBook, companyWords } from "@/lib/org";
+import { currentOrgId, setTxOrg, withOrg, companyBook } from "@/lib/org";
 import { lineItems } from "@/lib/items-check";
 import type { Tx } from "@/lib/tx";
 import { parseInput, UserError } from "@/lib/user-error";
-import { regionAddress } from "@/lib/countries/words";
+import { addressText } from "@/lib/contacts/address";
+import { termsOf } from "@/lib/contacts/country";
+import { contactPosition, getContact } from "@/lib/contacts/data";
 
 const day = dayString("Pick a valid date");
 
@@ -42,7 +42,7 @@ function refresh(ids: { dealId?: number | null; orderId?: number | null; invoice
   if (ids.dealId) revalidatePath(`/crm/deals/${ids.dealId}`);
   if (ids.orderId) revalidatePath(`/orders/${ids.orderId}`);
   if (ids.invoiceId) revalidatePath(`/invoices/${ids.invoiceId}`);
-  if (ids.companyId) revalidatePath(`/crm/companies/${ids.companyId}`);
+  if (ids.companyId) revalidatePath(`/contacts/${ids.companyId}`);
   revalidatePath("/");
 }
 
@@ -109,11 +109,11 @@ export async function issueInvoice(orderId: number, input: IssueInput) {
     if (o.status === "cancelled") throw new UserError("This order was cancelled.");
     if (o.status === "invoiced") throw new UserError("This order already has an invoice.");
     if (o.deliveredOn && d.issueDate < o.deliveredOn) throw new UserError("The invoice date cannot be before the delivery date.");
-    const [company] = await tx.select().from(schema.companies).where(eq(schema.companies.id, o.companyId));
+    const [company] = await tx.select().from(schema.contacts).where(eq(schema.contacts.id, o.companyId));
     // a UAE tax invoice needs the customer's address, and a registered customer's TRN must be valid
-    const customerAddress = d.customerAddress || o.deliveryAddress || company.address || regionAddress(company.emirate, await companyWords());
+    const customerAddress = d.customerAddress || o.deliveryAddress || addressText(company);
     if (!customerAddress) throw new UserError(`Add ${company.name}'s billing address on the customer's page before issuing the invoice.`);
-    const badTrn = trnProblem(company.trn, await companyBook());
+    const badTrn = termsOf(company.country).taxIdProblem(company.taxNumber);
     if (badTrn) throw new UserError(`${badTrn} Fix it on the customer's page before issuing the invoice.`);
     const items = await tx.select().from(schema.salesOrderItems).where(eq(schema.salesOrderItems.orderId, orderId)).orderBy(asc(schema.salesOrderItems.position), asc(schema.salesOrderItems.id));
     // the order's own amounts, unless the company registered for VAT between the two: then the invoice's day decides
@@ -140,7 +140,7 @@ export async function issueInvoice(orderId: number, input: IssueInput) {
         dueDate,
         customerName: company.name,
         customerAddress,
-        customerTrn: company.trn,
+        customerTrn: company.taxNumber,
         customerRef: o.customerRef,
         vatPct,
         subtotal: o.subtotal,
@@ -294,7 +294,7 @@ async function saveReceipt(me: { id: number }, d: z.infer<typeof receiptSchema>)
 
   const result = await db.transaction(async (tx) => {
     await setTxOrg(tx, orgId);
-    const [company] = await tx.select({ id: schema.companies.id, name: schema.companies.name }).from(schema.companies).where(eq(schema.companies.id, d.companyId));
+    const [company] = await tx.select({ id: schema.contacts.id, name: schema.contacts.name }).from(schema.contacts).where(eq(schema.contacts.id, d.companyId));
     if (!company) throw new UserError("That customer no longer exists.");
     // locked in id order, so two receipts for the same invoices cannot block each other
     const invoices = wanted.length ? await tx.select().from(schema.invoices).where(inArray(schema.invoices.id, wanted.map((x) => x.invoiceId))).orderBy(asc(schema.invoices.id)).for("update") : [];
@@ -554,11 +554,11 @@ export async function createInvoice(input: DirectInvoiceInput) {
   const result = await db.transaction(async (tx) => {
     await setTxOrg(tx, orgId);
     await assertInLedgerPeriod(tx, orgId, d.issueDate);
-    const [company] = await tx.select().from(schema.companies).where(eq(schema.companies.id, d.companyId));
+    const [company] = await tx.select().from(schema.contacts).where(eq(schema.contacts.id, d.companyId));
     if (!company) throw new UserError("That customer no longer exists.");
-    const customerAddress = d.customerAddress || company.address || regionAddress(company.emirate, await companyWords());
+    const customerAddress = d.customerAddress || addressText(company);
     if (!customerAddress) throw new UserError(`Add ${company.name}'s billing address before issuing the invoice.`);
-    const badTrn = trnProblem(company.trn, await companyBook());
+    const badTrn = termsOf(company.country).taxIdProblem(company.taxNumber);
     if (badTrn) throw new UserError(`${badTrn} Fix it in the customer's billing details before issuing the invoice.`);
 
     let quote: typeof schema.quotes.$inferSelect | null = null;
@@ -592,7 +592,7 @@ export async function createInvoice(input: DirectInvoiceInput) {
         dueDate,
         customerName: company.name,
         customerAddress,
-        customerTrn: company.trn,
+        customerTrn: company.taxNumber,
         customerRef: d.customerRef,
         vatPct: t.vatPct,
         subtotal: t.subtotal,
@@ -644,22 +644,13 @@ export async function createInvoice(input: DirectInvoiceInput) {
   return { id: result.id, number: result.number };
 }
 
-const customerSchema = z.object({
-  name: z.string().trim().min(2, "Enter the customer name").max(200),
-  trn: z.string().trim().max(30).default(""),
-  address: z.string().trim().max(500).default(""),
-  emirate: z.string().trim().max(60).default(""),
-  phone: z.string().trim().max(60).default(""),
-});
-export type NewCustomerInput = z.input<typeof customerSchema>;
-
-/** A customer's billing details, for the invoice form once they are picked. */
+/** What the invoice form takes over from the customer once they are picked: address, tax number, days to pay, and where they stand against their limit. */
 export async function customerBilling(companyId: number) {
   await assertSees("invoices.make", "receipts.make");
   await assertCompany(companyId);
-  const [c] = await db.select({ address: schema.companies.address, emirate: schema.companies.emirate, trn: schema.companies.trn }).from(schema.companies).where(eq(schema.companies.id, companyId));
+  const [c, p] = await Promise.all([getContact(companyId), contactPosition(companyId)]);
   if (!c) throw new UserError("That customer no longer exists.");
-  return { address: c.address || regionAddress(c.emirate, await companyWords()), trn: c.trn };
+  return { address: addressText(c), trn: c.taxNumber, taxId: termsOf(c.country).taxId, termsDays: c.customer?.termsDays ?? null, creditLimit: c.customer?.creditLimit ?? null, owes: p.theyOwe };
 }
 
 /** A customer's open invoices and unused advances, for the new receipt form. */
@@ -668,26 +659,6 @@ export async function customerOpenItems(companyId: number) {
   await assertCompany(companyId);
   const [items, advances] = await Promise.all([openInvoices(companyId), customerAdvances(companyId)]);
   return { items, advance: exact(advances.reduce((s, a) => s + a.left, 0)) };
-}
-
-/** A customer added in Accounts, with no lead or deal: the same company record CRM and Sales use, with the same duplicate check. */
-export async function createCustomerFromAccounts(input: NewCustomerInput) {
-  const me = await assertCan("customers.make");
-  const parsed = customerSchema.safeParse(input);
-  if (!parsed.success) throw new UserError(parsed.error.issues[0]?.message ?? "Check the customer.");
-  const d = parsed.data;
-  const badTrn = trnProblem(d.trn, await companyBook());
-  if (badTrn) throw new UserError(badTrn);
-  const dup = await duplicateCompany(d.name);
-  if (dup) throw new UserError(`"${dup.name}" is already in the list. Pick it instead of adding it twice.`);
-  const [row] = await db
-    .insert(schema.companies)
-    .values({ ...d, nameNorm: normName(d.name), isCustomer: true, ownerId: me.id })
-    .returning({ id: schema.companies.id });
-  await audit(db, { userId: me.id, action: "customer.create", entity: "company", entityId: row.id, summary: `Customer ${d.name} added`, after: d });
-  refresh({ companyId: row.id });
-  revalidatePath("/", "layout");
-  return { id: row.id, name: d.name, trn: d.trn, address: d.address, emirate: d.emirate };
 }
 
 const openingSchema = z.object({
@@ -713,7 +684,7 @@ export async function createOpeningInvoice(input: OpeningInput) {
     await assertOpeningDate(tx, orgId, d.issueDate);
     await assertOpeningOpen(tx, orgId);
   });
-  const [company] = await db.select().from(schema.companies).where(eq(schema.companies.id, d.companyId));
+  const [company] = await db.select().from(schema.contacts).where(eq(schema.contacts.id, d.companyId));
   if (!company) throw new UserError("That customer no longer exists.");
   const [dup] = await db.select({ id: schema.invoices.id }).from(schema.invoices).where(eq(schema.invoices.number, d.number));
   if (dup) throw new UserError(`Invoice ${d.number} is already here.`);
@@ -729,8 +700,8 @@ export async function createOpeningInvoice(input: OpeningInput) {
       termsDays: d.termsDays,
       dueDate: dueDateFor(d.issueDate, d.termsDays),
       customerName: company.name,
-      customerAddress: company.address,
-      customerTrn: company.trn,
+      customerAddress: addressText(company),
+      customerTrn: company.taxNumber,
       customerRef: d.customerRef,
       vatPct: 0,
       subtotal: total,

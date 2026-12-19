@@ -34,7 +34,7 @@ export default async function EditQuotePage({ params }: PageProps<"/quotes/[id]/
           number: q.number,
           company: { id: q.companyId, name: q.companyName },
           dealId: q.dealId,
-          contactId: q.contactId,
+          personId: q.personId,
           ownerId: owner,
           validUntil: q.validUntil,
           termsDays: q.termsDays ?? 0,
@@ -46,7 +46,6 @@ export default async function EditQuotePage({ params }: PageProps<"/quotes/[id]/
         initialChoices={choices}
         people={people.some((p) => p.id === owner) ? people : [...people, { id: owner, name: q.createdByName || "Current salesperson" }]}
         defaultMargin={defaults.marginPct}
-        canAddCustomer={can(access, "customers.make")}
       />
   );
 }

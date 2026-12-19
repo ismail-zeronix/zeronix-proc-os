@@ -407,7 +407,7 @@ export async function postBillDoc(tx: Tx, orgId: number, billId: number, userId:
     vatAmount: b.vatAmount,
     total: b.total,
   };
-  const who = b.supplierId ? ((await tx.select({ name: schema.suppliers.name }).from(schema.suppliers).where(eq(schema.suppliers.id, b.supplierId)))[0]?.name ?? "") : b.paidTo;
+  const who = b.supplierId ? ((await tx.select({ name: schema.contacts.name }).from(schema.contacts).where(eq(schema.contacts.id, b.supplierId)))[0]?.name ?? "") : b.paidTo;
   if (b.kind === "expense") {
     const [voucher] = await tx
       .select({ bankAccountId: schema.supplierPayments.bankAccountId, method: schema.supplierPayments.method })

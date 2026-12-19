@@ -115,7 +115,7 @@ export const topCustomers = (from: string, to: string, limit = 8) =>
 export const topSuppliers = (from: string, to: string, limit = 8) =>
   rows<{ name: string; net: number; n: number }>(sql`
     SELECT coalesce(s.name, b.paid_to) AS name, sum(b.subtotal - b.credited_net)::float AS net, count(*)::int AS n
-    FROM bills b LEFT JOIN suppliers s ON s.id = b.supplier_id
+    FROM bills b LEFT JOIN contacts s ON s.id = b.supplier_id
     WHERE b.status <> 'void' AND b.kind IN ('bill', 'expense') AND b.bill_date BETWEEN ${from} AND ${to}
     GROUP BY 1 ORDER BY net DESC LIMIT ${limit}`);
 

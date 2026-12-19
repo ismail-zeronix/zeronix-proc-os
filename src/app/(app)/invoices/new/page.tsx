@@ -1,13 +1,12 @@
-import { eq } from "drizzle-orm";
+import { contactPosition, getContact } from "@/lib/contacts/data";
 import { notFound, redirect } from "next/navigation";
 import { InvoiceForm } from "@/components/invoice-form";
-import { db, schema } from "@/db";
 import { nextInvoiceNumber } from "@/lib/accounts-data";
 import { requirePage } from "@/lib/access/guard";
-import { viewerOf } from "@/lib/auth/visibility";
+import { canSeeCompany, viewerOf } from "@/lib/auth/visibility";
 import { lineStockOf, stockStartOf } from "@/lib/inventory/data";
 import { dubaiToday } from "@/lib/dates";
-import { currentOrgId, companyBook, companyWords } from "@/lib/org";
+import { currentOrgId, companyBook } from "@/lib/org";
 import { rateOnDay } from "@/lib/tax/doc-tax";
 import { invoiceOfQuote, orderOfQuote } from "@/lib/orders-data";
 import { projectOfDeal } from "@/lib/projects-data";
@@ -15,7 +14,7 @@ import { getQuote, quoteDefaults, quoteLines } from "@/lib/quotes-data";
 import { getSetting } from "@/lib/settings";
 import { param } from "@/lib/list-params";
 import { usualLineKind } from "@/lib/items-data";
-import { regionAddress } from "@/lib/countries/words";
+import { addressText } from "@/lib/contacts/address";
 
 export const metadata = { title: "New invoice" };
 
@@ -35,8 +34,9 @@ export default async function NewInvoicePage({ searchParams }: PageProps<"/invoi
     if (invoice) redirect(`/invoices/${invoice.id}`);
   }
   const companyId = q?.companyId ?? companyParam;
-  const [company] = companyId ? await db.select({ id: schema.companies.id, name: schema.companies.name, address: schema.companies.address, emirate: schema.companies.emirate, trn: schema.companies.trn }).from(schema.companies).where(eq(schema.companies.id, companyId)) : [];
-  if (companyId && !company) notFound();
+  const company = companyId ? await getContact(companyId) : null;
+  if (companyId && (!company || (!q && !(await canSeeCompany(viewerOf(access), companyId))))) notFound();
+  const position = company ? await contactPosition(company.id) : null;
   const [lines, project] = q ? await Promise.all([quoteLines(q.id), q.dealId ? projectOfDeal(q.dealId) : Promise.resolve(null)]) : [[], null];
   const lineKind: "product" | "service" = project ? "service" : await usualLineKind(access.features);
   const orgId = await currentOrgId();
@@ -49,10 +49,11 @@ export default async function NewInvoicePage({ searchParams }: PageProps<"/invoi
       stockStart={stockStart}
       initial={{
         company: company ? { id: company.id, name: company.name } : null,
-        address: company ? company.address || regionAddress(company.emirate, await companyWords()) : "",
-        trn: company?.trn ?? "",
+        address: company ? addressText(company) : "",
+        trn: company?.taxNumber ?? "",
+        credit: position ? { limit: company?.customer?.creditLimit ?? null, owes: position.theyOwe } : null,
         quote: q ? { id: q.id, number: q.number } : null,
-        termsDays: q?.termsDays ?? Math.max(0, Math.floor(Number(termsSetting)) || 0),
+        termsDays: q?.termsDays ?? company?.customer?.termsDays ?? Math.max(0, Math.floor(Number(termsSetting)) || 0),
         vatPct: q ? rateOnDay(await companyBook(), { vatPct: q.vatPct, day: dubaiToday(q.createdAt) }, dubaiToday()) : defaults.vatPct,
         lineKind,
         lines: lines.map((l) => ({ description: l.description, qty: l.qty, unitPrice: l.unitPrice, lineKind, itemId: l.itemId, itemSku: l.itemSku, stock: l.itemId ? (stock.get(l.itemId) ?? null) : null })),

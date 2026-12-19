@@ -30,6 +30,7 @@ describe.skipIf(!live)("record visibility (needs the dev database)", () => {
   let S: typeof import("@/lib/sales-data");
   let QD: typeof import("@/lib/quotes-data");
   let V: typeof import("@/lib/auth/visibility");
+  let CD: typeof import("@/lib/contacts/data");
   let userIds: number[] = [];
   let ali: number, sara: number, manager: number, boss: number;
   const tag = `ZZVIS${Date.now()}`;
@@ -43,6 +44,7 @@ describe.skipIf(!live)("record visibility (needs the dev database)", () => {
       .sign(new TextEncoder().encode(process.env.AUTH_SECRET));
   };
   const own = (id: number) => ({ id, seesAll: false });
+  const contactsFor = async (id: number) => (await CD.listAllContacts(own(id), { sales: true, suppliers: false }, { q: tag, view: "all", sort: "name", dir: "asc", page: 1, size: 50 })).rows;
 
   beforeAll(async () => {
     ({ db, schema, pool } = await import("@/db"));
@@ -52,6 +54,7 @@ describe.skipIf(!live)("record visibility (needs the dev database)", () => {
     S = await import("@/lib/sales-data");
     QD = await import("@/lib/quotes-data");
     V = await import("@/lib/auth/visibility");
+    CD = await import("@/lib/contacts/data");
     const mk = async (name: string, role: "admin" | "sales", dataScope: "own" | "all") =>
       (
         await db
@@ -69,7 +72,7 @@ describe.skipIf(!live)("record visibility (needs the dev database)", () => {
   });
 
   afterAll(async () => {
-    const names = await db.select({ id: schema.companies.id, name: schema.companies.name }).from(schema.companies);
+    const names = await db.select({ id: schema.contacts.id, name: schema.contacts.name }).from(schema.contacts);
     const ids = names.filter((n) => n.name.includes(tag)).map((n) => n.id);
     if (ids.length) {
       const deals = await db.select({ id: schema.deals.id }).from(schema.deals).where(inArray(schema.deals.companyId, ids));
@@ -77,7 +80,7 @@ describe.skipIf(!live)("record visibility (needs the dev database)", () => {
         await db.delete(schema.tasks).where(and(eq(schema.tasks.relatedType, "deal"), inArray(schema.tasks.relatedId, deals.map((d) => d.id))));
         await db.delete(schema.quotes).where(inArray(schema.quotes.dealId, deals.map((d) => d.id)));
       }
-      await db.delete(schema.companies).where(inArray(schema.companies.id, ids));
+      await db.delete(schema.contacts).where(inArray(schema.contacts.id, ids));
     }
     await db.delete(schema.tasks).where(inArray(schema.tasks.createdBy, userIds));
     await db.delete(schema.attendancePunches).where(inArray(schema.attendancePunches.userId, userIds));
@@ -94,17 +97,17 @@ describe.skipIf(!live)("record visibility (needs the dev database)", () => {
 
     // Ali sees all of it
     expect((await S.listDeals(own(ali))).some((d) => d.id === id)).toBe(true);
-    expect((await S.listCompanies(own(ali), tag)).rows.some((c) => c.id === deal.companyId)).toBe(true);
-    expect((await S.listContacts(own(ali), tag)).rows.some((c) => c.name === "Omar" && c.companyId === deal.companyId)).toBe(true);
+    expect((await contactsFor(ali)).some((c) => c.id === deal.companyId)).toBe(true);
+    expect((await S.listPeople(own(ali), tag)).rows.some((c) => c.name === "Omar" && c.companyId === deal.companyId)).toBe(true);
     expect((await QD.listQuotes(own(ali))).some((q) => q.id === quote.id)).toBe(true);
 
     // Sara sees none of it, in lists, searches and by opening the link
     expect((await S.listDeals(own(sara))).some((d) => d.id === id)).toBe(false);
     expect(await S.getDeal(id, own(sara))).toBeNull();
-    expect(await S.getCompany(deal.companyId, own(sara))).toBeNull();
-    expect((await S.listCompanies(own(sara), tag)).rows.some((c) => c.id === deal.companyId)).toBe(false);
-    expect((await S.listContacts(own(sara), tag)).rows.some((c) => c.companyId === deal.companyId)).toBe(false);
-    expect(await S.searchCompanies(own(sara), `${tag} Alpha`)).toHaveLength(0);
+    expect(await V.canSeeCompany(own(sara), deal.companyId)).toBe(false);
+    expect((await contactsFor(sara)).some((c) => c.id === deal.companyId)).toBe(false);
+    expect((await S.listPeople(own(sara), tag)).rows.some((c) => c.companyId === deal.companyId)).toBe(false);
+    expect(await CD.pickContacts(own(sara), { sales: true, suppliers: false }, "customer", `${tag} Alpha`)).toHaveLength(0);
     expect((await QD.listQuotes(own(sara))).some((q) => q.id === quote.id)).toBe(false);
     expect(await QD.getQuote(quote.id, own(sara))).toBeNull();
 
@@ -114,7 +117,7 @@ describe.skipIf(!live)("record visibility (needs the dev database)", () => {
     await expect(A.logActivity(id, { type: "note", body: "hi" })).rejects.toThrow(/not assigned to you/);
     await expect(Q.addItem(id, { description: "x", qty: 1, unitPriceAed: 1 })).rejects.toThrow(/not assigned to you/);
     await expect(Q.setQuoteStatus(quote.id, "sent")).rejects.toThrow(/not assigned to you/);
-    await expect(A.createContact(deal.companyId, { name: "Spy" })).rejects.toThrow(/not assigned to you/);
+    await expect(A.addPerson(deal.companyId, { name: "Spy" })).rejects.toThrow(/not assigned to you/);
     // nor share it with herself
     await expect(A.setAssignees(id, [sara])).rejects.toThrow(/Only an admin/);
   });
@@ -145,7 +148,7 @@ describe.skipIf(!live)("record visibility (needs the dev database)", () => {
     await A.setAssignees(id, [ali, sara]);
 
     expect(await S.getDeal(id, own(sara))).not.toBeNull();
-    expect(await S.getCompany(companyId, own(sara))).not.toBeNull();
+    expect(await V.canSeeCompany(own(sara), companyId)).toBe(true);
     expect(await QD.getQuote(quote.id, own(sara))).not.toBeNull();
     // and she can work on it
     await as(sara);
@@ -165,9 +168,8 @@ describe.skipIf(!live)("record visibility (needs the dev database)", () => {
     await as(boss, "admin");
     const second = await A.createDeal({ companyId, requirement: "second", ownerIds: [sara] });
     // Sara sees the company through her deal, but not Ali's deal there
-    const c = (await S.getCompany(companyId, own(sara)))!;
-    expect(c.deals.map((d) => d.id)).toEqual([second.id]);
-    expect(c.activities.every((a) => a.dealId !== first.id)).toBe(true);
+    expect((await S.dealsOfContact(own(sara), companyId)).map((d) => d.id)).toEqual([second.id]);
+    expect((await S.contactHistory(own(sara), companyId)).every((a) => a.dealId !== first.id)).toBe(true);
   });
 
   it("says who has a customer instead of letting a second salesman take it", async () => {
@@ -175,7 +177,9 @@ describe.skipIf(!live)("record visibility (needs the dev database)", () => {
     await A.createDeal({ companyName: `${tag} Epsilon LLC`, requirement: "x" });
     await as(sara);
     await expect(A.createDeal({ companyName: `${tag} epsilon llc`, requirement: "y" })).rejects.toThrow(/already a customer, handled by .*ali/);
-    await expect(A.createCompany({ name: `${tag} Epsilon L.L.C` })).rejects.toThrow(/Ask an admin/);
+    // and the form names who has it, without opening it to her
+    const r = await (await import("@/app/(app)/contacts/actions")).saveContact({ contact: { name: `${tag} Epsilon L.L.C` } });
+    expect(r).toMatchObject({ similar: [{ why: "Same name", mine: false, owner: expect.stringMatching(/ali/) }] });
   });
 
   it("gives a salesman's new deal to them, whoever they pick", async () => {

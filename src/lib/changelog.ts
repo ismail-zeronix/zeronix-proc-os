@@ -67,6 +67,8 @@ export const RELEASES: Release[] = [
       { kind: "new", area: "sales", text: "A monthly sales target for each person, set in Settings › People. Their home shows how far they are.", admins: true },
       { kind: "new", area: "accounts", text: "Companies in Oman: rials with three decimals, Omani VAT codes and the VAT return in the boxes of the Omani form. Check the return with your accountant before you file it." },
       { kind: "new", area: "accounts", text: "Not registered for VAT? Leave the date empty in Settings › Tax: your invoices then carry no VAT, and the VAT your suppliers charge becomes part of the cost. When you register, enter the date and everything from that day carries VAT.", admins: true },
+      { kind: "new", area: "sales", text: "One record for everyone you deal with: a customer who also sells to you is now one contact, with what they owe, what you owe and every paper on one page. If you add a name, phone or tax number you already have, you are shown it first." },
+      { kind: "new", area: "sales", text: "Payment terms and a credit limit for each customer. A new invoice fills in their terms, and warns you when it takes them over the limit." },
       { kind: "improved", area: "admin", text: "One Settings screen for the whole company, with a list of every page at the side.", admins: true },
       { kind: "improved", area: "crm", text: "The CRM and Projects overviews use the same slim row of figures as the other apps, and each figure opens its list where there is one." },
       { kind: "improved", area: "chat", text: "Chat opens from the top bar (or Alt+C) instead of a round button over the page. On a phone it is in the menu." },

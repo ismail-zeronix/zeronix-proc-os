@@ -1,6 +1,7 @@
+import { normName } from "@/lib/contacts/match";
 import { describe, expect, it } from "vitest";
 import { moneyWhole, printersOf } from "@/lib/money";
-import { daysSince, isOpen, isStage, normName, OPEN_STAGES, STAGES, temperature } from "@/lib/sales";
+import { daysSince, isOpen, isStage, OPEN_STAGES, STAGES, temperature } from "@/lib/sales";
 
 describe("temperature (genuine-lead label)", () => {
   it("is cold with nothing ticked", () => {

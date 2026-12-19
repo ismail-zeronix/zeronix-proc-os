@@ -86,7 +86,7 @@ export const salesDashboard = cache(async (userId: number, team: boolean, range:
       FROM b ORDER BY b.start`),
     db.execute<{ name: string; v: number; n: number }>(sql`
       SELECT c.name, sum(o.subtotal)::float AS v, count(*)::int AS n
-      FROM sales_orders o JOIN companies c ON c.id = o.company_id
+      FROM sales_orders o JOIN contacts c ON c.id = o.company_id
       WHERE ${live} AND ${oMine} AND o.created_at >= ${curStart} GROUP BY c.name ORDER BY v DESC LIMIT 8`),
     db.execute<{ name: string; v: number; qty: number }>(sql`
       SELECT left(i.description, 80) AS name, sum(i.qty * i.unit_price)::float AS v, sum(i.qty)::int AS qty
@@ -105,19 +105,19 @@ export const salesDashboard = cache(async (userId: number, team: boolean, range:
       ORDER BY sales DESC, waiting DESC LIMIT 8`),
     db.execute<{ id: number; number: string; company: string; v: number; valid: string }>(sql`
       SELECT q.id, q.number, c.name AS company, q.subtotal::float AS v, q.valid_until::text AS valid
-      FROM quotes q JOIN companies c ON c.id = q.company_id
+      FROM quotes q JOIN contacts c ON c.id = q.company_id
       WHERE q.status = 'sent' AND q.valid_until >= ${today} AND ${qMine} ORDER BY q.valid_until LIMIT 30`),
     db.execute<{ id: number; number: string; company: string; v: number; valid: string }>(sql`
       SELECT q.id, q.number, c.name AS company, q.subtotal::float AS v, q.valid_until::text AS valid
-      FROM quotes q JOIN companies c ON c.id = q.company_id
+      FROM quotes q JOIN contacts c ON c.id = q.company_id
       WHERE q.status = 'sent' AND q.valid_until < ${today} AND ${qMine} ORDER BY q.valid_until DESC LIMIT 30`),
     db.execute<{ id: number; number: string; company: string; v: number; at: string }>(sql`
       SELECT q.id, q.number, c.name AS company, q.subtotal::float AS v, to_char(q.created_at AT TIME ZONE 'Asia/Dubai', 'YYYY-MM-DD') AS at
-      FROM quotes q JOIN companies c ON c.id = q.company_id
+      FROM quotes q JOIN contacts c ON c.id = q.company_id
       WHERE q.status = 'draft' AND ${qMine} ORDER BY q.created_at LIMIT 30`),
     db.execute<{ id: number; number: string; company: string; v: number; at: string }>(sql`
       SELECT o.id, o.number, c.name AS company, o.subtotal::float AS v, to_char(o.created_at AT TIME ZONE 'Asia/Dubai', 'YYYY-MM-DD') AS at
-      FROM sales_orders o JOIN companies c ON c.id = o.company_id
+      FROM sales_orders o JOIN contacts c ON c.id = o.company_id
       WHERE o.status = 'open' AND ${oMine} ORDER BY o.created_at LIMIT 30`),
   ]);
 

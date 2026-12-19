@@ -3,13 +3,13 @@ import { and, desc, eq, ilike, ne, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { allowed } from "@/lib/access/guard";
 import { can, canAny } from "@/lib/auth/session";
-import { companyVisible, dealVisible, invoiceVisible, orderVisible, quoteVisible, viewerOf } from "@/lib/auth/visibility";
-import { searchCompanies } from "@/lib/sales-data";
+import { dealVisible, invoiceVisible, orderVisible, quoteVisible, viewerOf } from "@/lib/auth/visibility";
+import { pickContacts, salesSide } from "@/lib/contacts/data";
 
 const like = (q: string) => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
 /**
- * Search for the company picker (`kind=company`) and for the bar at the top (`kind=all`: customers, people, deals, quotes,
+ * Search for the contact picker (`kind=customer` or `supplier`) and for the bar at the top (`kind=all`: customers, people, deals, quotes,
  * orders, invoices, suppliers, bills and items). Only finds what the person's role covers and, for someone who sees only
  * their own records, only those (lib/auth/visibility.ts).
  */
@@ -19,44 +19,45 @@ export async function GET(req: NextRequest) {
   const v = viewerOf(access);
   const people = canAny(access, "customers.see", "leads.see", "quotes.see");
   const q = (req.nextUrl.searchParams.get("q") ?? "").trim();
-  const kind = req.nextUrl.searchParams.get("kind") ?? "company";
+  const kind = req.nextUrl.searchParams.get("kind") ?? "customer";
   const nothing = { companies: [], contacts: [], deals: [], quotes: [], orders: [], invoices: [], suppliers: [], bills: [], items: [] };
+  const may = { sales: people, suppliers: can(access, "suppliers.see") };
+  // the picker also opens on an empty box: the first few of them
+  if (kind === "customer" || kind === "supplier") return Response.json({ ...nothing, companies: await pickContacts(v, may, kind, q) });
   if (q.length < 2) return Response.json(nothing);
-
-  if (kind === "company") return Response.json({ ...nothing, companies: people ? await searchCompanies(v, q, 8) : [] });
 
   const prices = can(access, "prices.see");
   const none = Promise.resolve([]);
   const [companies, contacts, deals, quotes, orders, invoices, suppliers, bills, items] = await Promise.all([
-    people ? searchCompanies(v, q, 5) : none,
+    people ? pickContacts(v, may, "customer", q, 5) : none,
     !people ? none : db
-      .select({ id: schema.contacts.id, name: schema.contacts.name, email: schema.contacts.email, companyId: schema.contacts.companyId, companyName: schema.companies.name })
-      .from(schema.contacts)
-      .innerJoin(schema.companies, eq(schema.companies.id, schema.contacts.companyId))
+      .select({ id: schema.contactPeople.id, name: schema.contactPeople.name, email: schema.contactPeople.email, companyId: schema.contactPeople.companyId, companyName: schema.contacts.name })
+      .from(schema.contactPeople)
+      .innerJoin(schema.contacts, eq(schema.contacts.id, schema.contactPeople.companyId))
       .where(
         and(
-          or(ilike(schema.contacts.name, like(q)), ilike(schema.contacts.email, like(q)), ilike(schema.contacts.phone, like(q))),
-          companyVisible(v, schema.companies.id),
+          or(ilike(schema.contactPeople.name, like(q)), ilike(schema.contactPeople.email, like(q)), ilike(schema.contactPeople.phone, like(q))),
+          salesSide(v, may, sql`${schema.contacts.id}`),
         ),
       )
       .limit(5),
     !can(access, "leads.see") ? none : db
-      .select({ id: schema.deals.id, title: schema.deals.title, stage: schema.deals.stage, companyName: schema.companies.name })
+      .select({ id: schema.deals.id, title: schema.deals.title, stage: schema.deals.stage, companyName: schema.contacts.name })
       .from(schema.deals)
-      .innerJoin(schema.companies, eq(schema.companies.id, schema.deals.companyId))
-      .where(and(or(ilike(schema.deals.title, like(q)), ilike(schema.companies.name, like(q))), dealVisible(v, schema.deals.id)))
+      .innerJoin(schema.contacts, eq(schema.contacts.id, schema.deals.companyId))
+      .where(and(or(ilike(schema.deals.title, like(q)), ilike(schema.contacts.name, like(q))), dealVisible(v, schema.deals.id)))
       .limit(5),
     !can(access, "quotes.see") ? none : db
-      .select({ id: schema.quotes.id, number: schema.quotes.number, status: schema.quotes.status, total: schema.quotes.total, companyName: schema.companies.name })
+      .select({ id: schema.quotes.id, number: schema.quotes.number, status: schema.quotes.status, total: schema.quotes.total, companyName: schema.contacts.name })
       .from(schema.quotes)
-      .innerJoin(schema.companies, eq(schema.companies.id, schema.quotes.companyId))
-      .where(and(or(ilike(schema.quotes.number, like(q)), ilike(schema.companies.name, like(q))), quoteVisible(v, { dealId: schema.quotes.dealId, ownerId: schema.quotes.ownerId, createdBy: schema.quotes.createdBy })))
+      .innerJoin(schema.contacts, eq(schema.contacts.id, schema.quotes.companyId))
+      .where(and(or(ilike(schema.quotes.number, like(q)), ilike(schema.contacts.name, like(q))), quoteVisible(v, { dealId: schema.quotes.dealId, ownerId: schema.quotes.ownerId, createdBy: schema.quotes.createdBy })))
       .orderBy(desc(schema.quotes.createdAt))
       .limit(5),
     !can(access, "orders.see") ? none : db
-      .select({ id: schema.salesOrders.id, number: schema.salesOrders.number, status: schema.salesOrders.status, total: schema.salesOrders.total, companyName: schema.companies.name })
+      .select({ id: schema.salesOrders.id, number: schema.salesOrders.number, status: schema.salesOrders.status, total: schema.salesOrders.total, companyName: schema.contacts.name })
       .from(schema.salesOrders)
-      .innerJoin(schema.companies, eq(schema.companies.id, schema.salesOrders.companyId))
+      .innerJoin(schema.contacts, eq(schema.contacts.id, schema.salesOrders.companyId))
       .where(
         and(
           or(ilike(schema.salesOrders.number, like(q)), ilike(schema.salesOrders.customerRef, like(q)), ilike(schema.salesOrders.dnNumber, like(q))),
@@ -77,16 +78,17 @@ export async function GET(req: NextRequest) {
       .orderBy(desc(schema.invoices.createdAt))
       .limit(5),
     !can(access, "suppliers.see") ? none : db
-      .select({ id: schema.suppliers.id, name: schema.suppliers.name })
-      .from(schema.suppliers)
-      .where(ilike(schema.suppliers.name, like(q)))
-      .orderBy(schema.suppliers.name)
+      .select({ id: schema.contacts.id, name: schema.contacts.name })
+      .from(schema.contactSuppliers)
+      .innerJoin(schema.contacts, eq(schema.contacts.id, schema.contactSuppliers.contactId))
+      .where(ilike(schema.contacts.name, like(q)))
+      .orderBy(schema.contacts.name)
       .limit(5),
     !can(access, "bills.see") ? none : db
-      .select({ id: schema.bills.id, number: schema.bills.number, payee: sql<string>`coalesce(${schema.suppliers.name}, ${schema.bills.paidTo})`, total: schema.bills.total })
+      .select({ id: schema.bills.id, number: schema.bills.number, payee: sql<string>`coalesce(${schema.contacts.name}, ${schema.bills.paidTo})`, total: schema.bills.total })
       .from(schema.bills)
-      .leftJoin(schema.suppliers, eq(schema.suppliers.id, schema.bills.supplierId))
-      .where(and(ne(schema.bills.kind, "expense"), or(ilike(schema.bills.number, like(q)), ilike(schema.bills.supplierRef, like(q)), ilike(schema.suppliers.name, like(q)))))
+      .leftJoin(schema.contacts, eq(schema.contacts.id, schema.bills.supplierId))
+      .where(and(ne(schema.bills.kind, "expense"), or(ilike(schema.bills.number, like(q)), ilike(schema.bills.supplierRef, like(q)), ilike(schema.contacts.name, like(q)))))
       .orderBy(desc(schema.bills.createdAt))
       .limit(5),
     !can(access, "items.see") ? none : db

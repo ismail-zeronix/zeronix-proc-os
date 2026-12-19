@@ -39,7 +39,7 @@ SECONDS_TAKEN=$(( $(date +%s) - START ))
 
 COUNTS="SELECT o.id, o.name,
   (SELECT count(*) FROM users x WHERE x.organization_id = o.id) AS users,
-  (SELECT count(*) FROM companies x WHERE x.organization_id = o.id) AS companies,
+  (SELECT count(*) FROM contacts x WHERE x.organization_id = o.id) AS companies,
   (SELECT count(*) FROM deals x WHERE x.organization_id = o.id) AS deals,
   (SELECT count(*) FROM quotes x WHERE x.organization_id = o.id) AS quotes,
   (SELECT count(*) FROM invoices x WHERE x.organization_id = o.id) AS invoices,

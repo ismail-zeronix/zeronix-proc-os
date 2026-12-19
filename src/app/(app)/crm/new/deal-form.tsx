@@ -19,7 +19,7 @@ import { useLists, useWords } from "@/components/app/company-context";
 interface Co {
   id: number;
   name: string;
-  emirate: string;
+  region: string;
   industry: string;
 }
 interface Person {
@@ -59,16 +59,16 @@ export function DealForm({
   const router = useRouter();
   const goBack = useGoBack("/crm/deals");
   const [pending, start] = useTransition();
-  const [company, setCompany] = useState<Co | null>(preset ? { ...preset, emirate: "", industry: "" } : null);
+  const [company, setCompany] = useState<Co | null>(preset ? { ...preset, region: "", industry: "" } : null);
   const [typed, setTyped] = useState("");
   const [debounced, setDebounced] = useState("");
-  const [contactId, setContactId] = useState<number | "new">("new");
+  const [personId, setContactId] = useState<number | "new">("new");
   const [team, setTeam] = useState<number[]>([meId]);
   const [kind, setKind] = useState<"product" | "project">(projectTypes.length ? initialKind : "product");
   const [projectType, setProjectType] = useState("");
   const lists = useLists();
   const [f, setF] = useState({
-    emirate: "",
+    region: "",
     industry: "",
     contactName: "",
     contactJobTitle: "",
@@ -87,7 +87,7 @@ export function DealForm({
 
   const found = useQuery<{ companies: Co[] }>({
     queryKey: ["sales-company-search", debounced],
-    queryFn: () => fetch(`/api/search?kind=company&q=${encodeURIComponent(debounced)}`).then((r) => r.json()),
+    queryFn: () => fetch(`/api/search?kind=customer&q=${encodeURIComponent(debounced)}`).then((r) => r.json()),
     enabled: !company && debounced.length >= 2,
     staleTime: 10_000,
   });
@@ -105,7 +105,7 @@ export function DealForm({
   const missing =
     !company && typed.trim().length < 2
       ? "Pick a company or type its name."
-      : !f.requirement.trim() && !f.contactName.trim() && contactId === "new"
+      : !f.requirement.trim() && !f.contactName.trim() && personId === "new"
         ? "Write what they want, or add a contact person."
         : kind === "project" && !projectType
           ? "Pick the project type."
@@ -119,10 +119,10 @@ export function DealForm({
         const res = await createDeal({
           companyId: company?.id,
           companyName: company ? "" : typed.trim(),
-          emirate: f.emirate,
+          region: f.region,
           industry: f.industry,
-          contactId: contactId === "new" ? undefined : contactId,
-          contactName: contactId === "new" ? f.contactName : "",
+          personId: personId === "new" ? undefined : personId,
+          contactName: personId === "new" ? f.contactName : "",
           contactJobTitle: f.contactJobTitle,
           contactEmail: f.contactEmail,
           contactPhone: f.contactPhone,
@@ -182,7 +182,7 @@ export function DealForm({
             <>
               <div className="relative">
                 <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-                <Input autoFocus value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Search or type a new company" className="pl-8" aria-label="Company name" />
+                <Input autoFocus value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Search or type a new one" className="pl-8" aria-label="Company name" />
                 {found.isFetching && <Loader2 className="absolute top-1/2 right-2.5 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
               </div>
               {found.data?.companies.length ? (
@@ -190,14 +190,14 @@ export function DealForm({
                   {found.data.companies.map((c) => (
                     <button key={c.id} type="button" className="flex items-center justify-between rounded-md px-2 py-1 text-left text-sm hover:bg-muted" onClick={() => setCompany(c)}>
                       <span className="font-medium">{c.name}</span>
-                      <span className="text-xs text-muted-foreground">{[c.emirate, c.industry].filter(Boolean).join(" · ")}</span>
+                      <span className="text-xs text-muted-foreground">{[c.region, c.industry].filter(Boolean).join(" · ")}</span>
                     </button>
                   ))}
                 </div>
               ) : null}
               {typed.trim().length >= 2 && !exact && (
                 <div className="grid grid-cols-2 gap-2">
-                  <NativeSelect className="w-full" aria-label={words.region} value={f.emirate} onChange={set("emirate")}>
+                  <NativeSelect className="w-full" aria-label={words.region} value={f.region} onChange={set("region")}>
                     <NativeSelectOption value="">{words.region}</NativeSelectOption>
                     {words.regions.map((x) => (
                       <NativeSelectOption key={x} value={x}>
@@ -222,7 +222,7 @@ export function DealForm({
         <section className="grid content-start gap-2">
           <h3 className={heading}>Contact person</h3>
           {existing.length > 0 && (
-            <NativeSelect className="w-full" aria-label="Person" value={contactId} onChange={(e) => setContactId(e.target.value === "new" ? "new" : Number(e.target.value))}>
+            <NativeSelect className="w-full" aria-label="Person" value={personId} onChange={(e) => setContactId(e.target.value === "new" ? "new" : Number(e.target.value))}>
               {existing.map((p) => (
                 <NativeSelectOption key={p.id} value={p.id}>
                   {p.name}
@@ -232,7 +232,7 @@ export function DealForm({
               <NativeSelectOption value="new">A new person…</NativeSelectOption>
             </NativeSelect>
           )}
-          {contactId === "new" && (
+          {personId === "new" && (
             <div className="grid grid-cols-2 gap-2">
               <Input aria-label="Name" placeholder="Name" value={f.contactName} onChange={set("contactName")} />
               <Input aria-label="Job title" placeholder="Job title" value={f.contactJobTitle} onChange={set("contactJobTitle")} />

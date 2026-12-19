@@ -18,11 +18,11 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/projects/propos
   const id = Number((await ctx.params).id);
   if (!Number.isInteger(id) || id < 1) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const [p] = await db
-    .select({ dealId: schema.projects.dealId, number: schema.projects.number, company: schema.companies.name })
+    .select({ dealId: schema.projects.dealId, number: schema.projects.number, company: schema.contacts.name })
     .from(schema.proposals)
     .innerJoin(schema.projects, eq(schema.projects.id, schema.proposals.projectId))
     .innerJoin(schema.deals, eq(schema.deals.id, schema.projects.dealId))
-    .innerJoin(schema.companies, eq(schema.companies.id, schema.deals.companyId))
+    .innerJoin(schema.contacts, eq(schema.contacts.id, schema.deals.companyId))
     .where(eq(schema.proposals.id, id));
   // a proposal on someone else's project reads like one that does not exist
   if (!p || !(await canSeeDeal(viewerOf(access), p.dealId))) return NextResponse.json({ error: "Not found" }, { status: 404 });

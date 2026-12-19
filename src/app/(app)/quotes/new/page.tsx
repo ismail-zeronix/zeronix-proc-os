@@ -57,7 +57,7 @@ export default async function NewQuotePage({ searchParams }: PageProps<"/quotes/
     if (open) redirect(`/quotes/${open.id}/edit`);
     companyId = deal.companyId;
   }
-  const [company] = companyId && (await canSeeCompany(v, companyId)) ? await db.select({ id: schema.companies.id, name: schema.companies.name }).from(schema.companies).where(eq(schema.companies.id, companyId)) : [];
+  const [company] = companyId && (await canSeeCompany(v, companyId)) ? await db.select({ id: schema.contacts.id, name: schema.contacts.name }).from(schema.contacts).where(eq(schema.contacts.id, companyId)) : [];
   const [choices, dealLines] = await Promise.all([company ? customerChoices(company.id) : Promise.resolve(null), deal ? dealItemsOf(deal.id) : Promise.resolve([])]);
   const me = people.some((p) => p.id === user.id) ? user.id : (people[0]?.id ?? user.id);
 
@@ -69,10 +69,10 @@ export default async function NewQuotePage({ searchParams }: PageProps<"/quotes/
           number: "",
           company: company ?? null,
           dealId: deal?.id ?? null,
-          contactId: deal?.contactId ?? choices?.contacts[0]?.id ?? null,
+          personId: deal?.personId ?? choices?.contacts[0]?.id ?? null,
           ownerId: deal?.ownerId && people.some((p) => p.id === deal!.ownerId) ? deal.ownerId : me,
           validUntil: addDays(dubaiToday(), defaults.validDays),
-          termsDays: Math.max(0, Math.floor(Number(termsSetting)) || 0),
+          termsDays: choices?.termsDays ?? Math.max(0, Math.floor(Number(termsSetting)) || 0),
           vatPct: defaults.vatPct,
           terms: defaults.terms,
           notes: "",
@@ -82,7 +82,6 @@ export default async function NewQuotePage({ searchParams }: PageProps<"/quotes/
         initialChoices={choices}
         people={people}
         defaultMargin={defaults.marginPct}
-        canAddCustomer={can(access, "customers.make")}
       />
   );
 }

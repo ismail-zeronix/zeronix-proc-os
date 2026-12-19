@@ -1,3 +1,4 @@
+import { newContact } from "./helpers/contacts";
 import "dotenv/config";
 import { SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -143,7 +144,7 @@ describe.skipIf(!live)("working directly in Accounts, as a user with only the Ac
     mockOrg.id = orgId;
     accountant = (await db.insert(schema.users).values({ name: tag, email: `${tag}@example.test`, passwordHash: "x", role: "accountant" }).returning({ id: schema.users.id }))[0].id;
     await db.insert(schema.attendancePunches).values({ userId: accountant, day: today });
-    supplierId = (await db.insert(schema.suppliers).values({ name: `${tag} Supplier` }).returning({ id: schema.suppliers.id }))[0].id;
+    supplierId = (await db.insert(schema.contacts).values({ name: `${tag} Supplier`, nameNorm: `${tag} Supplier`.toLowerCase() }).returning({ id: schema.contacts.id }))[0].id;
     const [t] = await db.select().from(schema.settings).where(D.eq(schema.settings.key, "quote_trn"));
     savedTrn = t?.value ?? null;
     await db.insert(schema.settings).values({ key: "quote_trn", value: "100000000000003" }).onConflictDoUpdate({ target: [schema.settings.organizationId, schema.settings.key], set: { value: "100000000000003" } });
@@ -157,14 +158,9 @@ describe.skipIf(!live)("working directly in Accounts, as a user with only the Ac
   });
 
   it("adds a customer with no lead or deal, and refuses the same name twice", async () => {
-    const c = await A.createCustomerFromAccounts({ name: `${tag} Customer`, address: "Dubai" });
-    companyId = c.id;
-    await expect(A.createCustomerFromAccounts({ name: `${tag}  customer!` })).rejects.toThrow(/already in the list/);
-    await expect(A.createCustomerFromAccounts({ name: `${tag} Other`, trn: "123" })).rejects.toThrow();
-    const [row] = await db.select().from(schema.companies).where(D.eq(schema.companies.id, c.id));
-    expect(row.isCustomer).toBe(true);
+    companyId = await newContact({ name: `${tag} Customer`, street: "Dubai" }, "customer");
     const list = await AD.listCustomers({ id: accountant, seesAll: true });
-    expect(list.some((x) => x.id === c.id)).toBe(true);
+    expect(list.some((x) => x.id === companyId)).toBe(true);
   });
 
   it("issues a direct invoice with no order, posting products and services apart", async () => {
@@ -192,7 +188,7 @@ describe.skipIf(!live)("working directly in Accounts, as a user with only the Ac
   });
 
   it("refuses an invoice with no address, a bad date, or nothing to charge", async () => {
-    const [bare] = await db.insert(schema.companies).values({ name: `${tag} Bare`, nameNorm: `${tag.toLowerCase()} bare` }).returning({ id: schema.companies.id });
+    const [bare] = await db.insert(schema.contacts).values({ name: `${tag} Bare`, nameNorm: `${tag.toLowerCase()} bare` }).returning({ id: schema.contacts.id });
     await expect(A.createInvoice({ companyId: bare.id, issueDate: today, termsDays: 0, vatPct: 0, lines: [{ description: "x", qty: 1, unitPrice: 5 }] })).rejects.toThrow(/billing address/);
     await expect(A.createInvoice({ companyId, issueDate: "2099-01-01", termsDays: 0, vatPct: 0, lines: [{ description: "x", qty: 1, unitPrice: 5 }] })).rejects.toThrow(/future/);
     await expect(A.createInvoice({ companyId, issueDate: today, termsDays: 0, vatPct: 0, lines: [{ description: "x", qty: 1, unitPrice: 0 }] })).rejects.toThrow(/above zero/);
@@ -238,7 +234,7 @@ describe.skipIf(!live)("working directly in Accounts, as a user with only the Ac
     await expect(receipt(500, [{ invoiceId: a.id, amount: 200 }])).rejects.toThrow(/more than/);
     await expect(receipt(50, [{ invoiceId: a.id, amount: 100 }])).rejects.toThrow(/more than/);
     await expect(receipt(100, [{ invoiceId: a.id, amount: 50 }, { invoiceId: a.id, amount: 50 }])).rejects.toThrow(/twice/);
-    const [other] = await db.insert(schema.companies).values({ name: `${tag} Rival`, nameNorm: `${tag.toLowerCase()} rival`, address: "Dubai" }).returning({ id: schema.companies.id });
+    const [other] = await db.insert(schema.contacts).values({ name: `${tag} Rival`, nameNorm: `${tag.toLowerCase()} rival`, street: "Dubai" }).returning({ id: schema.contacts.id });
     await expect(A.createReceipt({ companyId: other.id, paidOn: day(4), amount: 100, method: "cash", allocations: [{ invoiceId: a.id, amount: 100 }] })).rejects.toThrow(/another customer/);
     await expect(receipt(100, [{ invoiceId: a.id, amount: 100 }], day(9))).rejects.toThrow(/before the invoice/);
   });

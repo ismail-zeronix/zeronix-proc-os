@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { createInvoice, customerBilling } from "@/app/(app)/invoices/actions";
 import { BackButton } from "@/components/back-button";
 import { ItemChip, ItemPickButton, SerialsField, serialList, ShortageNote, type PickedItem } from "@/components/item-picker";
-import { CustomerPicker, type PickedCustomer } from "@/components/party-pickers";
+import { ContactPicker, type PickedContact } from "@/components/contacts/contact-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -32,13 +32,14 @@ const num = (s: string) => {
 };
 
 export interface InvoiceFormValues {
-  company: PickedCustomer | null;
+  company: PickedContact | null;
   address: string;
   trn: string;
   quote: { id: number; number: string } | null;
   termsDays: number;
   vatPct: number;
   lines: { description: string; qty: number; unitPrice: number; lineKind: LineKind; itemId?: number | null; itemSku?: string | null; stock?: LineStockInfo | null }[];
+  credit?: { limit: number | null; owes: number } | null;
   /** What a new line starts as: products for a trader, services for a service provider. */
   lineKind?: LineKind;
 }
@@ -51,9 +52,11 @@ export function InvoiceForm({ initial, nextNumber, ourTrn, stockStart = null }: 
   const lists = useLists();
   const [pending, start] = useTransition();
   const today = dubaiToday();
-  const [company, setCompany] = useState<PickedCustomer | null>(initial.company);
+  const [company, setCompany] = useState<PickedContact | null>(initial.company);
   const [address, setAddress] = useState(initial.address);
   const [trn, setTrn] = useState(initial.trn);
+  /** What they may owe and owe now, once they are picked. */
+  const [credit, setCredit] = useState<{ limit: number | null; owes: number } | null>(initial.credit ?? null);
   const [issueDate, setIssueDate] = useState(today);
   // the invoice's own day decides whether it carries VAT
   const vat = useVat(issueDate);
@@ -85,11 +88,12 @@ export function InvoiceForm({ initial, nextNumber, ourTrn, stockStart = null }: 
     serials: "",
   });
   const can = !!company && (!vat || !!ourTrn) && parsed.length > 0 && t.total > 0 && !!issueDate;
-  const pick = (c: PickedCustomer | null) => {
+  const pick = (c: PickedContact | null) => {
     setCompany(c);
     if (!c) {
       setAddress("");
       setTrn("");
+      setCredit(null);
       return;
     }
     start(async () => {
@@ -97,6 +101,8 @@ export function InvoiceForm({ initial, nextNumber, ourTrn, stockStart = null }: 
         const b = await customerBilling(c.id);
         setAddress(b.address);
         setTrn(b.trn);
+        setCredit({ limit: b.creditLimit, owes: b.owes });
+        if (b.termsDays !== null && !initial.quote) setTermsDays(b.termsDays);
       } catch (e) {
         toast.error(errorText(e));
       }
@@ -134,7 +140,7 @@ export function InvoiceForm({ initial, nextNumber, ourTrn, stockStart = null }: 
         <aside className="grid content-start gap-3 rounded-xl border bg-card p-3" aria-label="Customer and terms">
           <div className="grid gap-1.5">
             <Label htmlFor="in-co">Customer</Label>
-            <CustomerPicker id="in-co" value={company} onChange={pick} locked={!!initial.quote} />
+            <ContactPicker id="in-co" role="customer" value={company} onChange={pick} locked={!!initial.quote} />
             {vat && company && !trn && <span className="text-xs text-warning-fg">No tax number saved. Fine if they are not VAT registered.</span>}
             {company && trn && (
               <span className="text-xs text-muted-foreground">
@@ -142,6 +148,12 @@ export function InvoiceForm({ initial, nextNumber, ourTrn, stockStart = null }: 
               </span>
             )}
           </div>
+          {credit && credit.limit !== null && credit.owes + t.total > credit.limit && (
+            <p className="rounded-md bg-warning-subtle px-2.5 py-1.5 text-xs text-warning-fg">
+              Over their credit limit of {money(credit.limit)}: they owe {money(credit.owes)}
+              {t.total > 0 ? ` and this adds ${money(t.total)}` : ""}. You can still issue it.
+            </p>
+          )}
           <div className="grid gap-1.5">
             <Label htmlFor="in-addr">Address on the invoice</Label>
             <Textarea id="in-addr" rows={2} value={address} onChange={(e) => setAddress(e.target.value)} maxLength={500} placeholder="An invoice needs the customer's address" />

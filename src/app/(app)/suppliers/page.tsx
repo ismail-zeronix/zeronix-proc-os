@@ -1,9 +1,12 @@
+import { Plus } from "lucide-react";
 import Link from "next/link";
 import { DataTable } from "@/components/data-table";
 import { ExportActions } from "@/components/list-actions";
 import { ListPager, SortHead } from "@/components/list-controls";
 import { LIST_PAGE } from "@/components/list-page";
-import { NewSupplierDialog } from "@/components/party-pickers";
+import { ContactButton } from "@/components/contacts/contact-window";
+import { ContactsSwitch } from "@/components/contacts/contacts-switch";
+import { can } from "@/lib/auth/session";
 import { ListSearch } from "@/components/list-search";
 import { PageToolbar } from "@/components/page-toolbar";
 import { requirePage } from "@/lib/access/guard";
@@ -17,9 +20,9 @@ export const metadata = { title: "Suppliers" };
 
 const PATH = "/suppliers";
 
-/** The same suppliers as in Procurement, from the money side: what we owe each one, and how late. */
+/** Every contact we buy from: what we owe each one, and how late. */
 export default async function AccountsSuppliersPage({ searchParams }: PageProps<"/suppliers">) {
-  await requirePage("suppliers.see");
+  const access = await requirePage("suppliers.see");
   const [{ money }, words] = await Promise.all([companyMoney(), companyWords()]);
   const sp = await searchParams;
   const list = readList(sp, ["name", "bills", "owed", "overdue", "paid"], { sort: "overdue", dir: "desc" });
@@ -32,7 +35,12 @@ export default async function AccountsSuppliersPage({ searchParams }: PageProps<
     <div className={LIST_PAGE}>
       <PageToolbar title="Suppliers" meta={`${everyone.length} suppliers · we owe ${money(everyone.reduce((s, r) => s + r.owed, 0))}`}>
         <ListSearch placeholder="Search supplier" />
-        <NewSupplierDialog defaultOpen={sp.new === "1"} goTo="/suppliers" />
+        <ContactsSwitch on="suppliers" />
+        {can(access, "suppliers.make") && (
+          <ContactButton role="supplier" goTo="/suppliers" defaultOpen={sp.new === "1"}>
+            <Plus /> New supplier
+          </ContactButton>
+        )}
       </PageToolbar>
       <DataTable
         noun="supplier"
@@ -62,7 +70,7 @@ export default async function AccountsSuppliersPage({ searchParams }: PageProps<
               </div>
             </div>,
             <span key="t" className="text-xs">
-              {termsLabel(s.termsDays)}
+              {s.termsDays === null ? "Usual" : termsLabel(s.termsDays)}
             </span>,
             <span key="b" className="tabular-nums">
               {s.bills || "-"}

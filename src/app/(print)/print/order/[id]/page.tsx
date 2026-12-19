@@ -8,7 +8,6 @@ import { viewerOf } from "@/lib/auth/visibility";
 import { deliveryDoc, proformaDoc } from "@/lib/doc-views";
 import { getOrder } from "@/lib/orders-data";
 import { quoteBrand } from "@/lib/quote-view";
-import { companyWords } from "@/lib/org";
 
 export async function generateMetadata({ params, searchParams }: PageProps<"/print/order/[id]">) {
   const o = await getOrder(Number((await params).id), viewerOf(await requirePage("orders.see"))).catch(() => null);
@@ -43,7 +42,7 @@ export default async function PrintOrder({ params, searchParams }: PageProps<"/p
   if (dn && !o.dnNumber) notFound();
   const plain = dn && sp.plain === "1";
   const brand = await quoteBrand();
-  const d = dn ? deliveryDoc(o, await companyWords(), plain, brand.book) : await proformaDoc(o);
+  const d = dn ? deliveryDoc(o, plain, brand.book) : await proformaDoc(o);
   return (
     <PrintPage back={`/orders/${o.id}`} number={d.number} options={dn ? <DeliveryChoice id={o.id} plain={plain} /> : undefined}>
       <SalesDocument d={d} brand={plain ? { ...brand, plain: true } : brand} />

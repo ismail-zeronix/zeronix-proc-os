@@ -3,7 +3,6 @@ import { amt, cell, DocFooter, DocHeader, DocSheet, Label, LinesTable, MetaStrip
 import { dubaiToday } from "@/lib/dates";
 import { lineTotal, longDay } from "@/lib/quotation";
 import { amountInWords } from "@/lib/words";
-import { regionAddress, wordsOf } from "@/lib/countries/words";
 
 export { type QuoteBrand, safeColor, tint };
 
@@ -20,7 +19,8 @@ export interface QuoteDocData {
   /** Made while the company is not registered for VAT: the totals say nothing about VAT. */
   noVat?: boolean;
   items: { id: number; description: string; qty: number; unitPrice: number; section?: string; unit?: string }[];
-  company: { name: string; emirate: string; address: string; trn: string; phone: string };
+  /** `taxId`: what the customer's own country calls the number. */
+  company: { name: string; address: string; trn: string; taxId: string; phone: string };
   contact: { name: string; jobTitle: string; email: string; phone: string } | null;
   author: { name: string; email: string; jobTitle: string; phone: string; mobile: string } | null;
 }
@@ -62,9 +62,9 @@ export function QuoteDocument({ q, brand }: { q: QuoteDocData; brand: QuoteBrand
           label="Quotation for"
           name={q.company.name}
           lines={[
-            q.company.address || regionAddress(q.company.emirate, wordsOf(brand.book)),
+            q.company.address,
             q.company.phone && `Tel: ${q.company.phone}`,
-            q.company.trn && `${wordsOf(brand.book).taxId}: ${q.company.trn}`,
+            q.company.trn && `${q.company.taxId}: ${q.company.trn}`,
           ]}
         />
         {q.contact && <Party s={s} label="Attention" name={q.contact.name} lines={[q.contact.jobTitle, q.contact.email, q.contact.phone]} />}

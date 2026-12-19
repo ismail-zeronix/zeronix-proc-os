@@ -1,23 +1,23 @@
 "use server";
 
 import { and, eq, inArray, ne } from "drizzle-orm";
-import { companyBook } from "@/lib/org";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db, schema } from "@/db";
 import { assertCan, assertSees } from "@/lib/access/guard";
-import { assertCompany, assertContact, assertDeal, canSeeCompany, canSeeDeal, currentViewer } from "@/lib/auth/visibility";
+import { assertCompany, assertDeal, canSeeCompany, canSeeDeal, currentViewer } from "@/lib/auth/visibility";
 import { deleteDealThread, syncDealThread } from "@/lib/chat/channels";
 import { notifyMentions } from "@/lib/chat/mentions";
 import { dealAssigned, quoteDecided } from "@/lib/notifications/events";
 import { acceptQuote, liveSaleOfDeal } from "@/lib/quote-accept";
 import { audit } from "@/lib/audit";
-import { companyOwners, saveCompanyOwners } from "@/lib/company-owners";
+import { assertContactWork } from "@/lib/contacts/guard";
+import { createContact, deleteContact } from "@/lib/contacts/save";
+import { normName } from "@/lib/contacts/match";
 import { dubaiToday } from "@/lib/dates";
 import { isEmail } from "@/lib/recipients";
 import { ensureProject } from "@/lib/projects-data";
 import { salesUsers } from "@/lib/sales-data";
-import { duplicateCompany } from "@/lib/sales-data";
 import {
   ACTIVITY_TYPES,
   CHECKS,
@@ -26,7 +26,6 @@ import {
   isOpen,
   isStage,
   NO_NEXT_STEP_OUTCOMES,
-  normName,
   OUTCOME_KEYS,
   OUTCOME_TYPES,
   outcomeLabel,
@@ -55,24 +54,9 @@ function refresh() {
   revalidatePath("/", "layout");
 }
 
-// ---------- companies and contacts ----------
+// ---------- contacts and their people ----------
 
-const companySchema = z.object({
-  name: z.string().trim().min(2, "Enter the company name").max(160),
-  industry: text(60),
-  emirate: text(40),
-  website: text(200),
-  phone: text(40),
-  tradeLicenseNo: text(60),
-  trn: text(30),
-  address: text(300),
-  source: text(60),
-  notes: text(4000),
-  ownerId: id.nullable().optional(),
-});
-export type CompanyInput = z.input<typeof companySchema>;
-
-const contactSchema = z.object({
+const personSchema = z.object({
   name: z.string().trim().min(1, "Enter the person's name").max(120),
   jobTitle: text(80),
   email: emailField,
@@ -80,104 +64,60 @@ const contactSchema = z.object({
   whatsapp: text(40),
   isDecisionMaker: z.boolean().default(false),
 });
-export type ContactInput = z.input<typeof contactSchema>;
-
+export type PersonInput = z.input<typeof personSchema>;
 
 /** For a company that exists but is not yours: say who has it, without showing anything else about it. */
 async function takenMessage(companyId: number, name: string) {
   const [o] = await db
     .select({ owner: schema.users.name })
-    .from(schema.companies)
-    .leftJoin(schema.users, eq(schema.users.id, schema.companies.ownerId))
-    .where(eq(schema.companies.id, companyId));
+    .from(schema.contacts)
+    .leftJoin(schema.users, eq(schema.users.id, schema.contacts.ownerId))
+    .where(eq(schema.contacts.id, companyId));
   return `"${name}" is already a customer${o?.owner ? `, handled by ${o.owner}` : ""}. Ask an admin to add you to it.`;
 }
 
-export async function createCompany(input: CompanyInput) {
-  const me = await assertCan("leads.make", "customers.make");
-  const v = await currentViewer();
-  const d = parseInput(companySchema, input);
-  const dup = await duplicateCompany(d.name);
-  if (dup) {
-    if (!(await canSeeCompany(v, dup.id))) throw new UserError(await takenMessage(dup.id, dup.name));
-    throw new UserError(`"${dup.name}" is already in the list. Open it instead of adding it twice.`);
-  }
-  const [row] = await db
-    .insert(schema.companies)
-    // only admins and "All data" users create a company for someone else
-    .values({ ...d, nameNorm: normName(d.name), ownerId: v.seesAll ? (d.ownerId ?? me.id) : me.id })
-    .returning({ id: schema.companies.id });
-  refresh();
-  return row.id;
-}
-
-export async function updateCompany(companyId: number, input: CompanyInput) {
-  // billing details (TRN, address) are also kept up from Sales › Customers
-  await assertCan("customers.edit", "leads.edit");
-  const v = await assertCompany(companyId);
-  const d = parseInput(companySchema, input);
-  const dup = await duplicateCompany(d.name, companyId);
-  if (dup) throw new UserError(`"${dup.name}" already exists. Two companies cannot have the same name.`);
-  const handOver = v.seesAll && d.ownerId !== undefined;
-  await db.transaction(async (tx) => {
-    // only admins and "All data" users hand a company to someone else
-    // (left out of the form = keep the owner; the edit dialog does not send one)
-    await tx.update(schema.companies).set({ ...d, nameNorm: normName(d.name), ownerId: undefined }).where(eq(schema.companies.id, companyId));
-    if (handOver) {
-      // the new main owner goes first, the other owners stay
-      const rest = (await companyOwners(companyId)).map((o) => o.id).filter((i) => i !== d.ownerId);
-      await saveCompanyOwners(tx, companyId, d.ownerId ? [d.ownerId, ...rest] : rest);
-    }
-  });
-  refresh();
-}
-
-/** Removes a company with all its contacts, deals and history. Admin only. */
+/** Removes a contact with all its people, deals and history; one that is in the books stays. Admin only. */
 export async function deleteCompany(companyId: number) {
   await assertCan("customers.cancel");
   await assertCompany(companyId);
-  const [order] = await db.select({ number: schema.salesOrders.number }).from(schema.salesOrders).where(eq(schema.salesOrders.companyId, companyId)).limit(1);
-  if (order) throw new UserError(`This company has orders (${order.number}) and invoices on record, so it cannot be deleted.`);
-  const [invoice] = await db.select({ number: schema.invoices.number }).from(schema.invoices).where(eq(schema.invoices.companyId, companyId)).limit(1);
-  if (invoice) throw new UserError(`This company has invoices on record (${invoice.number}), so it cannot be deleted.`);
-  const [payment] = await db.select({ number: schema.payments.number }).from(schema.payments).where(eq(schema.payments.companyId, companyId)).limit(1);
-  if (payment) throw new UserError(`This company has payments on record (${payment.number}), so it cannot be deleted.`);
-  await db.delete(schema.companies).where(eq(schema.companies.id, companyId));
+  await db.transaction((tx) => deleteContact(tx, companyId));
   refresh();
 }
 
 export async function addCompanyNote(companyId: number, body: string) {
-  const me = await assertCan("leads.edit", "customers.edit");
-  await assertCompany(companyId);
+  const { user: me } = await assertContactWork(companyId);
   const note = parseInput(z.string().trim().min(1, "Write the note").max(4000), body);
   const [row] = await db.insert(schema.activities).values({ type: "note", body: note, companyId, userId: me.id }).returning({ id: schema.activities.id });
   await notifyMentions({ authorId: me.id, body: note, event: "company", record: { type: "company", id: companyId }, source: "activity", sourceId: row.id });
   refresh();
 }
 
-export async function createContact(companyId: number, input: ContactInput) {
-  await assertCan("customers.edit", "leads.edit");
-  await assertCompany(companyId);
-  const d = parseInput(contactSchema, input);
-  const [company] = await db.select({ id: schema.companies.id }).from(schema.companies).where(eq(schema.companies.id, companyId));
+/** Whose person this is; 0 (which nobody may open) when there is no such person. */
+async function companyOfPerson(personId: number): Promise<number> {
+  const [p] = await db.select({ companyId: schema.contactPeople.companyId }).from(schema.contactPeople).where(eq(schema.contactPeople.id, id.parse(personId)));
+  return p?.companyId ?? 0;
+}
+
+export async function addPerson(companyId: number, input: PersonInput) {
+  await assertContactWork(companyId);
+  const d = parseInput(personSchema, input);
+  const [company] = await db.select({ id: schema.contacts.id }).from(schema.contacts).where(eq(schema.contacts.id, companyId));
   if (!company) throw new UserError("That company no longer exists.");
-  const [row] = await db.insert(schema.contacts).values({ ...d, companyId }).returning({ id: schema.contacts.id });
+  const [row] = await db.insert(schema.contactPeople).values({ ...d, companyId }).returning({ id: schema.contactPeople.id });
   refresh();
   return row.id;
 }
 
-export async function updateContact(contactId: number, input: ContactInput) {
-  await assertCan("customers.edit", "leads.edit");
-  await assertContact(contactId);
-  const d = parseInput(contactSchema, input);
-  await db.update(schema.contacts).set(d).where(eq(schema.contacts.id, contactId));
+export async function updatePerson(personId: number, input: PersonInput) {
+  await assertContactWork(await companyOfPerson(personId));
+  const d = parseInput(personSchema, input);
+  await db.update(schema.contactPeople).set(d).where(eq(schema.contactPeople.id, personId));
   refresh();
 }
 
-export async function deleteContact(contactId: number) {
-  await assertCan("customers.edit", "leads.edit");
-  await assertContact(contactId);
-  await db.delete(schema.contacts).where(eq(schema.contacts.id, contactId));
+export async function deletePerson(personId: number) {
+  await assertContactWork(await companyOfPerson(personId));
+  await db.delete(schema.contactPeople).where(eq(schema.contactPeople.id, personId));
   refresh();
 }
 
@@ -196,10 +136,10 @@ const dealSchema = z.object({
   /** An existing company, or leave out and give `companyName` to create one. */
   companyId: id.optional(),
   companyName: text(160),
-  emirate: text(40),
+  region: text(120),
   industry: text(60),
   /** An existing contact, or give a name to create one. */
-  contactId: id.optional(),
+  personId: id.optional(),
   contactName: text(120),
   contactJobTitle: text(80),
   contactEmail: emailField,
@@ -236,39 +176,35 @@ export async function createDeal(input: DealInput) {
     let reused: string | null = null;
     let companyName = "";
     if (companyId) {
-      const [c] = await tx.select({ name: schema.companies.name }).from(schema.companies).where(eq(schema.companies.id, companyId));
+      const [c] = await tx.select({ name: schema.contacts.name }).from(schema.contacts).where(eq(schema.contacts.id, companyId));
       if (!c) throw new UserError("That company no longer exists.");
       companyName = c.name;
     } else {
       const norm = normName(d.companyName);
-      const [dup] = norm ? await tx.select({ id: schema.companies.id, name: schema.companies.name }).from(schema.companies).where(eq(schema.companies.nameNorm, norm)) : [];
+      const [dup] = norm ? await tx.select({ id: schema.contacts.id, name: schema.contacts.name }).from(schema.contacts).where(eq(schema.contacts.nameNorm, norm)) : [];
       if (dup) {
         if (!(await canSeeCompany(v, dup.id))) throw new UserError(await takenMessage(dup.id, dup.name));
         companyId = dup.id;
         companyName = dup.name;
         reused = dup.name;
       } else {
-        const [c] = await tx
-          .insert(schema.companies)
-          .values({ name: d.companyName, nameNorm: norm, emirate: d.emirate, industry: d.industry, source: d.source, ownerId })
-          .returning({ id: schema.companies.id });
-        companyId = c.id;
+        companyId = await createContact(tx, { name: d.companyName, region: d.region, industry: d.industry, source: d.source }, { ownerId });
         companyName = d.companyName;
       }
     }
 
-    let contactId = d.contactId ?? null;
+    let personId = d.personId ?? null;
     let contactName = "";
-    if (contactId) {
-      const [c] = await tx.select({ name: schema.contacts.name, companyId: schema.contacts.companyId }).from(schema.contacts).where(eq(schema.contacts.id, contactId));
+    if (personId) {
+      const [c] = await tx.select({ name: schema.contactPeople.name, companyId: schema.contactPeople.companyId }).from(schema.contactPeople).where(eq(schema.contactPeople.id, personId));
       if (!c || c.companyId !== companyId) throw new UserError("That contact does not belong to this company.");
       contactName = c.name;
     } else if (d.contactName) {
       const [c] = await tx
-        .insert(schema.contacts)
+        .insert(schema.contactPeople)
         .values({ companyId: companyId!, name: d.contactName, jobTitle: d.contactJobTitle, email: d.contactEmail, phone: d.contactPhone, whatsapp: d.contactPhone })
-        .returning({ id: schema.contacts.id });
-      contactId = c.id;
+        .returning({ id: schema.contactPeople.id });
+      personId = c.id;
       contactName = d.contactName;
     }
 
@@ -276,7 +212,7 @@ export async function createDeal(input: DealInput) {
     const title = (d.title || `${companyName}${firstLine ? ` - ${firstLine}` : " - new deal"}`).slice(0, 160);
     const [deal] = await tx
       .insert(schema.deals)
-      .values({ title, companyId: companyId!, contactId, stage: startStage, kind: d.kind, source: d.source, requirement: d.requirement, valueAed: d.valueAed ?? null, ownerId })
+      .values({ title, companyId: companyId!, personId, stage: startStage, kind: d.kind, source: d.source, requirement: d.requirement, valueAed: d.valueAed ?? null, ownerId })
       .returning({ id: schema.deals.id });
     await tx.insert(schema.dealAssignees).values(ownerIds.map((userId, position) => ({ dealId: deal.id, userId, position })));
     const project = d.kind === "project" ? await ensureProject(tx, deal.id, d.projectType, ownerId, me.id) : null;
@@ -319,7 +255,7 @@ const dealPatch = z.object({
     .trim()
     .refine((v) => v === "" || !Number.isNaN(Date.parse(v)), "Pick a valid date and time")
     .optional(),
-  contactId: id.nullable().optional(),
+  personId: id.nullable().optional(),
 });
 export type DealPatch = z.input<typeof dealPatch>;
 
@@ -334,7 +270,7 @@ export async function updateDeal(dealId: number, patch: DealPatch) {
   if (d.valueAed !== undefined) set.valueAed = d.valueAed;
   if (d.expectedClose !== undefined) set.expectedClose = d.expectedClose || null;
   if (d.followUpAt !== undefined) set.followUpAt = d.followUpAt ? new Date(d.followUpAt) : null;
-  if (d.contactId !== undefined) set.contactId = d.contactId;
+  if (d.personId !== undefined) set.personId = d.personId;
   if (!Object.keys(set).length) return;
   await db.update(schema.deals).set(set).where(eq(schema.deals.id, dealId));
   refresh();
@@ -475,7 +411,7 @@ const logSchema = z.object({
   /** The next follow-up: an exact time (from the quick chips) or a day (that morning). */
   followUpAt: z.string().datetime({ offset: true }).optional(),
   followUp: day.optional(),
-  contactId: id.nullish(),
+  personId: id.nullish(),
 });
 
 /**
@@ -488,7 +424,7 @@ export async function logActivity(dealId: number, input: z.input<typeof logSchem
   await assertDeal(dealId);
   const d = parseInput(logSchema, input);
   const [deal] = await db
-    .select({ title: schema.deals.title, stage: schema.deals.stage, companyId: schema.deals.companyId, contactId: schema.deals.contactId, followUpAt: schema.deals.followUpAt })
+    .select({ title: schema.deals.title, stage: schema.deals.stage, companyId: schema.deals.companyId, personId: schema.deals.personId, followUpAt: schema.deals.followUpAt })
     .from(schema.deals)
     .where(eq(schema.deals.id, dealId));
   if (!deal) throw new UserError("That deal no longer exists.");
@@ -514,16 +450,16 @@ export async function logActivity(dealId: number, input: z.input<typeof logSchem
     throw new UserError("Set the next step: when will you follow up with them?");
   }
 
-  let contactId = deal.contactId;
-  if (d.contactId) {
-    const [c] = await db.select({ companyId: schema.contacts.companyId }).from(schema.contacts).where(eq(schema.contacts.id, d.contactId));
-    if (c?.companyId === deal.companyId) contactId = d.contactId;
+  let personId = deal.personId;
+  if (d.personId) {
+    const [c] = await db.select({ companyId: schema.contactPeople.companyId }).from(schema.contactPeople).where(eq(schema.contactPeople.id, d.personId));
+    if (c?.companyId === deal.companyId) personId = d.personId;
   }
 
   const activityId = await db.transaction(async (tx) => {
     const [row] = await tx
       .insert(schema.activities)
-      .values({ type: d.type, body, outcome, dealId, companyId: deal.companyId, contactId, userId: me.id })
+      .values({ type: d.type, body, outcome, dealId, companyId: deal.companyId, personId, userId: me.id })
       .returning({ id: schema.activities.id });
     if (next) await tx.update(schema.deals).set({ followUpAt: next }).where(eq(schema.deals.id, dealId));
     else if (clearsOld) await tx.update(schema.deals).set({ followUpAt: null }).where(eq(schema.deals.id, dealId));
@@ -604,14 +540,14 @@ export async function deleteDeal(dealId: number) {
 /** The deal's company and primary contact, and what the customer record still lacks. */
 async function customerOf(dealId: number) {
   const [d] = await db
-    .select({ id: schema.deals.id, title: schema.deals.title, stage: schema.deals.stage, companyId: schema.deals.companyId, contactId: schema.deals.contactId, ownerId: schema.deals.ownerId })
+    .select({ id: schema.deals.id, title: schema.deals.title, stage: schema.deals.stage, companyId: schema.deals.companyId, personId: schema.deals.personId, ownerId: schema.deals.ownerId })
     .from(schema.deals)
     .where(eq(schema.deals.id, dealId));
   if (!d) throw new UserError("That deal no longer exists.");
-  const [company] = await db.select().from(schema.companies).where(eq(schema.companies.id, d.companyId));
+  const [company] = await db.select().from(schema.contacts).where(eq(schema.contacts.id, d.companyId));
   if (!company) throw new UserError("This deal has no company. Pick the customer on the deal first.");
-  const [contact] = d.contactId ? await db.select().from(schema.contacts).where(eq(schema.contacts.id, d.contactId)) : [];
-  return { deal: d, company, contact: contact ?? null, gaps: customerGaps(company, await companyBook(), contact ?? null) };
+  const [contact] = d.personId ? await db.select().from(schema.contactPeople).where(eq(schema.contactPeople.id, d.personId)) : [];
+  return { deal: d, company, contact: contact ?? null, gaps: customerGaps(company, contact ?? null) };
 }
 
 /** What the "Mark as won" dialog shows before anything changes: the customer (the existing company), quotes, and gaps. */
@@ -725,7 +661,7 @@ async function eachOf(ids: number[], name: (id: number) => Promise<string>, fn: 
 const dealName = async (dealId: number) =>
   ((await canSeeDeal(await currentViewer(), dealId)) && (await db.select({ t: schema.deals.title }).from(schema.deals).where(eq(schema.deals.id, dealId)))[0]?.t) || `Deal #${dealId}`;
 const companyName = async (companyId: number) =>
-  ((await canSeeCompany(await currentViewer(), companyId)) && (await db.select({ n: schema.companies.name }).from(schema.companies).where(eq(schema.companies.id, companyId)))[0]?.n) || `Company #${companyId}`;
+  ((await canSeeCompany(await currentViewer(), companyId)) && (await db.select({ n: schema.contacts.name }).from(schema.contacts).where(eq(schema.contacts.id, companyId)))[0]?.n) || `Company #${companyId}`;
 
 /** Moves the ticked deals to one stage. Won is left out: each win asks for its quote and customer details. */
 export async function bulkMoveDeals(ids: number[], stage: string, lostReason = ""): Promise<BulkResult> {
@@ -752,12 +688,12 @@ export async function bulkDeleteDeals(ids: number[]): Promise<BulkResult> {
   return eachOf(ids, dealName, (dealId) => deleteDeal(dealId));
 }
 
-export async function bulkDeleteContacts(ids: number[]): Promise<BulkResult> {
-  const name = async (contactId: number) => {
-    const [c] = await db.select({ n: schema.contacts.name, companyId: schema.contacts.companyId }).from(schema.contacts).where(eq(schema.contacts.id, contactId));
-    return (c && (await canSeeCompany(await currentViewer(), c.companyId)) && c.n) || `Contact #${contactId}`;
+export async function bulkDeletePeople(ids: number[]): Promise<BulkResult> {
+  const name = async (personId: number) => {
+    const [c] = await db.select({ n: schema.contactPeople.name, companyId: schema.contactPeople.companyId }).from(schema.contactPeople).where(eq(schema.contactPeople.id, personId));
+    return (c && (await canSeeCompany(await currentViewer(), c.companyId)) && c.n) || `Contact #${personId}`;
   };
-  return eachOf(ids, name, (contactId) => deleteContact(contactId));
+  return eachOf(ids, name, (personId) => deletePerson(personId));
 }
 
 /** Admin only, like deleting one company: removes each with its contacts, deals and history; companies with orders stay. */

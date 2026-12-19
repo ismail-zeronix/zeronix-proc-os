@@ -1,12 +1,11 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-import { Building2, Plus, Save, Trash2, X } from "lucide-react";
+import { Plus, Save, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { BackButton } from "@/components/back-button";
-import { NewCustomerDialog } from "@/components/party-pickers";
+import { ContactPicker, type PickedContact } from "@/components/contacts/contact-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -20,16 +19,15 @@ import { errorText } from "@/lib/user-error";
 import { termsWith, useLists, useMoney, useBook, useVat } from "@/components/app/company-context";
 import { useCompany } from "@/components/app/company-context";
 
-type Co = { id: number; name: string };
 type Choices = Awaited<ReturnType<typeof customerChoices>>;
 type Line = { key: number; description: string; qty: string; cost: string; margin: string; price: string; supplierName: string; itemId: number | null; itemSku: string | null };
 
 export interface QuoteFormValues {
   id: number | null;
   number: string;
-  company: Co | null;
+  company: PickedContact | null;
   dealId: number | null;
-  contactId: number | null;
+  personId: number | null;
   ownerId: number;
   validUntil: string;
   termsDays: number;
@@ -58,7 +56,6 @@ export function QuoteForm({
   initialChoices,
   people,
   defaultMargin,
-  canAddCustomer = false,
   backHref,
   subtitle,
 }: {
@@ -69,8 +66,6 @@ export function QuoteForm({
   initialChoices: Choices | null;
   people: { id: number; name: string }[];
   defaultMargin: number;
-  /** Accounts adds new customers right here; others add them in CRM. */
-  canAddCustomer?: boolean;
 }) {
   const { money } = useMoney();
   const book = useBook();
@@ -80,10 +75,10 @@ export function QuoteForm({
   const me = useCompany();
   const costs = me.rights.includes("margin.see");
   const [pending, start] = useTransition();
-  const [company, setCompany] = useState<Co | null>(initial.company);
+  const [company, setCompany] = useState<PickedContact | null>(initial.company);
   const [choices, setChoices] = useState<Choices | null>(initialChoices);
   const [dealId, setDealId] = useState(initial.dealId ? String(initial.dealId) : "");
-  const [contactId, setContactId] = useState(initial.contactId ? String(initial.contactId) : "");
+  const [personId, setContactId] = useState(initial.personId ? String(initial.personId) : "");
   const [ownerId, setOwnerId] = useState(String(initial.ownerId));
   const [validUntil, setValidUntil] = useState(initial.validUntil);
   const [termsDays, setTermsDays] = useState(initial.termsDays);
@@ -107,35 +102,33 @@ export function QuoteForm({
     })),
   );
 
-  // customer search (companies: leads and customers alike)
-  const [q, setQ] = useState("");
-  const [debounced, setDebounced] = useState("");
-  useEffect(() => {
-    const t = setTimeout(() => setDebounced(q.trim()), 200);
-    return () => clearTimeout(t);
-  }, [q]);
-  const hits = useQuery<{ companies: Co[] }>({
-    queryKey: ["quote-company", debounced],
-    queryFn: () => fetch(`/api/search?kind=company&q=${encodeURIComponent(debounced)}`).then((r) => r.json()),
-    enabled: !company && debounced.length >= 2,
-  });
-
-  const pickCompany = (c: Co) =>
+  const pickCompany = (c: PickedContact | null) => {
+    if (!c) {
+      setCompany(null);
+      setChoices(null);
+      setDealId("");
+      setContactId("");
+      return;
+    }
     start(async () => {
       try {
         const ch = await customerChoices(c.id);
         setCompany(c);
         setChoices(ch);
+        // their details were only corrected: the deal and person picked stay
+        if (c.id === company?.id) return;
         setDealId("");
         setContactId(ch.contacts[0] ? String(ch.contacts[0].id) : "");
+        if (ch.termsDays !== null) setTermsDays(ch.termsDays);
       } catch (e) {
         toast.error(errorText(e));
       }
     });
+  };
   const pickDeal = (id: string) => {
     setDealId(id);
     const d = choices?.deals.find((x) => String(x.id) === id);
-    if (d?.contactId) setContactId(String(d.contactId));
+    if (d?.personId) setContactId(String(d.personId));
     if (d?.ownerId) setOwnerId(String(d.ownerId));
   };
 
@@ -177,7 +170,7 @@ export function QuoteForm({
         const r = await saveQuote(initial.id, {
           companyId: company!.id,
           dealId: dealId ? Number(dealId) : null,
-          contactId: contactId ? Number(contactId) : null,
+          personId: personId ? Number(personId) : null,
           ownerId: Number(ownerId),
           validUntil,
           termsDays,
@@ -228,51 +221,7 @@ export function QuoteForm({
         <aside className="flex flex-col overflow-hidden rounded-xl border bg-card" aria-label="Customer, terms and totals">
           <section className={group}>
             <h2 className={groupTitle}>Customer</h2>
-            {company ? (
-              <div className="flex items-center gap-2 rounded-md border bg-muted/30 px-2.5 py-1.5 text-sm">
-                <Building2 className="size-4 shrink-0 text-muted-foreground" />
-                <span className="min-w-0 flex-1 truncate font-medium" title={company.name}>
-                  {company.name}
-                </span>
-                {!initial.id && (
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label="Pick another customer"
-                    onClick={() => {
-                      setCompany(null);
-                      setChoices(null);
-                      setDealId("");
-                      setContactId("");
-                    }}
-                  >
-                    <X />
-                  </Button>
-                )}
-              </div>
-            ) : (
-              <div className="grid gap-1">
-                <div className="flex gap-1.5">
-                  <Input autoFocus className="min-w-0 flex-1" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Type the company name…" aria-label={crm ? "Customer or lead" : "Customer"} />
-                  {canAddCustomer && (
-                    <NewCustomerDialog
-                      onAdded={pickCompany}
-                      trigger={
-                        <Button type="button" variant="outline" size="icon" title="Add a new customer" aria-label="Add a new customer">
-                          <Plus />
-                        </Button>
-                      }
-                    />
-                  )}
-                </div>
-                {(hits.data?.companies ?? []).map((c) => (
-                  <button key={c.id} type="button" className="rounded-md px-2.5 py-1.5 text-left text-sm hover:bg-muted" onClick={() => pickCompany({ id: c.id, name: c.name })}>
-                    {c.name}
-                  </button>
-                ))}
-                {debounced.length >= 2 && hits.data && !hits.data.companies.length && <p className="px-1 text-xs text-muted-foreground">{canAddCustomer ? "Not found. Use + to add them." : crm ? "Not found. Add the company in CRM first." : "Not found. Ask whoever adds customers to add it."}</p>}
-              </div>
-            )}
+            <ContactPicker id="qf-co" role="customer" value={company} onChange={pickCompany} locked={!!initial.id} autoFocus={!initial.id && !initial.company} />
             {company && choices && (
               <>
                 {crm && (
@@ -294,7 +243,7 @@ export function QuoteForm({
                   <Label htmlFor="qf-contact" className={label}>
                     Contact
                   </Label>
-                  <NativeSelect className="w-full" id="qf-contact" value={contactId} onChange={(e) => setContactId(e.target.value)}>
+                  <NativeSelect className="w-full" id="qf-contact" value={personId} onChange={(e) => setContactId(e.target.value)}>
                     <NativeSelectOption value="">No contact</NativeSelectOption>
                     {choices.contacts.map((c) => (
                       <NativeSelectOption key={c.id} value={String(c.id)}>

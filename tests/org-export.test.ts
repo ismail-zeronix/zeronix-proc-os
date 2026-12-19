@@ -26,13 +26,13 @@ describe.skipIf(!live)("download all our data (needs the test database)", () => 
     const tag = `ZZEXP${Date.now()}`;
     const a = (await createTestOrg({ name: `${tag} A` }))[0].id;
     const b = (await createTestOrg({ name: `${tag} B` }))[0].id;
-    await adminQuery("INSERT INTO companies (organization_id, name, name_norm) VALUES ($1, $2, $3), ($4, $5, $6)", [a, `${tag} A customer`, `${tag}acustomer`.toLowerCase(), b, `${tag} B customer`, `${tag}bcustomer`.toLowerCase()]);
+    await adminQuery("INSERT INTO contacts (organization_id, name, name_norm) VALUES ($1, $2, $3), ($4, $5, $6)", [a, `${tag} A customer`, `${tag}acustomer`.toLowerCase(), b, `${tag} B customer`, `${tag}bcustomer`.toLowerCase()]);
     await adminQuery("INSERT INTO users (organization_id, name, email, password_hash, role) VALUES ($1, 'Aisha', $2, 'secret-hash', 'admin')", [a, `${tag.toLowerCase()}@exp.test`]);
 
     const r = await runAsOrg(a, () => buildOrgExport(db, a, `${tag} A`));
     expect(r.tables).toBeGreaterThanOrEqual(2);
     const zip = await JSZip.loadAsync(r.zip);
-    const companies = await zip.file("tables/companies.csv")!.async("string");
+    const companies = await zip.file("tables/contacts.csv")!.async("string");
     expect(companies).toContain(`${tag} A customer`);
     expect(companies).not.toContain(`${tag} B customer`);
     expect(companies.split("\r\n")[0]).not.toContain("organization_id");

@@ -51,7 +51,7 @@ describe.skipIf(!live)("numbers in the database (one company of its own)", () =>
     orgId = (await createTestOrg({ name: `ZZNUM${Date.now()}` }))[0].id;
     await withOrg(orgId, async (tx) => {
       userId = (await tx.insert(schema.users).values({ name: "Numbers", email: `zznum${Date.now()}@example.test`, passwordHash: "x", role: "owner" }).returning({ id: schema.users.id }))[0].id;
-      companyId = (await tx.insert(schema.companies).values({ name: "Number Customer", nameNorm: "number customer" }).returning({ id: schema.companies.id }))[0].id;
+      companyId = (await tx.insert(schema.contacts).values({ name: "Number Customer", nameNorm: "number customer" }).returning({ id: schema.contacts.id }))[0].id;
     });
   });
 

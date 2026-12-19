@@ -42,19 +42,19 @@ export async function snapshotForQuote(tx: Tx, dealId: number, quote: { id: numb
       number: schema.projects.number,
       sections: schema.projects.boqSections,
       site: schema.projects.siteAddress,
-      customer: schema.companies.name,
-      customerTrn: schema.companies.trn,
-      contactId: schema.deals.contactId,
+      customer: schema.contacts.name,
+      customerTrn: schema.contacts.taxNumber,
+      personId: schema.deals.personId,
     })
     .from(schema.proposals)
     .innerJoin(schema.projects, eq(schema.projects.id, schema.proposals.projectId))
     .innerJoin(schema.deals, eq(schema.deals.id, schema.projects.dealId))
-    .innerJoin(schema.companies, eq(schema.companies.id, schema.deals.companyId))
+    .innerJoin(schema.contacts, eq(schema.contacts.id, schema.deals.companyId))
     .where(and(eq(schema.deals.id, dealId), eq(schema.deals.kind, "project")));
   if (!p) return false;
   const parsed = blocksSchema.safeParse(p.blocks);
   if (!parsed.success) return false;
-  const [contact] = p.contactId ? await tx.select({ name: schema.contacts.name, jobTitle: schema.contacts.jobTitle }).from(schema.contacts).where(eq(schema.contacts.id, p.contactId)) : [];
+  const [contact] = p.personId ? await tx.select({ name: schema.contactPeople.name, jobTitle: schema.contactPeople.jobTitle }).from(schema.contactPeople).where(eq(schema.contactPeople.id, p.personId)) : [];
   const lines = (await priceLines(tx, dealId)).map((l) => ({ ...l, costAed: null }));
   const cover: CoverInfo = {
     customer: p.customer,

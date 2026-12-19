@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { STAGES } from "@/lib/sales";
-import { type BulkResult, bulkAddAssignee, bulkDeleteCompanies, bulkDeleteContacts, bulkDeleteDeals, bulkMoveDeals } from "./actions";
+import { type BulkResult, bulkAddAssignee, bulkDeleteCompanies, bulkDeletePeople, bulkDeleteDeals, bulkMoveDeals } from "./actions";
 import { useLists } from "@/components/app/company-context";
 
 const plural = (n: number, noun: string) => `${n} ${n === 1 ? noun : /[^aeiou]y$/.test(noun) ? `${noun.slice(0, -1)}ies` : `${noun}s`}`;
@@ -190,15 +190,15 @@ export function ContactBulkActions({ emails }: { emails: Record<number, string> 
         onOpenChange={setConfirmDelete}
         title={`Remove ${plural(sel.count, "contact")}?`}
         body="They are removed from their companies. Deals they were on stay, without a contact person. This cannot be undone."
-        onConfirm={() => run(bulkDeleteContacts, "removed")}
+        onConfirm={() => run(bulkDeletePeople, "removed")}
       />
     </>
   );
 }
 
-/** Companies: delete (admin only, like on the company page). */
-export function CompanyBulkActions() {
-  const { sel, pending, run } = useBulk("company");
+/** Contacts: delete (admin only, like on the contact's page). */
+export function DeleteContactsAction() {
+  const { sel, pending, run } = useBulk("contact");
   const [confirmDelete, setConfirmDelete] = useState(false);
   return (
     <>
@@ -208,8 +208,8 @@ export function CompanyBulkActions() {
       <ConfirmDelete
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
-        title={`Delete ${plural(sel.count, "company")}?`}
-        body="Each goes with all its contacts, deals and history. Companies with orders or invoices are kept. This cannot be undone."
+        title={`Delete ${plural(sel.count, "contact")}?`}
+        body="Each goes with all its people, deals and history. Those with orders, invoices, bills or payments are kept. This cannot be undone."
         onConfirm={() => run(bulkDeleteCompanies, "deleted")}
       />
     </>

@@ -9,6 +9,8 @@ import { getSetting } from "@/lib/settings";
 import { registeredOn, type Book } from "@/lib/book";
 import { dubaiToday } from "@/lib/dates";
 import { companyBook } from "@/lib/org";
+import { addressText } from "@/lib/contacts/address";
+import { termsOf } from "@/lib/contacts/country";
 import { getQuote, quoteDefaults } from "@/lib/quotes-data";
 
 type Loaded = NonNullable<Awaited<ReturnType<typeof getQuote>>>;
@@ -26,7 +28,7 @@ export function toDoc(q: Loaded, book: Book): QuoteDocData {
     total: q.total,
     terms: q.terms,
     items: q.items.map((i) => ({ id: i.id, description: i.description, qty: i.qty, unitPrice: i.unitPrice, section: i.section, unit: i.unit })),
-    company: { name: q.company.name, emirate: q.company.emirate, address: q.company.address, trn: q.company.trn, phone: q.company.phone },
+    company: { name: q.company.name, address: addressText(q.company), trn: q.company.taxNumber, taxId: termsOf(q.company.country).taxId, phone: q.company.phone },
     contact: q.contact ? { name: q.contact.name, jobTitle: q.contact.jobTitle, email: q.contact.email, phone: q.contact.phone } : null,
     author: q.author,
   };

@@ -35,7 +35,7 @@ const SAMPLE_QUOTE: QuoteDocData = {
   total: SUBTOTAL + VAT,
   terms: "Prices exclude VAT and include delivery.\nPayment: 30 days from the invoice date.\nWarranty as per the manufacturer.",
   items: SAMPLE_ITEMS,
-  company: { name: "Sample Trading LLC", emirate: "Dubai", address: "Office 204, Sample Tower\nBusiness Bay", trn: "100000000000003", phone: "+971 4 000 0000" },
+  company: { name: "Sample Trading LLC", address: "Office 204, Sample Tower\nBusiness Bay, Dubai", trn: "100000000000003", taxId: "TRN", phone: "+971 4 000 0000" }, // country-ok: a sample customer
   contact: { name: "Sample Contact", jobTitle: "IT Manager", email: "it@sample.example", phone: "+971 50 000 0000" },
   author: { name: "Sales person", email: "sales@example.com", jobTitle: "Account Manager", phone: "", mobile: "+971 50 111 1111" },
 };

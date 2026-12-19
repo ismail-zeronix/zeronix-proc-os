@@ -1,6 +1,8 @@
+import { Plus } from "lucide-react";
 import { ListPager, SortHead } from "@/components/list-controls";
 import { LIST_PAGE } from "@/components/list-page";
-import { NewCustomerDialog } from "@/components/party-pickers";
+import { ContactButton } from "@/components/contacts/contact-window";
+import { ContactsSwitch } from "@/components/contacts/contacts-switch";
 import { PageToolbar } from "@/components/page-toolbar";
 import { Segmented } from "@/components/segmented";
 import { listCustomers, type CustomerRow } from "@/lib/accounts-data";
@@ -26,7 +28,7 @@ const VIEWS: readonly { key: string; label: string; match: (c: CustomerRow, me: 
 ];
 
 /**
- * Customers: every company with a won deal or an order (leads stay in CRM › Leads). Who looks after them, what is in
+ * Customers: every contact we sell to (one becomes a customer with its first order, invoice or payment). Who looks after them, what is in
  * progress, what they bought and what they owe. Biggest overdue first. Right-click a row for its actions and owners.
  */
 export default async function CustomersPage({ searchParams: asked }: PageProps<"/customers">) {
@@ -90,7 +92,12 @@ export default async function CustomersPage({ searchParams: asked }: PageProps<"
             active: view.key === x.key,
           }))}
         />
-        {can(access, "customers.make") && <NewCustomerDialog defaultOpen={param(searchParams.new) === "1"} goTo={`/customers`} />}
+        <ContactsSwitch on="customers" />
+        {can(access, "customers.make") && (
+          <ContactButton role="customer" goTo="/customers" defaultOpen={param(searchParams.new) === "1"}>
+            <Plus /> New customer
+          </ContactButton>
+        )}
       </PageToolbar>
       <CustomersTable
         rows={rows}
@@ -103,7 +110,7 @@ export default async function CustomersPage({ searchParams: asked }: PageProps<"
         selectable={can(access, "customers.export")}
         heads={{ name: head("Customer", "name"), sales: head("Sales", "sales", "right"), owed: head("Owes", "owed", "right"), paid: head("Last paid", "paid") }}
         pager={<ListPager path={path} sp={searchParams} list={list} total={filtered.length} />}
-        empty={all.length ? "No customers in this view." : "No customers yet. A company becomes a customer when its deal is won, or add one with New customer."}
+        empty={all.length ? "No customers in this view." : "No customers yet. A contact becomes a customer with its first order or invoice, or add one with New customer."}
       />
     </div>
   );

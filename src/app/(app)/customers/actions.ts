@@ -6,7 +6,7 @@ import { z } from "zod";
 import { db, schema } from "@/db";
 import { assertCan } from "@/lib/access/guard";
 import { assertCompany } from "@/lib/auth/visibility";
-import { saveCompanyOwners } from "@/lib/company-owners";
+import { saveOwners } from "@/lib/contacts/save";
 import { customerOwnerUsers } from "@/lib/sales-data";
 import { UserError } from "@/lib/user-error";
 
@@ -22,10 +22,10 @@ export async function setCustomerOwners(companyId: number, userIds: number[]) {
   const ok = new Set((await customerOwnerUsers()).map((u) => u.id));
   if (ids.some((i) => !ok.has(i))) throw new UserError("One of the people you picked cannot use CRM or Sales.");
   const names = ids.length ? await db.select({ id: schema.users.id, name: schema.users.name }).from(schema.users).where(inArray(schema.users.id, ids)) : [];
-  const [company] = await db.select({ id: schema.companies.id }).from(schema.companies).where(eq(schema.companies.id, companyId));
+  const [company] = await db.select({ id: schema.contacts.id }).from(schema.contacts).where(eq(schema.contacts.id, companyId));
   if (!company) throw new UserError("That customer no longer exists.");
   await db.transaction(async (tx) => {
-    await saveCompanyOwners(tx, companyId, ids);
+    await saveOwners(tx, companyId, ids);
     await tx.insert(schema.activities).values({
       type: "owner",
       body: ids.length ? `Customer owners: ${ids.map((i) => names.find((n) => n.id === i)?.name ?? "?").join(", ")}.` : "Customer has no owner.",

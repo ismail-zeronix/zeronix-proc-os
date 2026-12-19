@@ -204,7 +204,7 @@ export async function PipelineView({ mode, searchParams }: { mode: "leads" | "de
                 {d.kind === "project" && <ProjectMark />}
                 {d.title}
               </Link>
-              <Link href={`/crm/companies/${d.companyId}`} className="block truncate text-xs text-muted-foreground hover:underline">
+              <Link href={`/contacts/${d.companyId}`} className="block truncate text-xs text-muted-foreground hover:underline">
                 {d.companyName}
                 {d.contactName && ` · ${d.contactName}`}
               </Link>
@@ -274,7 +274,7 @@ async function DealCard({ d, users, canAssign }: { d: DealRow; users: Person[]; 
             {d.title}
           </Link>
           <div className="mt-0.5 truncate text-xs text-muted-foreground">
-            <Link href={`/crm/companies/${d.companyId}`} className="hover:underline">
+            <Link href={`/contacts/${d.companyId}`} className="hover:underline">
               {d.companyName}
             </Link>
             {d.contactName && ` · ${d.contactName}`}

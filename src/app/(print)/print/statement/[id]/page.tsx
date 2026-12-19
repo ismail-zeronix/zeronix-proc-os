@@ -1,3 +1,4 @@
+import { partyOf } from "@/lib/contacts/party";
 import { notFound } from "next/navigation";
 import { StatementDocument } from "@/components/money-documents";
 import { PrintPage } from "@/components/print-page";
@@ -24,7 +25,7 @@ export default async function PrintStatement({ params, searchParams }: PageProps
   if (!s) notFound();
   return (
     <PrintPage back={`/customers/${id}`} number={`Statement ${s.company.name}`} pdfHref={`/api/documents/statement/${id}/pdf?from=${from}&to=${to}`}>
-      <StatementDocument brand={brand} s={{ customer: { name: s.company.name, emirate: s.company.emirate, trn: s.company.trn }, from, to, opening: s.opening, lines: s.lines, closing: s.closing }} />
+      <StatementDocument brand={brand} s={{ customer: partyOf(s.company), from, to, opening: s.opening, lines: s.lines, closing: s.closing }} />
     </PrintPage>
   );
 }

@@ -82,7 +82,7 @@ async function searchRecords(q: string): Promise<RecordHit[]> {
   for (const q of sales?.quotes ?? []) hits.push({ ref: `quote:${q.id}`, label: q.number, sub: q.companyName, icon: FileText });
   for (const o of sales?.orders ?? []) hits.push({ ref: `order:${o.id}`, label: o.number, sub: o.companyName, icon: Truck });
   for (const i of sales?.invoices ?? []) hits.push({ ref: `invoice:${i.id}`, label: i.number, sub: i.companyName, icon: Receipt });
-  for (const c of sales?.companies ?? []) hits.push({ ref: `company:${c.id}`, label: c.name, sub: c.emirate || "Company", icon: Building2 });
+  for (const c of sales?.companies ?? []) hits.push({ ref: `company:${c.id}`, label: c.name, sub: c.region || "Company", icon: Building2 });
   for (const p of products?.products ?? []) hits.push({ ref: `product:${p.id}`, label: p.label, sub: p.partNumber || p.category, icon: Package });
   return hits.slice(0, 8);
 }

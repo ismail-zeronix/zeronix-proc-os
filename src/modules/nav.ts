@@ -63,7 +63,7 @@ const INNER: Record<string, NavTab[]> = {
     { href: "/crm", label: "Overview", exact: true },
     { href: "/crm/leads", label: "Leads", also: ["/crm/new"] },
     { href: "/crm/deals", label: "Deals" },
-    { href: "/crm/companies", label: "Companies" },
+    { href: "/contacts", label: "Contacts" },
     { href: "/crm/contacts", label: "People" },
   ],
   projects: [
@@ -73,7 +73,7 @@ const INNER: Record<string, NavTab[]> = {
 };
 
 /** Pages that belong to a tab without being listed (credit notes are a view of Invoices). */
-const ALSO: Record<string, string[]> = { "/invoices": ["/credit-notes"], "/bills": ["/debit-notes"] };
+const ALSO: Record<string, string[]> = { "/invoices": ["/credit-notes"], "/bills": ["/debit-notes"], "/customers": ["/contacts"], "/suppliers": ["/contacts"] };
 
 function appOfEntry(e: MenuEntry, h: Holds): NavApp {
   const pages = e.pages ?? [{ href: e.href ?? "/", label: e.label, also: e.also }];
@@ -109,12 +109,16 @@ export const tabOn = (t: NavTab, path: string) => (t.exact ? path === t.href : u
 /** The app a page belongs to (`/invoices/12` → Sales), by the longest matching address; Home only on "/". */
 export function navAppOf(groups: NavGroup[], path: string): NavApp | undefined {
   if (path === "/") return groups[0]?.apps[0];
+  // the longest address wins; on a tie a tab's own address beats one it only borrows ("also")
   let best: { app: NavApp; len: number } | undefined;
   for (const g of groups)
     for (const a of g.apps)
       for (const t of a.tabs.length ? a.tabs : [{ href: a.href, label: a.label }]) {
         const hrefs = [t.href, ...("also" in t && t.also ? t.also : [])];
-        for (const h of hrefs) if ((path === h || under(path, h)) && (!best || h.length > best.len)) best = { app: a, len: h.length };
+        for (const h of hrefs) {
+          const len = h.length + (h === t.href ? 0.5 : 0);
+          if ((path === h || under(path, h)) && (!best || len > best.len)) best = { app: a, len };
+        }
       }
   return best?.app;
 }

@@ -58,12 +58,12 @@ describe.skipIf(!live)("projects (needs the dev database)", () => {
   });
 
   afterAll(async () => {
-    const cs = await db.select({ id: schema.companies.id, name: schema.companies.name }).from(schema.companies);
+    const cs = await db.select({ id: schema.contacts.id, name: schema.contacts.name }).from(schema.contacts);
     const ids = cs.filter((c) => c.name.includes(tag)).map((c) => c.id);
     if (ids.length) {
       const deals = await db.select({ id: schema.deals.id }).from(schema.deals).where(inArray(schema.deals.companyId, ids));
       if (deals.length) await db.delete(schema.tasks).where(and(eq(schema.tasks.relatedType, "deal"), inArray(schema.tasks.relatedId, deals.map((d) => d.id))));
-      await db.delete(schema.companies).where(inArray(schema.companies.id, ids)); // deals and projects go with them
+      await db.delete(schema.contacts).where(inArray(schema.contacts.id, ids)); // deals and projects go with them
     }
     await db.delete(schema.tasks).where(inArray(schema.tasks.createdBy, userIds));
     await db.delete(schema.attendancePunches).where(inArray(schema.attendancePunches.userId, userIds));

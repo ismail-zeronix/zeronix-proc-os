@@ -21,9 +21,9 @@ const safe = async (what: string, fn: () => Promise<unknown>) => {
 
 async function dealInfo(dealId: number) {
   const [d] = await db
-    .select({ title: schema.deals.title, company: schema.companies.name })
+    .select({ title: schema.deals.title, company: schema.contacts.name })
     .from(schema.deals)
-    .innerJoin(schema.companies, eq(schema.companies.id, schema.deals.companyId))
+    .innerJoin(schema.contacts, eq(schema.contacts.id, schema.deals.companyId))
     .where(eq(schema.deals.id, dealId));
   return d ?? null;
 }
@@ -118,9 +118,9 @@ export function projectManagerSet(projectId: number, managerId: number, actorId:
 export function quoteDecided(quoteId: number, status: "accepted" | "rejected", actorId: number) {
   return safe("quote decided", async () => {
     const [q] = await db
-      .select({ number: schema.quotes.number, dealId: schema.quotes.dealId, ownerId: schema.quotes.ownerId, company: schema.companies.name })
+      .select({ number: schema.quotes.number, dealId: schema.quotes.dealId, ownerId: schema.quotes.ownerId, company: schema.contacts.name })
       .from(schema.quotes)
-      .innerJoin(schema.companies, eq(schema.companies.id, schema.quotes.companyId))
+      .innerJoin(schema.contacts, eq(schema.contacts.id, schema.quotes.companyId))
       .where(eq(schema.quotes.id, quoteId));
     if (!q) return;
     const team = q.dealId ? (await db.select({ id: schema.dealAssignees.userId }).from(schema.dealAssignees).where(eq(schema.dealAssignees.dealId, q.dealId))).map((r) => r.id) : [];

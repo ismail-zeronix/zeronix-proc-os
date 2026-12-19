@@ -62,7 +62,7 @@ describe.skipIf(!live)("countries in the console (needs the dev database)", () =
       await H.adminQuery("UPDATE organizations SET base_currency = $2 WHERE id = $1", [id, code]);
       const made = await withOrg(id, async (tx) => {
         const [u] = await tx.insert(schema.users).values({ organizationId: id, name: "U", email: `${tag.toLowerCase()}-${code}@example.test`, passwordHash: "x", role: "owner" }).returning({ id: schema.users.id });
-        const [s] = await tx.insert(schema.suppliers).values({ organizationId: id, name: "S" }).returning({ id: schema.suppliers.id });
+        const [s] = await tx.insert(schema.contacts).values({ organizationId: id, name: "S", nameNorm: "S".toLowerCase() }).returning({ id: schema.contacts.id });
         return (await tx.insert(schema.bills).values({ organizationId: id, number: "B-1", supplierId: s.id, billDate: "2026-12-01", dueDate: "2026-12-01", category: "cogs", subtotal: 1, vatAmount: 0, total: 1, createdBy: u.id }).returning({ currency: schema.bills.currency }))[0];
       });
       expect(made.currency).toBe(code);

@@ -1,8 +1,9 @@
+import { pickedContact } from "@/lib/contacts/data";
 import Link from "next/link";
 import { BackButton } from "@/components/back-button";
 import { NoteSupplierPick } from "@/components/note-pick";
 import { requirePage } from "@/lib/access/guard";
-import { listBills, supplierOptions } from "@/lib/purchases-data";
+import { listBills } from "@/lib/purchases-data";
 import { longDay } from "@/lib/quotation";
 import { companyMoney } from "@/lib/org";
 import { exact } from "@/lib/money";
@@ -15,8 +16,7 @@ export default async function NewDebitNotePage({ searchParams }: PageProps<"/deb
   const { money } = await companyMoney();
   const sp = await searchParams;
   const supplierId = Number(Array.isArray(sp.supplier) ? sp.supplier[0] : sp.supplier) || 0;
-  const suppliers = await supplierOptions();
-  const known = suppliers.some((s) => s.id === supplierId);
+  const known = await pickedContact(supplierId);
   const rows = known ? (await listBills({ supplierId, kinds: ["bill"], withVoid: false })).filter((b) => b.total - b.creditedTotal > 0) : [];
   return (
     <div className="mx-auto grid w-full max-w-3xl gap-3">
@@ -29,7 +29,7 @@ export default async function NewDebitNotePage({ searchParams }: PageProps<"/deb
         <label htmlFor="dn-sup" className="text-sm font-medium">
           Supplier
         </label>
-        <NoteSupplierPick value={known ? supplierId : null} suppliers={suppliers} />
+        <NoteSupplierPick value={known} />
       </section>
       {known && (
         <section className="overflow-x-auto rounded-xl border bg-card">

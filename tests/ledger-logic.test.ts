@@ -1,3 +1,4 @@
+import { newContact } from "./helpers/contacts";
 import "dotenv/config";
 import { SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -124,8 +125,8 @@ describe.skipIf(!live)("goods, services and the opening balances through the rea
     accountant = await mk("acc", true);
     plain = await mk("plain", false);
     await db.insert(schema.attendancePunches).values([accountant, plain].map((userId) => ({ userId, day: today })));
-    supplierId = (await db.insert(schema.suppliers).values({ name: `${tag} Supplier` }).returning({ id: schema.suppliers.id }))[0].id;
-    companyId = (await db.insert(schema.companies).values({ name: `${tag} Customer`, nameNorm: `${tag.toLowerCase()} customer` }).returning({ id: schema.companies.id }))[0].id;
+    supplierId = (await db.insert(schema.contacts).values({ name: `${tag} Supplier`, nameNorm: `${tag} Supplier`.toLowerCase() }).returning({ id: schema.contacts.id }))[0].id;
+    companyId = (await db.insert(schema.contacts).values({ name: `${tag} Customer`, nameNorm: `${tag.toLowerCase()} customer` }).returning({ id: schema.contacts.id }))[0].id;
     await as(accountant);
   });
 
@@ -273,7 +274,7 @@ describe.skipIf(!live)("goods, services and the opening balances through the rea
   });
 
   it("leaves a removed opening invoice out of the customer's statement", async () => {
-    const c = (await db.insert(schema.companies).values({ name: `${tag} Other`, nameNorm: `${tag.toLowerCase()} other` }).returning({ id: schema.companies.id }))[0].id;
+    const c = (await db.insert(schema.contacts).values({ name: `${tag} Other`, nameNorm: `${tag.toLowerCase()} other` }).returning({ id: schema.contacts.id }))[0].id;
     await db.update(schema.accountingSettings).set({ cutoverDate: null }).where(D.eq(schema.accountingSettings.organizationId, orgId));
     const inv = await A.createOpeningInvoice({ companyId: c, number: `${tag}-GONE`, issueDate: day(50), termsDays: 0, total: 400 });
     await A.createOpeningInvoice({ companyId: c, number: `${tag}-STAYS`, issueDate: day(50), termsDays: 0, total: 150 });
@@ -301,8 +302,8 @@ describe.skipIf(!live)("goods, services and the opening balances through the rea
   });
 
   it("writes a new supplier in the audit trail", async () => {
-    const id = await P.createSupplierFromAccounts({ name: `${tag} New Supplier` });
-    const rows = await db.select().from(schema.auditLog).where(D.and(D.eq(schema.auditLog.action, "supplier.create"), D.eq(schema.auditLog.entityId, id)));
+    const id = await newContact({ name: `${tag} New Supplier` }, "supplier");
+    const rows = await db.select().from(schema.auditLog).where(D.and(D.eq(schema.auditLog.action, "contact.create"), D.eq(schema.auditLog.entityId, id)));
     expect(rows).toHaveLength(1);
   });
 });

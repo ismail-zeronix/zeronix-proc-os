@@ -47,7 +47,7 @@ export function dealVisible(v: Viewer, dealId: SQLWrapper): SQL {
 /** SQL condition: the company with this id is one the viewer may see (they are one of its owners, or are on one of its deals). */
 export function companyVisible(v: Viewer, companyId: SQLWrapper): SQL {
   if (v.seesAll) return sql`TRUE`;
-  return sql`(EXISTS (SELECT 1 FROM companies vc WHERE vc.id = ${companyId} AND vc.owner_id = ${v.id})
+  return sql`(EXISTS (SELECT 1 FROM contacts vc WHERE vc.id = ${companyId} AND vc.owner_id = ${v.id})
     OR EXISTS (SELECT 1 FROM company_owners vco WHERE vco.company_id = ${companyId} AND vco.user_id = ${v.id})
     OR EXISTS (SELECT 1 FROM deals vd JOIN deal_assignees va ON va.deal_id = vd.id WHERE vd.company_id = ${companyId} AND va.user_id = ${v.id}))`;
 }
@@ -95,7 +95,7 @@ export function fileVisible(v: Viewer, relatedType: SQLWrapper, relatedId: SQLWr
  * "Sees everything" means everything in their own organisation: the row must still exist there. Row-level security
  * hides other organisations' rows from this query, so an admin can never link to another tenant's record by its id.
  */
-async function inMyOrg(table: "files" | "deals" | "quotes" | "sales_orders" | "invoices" | "companies", id: number): Promise<boolean> {
+async function inMyOrg(table: "files" | "deals" | "quotes" | "sales_orders" | "invoices" | "contacts", id: number): Promise<boolean> {
   if (!Number.isInteger(id) || id < 1) return false;
   const r = await db.execute(sql`SELECT 1 FROM ${sql.identifier(table)} WHERE id = ${id}`);
   return r.rows.length > 0;
@@ -140,7 +140,7 @@ export async function canSeeRelated(v: Viewer, relatedType: string, relatedId: n
   const exists = async (table: string) => (await db.execute(sql`SELECT 1 FROM ${sql.identifier(table)} WHERE id = ${relatedId}`)).rows.length > 0;
   switch (relatedType) {
     case "company":
-      return (await exists("companies")) && canSeeCompany(v, relatedId);
+      return (await exists("contacts")) && canSeeCompany(v, relatedId);
     case "deal":
       return (await exists("deals")) && canSeeDeal(v, relatedId);
     case "order":
@@ -153,7 +153,7 @@ export async function canSeeRelated(v: Viewer, relatedType: string, relatedId: n
 }
 
 export async function canSeeCompany(v: Viewer, companyId: number): Promise<boolean> {
-  if (v.seesAll) return inMyOrg("companies", companyId);
+  if (v.seesAll) return inMyOrg("contacts", companyId);
   const r = await db.execute(sql`SELECT 1 WHERE ${companyVisible(v, sql`${companyId}::int`)}`);
   return r.rows.length > 0;
 }
@@ -213,9 +213,3 @@ export async function assertDealOf(table: "quotes" | "sales_orders" | "deal_item
   return v;
 }
 
-export async function assertContact(contactId: number): Promise<Viewer> {
-  const r = await db.execute<{ company_id: number }>(sql`SELECT company_id FROM contacts WHERE id = ${contactId}`);
-  const companyId = r.rows[0]?.company_id;
-  if (companyId == null) throw new UserError(GONE);
-  return assertCompany(companyId);
-}

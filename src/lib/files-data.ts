@@ -50,7 +50,7 @@ export async function listFiles(
 
   const ids = (t: string) => [...new Set(rows.filter((r) => r.relatedType === t && r.relatedId).map((r) => r.relatedId!))];
   const [companies, deals, orders, invoices] = await Promise.all([
-    ids("company").length ? db.select({ id: schema.companies.id, label: schema.companies.name }).from(schema.companies).where(inArray(schema.companies.id, ids("company"))) : [],
+    ids("company").length ? db.select({ id: schema.contacts.id, label: schema.contacts.name }).from(schema.contacts).where(inArray(schema.contacts.id, ids("company"))) : [],
     ids("deal").length ? db.select({ id: schema.deals.id, label: schema.deals.title }).from(schema.deals).where(inArray(schema.deals.id, ids("deal"))) : [],
     ids("order").length ? db.select({ id: schema.salesOrders.id, label: schema.salesOrders.number }).from(schema.salesOrders).where(inArray(schema.salesOrders.id, ids("order"))) : [],
     ids("invoice").length ? db.select({ id: schema.invoices.id, label: schema.invoices.number }).from(schema.invoices).where(inArray(schema.invoices.id, ids("invoice"))) : [],

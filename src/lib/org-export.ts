@@ -75,7 +75,7 @@ export async function buildOrgExport(exec: Exec, orgId: number, orgName: string)
       `All data of ${orgName} in ${PRODUCT.name}, made ${new Date().toISOString()}.`,
       "",
       "tables/  one CSV file per kind of record (UTF-8, comma separated; open with Excel or Google Sheets).",
-      "         Ids link the files together, e.g. invoices.csv company_id = companies.csv id.",
+      "         Ids link the files together, e.g. invoices.csv company_id = contacts.csv id.",
       "files/   the documents uploaded to Files, named <file id>-<name> (files.csv lists them).",
       "",
       "Passwords, sign-in tokens and stored keys are never included.",

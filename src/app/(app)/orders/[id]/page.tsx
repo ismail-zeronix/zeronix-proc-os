@@ -21,8 +21,8 @@ import { orderCosts } from "@/lib/purchases-data";
 import { getSetting } from "@/lib/settings";
 import { lineTotal, longDay, profitOf } from "@/lib/quotation";
 import { param } from "@/lib/list-params";
-import { companyMoney, companyBook, companyWords } from "@/lib/org";
-import { regionAddress } from "@/lib/countries/words";
+import { companyMoney, companyBook } from "@/lib/org";
+import { addressText } from "@/lib/contacts/address";
 
 /** One sales order: delivery, invoice and money in one place, with the customer's PO and other files. */
 export async function generateMetadata({ params }: PageProps<"/orders/[id]">) {
@@ -108,9 +108,9 @@ export default async function OrderPage({ params, searchParams: asked }: PagePro
             orderNumber={o.number}
             termsDays={o.termsDays}
             deliveredOn={o.deliveredOn ?? ""}
-            address={o.deliveryAddress || o.company.address || regionAddress(o.company.emirate, await companyWords())}
+            address={o.deliveryAddress || addressText(o.company)}
             total={o.total}
-            customerTrn={o.company.trn}
+            customerTrn={o.company.taxNumber}
             nextNumber={nextNumber}
             ourTrn={ourTrn}
           />

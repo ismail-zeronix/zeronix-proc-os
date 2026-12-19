@@ -194,7 +194,7 @@ export function DetailsPanel({
   deal,
   contacts,
 }: {
-  deal: { id: number; title: string; valueAed: number | null; expectedClose: string | null; followUpAt: string | null; source: string; contactId: number | null };
+  deal: { id: number; title: string; valueAed: number | null; expectedClose: string | null; followUpAt: string | null; source: string; personId: number | null };
   contacts: { id: number; name: string; jobTitle: string }[];
 }) {
   const { leadSources } = useLists();
@@ -205,14 +205,14 @@ export function DetailsPanel({
     // shown and typed in UAE time (UTC+4), whatever the browser's time zone
     followUp: deal.followUpAt ? new Date(Date.parse(deal.followUpAt) + 4 * 3600_000).toISOString().slice(0, 16) : "",
     source: deal.source,
-    contactId: deal.contactId ?? 0,
+    personId: deal.personId ?? 0,
   });
   const [pending, run] = useRun();
   const save = () => {
     const v = f.value.trim() ? Number(f.value.replace(/,/g, "")) : null;
     if (v !== null && !Number.isFinite(v)) return void toast.error("The value must be a number.");
     const followUpAt = f.followUp ? new Date(`${f.followUp}:00+04:00`).toISOString() : "";
-    run(() => updateDeal(deal.id, { title: f.title, valueAed: v, expectedClose: f.expectedClose, followUpAt, source: f.source, contactId: f.contactId || null }), "Deal updated");
+    run(() => updateDeal(deal.id, { title: f.title, valueAed: v, expectedClose: f.expectedClose, followUpAt, source: f.source, personId: f.personId || null }), "Deal updated");
   };
   return (
     <div className="grid gap-3 sm:grid-cols-2">
@@ -235,7 +235,7 @@ export function DetailsPanel({
       </div>
       <div className="grid gap-1.5">
         <Label htmlFor="d-contact">Contact person</Label>
-        <NativeSelect className="w-full" id="d-contact" value={f.contactId} onChange={(e) => setF({ ...f, contactId: Number(e.target.value) })}>
+        <NativeSelect className="w-full" id="d-contact" value={f.personId} onChange={(e) => setF({ ...f, personId: Number(e.target.value) })}>
           <NativeSelectOption value={0}>None</NativeSelectOption>
           {contacts.map((c) => (
             <NativeSelectOption key={c.id} value={c.id}>

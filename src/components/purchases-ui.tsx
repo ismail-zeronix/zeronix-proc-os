@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, HandCoins, Pencil, Plus, Receipt, Save, Trash2, Undo2, Wallet } from "lucide-react";
+import { Ban, HandCoins, Plus, Receipt, Save, Trash2, Undo2, Wallet } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -8,13 +8,12 @@ import {
   createBill,
   createExpense,
   recordSupplierPayment,
-  updateSupplierBilling,
   voidBill,
   voidSupplierPayment,
 } from "@/app/(app)/bills/actions";
 import { AccountPicker, pickedAccount, type BankOption } from "@/components/account-picker";
 import { ItemChip, ItemPickButton, SerialsField, serialList, type PickedItem } from "@/components/item-picker";
-import { NewSupplierDialog } from "@/components/party-pickers";
+import { ContactPicker, type PickedContact } from "@/components/contacts/contact-picker";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -23,13 +22,13 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { dubaiToday } from "@/lib/dates";
-import { dueDateFor, PAYMENT_METHODS, termsLabel } from "@/lib/invoicing";
+import { dueDateFor, PAYMENT_METHODS } from "@/lib/invoicing";
 import { exact } from "@/lib/money";
 import { billTax, CATEGORIES, costsWithVat, lineCost } from "@/lib/purchases";
 import { NO_VAT, purchaseCodes, taxCodeOptions } from "@/lib/tax/doc-tax";
 import { longDay } from "@/lib/quotation";
 import { errorText } from "@/lib/user-error";
-import { termsWith, useCompany, useLists, useMoney, useBook, useVat, TaxId } from "@/components/app/company-context";
+import { termsWith, useCompany, useLists, useMoney, useBook, useVat } from "@/components/app/company-context";
 
 function useRun() {
   const router = useRouter();
@@ -53,11 +52,6 @@ const num = (s: string) => {
   return Number.isFinite(n) ? n : 0;
 };
 
-export interface SupplierOption {
-  id: number;
-  name: string;
-  termsDays: number;
-}
 export interface OrderOption {
   id: number;
   number: string;
@@ -129,34 +123,6 @@ function SaleSelect({ id, value, onChange, orders, invoices }: { id: string; val
   );
 }
 
-/** Supplier picker with "add a new one" (a bill from someone Procurement never had). */
-function SupplierSelect({ id, value, onChange, suppliers, allowNone }: { id: string; value: string; onChange: (v: string, s?: SupplierOption) => void; suppliers: SupplierOption[]; allowNone?: string }) {
-  const [list, setList] = useState(suppliers);
-  return (
-    <div className="flex gap-1.5">
-      <NativeSelect id={id} className="min-w-0 flex-1" value={value} onChange={(e) => onChange(e.target.value, list.find((s) => String(s.id) === e.target.value))}>
-        <NativeSelectOption value="">{allowNone ?? "Pick the supplier"}</NativeSelectOption>
-        {list.map((s) => (
-          <NativeSelectOption key={s.id} value={String(s.id)}>
-            {s.name}
-          </NativeSelectOption>
-        ))}
-      </NativeSelect>
-      <NewSupplierDialog
-        onAdded={(s) => {
-          setList([...list, s].sort((a, b) => a.name.localeCompare(b.name)));
-          onChange(String(s.id), s);
-        }}
-        trigger={
-          <Button type="button" variant="outline" size="icon" title="Add a supplier that is not in the list" aria-label="Add a supplier">
-            <Plus />
-          </Button>
-        }
-      />
-    </div>
-  );
-}
-
 type Line = { description: string; qty: string; unitCost: string; taxCode: string; itemId?: number | null; itemSku?: string | null; trackSerials?: boolean; serials?: string };
 type PurchaseCode = string;
 
@@ -175,20 +141,20 @@ function TaxCodeSelect({ value, onChange, id }: { value: string; onChange: (v: s
 }
 
 /** The new-bill page: who, their invoice number, dates, the lines, VAT, and the sale it was bought for. */
-export function BillForm({ suppliers, orders, invoices, preset }: { suppliers: SupplierOption[]; orders: OrderOption[]; invoices: OrderOption[]; preset: { orderId?: number; invoiceId?: number; supplierId?: number; kind?: "bill" | "opening"; /** What a new bill starts as: goods for a trader, services for a service provider. */ category?: string } }) {
+export function BillForm({ orders, invoices, preset }: { orders: OrderOption[]; invoices: OrderOption[]; preset: { orderId?: number; invoiceId?: number; supplier?: PickedContact | null; kind?: "bill" | "opening"; /** What a new bill starts as: goods for a trader, services for a service provider. */ category?: string } }) {
   const { money } = useMoney();
   const book = useBook();
   const [pending, run, router] = useRun();
   const today = dubaiToday();
   const [kind, setKind] = useState<"bill" | "opening">(preset.kind ?? "bill");
-  const [supplierId, setSupplierId] = useState(preset.supplierId ? String(preset.supplierId) : "");
+  const [supplier, setSupplier] = useState<PickedContact | null>(preset.supplier ?? null);
   const [supplierRef, setSupplierRef] = useState("");
   const [billDate, setBillDate] = useState(today);
   // the bill's own day decides: registered, the VAT is claimed back; not registered, it is part of the cost
   const vat = useVat(billDate);
   const [addVat, setAddVat] = useState(false);
   const { supplierTerms } = useCompany();
-  const [termsDays, setTermsDays] = useState(suppliers.find((s) => s.id === preset.supplierId)?.termsDays ?? supplierTerms);
+  const [termsDays, setTermsDays] = useState(preset.supplier?.supplierTerms ?? supplierTerms);
   const [sale, setSale] = useState(preset.orderId ? `o${preset.orderId}` : preset.invoiceId ? `i${preset.invoiceId}` : "");
   const [category, setCategory] = useState(preset.orderId || preset.invoiceId ? "cogs" : (preset.category ?? "cogs"));
   const [vatOverride, setVatOverride] = useState("");
@@ -209,7 +175,7 @@ export function BillForm({ suppliers, orders, invoices, preset }: { suppliers: S
     setLines(lines.map((l, j) => (j === i ? { ...l, description: it.name, unitCost: it.purchasePrice != null ? String(it.purchasePrice) : l.unitCost, taxCode: it.taxCode, itemId: it.id, itemSku: it.sku, trackSerials: it.trackSerials, serials: "" } : l)));
     if (it.kind === "goods") setCategory("cogs");
   };
-  const can = !!supplierId && parsed.length > 0 && t.total > 0 && (opening || !!supplierRef.trim());
+  const can = !!supplier && parsed.length > 0 && t.total > 0 && (opening || !!supplierRef.trim());
 
   return (
     <form
@@ -220,7 +186,7 @@ export function BillForm({ suppliers, orders, invoices, preset }: { suppliers: S
           () =>
             createBill({
               kind,
-              supplierId: Number(supplierId),
+              supplierId: supplier!.id,
               supplierRef: supplierRef.trim(),
               billDate,
               termsDays,
@@ -253,13 +219,13 @@ export function BillForm({ suppliers, orders, invoices, preset }: { suppliers: S
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="grid gap-1.5 sm:col-span-2">
           <Label htmlFor="b-sup">Supplier</Label>
-          <SupplierSelect
+          <ContactPicker
             id="b-sup"
-            value={supplierId}
-            suppliers={suppliers}
-            onChange={(v, s) => {
-              setSupplierId(v);
-              if (s) setTermsDays(s.termsDays);
+            role="supplier"
+            value={supplier}
+            onChange={(s) => {
+              setSupplier(s);
+              if (s && typeof s.supplierTerms === "number") setTermsDays(s.supplierTerms);
             }}
           />
         </div>
@@ -383,17 +349,17 @@ export function BillForm({ suppliers, orders, invoices, preset }: { suppliers: S
 }
 
 /** Money spent on the spot: the expense and its payment in one step. */
-export function ExpenseDialog({ suppliers, orders, invoices, defaultOpen = false, accounts = [] }: { suppliers: SupplierOption[]; orders: OrderOption[]; invoices: OrderOption[]; defaultOpen?: boolean; accounts?: BankOption[] }) {
+export function ExpenseDialog({ orders, invoices, defaultOpen = false, accounts = [] }: { orders: OrderOption[]; invoices: OrderOption[]; defaultOpen?: boolean; accounts?: BankOption[] }) {
   const { money } = useMoney();
   const book = useBook();
   const [open, setOpen] = useState(defaultOpen);
   const [pending, run] = useRun();
-  const blank = { paidOn: dubaiToday(), category: "transport", supplierId: "", paidTo: "", description: "", amount: "", taxCode: "OS", method: "cash" as "cash" | "bank", reference: "", orderId: "", notes: "" };
+  const blank = { paidOn: dubaiToday(), category: "transport", supplier: null as PickedContact | null, paidTo: "", description: "", amount: "", taxCode: "OS", method: "cash" as "cash" | "bank", reference: "", orderId: "", notes: "" };
   const [f, setF] = useState(blank);
   const [bankAccountId, setBankAccountId] = useState<number | null>(null);
   const vat = useVat(f.paidOn);
   const t = billTax([{ qty: 1, unitCost: num(f.amount), taxCode: vat ? f.taxCode : NO_VAT }], book);
-  const can = num(f.amount) > 0 && f.description.trim().length >= 2 && (!!f.supplierId || !!f.paidTo.trim()) && (f.method === "cash" || !!f.reference.trim());
+  const can = num(f.amount) > 0 && f.description.trim().length >= 2 && (!!f.supplier || !!f.paidTo.trim()) && (f.method === "cash" || !!f.reference.trim());
   return (
     <Dialog
       open={open}
@@ -426,8 +392,8 @@ export function ExpenseDialog({ suppliers, orders, invoices, defaultOpen = false
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor="ex-sup">Paid to</Label>
-          <SupplierSelect id="ex-sup" value={f.supplierId} suppliers={suppliers} allowNone="Not a supplier: type the name below" onChange={(v) => setF({ ...f, supplierId: v })} />
-          {!f.supplierId && <Input aria-label="Who was paid" value={f.paidTo} onChange={(e) => setF({ ...f, paidTo: e.target.value })} placeholder="e.g. ENOC, DEWA, landlord, staff name" maxLength={120} />}
+          <ContactPicker id="ex-sup" role="supplier" value={f.supplier} onChange={(supplier) => setF({ ...f, supplier })} placeholder="A supplier, or type the name below" />
+          {!f.supplier && <Input aria-label="Who was paid" value={f.paidTo} onChange={(e) => setF({ ...f, paidTo: e.target.value })} placeholder="e.g. ENOC, DEWA, landlord, staff name" maxLength={120} />}
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor="ex-desc">What for</Label>
@@ -470,7 +436,7 @@ export function ExpenseDialog({ suppliers, orders, invoices, defaultOpen = false
                   createExpense({
                     paidOn: f.paidOn,
                     category: f.category,
-                    supplierId: f.supplierId ? Number(f.supplierId) : null,
+                    supplierId: f.supplier?.id ?? null,
                     paidTo: f.paidTo,
                     description: f.description,
                     amount: num(f.amount),
@@ -599,81 +565,3 @@ export function VoidBillButton({ billId, number, expense }: { billId: number; nu
   );
 }
 
-export interface SupplierBilling {
-  id: number;
-  name: string;
-  trn: string;
-  email: string;
-  address: string;
-  termsDays: number;
-  bankName: string;
-  iban: string;
-}
-
-/** What Accounts needs to pay a supplier: TRN, address, credit terms and bank details. */
-export function SupplierBillingDialog({ supplier }: { supplier: SupplierBilling }) {
-  const [open, setOpen] = useState(false);
-  const [pending, run] = useRun();
-  const [f, setF] = useState(supplier);
-  const set = (k: keyof SupplierBilling) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => {
-        setOpen(o);
-        if (o) setF(supplier);
-      }}
-    >
-      <DialogTrigger
-        render={
-          <Button variant="outline" size="sm" title="Tax number, address, credit terms and bank details">
-            <Pencil /> Billing details
-          </Button>
-        }
-      />
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>{supplier.name}</DialogTitle>
-          <DialogDescription>Name, contact and prices are kept in Procurement.</DialogDescription>
-        </DialogHeader>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="grid gap-1.5">
-            <Label htmlFor="sb-trn">
-              <TaxId />
-            </Label>
-            <Input id="sb-trn" value={f.trn} onChange={set("trn")} maxLength={30} />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="sb-terms">We pay within</Label>
-            <TermsSelect id="sb-terms" value={f.termsDays} onChange={(v) => setF({ ...f, termsDays: v })} />
-            <span className="text-xs text-muted-foreground">{termsLabel(f.termsDays)}</span>
-          </div>
-          <div className="grid gap-1.5 sm:col-span-2">
-            <Label htmlFor="sb-email">Accounts email</Label>
-            <Input id="sb-email" type="email" value={f.email} onChange={set("email")} maxLength={200} />
-          </div>
-          <div className="grid gap-1.5 sm:col-span-2">
-            <Label htmlFor="sb-addr">Address</Label>
-            <Textarea id="sb-addr" rows={2} value={f.address} onChange={set("address")} maxLength={300} />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="sb-bank">Bank</Label>
-            <Input id="sb-bank" value={f.bankName} onChange={set("bankName")} maxLength={120} />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="sb-iban">IBAN</Label>
-            <Input id="sb-iban" value={f.iban} onChange={set("iban")} maxLength={40} />
-          </div>
-        </div>
-        <DialogFooter>
-          <Button
-            pending={pending}
-            onClick={() => run(() => updateSupplierBilling(supplier.id, { trn: f.trn, email: f.email, address: f.address, termsDays: f.termsDays, bankName: f.bankName, iban: f.iban }), "Supplier details saved", () => setOpen(false))}
-          >
-            <Save /> Save
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}

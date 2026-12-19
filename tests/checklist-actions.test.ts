@@ -66,7 +66,7 @@ describe.skipIf(!live)("project checklist (needs the dev database)", () => {
   });
 
   afterAll(async () => {
-    const cs = await db.select({ id: schema.companies.id, name: schema.companies.name }).from(schema.companies);
+    const cs = await db.select({ id: schema.contacts.id, name: schema.contacts.name }).from(schema.contacts);
     const ids = cs.filter((c) => c.name.includes(tag)).map((c) => c.id);
     if (ids.length) {
       const deals = await db.select({ id: schema.deals.id }).from(schema.deals).where(inArray(schema.deals.companyId, ids));
@@ -74,7 +74,7 @@ describe.skipIf(!live)("project checklist (needs the dev database)", () => {
       // only these deals' follow-ups and these projects' checklists: a project id can equal some real deal's id
       if (deals.length) await db.delete(schema.tasks).where(and(eq(schema.tasks.relatedType, "deal"), inArray(schema.tasks.relatedId, deals.map((d) => d.id))));
       if (projects.length) await db.delete(schema.tasks).where(and(eq(schema.tasks.relatedType, "project"), inArray(schema.tasks.relatedId, projects.map((p) => p.id))));
-      await db.delete(schema.companies).where(inArray(schema.companies.id, ids));
+      await db.delete(schema.contacts).where(inArray(schema.contacts.id, ids));
     }
     await db.delete(schema.projectTypes).where(eq(schema.projectTypes.label, `${tag} Solar`));
     await db.delete(schema.tasks).where(inArray(schema.tasks.createdBy, userIds));

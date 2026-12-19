@@ -34,7 +34,7 @@ describe("old addresses", () => {
   it("send old Sales, Accounts, Inventory and Admin links to their new homes", () => {
     expect(redirected("/sales/deals/12")).toBe("/crm/deals/12");
     expect(redirected("/sales/pipeline")).toBe("/crm/deals");
-    expect(redirected("/sales/companies/3")).toBe("/crm/companies/3");
+    expect(redirected("/sales/companies/3")).toBe("/contacts/3");
     expect(redirected("/sales/quotes/7")).toBe("/quotes/7");
     expect(redirected("/accounts/invoices/9")).toBe("/invoices/9");
     expect(redirected("/accounts/payments/4")).toBe("/payments-in/4");
@@ -55,11 +55,12 @@ describe("old addresses", () => {
     expect(trnProblem("100-2003-0040-0500", AE)).toBeNull();
     expect(trnProblem("12345", AE)).toMatch(/15 digits/);
     expect(trnProblem("100200300400500", OM)).toMatch(/VATIN/);
-    const g = customerGaps({ trn: "", address: "", emirate: "" }, AE, null);
+    const bare = { taxNumber: "", street: "", area: "", city: "", region: "", postcode: "", country: "" };
+    const g = customerGaps({ ...bare, country: "AE" }, null);
     expect(g.find((x) => x.key === "trn")?.label).toMatch(/^TRN/);
-    expect(customerGaps({ trn: "", address: "x", emirate: "" }, OM, null).find((x) => x.key === "trn")?.label).toMatch(/^VATIN/);
+    expect(customerGaps({ ...bare, country: "OM", street: "x" }, null).find((x) => x.key === "trn")?.label).toMatch(/^VATIN/);
     expect(g.map((x) => [x.key, x.blocksInvoice])).toEqual([["address", true], ["trn", false], ["contact", false]]);
-    expect(customerGaps({ trn: "100200300400500", address: "", emirate: "Dubai" }, AE, { email: "a@b.ae", phone: "", whatsapp: "" })).toEqual([]);
+    expect(customerGaps({ ...bare, country: "AE", taxNumber: "100200300400500", region: "Dubai" }, { email: "a@b.ae", phone: "", whatsapp: "" })).toEqual([]);
   });
 
   it("leaves the pages of today alone", () => {
@@ -122,12 +123,12 @@ describe.skipIf(!live)("Accounts levels (needs the dev database)", () => {
 
   afterAll(async () => {
     const { inArray, like, and, eq } = D;
-    const cids = (await db.select({ id: schema.companies.id }).from(schema.companies).where(like(schema.companies.name, `${tag}%`))).map((c) => c.id);
+    const cids = (await db.select({ id: schema.contacts.id }).from(schema.contacts).where(like(schema.contacts.name, `${tag}%`))).map((c) => c.id);
     if (cids.length) {
       await db.delete(schema.salesOrders).where(inArray(schema.salesOrders.companyId, cids));
       const deals = await db.select({ id: schema.deals.id }).from(schema.deals).where(inArray(schema.deals.companyId, cids));
       if (deals.length) await db.delete(schema.tasks).where(and(eq(schema.tasks.relatedType, "deal"), inArray(schema.tasks.relatedId, deals.map((d) => d.id))));
-      await db.delete(schema.companies).where(inArray(schema.companies.id, cids));
+      await db.delete(schema.contacts).where(inArray(schema.contacts.id, cids));
     }
     await db.delete(schema.attendancePunches).where(inArray(schema.attendancePunches.userId, userIds));
     await db.delete(schema.users).where(inArray(schema.users.id, userIds));
@@ -136,7 +137,7 @@ describe.skipIf(!live)("Accounts levels (needs the dev database)", () => {
 
   const orderOf = async (label: string) => {
     await as(seller);
-    const { id: dealId } = await S.createDeal({ companyName: `${tag} ${label} LLC`, emirate: "Dubai", contactName: "Omar", requirement: "switches" });
+    const { id: dealId } = await S.createDeal({ companyName: `${tag} ${label} LLC`, region: "Dubai", contactName: "Omar", requirement: "switches" });
     await Q.addItem(dealId, { description: "Switch", qty: 2, costAed: 400, unitPriceAed: 500 });
     const q = await Q.createQuote(dealId, { vatPct: 5 });
     const o = await O.convertQuoteToOrder(q.id, { termsDays: 30 });
@@ -172,13 +173,14 @@ describe.skipIf(!live)("Accounts levels (needs the dev database)", () => {
   it("lets finance fix billing details without CRM, and keeps the company owner", async () => {
     const { dealId } = await orderOf("Billing");
     const [deal] = await db.select({ companyId: schema.deals.companyId }).from(schema.deals).where(D.eq(schema.deals.id, dealId));
-    const [before] = await db.select().from(schema.companies).where(D.eq(schema.companies.id, deal.companyId));
+    const [before] = await db.select().from(schema.contacts).where(D.eq(schema.contacts.id, deal.companyId));
     await as(accountant);
-    await S.updateCompany(deal.companyId, { name: before.name, trn: "100200300400500", address: "Office 12, Al Quoz 3, Dubai" });
-    const [after] = await db.select().from(schema.companies).where(D.eq(schema.companies.id, deal.companyId));
-    expect(after).toMatchObject({ trn: "100200300400500", address: "Office 12, Al Quoz 3, Dubai", ownerId: before.ownerId });
+    const { saveContact } = await import("@/app/(app)/contacts/actions");
+    await saveContact({ id: deal.companyId, contact: { name: before.name, taxNumber: "100200300400500", street: "Office 12, Al Quoz 3" }, anyway: true });
+    const [after] = await db.select().from(schema.contacts).where(D.eq(schema.contacts.id, deal.companyId));
+    expect(after).toMatchObject({ taxNumber: "100200300400500", street: "Office 12, Al Quoz 3", ownerId: before.ownerId });
     await as(colleague);
-    await expect(S.updateCompany(deal.companyId, { name: before.name })).rejects.toThrow(/not assigned to you/);
+    await expect(saveContact({ id: deal.companyId, contact: { name: before.name } })).rejects.toThrow(/not assigned to you/);
   });
 
   it("marks a deal won safely: same company, winning quote accepted, missing details become a task", async () => {
@@ -206,11 +208,11 @@ describe.skipIf(!live)("Accounts levels (needs the dev database)", () => {
 
   it("wins without a quote when the terms are written down, and refuses an order for a bad TRN", async () => {
     await as(seller);
-    const { id: dealId } = await S.createDeal({ companyName: `${tag} Terms LLC`, emirate: "Dubai", contactName: "Ali", requirement: "cables" });
+    const { id: dealId } = await S.createDeal({ companyName: `${tag} Terms LLC`, region: "Dubai", contactName: "Ali", requirement: "cables" });
     await S.markDealWon(dealId, { terms: "PO 77, AED 4,000, 30 days" });
-    const { id: d2 } = await S.createDeal({ companyName: `${tag} BadTrn LLC`, emirate: "Dubai", contactName: "Sami", requirement: "toner" });
+    const { id: d2 } = await S.createDeal({ companyName: `${tag} BadTrn LLC`, region: "Dubai", contactName: "Sami", requirement: "toner" });
     const [c] = await db.select({ companyId: schema.deals.companyId }).from(schema.deals).where(D.eq(schema.deals.id, d2));
-    await db.update(schema.companies).set({ trn: "12345" }).where(D.eq(schema.companies.id, c.companyId));
+    await db.update(schema.contacts).set({ taxNumber: "12345" }).where(D.eq(schema.contacts.id, c.companyId));
     await Q.addItem(d2, { description: "Toner", qty: 1, unitPriceAed: 100 });
     const q = await Q.createQuote(d2, { vatPct: 5 });
     await expect(O.convertQuoteToOrder(q.id, { termsDays: 30 })).rejects.toThrow(/15 digits/);
@@ -218,7 +220,7 @@ describe.skipIf(!live)("Accounts levels (needs the dev database)", () => {
 
   it("makes an instant quote for a customer with no deal, private to its salesperson and whoever typed it", async () => {
     await as(seller);
-    const { id: dealId } = await S.createDeal({ companyName: `${tag} Instant LLC`, emirate: "Dubai", contactName: "Huda", requirement: "first deal" });
+    const { id: dealId } = await S.createDeal({ companyName: `${tag} Instant LLC`, region: "Dubai", contactName: "Huda", requirement: "first deal" });
     const [d] = await db.select({ companyId: schema.deals.companyId }).from(schema.deals).where(D.eq(schema.deals.id, dealId));
     const base = { companyId: d.companyId, validUntil: "2099-12-31", termsDays: 15, vatPct: 0, lines: [{ description: "Toner", qty: 3, costAed: 80, unitPriceAed: 100 }], terms: "Prices in AED.", notes: "repeat order" };
     // typed by the seller, in the colleague's name, with no deal
@@ -251,8 +253,8 @@ describe.skipIf(!live)("Accounts levels (needs the dev database)", () => {
 
   it("links a quote to a lead's deal and keeps one quote in play", async () => {
     await as(seller);
-    const { id: dealId } = await S.createDeal({ companyName: `${tag} Lead LLC`, emirate: "Dubai", contactName: "Faris", requirement: "switch" });
-    const { id: otherDeal } = await S.createDeal({ companyName: `${tag} Other LLC`, emirate: "Dubai", contactName: "Omar", requirement: "x" });
+    const { id: dealId } = await S.createDeal({ companyName: `${tag} Lead LLC`, region: "Dubai", contactName: "Faris", requirement: "switch" });
+    const { id: otherDeal } = await S.createDeal({ companyName: `${tag} Other LLC`, region: "Dubai", contactName: "Omar", requirement: "x" });
     const [d] = await db.select({ companyId: schema.deals.companyId }).from(schema.deals).where(D.eq(schema.deals.id, dealId));
     const base = { companyId: d.companyId, ownerId: seller, validUntil: "2099-12-31", termsDays: 30, vatPct: 5, lines: [{ description: "Switch", qty: 1, unitPriceAed: 1000 }] };
     await expect(Q.saveQuote(null, { ...base, dealId: otherDeal })).rejects.toThrow(/another customer/);
@@ -265,7 +267,7 @@ describe.skipIf(!live)("Accounts levels (needs the dev database)", () => {
 
   it("lets a salesperson edit a quote in their name for a customer they cannot pick themselves", async () => {
     await as(colleague);
-    const { id: dealId } = await S.createDeal({ companyName: `${tag} Theirs LLC`, emirate: "Dubai", contactName: "Nora", requirement: "-" });
+    const { id: dealId } = await S.createDeal({ companyName: `${tag} Theirs LLC`, region: "Dubai", contactName: "Nora", requirement: "-" });
     const [d] = await db.select({ companyId: schema.deals.companyId }).from(schema.deals).where(D.eq(schema.deals.id, dealId));
     const base = { companyId: d.companyId, ownerId: seller, validUntil: "2099-12-31", termsDays: 0, vatPct: 5, lines: [{ description: "Cable", qty: 2, unitPriceAed: 20 }] };
     const q = await Q.saveQuote(null, base);

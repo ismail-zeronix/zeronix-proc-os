@@ -289,8 +289,8 @@ describe.skipIf(!live)("reports on a real ledger (throwaway organisation)", () =
     mockOrg.id = orgId;
     await db.update(schema.accountingSettings).set({ cutoverDate: "2099-01-01" }).where(D.eq(schema.accountingSettings.organizationId, orgId));
     mockOrg.id = orgId;
-    companyId = (await db.insert(schema.companies).values({ name: `${tag} Customer`, nameNorm: `${tag.toLowerCase()} customer` }).returning({ id: schema.companies.id }))[0].id;
-    supplierId = (await db.insert(schema.suppliers).values({ name: `${tag} Supplier` }).returning({ id: schema.suppliers.id }))[0].id;
+    companyId = (await db.insert(schema.contacts).values({ name: `${tag} Customer`, nameNorm: `${tag.toLowerCase()} customer` }).returning({ id: schema.contacts.id }))[0].id;
+    supplierId = (await db.insert(schema.contacts).values({ name: `${tag} Supplier`, nameNorm: `${tag} Supplier`.toLowerCase() }).returning({ id: schema.contacts.id }))[0].id;
 
     // opening balances from "Zoho": cash, a customer's balance, capital
     await post(
@@ -326,8 +326,8 @@ describe.skipIf(!live)("reports on a real ledger (throwaway organisation)", () =
       await tx.execute(sql`DELETE FROM payments WHERE number LIKE ${tag + "%"}`);
       await tx.execute(sql`DELETE FROM invoices WHERE number LIKE ${tag + "%"}`);
       await tx.execute(sql`DELETE FROM bills WHERE number LIKE ${tag + "%"}`);
-      await tx.execute(sql`DELETE FROM companies WHERE id = ${companyId}`);
-      await tx.execute(sql`DELETE FROM suppliers WHERE id = ${supplierId}`);
+      await tx.execute(sql`DELETE FROM contacts WHERE id = ${companyId}`);
+      await tx.execute(sql`DELETE FROM contacts WHERE id = ${supplierId}`);
       for (const t of ["tax_code_components", "tax_codes", "bank_accounts", "accounts", "accounting_settings", "doc_series", "audit_log"]) await tx.execute(sql.raw(`DELETE FROM ${t} WHERE organization_id = ${orgId}`));
       await tx.execute(sql`DELETE FROM organizations WHERE id = ${orgId}`);
     });

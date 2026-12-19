@@ -33,7 +33,7 @@ describe.skipIf(!live)("the overview's figures", () => {
   });
 
   it("works out sales and money from the documents", async () => {
-    const [c] = await db.insert(schema.companies).values({ name: `${tag} C`, nameNorm: `${tag.toLowerCase()} c` }).returning({ id: schema.companies.id });
+    const [c] = await db.insert(schema.contacts).values({ name: `${tag} C`, nameNorm: `${tag.toLowerCase()} c` }).returning({ id: schema.contacts.id });
     const day = "2091-03-15";
     const [i] = await db.insert(schema.invoices).values({ number: `${tag}-1`, companyId: c.id, issueDate: day, supplyDate: day, termsDays: 0, dueDate: day, customerName: tag, vatPct: 5, subtotal: 1000, vatAmount: 50, total: 1050 }).returning({ id: schema.invoices.id });
     await db.insert(schema.creditNotes).values({ number: `${tag}-C`, invoiceId: i.id, issueDate: "2091-03-20", reason: "test", subtotal: 200, vatAmount: 10, total: 210 });

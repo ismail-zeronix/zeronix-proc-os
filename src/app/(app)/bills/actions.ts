@@ -114,7 +114,7 @@ export async function createBill(input: BillInput) {
   if (d.vatAmount != null) d.vatAmount = roundMoney(d.vatAmount, dp);
   if (d.billDate > dubaiToday()) throw new UserError("The bill date cannot be in the future.");
   if (d.kind === "bill" && !d.supplierRef) throw new UserError("Enter the supplier's invoice number, so the same bill is never entered twice.");
-  const [supplier] = await db.select({ id: schema.suppliers.id, name: schema.suppliers.name }).from(schema.suppliers).where(eq(schema.suppliers.id, d.supplierId));
+  const [supplier] = await db.select({ id: schema.contacts.id, name: schema.contacts.name }).from(schema.contacts).where(eq(schema.contacts.id, d.supplierId));
   if (!supplier) throw new UserError("That supplier no longer exists.");
   if (d.supplierRef) {
     const [dup] = await db
@@ -214,7 +214,7 @@ export async function createExpense(input: ExpenseInput) {
   if (!d.supplierId && !d.paidTo) throw new UserError("Say who was paid: pick a supplier or type a name.");
   if (d.method === "bank" && !d.reference) throw new UserError("Add the bank reference (transfer number) so the payment can be found on the statement.");
   const supplier = d.supplierId
-    ? (await db.select({ id: schema.suppliers.id, name: schema.suppliers.name }).from(schema.suppliers).where(eq(schema.suppliers.id, d.supplierId)))[0]
+    ? (await db.select({ id: schema.contacts.id, name: schema.contacts.name }).from(schema.contacts).where(eq(schema.contacts.id, d.supplierId)))[0]
     : null;
   if (d.supplierId && !supplier) throw new UserError("That supplier no longer exists.");
   const sale = await saleLink(d.orderId, d.invoiceId);
@@ -313,7 +313,7 @@ async function saveVoucher(me: { id: number }, d: z.infer<typeof voucherSchema>)
   const orgId = await currentOrgId();
   const r = await db.transaction(async (tx) => {
     await setTxOrg(tx, orgId);
-    const [supplier] = await tx.select({ id: schema.suppliers.id, name: schema.suppliers.name }).from(schema.suppliers).where(eq(schema.suppliers.id, d.supplierId));
+    const [supplier] = await tx.select({ id: schema.contacts.id, name: schema.contacts.name }).from(schema.contacts).where(eq(schema.contacts.id, d.supplierId));
     if (!supplier) throw new UserError("That supplier no longer exists.");
     // locked in id order, so two vouchers for the same bills cannot block each other
     const bills = wanted.length ? await tx.select().from(schema.bills).where(inArray(schema.bills.id, wanted.map((x) => x.billId))).orderBy(asc(schema.bills.id)).for("update") : [];
@@ -523,33 +523,6 @@ export async function voidBill(billId: number, reason: string) {
   refresh(r);
 }
 
-const supplierBillingSchema = z.object({
-  trn: z.string().trim().max(30).default(""),
-  email: z.string().trim().max(200).default(""),
-  address: z.string().trim().max(300).default(""),
-  termsDays: z.number().int().min(0).max(365),
-  bankName: z.string().trim().max(120).default(""),
-  iban: z.string().trim().max(40).default(""),
-});
-export type SupplierBillingInput = z.input<typeof supplierBillingSchema>;
-
-/** The details Accounts needs to pay a supplier (TRN, terms, bank). Name, contact and prices stay in Procurement. */
-export async function updateSupplierBilling(supplierId: number, input: SupplierBillingInput) {
-  const me = await assertCan("suppliers.edit");
-  const d = parseInput(supplierBillingSchema, input);
-  await db.transaction(async (tx) => {
-    const [before] = await tx
-      .select({ name: schema.suppliers.name, trn: schema.suppliers.trn, termsDays: schema.suppliers.termsDays, bankName: schema.suppliers.bankName, iban: schema.suppliers.iban })
-      .from(schema.suppliers)
-      .where(eq(schema.suppliers.id, supplierId));
-    if (!before) throw new UserError("That supplier no longer exists.");
-    await tx.update(schema.suppliers).set(d).where(eq(schema.suppliers.id, supplierId));
-    // bank details changing is what auditors look for first (payment fraud)
-    await audit(tx, { userId: me.id, action: "supplier.billing", entity: "supplier", entityId: supplierId, summary: `Billing details of ${before.name} changed`, before, after: d });
-  });
-  refresh({ supplierId });
-}
-
 /** A supplier's unpaid bills and unused advances, for the new voucher form. */
 export async function supplierOpenItems(supplierId: number) {
   await assertSees("payouts.make", "bills.make");
@@ -557,29 +530,4 @@ export async function supplierOpenItems(supplierId: number) {
   return { items, advance: exact(advances.reduce((s, a) => s + a.left, 0)) };
 }
 
-const newSupplierSchema = z.object({
-  name: z.string().trim().min(2, "Enter the supplier name").max(160),
-  termsDays: z.number().int().min(0).max(365).default(30),
-  trn: z.string().trim().max(30).default(""),
-  email: z.string().trim().max(200).default(""),
-  address: z.string().trim().max(300).default(""),
-  bankName: z.string().trim().max(120).default(""),
-  iban: z.string().trim().max(40).default(""),
-});
-export type NewSupplierInput = z.input<typeof newSupplierSchema>;
-
-/** A supplier added from Accounts (when the bill comes from someone Procurement never had), with what is needed to pay them. */
-export async function createSupplierFromAccounts(input: NewSupplierInput) {
-  const me = await assertCan("suppliers.make");
-  const parsed = newSupplierSchema.safeParse(input);
-  if (!parsed.success) throw new UserError(parsed.error.issues[0]?.message ?? "Check the supplier.");
-  const d = parsed.data;
-  const { name } = d;
-  const [dup] = await db.select({ id: schema.suppliers.id }).from(schema.suppliers).where(sql`lower(${schema.suppliers.name}) = lower(${name})`);
-  if (dup) throw new UserError(`"${name}" is already a supplier. Pick it from the list.`);
-  const [s] = await db.insert(schema.suppliers).values(d).returning({ id: schema.suppliers.id });
-  await audit(db, { userId: me.id, action: "supplier.create", entity: "supplier", entityId: s.id, summary: `Supplier ${name} added`, after: d });
-  refresh({ supplierId: s.id });
-  return s.id;
-}
 

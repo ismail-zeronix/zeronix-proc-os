@@ -62,7 +62,7 @@ export async function listBills(opts: { kinds?: BillRow["kind"][]; supplierId?: 
       number: schema.bills.number,
       kind: schema.bills.kind,
       supplierId: schema.bills.supplierId,
-      supplierName: schema.suppliers.name,
+      supplierName: schema.contacts.name,
       paidTo: schema.bills.paidTo,
       supplierRef: schema.bills.supplierRef,
       billDate: schema.bills.billDate,
@@ -79,7 +79,7 @@ export async function listBills(opts: { kinds?: BillRow["kind"][]; supplierId?: 
       status: schema.bills.status,
     })
     .from(schema.bills)
-    .leftJoin(schema.suppliers, eq(schema.suppliers.id, schema.bills.supplierId))
+    .leftJoin(schema.contacts, eq(schema.contacts.id, schema.bills.supplierId))
     .leftJoin(schema.salesOrders, eq(schema.salesOrders.id, schema.bills.orderId))
     .where(and(...where))
     .orderBy(desc(schema.bills.billDate), desc(schema.bills.id));
@@ -102,7 +102,7 @@ export async function billPage(view: string, l: ListState): Promise<{ rows: Bill
       CASE WHEN b.status = 'void' THEN 0 ELSE greatest(0, b.total - b.credited_total - coalesce(p.paid, 0)) END::float AS owed,
       CASE WHEN b.status = 'void' THEN 'void' WHEN b.total - b.credited_total - coalesce(p.paid, 0) <= 0 THEN 'paid' WHEN b.due_date < ${today} THEN 'overdue' WHEN coalesce(p.paid, 0) > 0 THEN 'part' ELSE 'unpaid' END AS state
     FROM bills b
-    LEFT JOIN suppliers s ON s.id = b.supplier_id
+    LEFT JOIN contacts s ON s.id = b.supplier_id
     LEFT JOIN sales_orders o ON o.id = b.order_id
     LEFT JOIN (SELECT bill_id, sum(amount) AS paid FROM supplier_payment_allocations WHERE voided_at IS NULL GROUP BY 1) p ON p.bill_id = b.id
     WHERE b.kind IN ('bill', 'opening')
@@ -156,12 +156,12 @@ async function getBillUncached(id: number) {
       .innerJoin(schema.supplierPayments, eq(schema.supplierPayments.id, schema.supplierPaymentAllocations.paymentId))
       .where(eq(schema.supplierPaymentAllocations.billId, id))
       .orderBy(desc(schema.supplierPaymentAllocations.appliedOn), desc(schema.supplierPaymentAllocations.id)),
-    b.supplierId ? db.select().from(schema.suppliers).where(eq(schema.suppliers.id, b.supplierId)).then((r) => r[0] ?? null) : Promise.resolve(null),
+    b.supplierId ? db.select().from(schema.contacts).where(eq(schema.contacts.id, b.supplierId)).then((r) => r[0] ?? null) : Promise.resolve(null),
     b.orderId
       ? db
-          .select({ id: schema.salesOrders.id, number: schema.salesOrders.number, companyName: schema.companies.name })
+          .select({ id: schema.salesOrders.id, number: schema.salesOrders.number, companyName: schema.contacts.name })
           .from(schema.salesOrders)
-          .innerJoin(schema.companies, eq(schema.companies.id, schema.salesOrders.companyId))
+          .innerJoin(schema.contacts, eq(schema.contacts.id, schema.salesOrders.companyId))
           .where(eq(schema.salesOrders.id, b.orderId))
           .then((r) => r[0] ?? null)
       : Promise.resolve(null),
@@ -200,7 +200,7 @@ const voucherDocuments = sql<{ id: number; number: string; amount: number; kind:
 
 /** Payments made (vouchers), newest first, with what each paid and what is left of it as an advance. */
 const voucherSearch = (q?: string) =>
-  q ? or(ilike(schema.supplierPayments.number, likeOf(q)), ilike(sql`coalesce(${schema.suppliers.name}, ${schema.supplierPayments.paidTo})`, likeOf(q)), ilike(schema.supplierPayments.reference, likeOf(q))) : undefined;
+  q ? or(ilike(schema.supplierPayments.number, likeOf(q)), ilike(sql`coalesce(${schema.contacts.name}, ${schema.supplierPayments.paidTo})`, likeOf(q)), ilike(schema.supplierPayments.reference, likeOf(q))) : undefined;
 
 export async function listSupplierPayments(opts: { supplierId?: number; from?: string; to?: string; q?: string; limit?: number; offset?: number; sort?: "date" | "amount" | "number"; dir?: "asc" | "desc" } = {}) {
   const by = { date: schema.supplierPayments.paidOn, amount: schema.supplierPayments.amount, number: schema.supplierPayments.number }[opts.sort ?? "date"];
@@ -216,12 +216,12 @@ export async function listSupplierPayments(opts: { supplierId?: number; from?: s
       voidedAt: schema.supplierPayments.voidedAt,
       voidReason: schema.supplierPayments.voidReason,
       supplierId: schema.supplierPayments.supplierId,
-      payee: sql<string>`coalesce(${schema.suppliers.name}, ${schema.supplierPayments.paidTo})`,
+      payee: sql<string>`coalesce(${schema.contacts.name}, ${schema.supplierPayments.paidTo})`,
       byName: schema.users.name,
       documents: voucherDocuments,
     })
     .from(schema.supplierPayments)
-    .leftJoin(schema.suppliers, eq(schema.suppliers.id, schema.supplierPayments.supplierId))
+    .leftJoin(schema.contacts, eq(schema.contacts.id, schema.supplierPayments.supplierId))
     .leftJoin(schema.users, eq(schema.users.id, schema.supplierPayments.createdBy))
     .where(
       and(
@@ -246,7 +246,7 @@ export async function voucherTotals(q?: string) {
       thisMonth: sql<number>`coalesce(sum(${schema.supplierPayments.amount}) FILTER (WHERE ${schema.supplierPayments.voidedAt} IS NULL AND to_char(${schema.supplierPayments.paidOn}, 'YYYY-MM') = ${month}), 0)::float`,
     })
     .from(schema.supplierPayments)
-    .leftJoin(schema.suppliers, eq(schema.suppliers.id, schema.supplierPayments.supplierId))
+    .leftJoin(schema.contacts, eq(schema.contacts.id, schema.supplierPayments.supplierId))
     .where(voucherSearch(q));
   return r;
 }
@@ -266,12 +266,12 @@ export async function getSupplierPayment(id: number) {
       voidedAt: schema.supplierPayments.voidedAt,
       voidReason: schema.supplierPayments.voidReason,
       supplierId: schema.supplierPayments.supplierId,
-      payee: sql<string>`coalesce(${schema.suppliers.name}, ${schema.supplierPayments.paidTo})`,
-      payeeTrn: schema.suppliers.trn,
+      payee: sql<string>`coalesce(${schema.contacts.name}, ${schema.supplierPayments.paidTo})`,
+      payeeTrn: schema.contacts.taxNumber,
       byName: schema.users.name,
     })
     .from(schema.supplierPayments)
-    .leftJoin(schema.suppliers, eq(schema.suppliers.id, schema.supplierPayments.supplierId))
+    .leftJoin(schema.contacts, eq(schema.contacts.id, schema.supplierPayments.supplierId))
     .leftJoin(schema.users, eq(schema.users.id, schema.supplierPayments.createdBy))
     .where(eq(schema.supplierPayments.id, id));
   if (!p) return null;
@@ -345,7 +345,8 @@ export interface SupplierBalance {
   id: number;
   name: string;
   trn: string;
-  termsDays: number;
+  /** Null: our usual terms. */
+  termsDays: number | null;
   bills: number;
   owed: number;
   overdue: number;
@@ -355,10 +356,13 @@ export interface SupplierBalance {
   advance: number;
 }
 
-/** Every active supplier (or one we have bills from) with what we owe them. Biggest overdue, then biggest balance first. */
+/** Every supplier with what we owe them. Biggest overdue, then biggest balance first. */
 export async function supplierBalances(): Promise<SupplierBalance[]> {
   const [suppliers, bills, pays] = await Promise.all([
-    db.select({ id: schema.suppliers.id, name: schema.suppliers.name, trn: schema.suppliers.trn, termsDays: schema.suppliers.termsDays, isActive: schema.suppliers.isActive }).from(schema.suppliers),
+    db
+      .select({ id: schema.contacts.id, name: schema.contacts.name, trn: schema.contacts.taxNumber, termsDays: schema.contactSuppliers.termsDays })
+      .from(schema.contactSuppliers)
+      .innerJoin(schema.contacts, eq(schema.contacts.id, schema.contactSuppliers.contactId)),
     listBills({ withVoid: false }),
     listSupplierPayments({ limit: 20000 }),
   ]);
@@ -377,9 +381,7 @@ export async function supplierBalances(): Promise<SupplierBalance[]> {
     if (s && !p.voidedAt && (!s.lastPaid || p.paidOn > s.lastPaid)) s.lastPaid = p.paidOn;
     if (s) s.advance = exact(s.advance + p.advance);
   }
-  const active = new Set(suppliers.filter((s) => s.isActive).map((s) => s.id));
   return [...byId.values()]
-    .filter((s) => active.has(s.id) || s.bills > 0)
     .sort((a, b) => b.overdue - a.overdue || b.owed - a.owed || (b.lastBill ?? "").localeCompare(a.lastBill ?? "") || a.name.localeCompare(b.name));
 }
 
@@ -401,15 +403,6 @@ export async function invoiceCosts(invoiceId: number) {
   return { bills: rows, cost: exact(rows.reduce((s, b) => s + b.subtotal - b.creditedNet, 0)) };
 }
 
-/** Suppliers to pick from on a bill or expense (active ones, A to Z). */
-export async function supplierOptions() {
-  return db
-    .select({ id: schema.suppliers.id, name: schema.suppliers.name, termsDays: schema.suppliers.termsDays })
-    .from(schema.suppliers)
-    .where(eq(schema.suppliers.isActive, true))
-    .orderBy(asc(schema.suppliers.name));
-}
-
 /** Direct invoices (no order) a bill can be bought for, newest first. */
 export async function directInvoiceOptions() {
   return db
@@ -423,9 +416,9 @@ export async function directInvoiceOptions() {
 /** Customer orders a bill can be bought for (newest first, cancelled ones left out). */
 export async function orderOptions() {
   return db
-    .select({ id: schema.salesOrders.id, number: schema.salesOrders.number, companyName: schema.companies.name })
+    .select({ id: schema.salesOrders.id, number: schema.salesOrders.number, companyName: schema.contacts.name })
     .from(schema.salesOrders)
-    .innerJoin(schema.companies, eq(schema.companies.id, schema.salesOrders.companyId))
+    .innerJoin(schema.contacts, eq(schema.contacts.id, schema.salesOrders.companyId))
     .where(ne(schema.salesOrders.status, "cancelled"))
     .orderBy(desc(schema.salesOrders.createdAt))
     .limit(300);

@@ -46,8 +46,11 @@ export const OLD_ADDRESSES: { source: string; destination: string }[] = [
   // October 2026: deals, companies and contacts went from Sales to CRM
   { source: "/sales/pipeline", destination: "/crm/deals" },
   { source: "/sales/deals/:path*", destination: "/crm/deals/:path*" },
-  { source: "/sales/companies/:path*", destination: "/crm/companies/:path*" },
-  { source: "/sales/companies", destination: "/crm/companies" },
+  { source: "/sales/companies/:path*", destination: "/contacts/:path*" },
+  { source: "/sales/companies", destination: "/contacts" },
+  // December 2026: one record for every customer, supplier and prospect
+  { source: "/crm/companies/:path*", destination: "/contacts/:path*" },
+  { source: "/crm/companies", destination: "/contacts" },
   { source: "/sales/contacts", destination: "/crm/contacts" },
   { source: "/sales/new", destination: "/crm/new" },
 ];

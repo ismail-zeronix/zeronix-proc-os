@@ -41,7 +41,7 @@ import { dayLabel, dubaiToday } from "@/lib/dates";
 import { ago } from "@/lib/format";
 import { daysSince, isLeadStage, isOpen, outcomeLabel, REACHED_OUTCOMES, stageLabel, type CallOutcome } from "@/lib/sales";
 import { workHours } from "@/lib/attendance-data";
-import { contactsOfCompany, dealActivities, dealTasks, getDeal, salesUsers } from "@/lib/sales-data";
+import { peopleOfCompany, dealActivities, dealTasks, getDeal, salesUsers } from "@/lib/sales-data";
 import { listOrders } from "@/lib/orders-data";
 import { isPast } from "@/lib/notifications/types";
 import { projectOfDeal, projectTypes } from "@/lib/projects-data";
@@ -87,10 +87,10 @@ export default async function DealPage({ params, searchParams }: PageProps<"/crm
   const [activities, tasks, contacts, users, company, contact, quotes, orders, project, types, hours] = await Promise.all([
     dealActivities(id),
     dealTasks(id),
-    contactsOfCompany(deal.companyId),
+    peopleOfCompany(deal.companyId),
     salesUsers(),
-    db.select().from(schema.companies).where(eq(schema.companies.id, deal.companyId)).then((r) => r[0]),
-    deal.contactId ? db.select().from(schema.contacts).where(eq(schema.contacts.id, deal.contactId)).then((r) => r[0]) : Promise.resolve(null),
+    db.select().from(schema.contacts).where(eq(schema.contacts.id, deal.companyId)).then((r) => r[0]),
+    deal.personId ? db.select().from(schema.contactPeople).where(eq(schema.contactPeople.id, deal.personId)).then((r) => r[0]) : Promise.resolve(null),
     quotesOfDeal(id),
     listOrders(viewerOf(access), { dealId: id }),
     projectOfDeal(id),
@@ -130,11 +130,11 @@ export default async function DealPage({ params, searchParams }: PageProps<"/crm
       </div>
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-xs text-muted-foreground">
-        <Link href={`/crm/companies/${deal.companyId}`} className={`${meta} font-medium text-foreground hover:underline`} title="Company">
+        <Link href={`/contacts/${deal.companyId}`} className={`${meta} font-medium text-foreground hover:underline`} title="Company">
           <Building2 /> {deal.companyName}
         </Link>
         {contact ? (
-          <Link href={`/crm/companies/${deal.companyId}`} className={`${meta} hover:text-foreground hover:underline`} title="Primary contact">
+          <Link href={`/contacts/${deal.companyId}`} className={`${meta} hover:text-foreground hover:underline`} title="Primary contact">
             <User /> {contact.name}
             {contact.jobTitle ? ` · ${contact.jobTitle}` : ""}
           </Link>
@@ -266,7 +266,7 @@ export default async function DealPage({ params, searchParams }: PageProps<"/crm
             </TabsContent>
             <TabsContent value="details" className="pt-1">
               <DetailsPanel
-                deal={{ id: deal.id, title: deal.title, valueAed: deal.valueAed, expectedClose: deal.expectedClose, followUpAt: deal.followUpAt?.toISOString() ?? null, source: deal.source, contactId: deal.contactId }}
+                deal={{ id: deal.id, title: deal.title, valueAed: deal.valueAed, expectedClose: deal.expectedClose, followUpAt: deal.followUpAt?.toISOString() ?? null, source: deal.source, personId: deal.personId }}
                 contacts={contacts}
               />
               <KindPanel dealId={deal.id} kind={deal.kind} projectType={project?.typeKey ?? ""} projectTypes={types.map((t) => ({ key: t.key, label: t.label }))} />
@@ -331,11 +331,11 @@ export default async function DealPage({ params, searchParams }: PageProps<"/crm
             ) : (
               <p className="text-xs text-muted-foreground">No contact person. Pick one in Details, or add one on the company page.</p>
             )}
-            {company && (company.emirate || company.industry || company.website) && (
+            {company && (company.region || company.industry || company.website) && (
               <div className="mt-2 grid gap-1 border-t pt-2 text-xs text-muted-foreground">
-                {(company.emirate || company.industry) && (
+                {(company.region || company.industry) && (
                   <span className={meta}>
-                    <MapPin /> {[company.emirate, company.industry].filter(Boolean).join(" · ")}
+                    <MapPin /> {[company.region, company.industry].filter(Boolean).join(" · ")}
                   </span>
                 )}
                 {company.website && (

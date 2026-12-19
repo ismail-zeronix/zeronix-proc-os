@@ -53,7 +53,7 @@ describe.skipIf(!live)("order to cash (needs the dev database)", () => {
   /** A deal with two priced lines and a quote: 2 x 1000 + 1 x 500 = 2500, VAT 5% = 125, total 2625. */
   const quotedDeal = async (label: string) => {
     await as(seller);
-    const { id: dealId } = await S.createDeal({ companyName: `${tag} ${label} LLC`, emirate: "Dubai", contactName: "Ahmed", requirement: "laptops" });
+    const { id: dealId } = await S.createDeal({ companyName: `${tag} ${label} LLC`, region: "Dubai", contactName: "Ahmed", requirement: "laptops" });
     await Q.addItem(dealId, { description: "Laptop", qty: 2, costAed: 900, unitPriceAed: 1000 });
     await Q.addItem(dealId, { description: "Dock", qty: 1, unitPriceAed: 500 });
     const q = await Q.createQuote(dealId, { vatPct: 5 });
@@ -92,7 +92,7 @@ describe.skipIf(!live)("order to cash (needs the dev database)", () => {
   afterAll(async () => {
     // the usual invoice numbers again
     await db.delete(schema.docSeries).where(eq(schema.docSeries.key, "invoice"));
-    const companies = await db.select({ id: schema.companies.id }).from(schema.companies).where(like(schema.companies.name, `${tag}%`));
+    const companies = await db.select({ id: schema.contacts.id }).from(schema.contacts).where(like(schema.contacts.name, `${tag}%`));
     const cids = companies.map((c) => c.id);
     if (cids.length) {
       const invs = await db.select({ id: schema.invoices.id }).from(schema.invoices).where(inArray(schema.invoices.companyId, cids));
@@ -106,7 +106,7 @@ describe.skipIf(!live)("order to cash (needs the dev database)", () => {
       await db.delete(schema.salesOrders).where(inArray(schema.salesOrders.companyId, cids));
       const deals = await db.select({ id: schema.deals.id }).from(schema.deals).where(inArray(schema.deals.companyId, cids));
       if (deals.length) await db.delete(schema.tasks).where(and(eq(schema.tasks.relatedType, "deal"), inArray(schema.tasks.relatedId, deals.map((d) => d.id))));
-      await db.delete(schema.companies).where(inArray(schema.companies.id, cids));
+      await db.delete(schema.contacts).where(inArray(schema.contacts.id, cids));
     }
     await db.delete(schema.tasks).where(inArray(schema.tasks.createdBy, userIds));
     await db.delete(schema.attendancePunches).where(inArray(schema.attendancePunches.userId, userIds));
@@ -244,7 +244,7 @@ describe.skipIf(!live)("order to cash (needs the dev database)", () => {
 
   it("invoices an order from an instant quote (no deal), with the collection task for the quote's salesperson", async () => {
     await as(seller);
-    const { id: dealId } = await S.createDeal({ companyName: `${tag} Walkin LLC`, emirate: "Dubai", contactName: "Sara", requirement: "-" });
+    const { id: dealId } = await S.createDeal({ companyName: `${tag} Walkin LLC`, region: "Dubai", contactName: "Sara", requirement: "-" });
     const [d] = await db.select({ companyId: schema.deals.companyId }).from(schema.deals).where(eq(schema.deals.id, dealId));
     const q = await Q.saveQuote(null, { companyId: d.companyId, ownerId: seller, validUntil: "2099-12-31", termsDays: 7, vatPct: 5, lines: [{ description: "Mouse", qty: 10, unitPriceAed: 50 }] });
     const o = await O.convertQuoteToOrder(q.id, { termsDays: 7 });

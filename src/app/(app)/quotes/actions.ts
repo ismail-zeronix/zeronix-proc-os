@@ -163,7 +163,7 @@ export async function createQuote(dealId: number, input: z.input<typeof quoteInp
 
   const result = await db.transaction(async (tx) => {
     const [deal] = await tx
-      .select({ title: schema.deals.title, companyId: schema.deals.companyId, contactId: schema.deals.contactId, ownerId: schema.deals.ownerId, kind: schema.deals.kind })
+      .select({ title: schema.deals.title, companyId: schema.deals.companyId, personId: schema.deals.personId, ownerId: schema.deals.ownerId, kind: schema.deals.kind })
       .from(schema.deals)
       .where(eq(schema.deals.id, dealId));
     if (!deal) throw new UserError("That deal no longer exists.");
@@ -185,7 +185,7 @@ export async function createQuote(dealId: number, input: z.input<typeof quoteInp
         number,
         dealId,
         companyId: deal.companyId,
-        contactId: deal.contactId,
+        personId: deal.personId,
         ownerId: deal.ownerId ?? me.id,
         validUntil,
         vatPct,
@@ -393,7 +393,7 @@ const saveSchema = z.object({
   companyId: z.number().int().positive("Pick the customer"),
   /** A CRM deal to link it to (a lead being quoted); leave empty for an instant quote to a customer. */
   dealId: z.number().int().positive().nullable().optional(),
-  contactId: z.number().int().positive().nullable().optional(),
+  personId: z.number().int().positive().nullable().optional(),
   /** The salesperson it is in the name of. */
   ownerId: z.number().int().positive("Pick the salesperson"),
   validUntil: dayString("Pick the valid-until date"),
@@ -441,8 +441,8 @@ export async function saveQuote(quoteId: number | null, input: SaveQuoteInput) {
   if (current?.companyId !== d.companyId && !(await canSeeCompany(v, d.companyId))) throw new UserError("That customer does not exist or is not yours.");
   if (d.validUntil < dubaiToday()) throw new UserError("The valid-until date is in the past.");
   if (!(await personCan(d.ownerId, "quotes.make"))) throw new UserError("Pick a salesperson who may make quotes.");
-  if (d.contactId) {
-    const [c] = await db.select({ companyId: schema.contacts.companyId }).from(schema.contacts).where(eq(schema.contacts.id, d.contactId));
+  if (d.personId) {
+    const [c] = await db.select({ companyId: schema.contactPeople.companyId }).from(schema.contactPeople).where(eq(schema.contactPeople.id, d.personId));
     if (c?.companyId !== d.companyId) throw new UserError("That contact is not at this customer.");
   }
   const dealId = d.dealId ?? null;
@@ -480,14 +480,14 @@ export async function saveQuote(quoteId: number | null, input: SaveQuoteInput) {
       number = q.number;
       await tx
         .update(schema.quotes)
-        .set({ dealId, companyId: d.companyId, contactId: d.contactId ?? null, ownerId: d.ownerId, validUntil: d.validUntil, termsDays: d.termsDays, vatPct, terms: d.terms, notes: d.notes, subtotal: t.subtotal, vatAmount: t.vat, total: t.total, ...costFields(t) })
+        .set({ dealId, companyId: d.companyId, personId: d.personId ?? null, ownerId: d.ownerId, validUntil: d.validUntil, termsDays: d.termsDays, vatPct, terms: d.terms, notes: d.notes, subtotal: t.subtotal, vatAmount: t.vat, total: t.total, ...costFields(t) })
         .where(eq(schema.quotes.id, id));
       await tx.delete(schema.quoteItems).where(eq(schema.quoteItems.quoteId, id));
     } else {
       number = await takeNumber(tx, "quote", today);
       const [q] = await tx
         .insert(schema.quotes)
-        .values({ number, dealId, companyId: d.companyId, contactId: d.contactId ?? null, ownerId: d.ownerId, validUntil: d.validUntil, termsDays: d.termsDays, vatPct, terms: d.terms, notes: d.notes, subtotal: t.subtotal, vatAmount: t.vat, total: t.total, ...costFields(t), createdBy: me.id })
+        .values({ number, dealId, companyId: d.companyId, personId: d.personId ?? null, ownerId: d.ownerId, validUntil: d.validUntil, termsDays: d.termsDays, vatPct, terms: d.terms, notes: d.notes, subtotal: t.subtotal, vatAmount: t.vat, total: t.total, ...costFields(t), createdBy: me.id })
         .returning({ id: schema.quotes.id });
       id = q.id;
     }
@@ -527,17 +527,18 @@ export async function customerChoices(companyId: number, quoteId?: number) {
   }
   if (!viaQuote && !(await canSeeCompany(v, companyId))) throw new UserError("That customer does not exist or is not yours.");
   const crm = access.features.has("crm");
-  const [contacts, deals] = await Promise.all([
+  const [[customer], contacts, deals] = await Promise.all([
+    db.select({ termsDays: schema.contactCustomers.termsDays }).from(schema.contactCustomers).where(eq(schema.contactCustomers.contactId, companyId)),
     db
-      .select({ id: schema.contacts.id, name: schema.contacts.name, jobTitle: schema.contacts.jobTitle })
-      .from(schema.contacts)
-      .where(eq(schema.contacts.companyId, companyId))
-      .orderBy(desc(schema.contacts.isDecisionMaker), schema.contacts.name),
+      .select({ id: schema.contactPeople.id, name: schema.contactPeople.name, jobTitle: schema.contactPeople.jobTitle })
+      .from(schema.contactPeople)
+      .where(eq(schema.contactPeople.companyId, companyId))
+      .orderBy(desc(schema.contactPeople.isDecisionMaker), schema.contactPeople.name),
     db
-      .select({ id: schema.deals.id, title: schema.deals.title, stage: schema.deals.stage, contactId: schema.deals.contactId, ownerId: schema.deals.ownerId })
+      .select({ id: schema.deals.id, title: schema.deals.title, stage: schema.deals.stage, personId: schema.deals.personId, ownerId: schema.deals.ownerId })
       .from(schema.deals)
       .where(and(eq(schema.deals.companyId, companyId), ne(schema.deals.stage, "lost"), eq(schema.deals.kind, "product"), dealVisible(v, schema.deals.id), crm ? sql`true` : sql`false`))
       .orderBy(desc(schema.deals.createdAt)),
   ]);
-  return { contacts, deals: deals.map((d) => ({ ...d, stageLabel: stageLabel(d.stage) })) };
+  return { contacts, termsDays: customer?.termsDays ?? null, deals: deals.map((d) => ({ ...d, stageLabel: stageLabel(d.stage) })) };
 }

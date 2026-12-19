@@ -165,7 +165,7 @@ function when(day: string, today: string) {
 }
 
 function details(c: CustomerRow, taxId: string) {
-  return [c.industry, c.emirate, c.trn ? `${taxId} ${c.trn}` : ""].filter(Boolean).join(" · ") || "No details yet";
+  return [c.industry, c.region, c.trn ? `${taxId} ${c.trn}` : ""].filter(Boolean).join(" · ") || "No details yet";
 }
 
 function CustomerTableRow({ c, users, canEdit, crm, quotes, prices, today, picked, onTick }: RowProps) {
@@ -284,8 +284,8 @@ function RowMenu({ c, users, canEdit, crm, quotes, prices, state }: Omit<RowProp
         </ContextMenuItem>
       )}
       {crm && (
-        <ContextMenuItem onClick={() => router.push(`/crm/companies/${c.id}`)}>
-          <ExternalLink /> Contacts and deals in CRM
+        <ContextMenuItem onClick={() => router.push(`/contacts/${c.id}`)}>
+          <ExternalLink /> People, deals and notes
         </ContextMenuItem>
       )}
       <ContextMenuSeparator />

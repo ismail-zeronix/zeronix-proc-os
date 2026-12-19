@@ -137,8 +137,8 @@ const columns = {
   typeKey: schema.projects.typeKey,
   typeLabel: schema.projectTypes.label,
   companyId: schema.deals.companyId,
-  companyName: schema.companies.name,
-  contactName: sql<string>`coalesce(${schema.contacts.name}, '')`,
+  companyName: schema.contacts.name,
+  contactName: sql<string>`coalesce(${schema.contactPeople.name}, '')`,
   valueAed: schema.deals.valueAed,
   managerId: schema.projects.managerId,
   managerName: sql<string>`coalesce(${manager.name}, '')`,
@@ -159,9 +159,9 @@ function query() {
     .select(columns)
     .from(schema.projects)
     .innerJoin(schema.deals, eq(schema.deals.id, schema.projects.dealId))
-    .innerJoin(schema.companies, eq(schema.companies.id, schema.deals.companyId))
+    .innerJoin(schema.contacts, eq(schema.contacts.id, schema.deals.companyId))
     .innerJoin(schema.projectTypes, eq(schema.projectTypes.key, schema.projects.typeKey))
-    .leftJoin(schema.contacts, eq(schema.contacts.id, schema.deals.contactId))
+    .leftJoin(schema.contactPeople, eq(schema.contactPeople.id, schema.deals.personId))
     .leftJoin(manager, eq(manager.id, schema.projects.managerId));
 }
 
@@ -177,7 +177,7 @@ export async function listProjects(v: Viewer, opts: { memberId?: number; q?: str
   if (opts.memberId) where.push(sql`EXISTS (SELECT 1 FROM deal_assignees a WHERE a.deal_id = ${schema.projects.dealId} AND a.user_id = ${opts.memberId})`);
   if (opts.typeKey) where.push(eq(schema.projects.typeKey, opts.typeKey));
   const q = opts.q?.trim();
-  if (q) where.push(or(ilike(schema.deals.title, like(q)), ilike(schema.companies.name, like(q)), ilike(schema.projects.number, like(q)), ilike(schema.projects.siteAddress, like(q))));
+  if (q) where.push(or(ilike(schema.deals.title, like(q)), ilike(schema.contacts.name, like(q)), ilike(schema.projects.number, like(q)), ilike(schema.projects.siteAddress, like(q))));
   const rows = await query()
     .where(and(...where))
     .orderBy(desc(schema.projects.updatedAt), desc(schema.projects.id))
@@ -199,7 +199,7 @@ async function getProjectUncached(id: number, v: Viewer) {
       notes: schema.projects.notes,
       requirement: schema.deals.requirement,
       lostReason: schema.deals.lostReason,
-      contactId: schema.deals.contactId,
+      personId: schema.deals.personId,
     })
     .from(schema.projects)
     .innerJoin(schema.deals, eq(schema.deals.id, schema.projects.dealId))

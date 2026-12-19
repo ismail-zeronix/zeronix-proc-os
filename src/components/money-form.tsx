@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, Save } from "lucide-react";
+import { Save } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -8,12 +8,11 @@ import { createReceipt, customerOpenItems } from "@/app/(app)/invoices/actions";
 import { createVoucher, supplierOpenItems } from "@/app/(app)/bills/actions";
 import { AccountPicker, pickedAccount, type BankOption } from "@/components/account-picker";
 import { BackButton } from "@/components/back-button";
-import { CustomerPicker, NewSupplierDialog, type PickedCustomer } from "@/components/party-pickers";
+import { ContactPicker, type PickedContact } from "@/components/contacts/contact-picker";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dubaiToday } from "@/lib/dates";
 import { PAYMENT_METHODS } from "@/lib/invoicing";
@@ -42,14 +41,13 @@ const num = (s: string) => {
  * Money in from a customer (a receipt) or out to a supplier (a voucher). Pick who, type the amount and tick what it pays:
  * ticking fills the document from what is left. Anything not used stays as an advance, to apply later.
  */
-export function MoneyForm({ party, initial, suppliers, preselect, accounts }: { party: "customer" | "supplier"; initial: PickedCustomer | null; suppliers?: { id: number; name: string; termsDays: number }[]; /** A document to tick straight away. */ preselect?: number; accounts: BankOption[] }) {
+export function MoneyForm({ party, initial, preselect, accounts }: { party: "customer" | "supplier"; initial: PickedContact | null; /** A document to tick straight away. */ preselect?: number; accounts: BankOption[] }) {
   const { money } = useMoney();
   const vat = useVat();
   const router = useRouter();
   const customer = party === "customer";
   const [pending, start] = useTransition();
-  const [who, setWho] = useState<PickedCustomer | null>(initial);
-  const [list, setList] = useState(suppliers ?? []);
+  const [who, setWho] = useState<PickedContact | null>(initial);
   const [items, setItems] = useState<OpenItem[]>([]);
   const [advance, setAdvance] = useState(0);
   const [paidOn, setPaidOn] = useState(dubaiToday());
@@ -156,31 +154,7 @@ export function MoneyForm({ party, initial, suppliers, preselect, accounts }: { 
         <aside className="grid content-start gap-3 rounded-xl border bg-card p-3" aria-label="Details">
           <div className="grid gap-1.5">
             <Label htmlFor="mf-who">{customer ? "Customer" : "Supplier"}</Label>
-            {customer ? (
-              <CustomerPicker id="mf-who" value={who} onChange={setWho} />
-            ) : (
-              <div className="flex gap-1.5">
-                <NativeSelect id="mf-who" className="min-w-0 flex-1" value={who ? String(who.id) : ""} onChange={(e) => setWho(list.find((s) => String(s.id) === e.target.value) ?? null)}>
-                  <NativeSelectOption value="">Pick the supplier</NativeSelectOption>
-                  {list.map((s) => (
-                    <NativeSelectOption key={s.id} value={String(s.id)}>
-                      {s.name}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
-                <NewSupplierDialog
-                  onAdded={(s) => {
-                    setList([...list, s].sort((a, b) => a.name.localeCompare(b.name)));
-                    setWho(s);
-                  }}
-                  trigger={
-                    <Button type="button" variant="outline" size="icon" title="Add a new supplier" aria-label="Add a new supplier">
-                      <Plus />
-                    </Button>
-                  }
-                />
-              </div>
-            )}
+            <ContactPicker id="mf-who" role={party} value={who} onChange={setWho} />
             {advance > 0 && <span className="text-xs text-muted-foreground">Already has {money(advance)} as an advance. Use Apply advance on the {customer ? "invoice" : "bill"} to spend it.</span>}
           </div>
           <div className="grid grid-cols-2 gap-3">

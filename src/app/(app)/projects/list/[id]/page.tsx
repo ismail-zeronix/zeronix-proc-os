@@ -56,7 +56,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
     dealActivities(p.dealId),
     dealTasks(p.dealId),
     salesUsers(),
-    p.contactId ? db.select().from(schema.contacts).where(eq(schema.contacts.id, p.contactId)).then((r) => r[0] ?? null) : Promise.resolve(null),
+    p.personId ? db.select().from(schema.contactPeople).where(eq(schema.contactPeople.id, p.personId)).then((r) => r[0] ?? null) : Promise.resolve(null),
     quotesOfDeal(p.dealId),
     listOrders(viewerOf(access), { dealId: p.dealId }),
     boqLines(p.dealId),
@@ -284,7 +284,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
             <h2 className="mb-1.5 text-sm font-medium">Customer</h2>
             <div className="grid gap-1.5 text-sm">
               {canSales ? (
-                <AppLink href={`/crm/companies/${p.companyId}`} className={`${meta} font-medium hover:underline`}>
+                <AppLink href={`/contacts/${p.companyId}`} className={`${meta} font-medium hover:underline`}>
                   <Building2 /> {p.companyName}
                 </AppLink>
               ) : (

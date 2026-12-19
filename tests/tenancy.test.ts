@@ -57,7 +57,7 @@ describe.skipIf(!live)("two organisations never see each other (needs the test d
     // organisation A: a user, a customer, a deal, a quote numbered ZQ-2099-0001, an invoice, a task, a file, settings
     await runAsOrg(A.org, async () => {
       A.user = (await db.insert(schema.users).values({ name: `${tag} Anna`, email: `${tag}-a@example.test`, passwordHash: "x", role: "admin" }).returning({ id: schema.users.id }))[0].id;
-      A.company = (await db.insert(schema.companies).values({ name: `${tag} Acme`, nameNorm: `${tag.toLowerCase()} acme`, ownerId: A.user }).returning({ id: schema.companies.id }))[0].id;
+      A.company = (await db.insert(schema.contacts).values({ name: `${tag} Acme`, nameNorm: `${tag.toLowerCase()} acme`, ownerId: A.user }).returning({ id: schema.contacts.id }))[0].id;
       A.deal = (await db.insert(schema.deals).values({ title: `${tag} secret deal`, companyId: A.company, ownerId: A.user }).returning({ id: schema.deals.id }))[0].id;
       await db.insert(schema.dealAssignees).values({ dealId: A.deal, userId: A.user });
       A.quote = (await db.insert(schema.quotes).values({ number: "ZQ-2099-0001", validUntil: "2099-12-31", companyId: A.company, dealId: A.deal, subtotal: 1000, vatAmount: 50, total: 1050 }).returning({ id: schema.quotes.id }))[0].id;
@@ -132,14 +132,14 @@ describe.skipIf(!live)("two organisations never see each other (needs the test d
   it("B cannot write into A: forged organisation, or A's rows by id", async () => {
     await signIn(B.user, B.org);
     // a row naming A's organisation is refused by the policy
-    await expect(db.insert(schema.companies).values({ organizationId: A.org, name: `${tag} forged`, nameNorm: `${tag.toLowerCase()} forged` })).rejects.toThrow();
+    await expect(db.insert(schema.contacts).values({ organizationId: A.org, name: `${tag} forged`, nameNorm: `${tag.toLowerCase()} forged` })).rejects.toThrow();
     // A's rows by id: nothing to update or delete
     const up = await db.update(schema.deals).set({ title: "hacked" }).where(eq(schema.deals.id, A.deal)).returning({ id: schema.deals.id });
     expect(up).toEqual([]);
     const del = await db.delete(schema.tasks).where(eq(schema.tasks.id, A.task)).returning({ id: schema.tasks.id });
     expect(del).toEqual([]);
     // a record of B that points at a record of A is refused by the database itself: links include the company number
-    const mine = (await db.insert(schema.companies).values({ name: `${tag} Link`, nameNorm: `${tag.toLowerCase()} link` }).returning({ id: schema.companies.id }))[0].id;
+    const mine = (await db.insert(schema.contacts).values({ name: `${tag} Link`, nameNorm: `${tag.toLowerCase()} link` }).returning({ id: schema.contacts.id }))[0].id;
     await expect(db.insert(schema.deals).values({ title: "linked", companyId: A.company })).rejects.toThrow();
     await expect(db.insert(schema.quotes).values({ number: "ZQ-2099-0009", validUntil: "2099-12-31", companyId: mine, dealId: A.deal })).rejects.toThrow();
     const open = await adminQuery<{ name: string }>(`SELECT k.conrelid::regclass || '.' || k.conname AS name FROM pg_constraint k WHERE k.contype = 'f' AND cardinality(k.conkey) = 1
@@ -161,14 +161,14 @@ describe.skipIf(!live)("two organisations never see each other (needs the test d
 
   it("each organisation numbers its own documents from 0001", async () => {
     await signIn(B.user, B.org);
-    const company = (await db.insert(schema.companies).values({ name: `${tag} Bee`, nameNorm: `${tag.toLowerCase()} bee` }).returning({ id: schema.companies.id }))[0].id;
+    const company = (await db.insert(schema.contacts).values({ name: `${tag} Bee`, nameNorm: `${tag.toLowerCase()} bee` }).returning({ id: schema.contacts.id }))[0].id;
     const q = await db.insert(schema.quotes).values({ number: "ZQ-2099-0001", validUntil: "2099-12-31", companyId: company }).returning({ id: schema.quotes.id });
     expect(q).toHaveLength(1);
     // and inside one organisation the number is still unique
     await expect(db.insert(schema.quotes).values({ number: "ZQ-2099-0001", validUntil: "2099-12-31", companyId: company })).rejects.toThrow();
     // the same supplier name in two organisations
-    await db.insert(schema.suppliers).values({ name: `${tag} Shared Supplier` });
-    await runAsOrg(A.org, () => db.insert(schema.suppliers).values({ name: `${tag} Shared Supplier` }));
+    await db.insert(schema.contacts).values({ name: `${tag} Shared Supplier`, nameNorm: `${tag} Shared Supplier`.toLowerCase() });
+    await runAsOrg(A.org, () => db.insert(schema.contacts).values({ name: `${tag} Shared Supplier`, nameNorm: `${tag} Shared Supplier`.toLowerCase() }));
   });
 
   it("a user's cookie only opens their own organisation", async () => {
@@ -185,9 +185,9 @@ describe.skipIf(!live)("two organisations never see each other (needs the test d
     const before = process.env.FALLBACK_ORG_ID;
     delete process.env.FALLBACK_ORG_ID;
     try {
-      const n = await db.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM companies`);
+      const n = await db.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM contacts`);
       expect(n.rows[0].n).toBe(0);
-      await expect(db.insert(schema.companies).values({ name: `${tag} nobody`, nameNorm: "nobody" })).rejects.toThrow();
+      await expect(db.insert(schema.contacts).values({ name: `${tag} nobody`, nameNorm: "nobody" })).rejects.toThrow();
       const { currentOrgId } = await import("@/lib/org");
       await expect(currentOrgId()).rejects.toThrow(/sign in/i);
     } finally {
@@ -216,13 +216,13 @@ describe.skipIf(!live)("two organisations never see each other (needs the test d
     cookieValue = undefined;
     const seen: { org: string; companies: number }[] = [];
     await eachOrg(async () => {
-      const r = await db.execute<{ org: string; n: number }>(sql`SELECT current_setting('app.org_id', true) AS org, (SELECT count(*)::int FROM companies WHERE name LIKE ${tag + "%"}) AS n`);
+      const r = await db.execute<{ org: string; n: number }>(sql`SELECT current_setting('app.org_id', true) AS org, (SELECT count(*)::int FROM contacts WHERE name LIKE ${tag + "%"}) AS n`);
       seen.push({ org: r.rows[0].org, companies: r.rows[0].n });
     });
     const a = seen.find((s) => s.org === String(A.org));
     const b = seen.find((s) => s.org === String(B.org));
-    expect(a?.companies).toBe(1);
-    expect(b?.companies).toBe(2); // "Bee" and "Link"
+    expect(a?.companies).toBe(2); // "Acme" and "Shared Supplier"
+    expect(b?.companies).toBe(3); // "Bee", "Link" and their own "Shared Supplier"
   });
 
   it("a chat broadcast to everybody reaches one organisation only", async () => {

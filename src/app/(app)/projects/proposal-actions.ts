@@ -30,14 +30,14 @@ async function projectFor(projectId: number) {
       typeLabel: schema.projectTypes.label,
       dealTitle: schema.deals.title,
       requirement: schema.deals.requirement,
-      customer: schema.companies.name,
+      customer: schema.contacts.name,
       site: schema.projects.siteAddress,
       sections: schema.projects.boqSections,
     })
     .from(schema.projects)
     .innerJoin(schema.deals, eq(schema.deals.id, schema.projects.dealId))
     .innerJoin(schema.projectTypes, eq(schema.projectTypes.key, schema.projects.typeKey))
-    .innerJoin(schema.companies, eq(schema.companies.id, schema.deals.companyId))
+    .innerJoin(schema.contacts, eq(schema.contacts.id, schema.deals.companyId))
     .where(and(eq(schema.projects.id, pid.parse(projectId)), eq(schema.deals.kind, "project")));
   if (!p) throw new UserError("That project does not exist or is not assigned to you.");
   await assertDeal(p.dealId);
