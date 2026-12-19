@@ -24,7 +24,8 @@ export interface SalesDocData {
   to: { name: string; nameAr?: string; lines: string[]; trn?: string };
   /** Second address block, e.g. "Deliver to". */
   shipTo?: { label: Bi; lines: string[] };
-  items: { id: number; description: string; qty: number; unitPrice: number; taxCode?: string }[];
+  /** `unit`: printed after the quantity ("10 carton"); empty on a line typed by hand. */
+  items: { id: number; description: string; qty: number; unit?: string; unitPrice: number; taxCode?: string }[];
   /** Delivery notes show quantities only. */
   showPrices: boolean;
   /** Tax invoices and credit notes show the VAT rate and amount on every line. */
@@ -60,7 +61,7 @@ export function SalesDocument({ d, brand }: { d: SalesDocData; brand: QuoteBrand
   const head = withNumbers(s, [
     { label: "#", className: "w-9" },
     { label: W.item },
-    { label: W.qty, className: d.showPrices ? "w-12 text-end" : "w-20 text-end" },
+    { label: W.qty, className: d.showPrices ? (d.items.some((i) => i.unit) ? "w-18 text-end" : "w-12 text-end") : "w-24 text-end" },
     ...(d.showPrices ? [{ label: W.rate, unit: b.code, className: "w-22 text-end" }, { label: d.vatPerLine ? W.taxable : W.amount, unit: b.code, className: "w-26 text-end" }] : []),
     ...(d.showPrices && d.vatPerLine ? [{ label: W.vatPct, className: "w-14 text-end" }, { label: W.vat, unit: b.code, className: "w-22 text-end" }] : []),
   ]);
@@ -122,7 +123,10 @@ export function SalesDocument({ d, brand }: { d: SalesDocData; brand: QuoteBrand
               <td className={`${cell} whitespace-pre-line text-neutral-900`}>
                 <bdi>{i.description}</bdi>
               </td>
-              <td className={`${cell} text-end whitespace-nowrap tabular-nums`}>{i.qty}</td>
+              <td className={`${cell} text-end whitespace-nowrap tabular-nums`}>
+                {i.qty}
+                {i.unit ? <bdi className="text-neutral-500"> {i.unit}</bdi> : null}
+              </td>
               {d.showPrices && <td className={`${cell} text-end tabular-nums`}>{money(i.unitPrice)}</td>}
               {d.showPrices && <td className={`${cell} text-end font-semibold text-neutral-900 tabular-nums`}>{money(amount)}</td>}
               {d.showPrices && d.vatPerLine && <td className={`${cell} text-end tabular-nums`}>{i.taxCode === "EX" ? <Say t={W.exempt} lang={lang} /> : i.taxCode === "OS" ? <Say t={W.notApplicable} lang={lang} /> : `${rateOf(i)}%`}</td>}

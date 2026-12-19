@@ -4,6 +4,7 @@ import { can } from "@/lib/auth/session";
 import { viewerOf } from "@/lib/auth/visibility";
 import { invoiceOfQuote, orderOfQuote } from "@/lib/orders-data";
 import { projectOfDeal } from "@/lib/projects-data";
+import { unitsOfItems } from "@/lib/items-data";
 import { getQuote, quoteDefaults, quoteLines } from "@/lib/quotes-data";
 import { salesPeople } from "@/lib/sales-data";
 import { customerChoices } from "@/app/(app)/quotes/actions";
@@ -23,6 +24,7 @@ export default async function EditQuotePage({ params }: PageProps<"/quotes/[id]/
   // project quotes are changed from their BOQ; answered or ordered quotes are final
   if (project || order || invoice || (q.status !== "draft" && q.status !== "sent")) redirect(`/quotes/${id}`);
   const [people, defaults, lines, choices] = await Promise.all([salesPeople(), quoteDefaults(), quoteLines(id), customerChoices(q.companyId, id)]);
+  const units = await unitsOfItems(lines.map((l) => l.itemId), access);
   // keep the current salesperson even if they may no longer make quotes, so saving does not silently change it
   const owner = q.ownerId ?? q.createdBy ?? access.user.id;
 
@@ -44,7 +46,7 @@ export default async function EditQuotePage({ params }: PageProps<"/quotes/[id]/
           vatPct: q.vatPct,
           terms: q.terms,
           notes: q.notes,
-          lines: lines.map((l) => ({ description: l.description, qty: l.qty, costAed: can(access, "margin.see") ? l.costAed : null, unitPriceAed: l.unitPrice, supplierName: l.supplierName, itemId: l.itemId, itemSku: l.itemSku })),
+          lines: lines.map((l) => ({ description: l.description, qty: l.qty, unit: l.unit, unitPer: l.unitPer, units: units.get(l.itemId ?? 0), costAed: can(access, "margin.see") ? l.costAed : null, unitPriceAed: l.unitPrice, supplierName: l.supplierName, itemId: l.itemId, itemSku: l.itemSku })),
         }}
         initialChoices={choices}
         people={people.some((p) => p.id === owner) ? people : [...people, { id: owner, name: q.createdByName || "Current salesperson" }]}

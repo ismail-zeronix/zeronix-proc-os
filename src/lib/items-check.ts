@@ -1,6 +1,7 @@
 import "server-only";
 import { and, eq, inArray } from "drizzle-orm";
 import { db, schema } from "@/db";
+import type { LineUnit } from "@/lib/item-units";
 import { lineKindOf } from "@/lib/items";
 import { currentOrgId } from "@/lib/org";
 import type { Tx } from "@/lib/tx";
@@ -18,4 +19,22 @@ export async function lineItems(tx: Tx | typeof db, ids: readonly (number | null
   const rows = await tx.select({ id: schema.items.id, kind: schema.items.kind }).from(schema.items).where(and(eq(schema.items.organizationId, org), inArray(schema.items.id, want)));
   if (rows.length !== want.length) throw new UserError("A line points at an item that no longer exists. Pick the item again.");
   return new Map(rows.map((r) => [r.id, { kind: r.kind, lineKind: lineKindOf(r.kind) }]));
+}
+
+type UnitLine = { itemId?: number | null } & LineUnit;
+
+/**
+ * A line in a bigger unit (a carton of 24) must be in one its item has, with that many in it: stock moves by it. `saved`:
+ * the lines of the document being changed, or the one it is made from; what they had stays, whatever the item says now.
+ */
+export async function assertUnits(tx: Tx | typeof db, lines: readonly UnitLine[], saved: readonly UnitLine[] = []): Promise<void> {
+  const big = lines.filter((l) => l.itemId && (l.unitPer ?? 1) !== 1 && !saved.some((s) => s.itemId === l.itemId && s.unit === l.unit && s.unitPer === l.unitPer));
+  if (!big.length) return;
+  const rows = await tx.select({ id: schema.items.id, name: schema.items.name, unit: schema.items.unit, units: schema.items.units }).from(schema.items).where(inArray(schema.items.id, [...new Set(big.map((l) => l.itemId as number))]));
+  for (const l of big) {
+    const it = rows.find((r) => r.id === l.itemId);
+    const u = it?.units.find((x) => x.name === l.unit);
+    if (!it || !u) throw new UserError(`${it?.name ?? "That item"} is not sold by the ${l.unit || "unit you picked"} any more. Pick its unit again.`);
+    if (u.per !== l.unitPer) throw new UserError(`One ${u.name} of ${it.name} is ${u.per} ${it.unit} now, not ${l.unitPer}. Pick its unit again.`);
+  }
 }

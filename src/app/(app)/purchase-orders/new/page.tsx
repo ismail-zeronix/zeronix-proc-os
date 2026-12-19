@@ -6,6 +6,7 @@ import { addressText } from "@/lib/contacts/address";
 import { getContact } from "@/lib/contacts/data";
 import { DRAFT_SHAPE } from "@/lib/draft-kinds";
 import { openDraft } from "@/lib/drafts";
+import { unitsOfItems } from "@/lib/items-data";
 import { getOrder } from "@/lib/orders-data";
 import { linesToOrder } from "@/lib/purchase-orders-data";
 import { orderOptions } from "@/lib/purchases-data";
@@ -25,6 +26,8 @@ export default async function NewPurchaseOrderPage({ searchParams }: PageProps<"
     openDraft<PurchaseOrderDraft>(access.user.id, "po", Number(sp.draft), DRAFT_SHAPE.po),
     withOrders && Number(sp.order) > 0 && can(access, "orders.see") ? getOrder(Number(sp.order), viewerOf(access)) : null,
   ]);
+  const lines = sale && sale.status !== "cancelled" ? await linesToOrder(sale.id) : [];
+  const units = await unitsOfItems(lines.map((l) => l.itemId), access);
   return (
     <PurchaseOrderForm
       draft={draft}
@@ -35,7 +38,7 @@ export default async function NewPurchaseOrderPage({ searchParams }: PageProps<"
         supplier: c ? { id: c.id, name: c.name, supplierTerms: c.supplier?.termsDays ?? null } : null,
         to: c ? { address: addressText(c), trn: c.taxNumber, phone: c.phone, nameAr: c.nameAr, paperLang: c.paperLang } : null,
         orderId: sale && sale.status !== "cancelled" ? sale.id : null,
-        lines: sale && sale.status !== "cancelled" ? await linesToOrder(sale.id) : [],
+        lines: lines.map((l) => ({ ...l, units: units.get(l.itemId ?? 0) })),
       }}
     />
   );

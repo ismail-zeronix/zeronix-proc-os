@@ -1,9 +1,13 @@
 import { sql } from "drizzle-orm";
+import { ownQty } from "@/lib/item-units-sql";
 
-/** What is on the supplier's bills of line `i` of a purchase order. A voided bill does not count. */
-export const BILLED = sql`coalesce((SELECT sum(x.qty) FROM bill_items x JOIN bills xb ON xb.id = x.bill_id WHERE x.po_item_id = i.id AND xb.status <> 'void'), 0)`;
-/** What is still to come of line `i`. */
-export const LEFT = sql`greatest(0, i.qty - ${BILLED})`;
+/** What is on the supplier's bills of line `i` of a purchase order, in the item's own unit. A voided bill does not count. */
+export const BILLED_OWN = sql`coalesce((SELECT sum(${ownQty("x")}) FROM bill_items x JOIN bills xb ON xb.id = x.bill_id WHERE x.po_item_id = i.id AND xb.status <> 'void'), 0)`;
+/** The same in the unit it was ordered in: a bill may say pieces where the order says cartons. */
+export const BILLED = sql`(${BILLED_OWN} / i.unit_per)`;
+/** What is still to come of line `i`, in the item's own unit and in the unit it was ordered in. */
+export const LEFT_OWN = sql`greatest(0, ${ownQty("i")} - ${BILLED_OWN})`;
+export const LEFT = sql`(${LEFT_OWN} / i.unit_per)`;
 
 /** The open orders with something still to come. */
 export const comingOrders = sql`SELECT p.id FROM purchase_orders p JOIN purchase_order_items i ON i.purchase_order_id = p.id WHERE p.status = 'open' GROUP BY p.id HAVING sum(${LEFT}) > 0`;

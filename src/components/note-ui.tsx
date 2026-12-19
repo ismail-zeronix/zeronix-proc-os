@@ -15,20 +15,24 @@ import { daysBetween } from "@/lib/invoicing";
 import { lineTotal } from "@/lib/quotation";
 import { noteVat, taxCodeLabel } from "@/lib/tax/doc-tax";
 import { errorText } from "@/lib/user-error";
-import { exact } from "@/lib/money";
+import { baseQty, qtyText } from "@/lib/item-units";
+import { exact, roundMoney } from "@/lib/money";
 import { useMoney, useBook, useVat } from "@/components/app/company-context";
 
 export interface NoteLine {
   id: number;
   description: string;
   qty: number;
+  /** A line in cartons can come back by the piece. */
+  unit?: string;
+  unitPer?: number;
   unitPrice: number;
   taxCode: string;
   /** Value still left to give back, before VAT. */
   left: number;
   isProduct: boolean;
   /** The line moved item stock (sold from stock, or came into stock): its serial numbers that can still go back. */
-  stock?: { trackSerials: boolean; serials: string[] } | null;
+  stock?: { trackSerials: boolean; serials: string[]; unit?: string } | null;
 }
 
 /** The serial numbers going back on one line: tap the ones in the parcel. */
@@ -57,6 +61,9 @@ function SerialPick({ all, picked, need, onChange }: { all: string[]; picked: st
     </div>
   );
 }
+
+/** What is typed for a line; `pieces`: counted and priced in the item's own unit, of a line in a bigger one. */
+type Entry = { qty: string; price: string; pieces?: boolean };
 
 const num = (s: string) => {
   const n = Number(s.replace(/,/g, "").trim());
@@ -96,12 +103,12 @@ export function NoteDialog(p: {
   const [reason, setReason] = useState("");
   const [supplierRef, setSupplierRef] = useState("");
   const [goodsBack, setGoodsBack] = useState(false);
-  const [entries, setEntries] = useState<Record<number, { qty: string; price: string }>>({});
+  const [entries, setEntries] = useState<Record<number, Entry>>({});
   const [serialsBack, setSerialsBack] = useState<Record<number, string[]>>({});
   const open_lines = p.lines.filter((l) => l.left > 0);
-  const entry = (l: NoteLine) => entries[l.id] ?? { qty: "", price: String(l.unitPrice) };
-  const set = (id: number, patch: Partial<{ qty: string; price: string }>, l: NoteLine) => setEntries({ ...entries, [id]: { ...entry(l), ...patch } });
-  const picked = open_lines.map((l) => ({ l, qty: num(entry(l).qty), price: num(entry(l).price) })).filter((x) => x.qty > 0 && x.price > 0);
+  const entry = (l: NoteLine): Entry => entries[l.id] ?? { qty: "", price: String(l.unitPrice) };
+  const set = (id: number, patch: Partial<Entry>, l: NoteLine) => setEntries({ ...entries, [id]: { ...entry(l), ...patch } });
+  const picked = open_lines.map((l) => ({ l, qty: num(entry(l).qty), price: num(entry(l).price), pieces: !!entry(l).pieces, own: baseQty({ qty: num(entry(l).qty), unitPer: entry(l).pieces ? 1 : l.unitPer }) })).filter((x) => x.qty > 0 && x.price > 0);
   const parts = picked.map((x) => ({ net: lineTotal({ qty: x.qty, unitPrice: x.price }, book.decimals), code: x.l.taxCode }));
   const over = picked.find((x) => lineTotal({ qty: x.qty, unitPrice: x.price }, book.decimals) > x.l.left);
   const net = exact(parts.reduce((s, x) => s + x.net, 0));
@@ -113,14 +120,14 @@ export function NoteDialog(p: {
   const stockPicked = picked.filter((x) => x.l.stock);
   const canBack = stockPicked.length > 0;
   const lateBy = customer && eventDate && date ? daysBetween(eventDate, date) : 0;
-  const serialsMissing = goodsBack && stockPicked.some((x) => x.l.stock?.trackSerials && (serialsBack[x.l.id] ?? []).length !== x.qty);
+  const serialsMissing = goodsBack && stockPicked.some((x) => x.l.stock?.trackSerials && (serialsBack[x.l.id] ?? []).length !== x.own);
   const can = picked.length > 0 && !over && !serialsMissing && reason.trim().length >= 3 && !!date && (!customer || (!!eventDate && lateBy >= 0));
 
   const save = () =>
     start(async () => {
       try {
         const back = goodsBack && canBack;
-        const lines = picked.map((x) => ({ itemId: x.l.id, qty: x.qty, unitPrice: x.price, ...(back && x.l.stock ? { qtyBack: x.qty, serials: x.l.stock.trackSerials ? (serialsBack[x.l.id] ?? []) : [] } : {}) }));
+        const lines = picked.map((x) => ({ itemId: x.l.id, qty: x.qty, unitPrice: x.price, ...(x.pieces ? { pieces: true } : {}), ...(back && x.l.stock ? { qtyBack: x.qty, serials: x.l.stock.trackSerials ? (serialsBack[x.l.id] ?? []) : [] } : {}) }));
         const r = customer
           ? await createCreditNote(p.documentId, { issueDate: date, eventDate, reason, goodsBack: back, lines })
           : await createDebitNote(p.documentId, { issueDate: date, reason, supplierRef, goodsBack: back, lines });
@@ -179,10 +186,31 @@ export function NoteDialog(p: {
                   {l.description}
                 </span>
                 <span className="text-xs text-muted-foreground">
-                  {l.qty} × {money(l.unitPrice)}{registered ? ` · ${taxCodeLabel(l.taxCode, book)}` : ""}
+                  {qtyText(l)} × {money(l.unitPrice)}{registered ? ` · ${taxCodeLabel(l.taxCode, book)}` : ""}
+                  {l.stock?.unit && (l.unitPer ?? 1) !== 1 && (
+                    <>
+                      {" · "}
+                      <button
+                        type="button"
+                        className="font-medium text-foreground underline-offset-2 hover:underline"
+                        title="Part of it came back? Count it the other way"
+                        onClick={() => {
+                          const to = !entry(l).pieces;
+                          const per = l.unitPer ?? 1;
+                          const typed = num(entry(l).qty);
+                          // a piece costs its share of the carton, rounded down so that all of them never come to more than was charged
+                          const each = roundMoney(l.unitPrice / per, book.decimals);
+                          const step = 1 / 10 ** book.decimals;
+                          set(l.id, { pieces: to, qty: typed ? String(to ? baseQty({ qty: typed, unitPer: per }) : exact(typed / per)) : "", price: String(to ? (each * per > l.unitPrice ? exact(each - step) : each) : l.unitPrice) }, l);
+                        }}
+                      >
+                        {entry(l).pieces ? `count in ${l.unit}` : `count in ${l.stock.unit}`}
+                      </button>
+                    </>
+                  )}
                 </span>
               </span>
-              <button type="button" className="text-right text-sm tabular-nums underline-offset-2 hover:underline" title="Give back all of this line" onClick={() => set(l.id, l.left === lineTotal({ qty: l.qty, unitPrice: l.unitPrice }, book.decimals) ? { qty: String(l.qty), price: String(l.unitPrice) } : { qty: "1", price: String(l.left) }, l)}>
+              <button type="button" className="text-right text-sm tabular-nums underline-offset-2 hover:underline" title="Give back all of this line" onClick={() => set(l.id, l.left === lineTotal({ qty: l.qty, unitPrice: l.unitPrice }, book.decimals) ? { qty: String(l.qty), price: String(l.unitPrice), pieces: false } : { qty: "1", price: String(l.left), pieces: false }, l)}>
                 {money(l.left)}
               </button>
               <Input aria-label={`Quantity of ${l.description}`} inputMode="decimal" className="text-right" placeholder="0" value={entry(l).qty} onChange={(e) => set(l.id, { qty: e.target.value }, l)} />
@@ -235,7 +263,7 @@ export function NoteDialog(p: {
                   <div key={x.l.id} className="grid gap-1">
                     <span className="truncate text-sm font-medium">{x.l.description.split("\n")[0]}</span>
                     {x.l.stock!.serials.length ? (
-                      <SerialPick all={x.l.stock!.serials} picked={serialsBack[x.l.id] ?? []} need={x.qty} onChange={(s) => setSerialsBack({ ...serialsBack, [x.l.id]: s })} />
+                      <SerialPick all={x.l.stock!.serials} picked={serialsBack[x.l.id] ?? []} need={x.own} onChange={(s) => setSerialsBack({ ...serialsBack, [x.l.id]: s })} />
                     ) : (
                       <span className="text-xs text-warning-fg">No serial numbers are left on this line to send back.</span>
                     )}

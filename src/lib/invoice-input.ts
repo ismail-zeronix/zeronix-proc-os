@@ -7,7 +7,7 @@ import { lineTotal } from "@/lib/quotation";
 import { getSetting } from "@/lib/settings";
 import { docTax, NO_VAT, salesCodes } from "@/lib/tax/doc-tax";
 import { UserError } from "@/lib/user-error";
-import { dayString, toAmount, toQty } from "@/lib/validation";
+import { dayString, toAmount, toQty, unitFields } from "@/lib/validation";
 
 /** What an invoice form sends, and what it comes to: the same for a new invoice and for a correction. */
 
@@ -18,6 +18,7 @@ const invoiceLineSchema = z.object({
   id: z.number().int().positive().nullable().optional(),
   description: z.string().trim().min(1, "Describe each line").max(500),
   qty: z.number().positive("Quantity must be above zero").max(1e7).transform(toQty),
+  ...unitFields,
   unitPrice: z.number().min(0, "Price cannot be below zero").max(1e10).transform(toAmount),
   lineKind: z.enum(["product", "service"]).default("product"),
   /** VAT code of the line, from the country's sales codes; left out, what the invoice's rate means. */

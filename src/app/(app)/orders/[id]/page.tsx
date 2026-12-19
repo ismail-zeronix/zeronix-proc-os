@@ -16,6 +16,7 @@ import { can, seesCosts } from "@/lib/auth/session";
 import { viewerOf } from "@/lib/auth/visibility";
 import { listFiles } from "@/lib/files-data";
 import { termsLabel } from "@/lib/invoicing";
+import { qtyText } from "@/lib/item-units";
 import { getOrder } from "@/lib/orders-data";
 import { orderCosts } from "@/lib/purchases-data";
 import { PurchaseOrderLines } from "@/components/purchase-order-bits";
@@ -181,7 +182,7 @@ export default async function OrderPage({ params, searchParams: asked }: PagePro
                         <TableRow key={i.id}>
                           <TableCell className="py-1.5 text-muted-foreground">{n + 1}</TableCell>
                           <TableCell className="py-1.5 whitespace-normal">{i.description}</TableCell>
-                          <TableCell className="py-1.5 text-right tabular-nums">{i.qty}</TableCell>
+                          <TableCell className="py-1.5 text-right whitespace-nowrap tabular-nums">{qtyText(i)}</TableCell>
                           {prices && (
                             <>
                               <TableCell className="py-1.5 text-right tabular-nums">{money(i.unitPrice)}</TableCell>

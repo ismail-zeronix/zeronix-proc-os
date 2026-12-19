@@ -16,6 +16,7 @@ import { versionOf } from "@/lib/corrections";
 import { paymentsToEdit, salesFor } from "@/lib/corrections-data";
 import { methodLabel, termsLabel } from "@/lib/invoicing";
 import { noteStockLines, type NoteStock } from "@/lib/inventory/data";
+import { qtyText } from "@/lib/item-units";
 import { bankAccountOptions } from "@/lib/ledger/data";
 import { currentOrgId, companyBook } from "@/lib/org";
 import { billKindLabel, categoryLabel, lineCost } from "@/lib/purchases";
@@ -103,7 +104,7 @@ export default async function BillPage({ params, searchParams }: PageProps<"/bil
             documentId={b.id}
             number={b.number}
             documentDate={b.billDate}
-            lines={b.lines.map((l) => ({ id: l.id, description: l.description, qty: l.qty, unitPrice: l.unitCost, taxCode: l.taxCode, left: l.left, isProduct: true, stock: noteStock[l.id] ?? null }))}
+            lines={b.lines.map((l) => ({ id: l.id, description: l.description, qty: l.qty, unit: l.unit, unitPer: l.unitPer, unitPrice: l.unitCost, taxCode: l.taxCode, left: l.left, isProduct: true, stock: noteStock[l.id] ?? null }))}
             vatLeft={exact(b.vatAmount - b.debitNotes.reduce((n, d) => n + d.vatAmount, 0))}
             valueLeft={exact(b.total - b.creditedTotal)}
             paid={b.state.paid}
@@ -140,7 +141,7 @@ export default async function BillPage({ params, searchParams }: PageProps<"/bil
                 <tr key={l.id} className="border-b last:border-0">
                   <td className="px-3 py-1.5">{l.description}</td>
                   {vat && <td className="px-3 py-1.5 text-xs whitespace-nowrap text-muted-foreground">{taxCodeLabel(l.taxCode, book)}</td>}
-                  <td className="px-3 py-1.5 text-right tabular-nums">{l.qty}</td>
+                  <td className="px-3 py-1.5 text-right whitespace-nowrap tabular-nums">{qtyText(l)}</td>
                   <td className="px-3 py-1.5 text-right whitespace-nowrap tabular-nums">{money(l.unitCost)}</td>
                   <td className="px-3 py-1.5 text-right whitespace-nowrap tabular-nums">{money(lineCost(l, book.decimals))}</td>
                 </tr>

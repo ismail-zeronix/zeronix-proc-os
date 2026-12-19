@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { dubaiToday } from "@/lib/dates";
 import { dueDateFor } from "@/lib/invoicing";
+import { baseQty, priceInUnit, qtyText } from "@/lib/item-units";
 import { exact, roundMoney } from "@/lib/money";
 import { billTax, costsWithVat, lineCost } from "@/lib/purchases";
 import { longDay } from "@/lib/quotation";
@@ -26,9 +27,10 @@ import { DocField, DocFoot, DocHead, DocScreen, TotalRow } from "./doc-screen";
 import { DocLines, focusLastLine, LineAmount, type LineColumn } from "./doc-lines";
 import { Choice, newKey, num, TaxCodeSelect } from "./fields";
 import { ItemField } from "./item-field";
+import { NO_UNITS, pickedUnit, UnitField, unitSent, unitsOf, type LineUnits } from "./unit-field";
 import { useDraft } from "./use-draft";
 
-type Line = { key: number; id?: number; description: string; qty: string; unitCost: string; taxCode: string; itemId: number | null; itemSku: string | null; trackSerials: boolean; serials: string; /** The line of the purchase order, and how many of it are still to come. */ poItemId?: number; toCome?: number };
+type Line = { key: number; id?: number; description: string; qty: string; unitCost: string; taxCode: string; itemId: number | null; itemSku: string | null; trackSerials: boolean; serials: string; /** The line of the purchase order, and what of it is still to come. */ poItemId?: number; toCome?: string | number } & LineUnits;
 
 /** Everything typed on the form: what a draft keeps. */
 export interface BillDraft {
@@ -52,7 +54,7 @@ export interface BillDraft {
 interface FromOrder {
   po: { id: number; number: string };
   termsDays: number;
-  lines: { poItemId: number; toCome: number; description: string; unitCost: number; taxCode: string; itemId: number | null; itemSku: string | null; trackSerials: boolean }[];
+  lines: ({ poItemId: number; toCome: number; description: string; unitCost: number; taxCode: string; itemId: number | null; itemSku: string | null; trackSerials: boolean } & LineUnits)[];
 }
 
 /** A saved bill being corrected, as the form starts with it. */
@@ -69,7 +71,7 @@ export interface BillEdit {
   notes: string;
   /** The VAT on their invoice, when it is not what the lines come to. */
   vatTyped: number | null;
-  lines: { id: number; description: string; qty: number; unitCost: number; taxCode: string; itemId: number | null; itemSku: string | null; trackSerials: boolean; serials: string[] }[];
+  lines: ({ id: number; description: string; qty: number; unitCost: number; taxCode: string; itemId: number | null; itemSku: string | null; trackSerials: boolean; serials: string[] } & LineUnits)[];
   /** Why the supplier stays: the bill has payments. */
   supplierLocked: boolean;
   /** The books are locked up to this day, and the bill is inside: only what is not booked can change. */
@@ -107,7 +109,7 @@ export function BillForm({ orders, invoices, preset, draft = null, edit }: {
         addVat: false,
         notes: edit?.notes ?? "",
         lines: edit?.lines.map((l) => ({ ...l, key: newKey(), qty: String(l.qty), unitCost: String(roundMoney(l.unitCost, book.decimals)), taxCode: l.taxCode === NO_VAT ? "SR" : l.taxCode, serials: l.serials.join("\n") })) ??
-          preset.from?.lines.map((l) => ({ ...l, key: newKey(), qty: String(l.toCome), unitCost: String(roundMoney(l.unitCost, book.decimals)), taxCode: l.taxCode === NO_VAT ? "SR" : l.taxCode, serials: "" })) ?? [blank()],
+          preset.from?.lines.map((l) => ({ ...l, key: newKey(), qty: String(l.toCome), toCome: qtyText({ ...l, qty: l.toCome }), unitCost: String(roundMoney(l.unitCost, book.decimals)), taxCode: l.taxCode === NO_VAT ? "SR" : l.taxCode, serials: "" })) ?? [blank()],
       },
   );
   const patch = (p: Partial<BillDraft>) => setV((cur) => ({ ...cur, ...p }));
@@ -118,7 +120,7 @@ export function BillForm({ orders, invoices, preset, draft = null, edit }: {
   const vat = useVat(v.billDate);
   const opening = v.kind === "opening";
   const parsed = v.lines
-    .map((l) => ({ id: l.id, description: l.description.trim(), qty: num(l.qty), unitCost: num(l.unitCost), taxCode: opening || !vat ? NO_VAT : l.taxCode, itemId: opening ? null : l.itemId, serials: !opening && l.itemId && l.trackSerials ? serialList(l.serials) : [], poItemId: l.poItemId }))
+    .map((l) => ({ id: l.id, description: l.description.trim(), qty: num(l.qty), unitCost: num(l.unitCost), taxCode: opening || !vat ? NO_VAT : l.taxCode, itemId: opening ? null : l.itemId, ...(opening ? {} : unitSent(l)), serials: !opening && l.itemId && l.trackSerials ? serialList(l.serials) : [], poItemId: l.poItemId }))
     .filter((l) => l.description && l.qty > 0);
   const typedVat = !opening && v.vatTyped.trim() ? num(v.vatTyped) : null;
   const costly = !vat && v.addVat && !opening;
@@ -144,7 +146,8 @@ export function BillForm({ orders, invoices, preset, draft = null, edit }: {
   };
   // a line from the item list: its name, last purchase price and VAT code; goods make it a goods bill
   const pickItem = (l: Line, it: PickedItem) => {
-    set(l.key, { description: it.name, unitCost: it.purchasePrice != null ? String(it.purchasePrice) : l.unitCost, taxCode: purchaseCodes(book).includes(it.taxCode) ? it.taxCode : "SR", itemId: it.id, itemSku: it.sku, trackSerials: it.trackSerials, serials: "" });
+    const cost = pickedUnit(it).purchasePrice;
+    set(l.key, { description: it.name, unitCost: cost != null ? String(cost) : l.unitCost, ...unitsOf(it), taxCode: purchaseCodes(book).includes(it.taxCode) ? it.taxCode : "SR", itemId: it.id, itemSku: it.sku, trackSerials: it.trackSerials, serials: "" });
     if (it.kind === "goods") patch({ category: "cogs" });
   };
   const save = () =>
@@ -234,12 +237,13 @@ export function BillForm({ orders, invoices, preset, draft = null, edit }: {
             placeholder={opening ? `Opening balance ${v.supplierRef}`.trim() : "Item, code, or what it is"}
             onText={(s) => set(l.key, { description: s })}
             onPick={(it) => pickItem(l, it)}
-            onUnlink={() => set(l.key, { itemId: null, itemSku: null, trackSerials: false, serials: "" })}
+            onUnlink={() => set(l.key, { itemId: null, itemSku: null, trackSerials: false, serials: "", ...NO_UNITS })}
           >
+            {!opening && l.itemId ? <UnitField line={l} qty={num(l.qty)} onChange={(to, from) => set(l.key, { unit: to.name, unitPer: to.per, unitCost: priceInUnit(l.unitCost, { list: from.purchasePrice, per: from.per }, { list: to.purchasePrice, per: to.per }, book.decimals) })} /> : null}
             {l.poItemId && l.toCome != null && <span>{l.toCome} still to come</span>}
           </ItemField>
         )}
-        below={(l) => (!opening && l.itemId && l.trackSerials ? <SerialsField qty={num(l.qty)} value={l.serials} onChange={(serials) => set(l.key, { serials })} label="Serial numbers received" /> : null)}
+        below={(l) => (!opening && l.itemId && l.trackSerials ? <SerialsField qty={baseQty({ qty: num(l.qty), unitPer: l.unitPer })} value={l.serials} onChange={(serials) => set(l.key, { serials })} label="Serial numbers received" /> : null)}
       />
 
       <DocFoot

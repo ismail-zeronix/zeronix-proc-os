@@ -14,6 +14,7 @@ import { can, seesCosts } from "@/lib/auth/session";
 import { registeredOn } from "@/lib/book";
 import { TZ } from "@/lib/dates";
 import { termsLabel } from "@/lib/invoicing";
+import { qtyText } from "@/lib/item-units";
 import { exact, roundMoney } from "@/lib/money";
 import { companyBook, companyMoney } from "@/lib/org";
 import { lastSent, maySend } from "@/lib/paper-send";
@@ -111,9 +112,9 @@ export default async function PurchaseOrderPage({ params }: PageProps<"/purchase
                   <tr key={l.id} className="border-b last:border-0">
                     <td className="px-3 py-1.5">{l.description}</td>
                     {costs && vat && <td className="px-3 py-1.5 text-xs whitespace-nowrap text-muted-foreground">{taxCodeLabel(l.taxCode, book)}</td>}
-                    <td className="px-3 py-1.5 text-right tabular-nums">{l.qty}</td>
-                    <td className="px-3 py-1.5 text-right tabular-nums">{l.billed || "-"}</td>
-                    <td className={`px-3 py-1.5 text-right tabular-nums ${open && l.left > 0 ? "font-medium" : "text-muted-foreground"}`}>{open && l.left > 0 ? l.left : "-"}</td>
+                    <td className="px-3 py-1.5 text-right whitespace-nowrap tabular-nums">{qtyText(l)}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums">{l.billed ? qtyText({ ...l, qty: l.billed }) : "-"}</td>
+                    <td className={`px-3 py-1.5 text-right tabular-nums ${open && l.left > 0 ? "font-medium" : "text-muted-foreground"}`}>{open && l.left > 0 ? qtyText({ ...l, qty: l.left }) : "-"}</td>
                     {costs && <td className="px-3 py-1.5 text-right whitespace-nowrap tabular-nums">{money(l.unitCost)}</td>}
                     {costs && <td className="px-3 py-1.5 text-right whitespace-nowrap tabular-nums">{money(lineCost(l, book.decimals))}</td>}
                   </tr>

@@ -1,9 +1,10 @@
 import "server-only";
-import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { schema } from "@/db";
 import { audit } from "@/lib/audit";
 import { takeNumber } from "@/lib/doc-numbers";
 import { movesOf } from "@/lib/inventory/engine";
+import { baseQty } from "@/lib/item-units";
 import { EXACT, exact, fromMinor as fromMinorIn, money, roundQty, sumMinor, toMinor as toMinorIn } from "@/lib/money";
 import { orgBook } from "@/lib/org";
 import { lineCost } from "@/lib/purchases";
@@ -28,6 +29,8 @@ export interface NoteLineInput {
   qty: number;
   /** Per unit, before VAT: the line's own price, or less for a price reduction. */
   unitPrice: number;
+  /** The line is in cartons, but this counts (and prices) pieces: the item's own unit. */
+  pieces?: boolean;
   /** Stock items: units coming back (credit note; default: the note's quantity when goods come back). */
   qtyBack?: number | null;
   /** Stock items with serial numbers: which serials come back or go back. */
@@ -39,6 +42,13 @@ type Bill = typeof schema.bills.$inferSelect;
 
 /** The collection task of an invoice is found by this exact title (never LIKE: INV-12 must not match INV-123, and "_" or "%" in a number are not wildcards). */
 export const collectTitle = (number: string) => `Collect payment: ${number}`;
+
+/** The unit of each note line: its document line's, or the item's own when pieces of a carton come back. */
+async function noteUnits(tx: Tx, items: readonly { id: number; itemId: number | null; unit: string; unitPer: number }[], wanted: readonly NoteLineInput[]) {
+  const ids = [...new Set(wanted.flatMap((w) => (w.pieces ? [items.find((i) => i.id === w.itemId)?.itemId ?? 0] : [])))].filter(Boolean);
+  const own = new Map(ids.length ? (await tx.select({ id: schema.items.id, unit: schema.items.unit }).from(schema.items).where(inArray(schema.items.id, ids))).map((r) => [r.id, r.unit]) : []);
+  return (w: NoteLineInput, item: { itemId: number | null; unit: string; unitPer: number }) => (w.pieces && item.itemId && item.unitPer !== 1 ? { unit: own.get(item.itemId) ?? "", unitPer: 1 } : { unit: item.unit, unitPer: item.unitPer });
+}
 
 /** What is left of each line after earlier notes, keyed by the document's line id. */
 function leftPerLine(items: readonly { id: number; net: number }[], credited: readonly { itemId: number | null; net: number }[]) {
@@ -80,6 +90,7 @@ export async function writeCreditNote(tx: Tx, orgId: number, userId: number, inv
   const credited = (await tx.select({ itemId: cItems.invoiceItemId, qty: cItems.qty, unitPrice: cItems.unitPrice, code: cItems.taxCode }).from(cItems).innerJoin(n, eq(n.id, cItems.creditNoteId)).where(eq(n.invoiceId, inv.id))).map((c) => ({ ...c, net: lineTotal(c, book.decimals) }));
   const left = leftPerLine(items, credited);
   const wanted = (d.lines ?? wholeRest(items, left)).filter((l) => l.qty > 0 && l.unitPrice > 0);
+  const unitOf = await noteUnits(tx, items, wanted);
   if (!wanted.length) throw new UserError("Pick at least one line with a quantity and a price.");
 
   const lines = wanted.map((w) => {
@@ -88,7 +99,7 @@ export async function writeCreditNote(tx: Tx, orgId: number, userId: number, inv
     const net = lineTotal({ qty: w.qty, unitPrice: w.unitPrice }, book.decimals);
     if (toMinor(net) > (left.get(item.id) ?? 0)) throw new UserError(`"${item.description}" has ${m(fromMinor(left.get(item.id) ?? 0))} left to credit, less than the ${m(net)} on this note.`);
     left.set(item.id, (left.get(item.id) ?? 0) - toMinor(net));
-    return { item, qty: w.qty, unitPrice: exact(w.unitPrice), net };
+    return { item, qty: w.qty, ...unitOf(w, item), unitPrice: exact(w.unitPrice), net };
   });
 
   const cleared = [...left.values()].every((v) => v <= 0);
@@ -106,18 +117,20 @@ export async function writeCreditNote(tx: Tx, orgId: number, userId: number, inv
   const [cn] = await tx.insert(n).values({ number, invoiceId: inv.id, issueDate: d.date, eventDate: d.eventDate ?? d.date, reason: d.reason, subtotal, vatAmount: vat, total, goodsBack, createdBy: userId }).returning({ id: n.id });
   // stock items coming back: on a note cancelling the rest, every unit not yet back (and its serials); otherwise what the
   // line says. The stock engine (lib/ledger/stock-docs.ts) caps it at what the invoice line really sold.
-  const before = await tx.select({ line: cItems.invoiceItemId, qtyBack: cItems.qtyBack, serials: cItems.serials }).from(cItems).innerJoin(n, eq(n.id, cItems.creditNoteId)).where(eq(n.invoiceId, inv.id));
+  const before = await tx.select({ line: cItems.invoiceItemId, qtyBack: cItems.qtyBack, unitPer: cItems.unitPer, serials: cItems.serials }).from(cItems).innerJoin(n, eq(n.id, cItems.creditNoteId)).where(eq(n.invoiceId, inv.id));
   const backOf = (l: (typeof lines)[number], input: NoteLineInput | undefined) => {
     if (!goodsBack || l.item.itemId == null) return { qtyBack: null, serials: [] as string[] };
     const done = before.filter((b) => b.line === l.item.id);
     if (!d.lines) {
       const gone = new Set(done.flatMap((b) => b.serials));
-      return { qtyBack: roundQty(l.item.qty - done.reduce((s, b) => s + (b.qtyBack ?? 0), 0)), serials: l.item.serials.filter((s) => !gone.has(s)) };
+      // counted in the item's own unit: cartons may have come back in part, as pieces
+      const own = baseQty(l.item) - done.reduce((s, b) => s + baseQty({ qty: b.qtyBack ?? 0, unitPer: b.unitPer }), 0);
+      return { qtyBack: roundQty(own / l.unitPer), serials: l.item.serials.filter((s) => !gone.has(s)) };
     }
     return { qtyBack: input?.qtyBack ?? l.qty, serials: input?.serials ?? [] };
   };
   await tx.insert(cItems).values(
-    lines.map((l, position) => ({ organizationId: orgId, creditNoteId: cn.id, invoiceItemId: l.item.id, position, description: l.item.description, qty: l.qty, unitPrice: l.unitPrice, lineKind: l.item.lineKind, taxCode: l.item.taxCode, itemId: l.item.itemId, ...backOf(l, d.lines?.find((x) => x.itemId === l.item.id)) })),
+    lines.map((l, position) => ({ organizationId: orgId, creditNoteId: cn.id, invoiceItemId: l.item.id, position, description: l.item.description, qty: l.qty, unit: l.unit, unitPer: l.unitPer, unitPrice: l.unitPrice, lineKind: l.item.lineKind, taxCode: l.item.taxCode, itemId: l.item.itemId, ...backOf(l, d.lines?.find((x) => x.itemId === l.item.id)) })),
   );
   await tx
     .update(schema.invoices)
@@ -187,13 +200,14 @@ export async function writeDebitNote(tx: Tx, orgId: number, userId: number, b: B
   const left = leftPerLine(items, credited);
   const wanted = d.lines.filter((l) => l.qty > 0 && l.unitPrice > 0);
   if (!wanted.length) throw new UserError("Pick at least one line with a quantity and a price.");
+  const unitOf = await noteUnits(tx, items, wanted);
   const lines = wanted.map((w) => {
     const item = items.find((i) => i.id === w.itemId);
     if (!item) throw new UserError("That line is not on this bill.");
     const net = lineCost({ qty: w.qty, unitCost: w.unitPrice }, book.decimals);
     if (toMinor(net) > (left.get(item.id) ?? 0)) throw new UserError(`"${item.description}" has ${m(fromMinor(left.get(item.id) ?? 0))} left to take back, less than the ${m(net)} on this note.`);
     left.set(item.id, (left.get(item.id) ?? 0) - toMinor(net));
-    return { item, qty: w.qty, unitCost: exact(w.unitPrice), net };
+    return { item, qty: w.qty, ...unitOf(w, item), unitCost: exact(w.unitPrice), net };
   });
   const cleared = [...left.values()].every((v) => v <= 0);
   const vatLeft = exact(b.vatAmount - earlier.reduce((s, e) => s + e.vat, 0));
@@ -204,7 +218,7 @@ export async function writeDebitNote(tx: Tx, orgId: number, userId: number, b: B
 
   const number = await takeNumber(tx, "debit_note", d.date);
   const [dn] = await tx.insert(n).values({ organizationId: orgId, number, billId: b.id, issueDate: d.date, reason: d.reason, supplierRef: d.supplierRef, goodsBack: !!d.goodsBack, subtotal, vatAmount: vat, total, createdBy: userId }).returning({ id: n.id });
-  await tx.insert(cItems).values(lines.map((l, position) => ({ organizationId: orgId, debitNoteId: dn.id, billItemId: l.item.id, position, description: l.item.description, qty: l.qty, unitCost: l.unitCost, taxCode: l.item.taxCode, itemId: l.item.itemId, serials: d.goodsBack ? (d.lines.find((x) => x.itemId === l.item.id)?.serials ?? []) : [] })));
+  await tx.insert(cItems).values(lines.map((l, position) => ({ organizationId: orgId, debitNoteId: dn.id, billItemId: l.item.id, position, description: l.item.description, qty: l.qty, unit: l.unit, unitPer: l.unitPer, unitCost: l.unitCost, taxCode: l.item.taxCode, itemId: l.item.itemId, serials: d.goodsBack ? (d.lines.find((x) => x.itemId === l.item.id)?.serials ?? []) : [] })));
   await tx.update(schema.bills).set({ creditedNet: exact(b.creditedNet + subtotal), creditedTotal: exact(b.creditedTotal + total) }).where(eq(schema.bills.id, b.id));
   await postDebitNoteDoc(tx, orgId, dn.id, userId);
   const toAdvance = await releaseSupplierMoney(tx, orgId, userId, b, exact(b.total - b.creditedTotal - total), d.date, number);

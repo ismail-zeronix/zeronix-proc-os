@@ -156,7 +156,7 @@ export function debitDoc(b: NonNullable<Awaited<ReturnType<typeof getBill>>>, de
       [W.valueAfter, money(after, cur)],
     ],
     to: { name: b.payee, nameAr: b.supplier?.nameAr, lines: [b.supplier ? addressText(b.supplier) : ""], trn: b.supplier?.taxNumber ?? "" },
-    items: d.items.map((i) => ({ id: i.id, description: i.description, qty: i.qty, unitPrice: i.unitCost, taxCode: i.taxCode })),
+    items: d.items.map((i) => ({ id: i.id, description: i.description, qty: i.qty, unit: i.unit, unitPrice: i.unitCost, taxCode: i.taxCode })),
     showPrices: true,
     vatPerLine: registered,
     vatPct: b.vatPct,

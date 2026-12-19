@@ -10,6 +10,7 @@ import { canSeeCompany, viewerOf } from "@/lib/auth/visibility";
 import { dubaiToday } from "@/lib/dates";
 import { addDays } from "@/lib/quotation";
 import { projectOfDeal } from "@/lib/projects-data";
+import { unitsOfItems } from "@/lib/items-data";
 import { dealItemsOf, quoteDefaults, quotesOfDeal } from "@/lib/quotes-data";
 import { getDeal, salesPeople } from "@/lib/sales-data";
 import { getSetting } from "@/lib/settings";
@@ -64,6 +65,7 @@ export default async function NewQuotePage({ searchParams }: PageProps<"/quotes/
   }
   const [company] = companyId && (await canSeeCompany(v, companyId)) ? await db.select({ id: schema.contacts.id, name: schema.contacts.name }).from(schema.contacts).where(eq(schema.contacts.id, companyId)) : [];
   const [choices, dealLines] = await Promise.all([company ? customerChoices(company.id) : Promise.resolve(null), deal ? dealItemsOf(deal.id) : Promise.resolve([])]);
+  const units = await unitsOfItems(dealLines.map((l) => l.itemId), access);
   const me = people.some((p) => p.id === user.id) ? user.id : (people[0]?.id ?? user.id);
 
   return (
@@ -84,7 +86,7 @@ export default async function NewQuotePage({ searchParams }: PageProps<"/quotes/
           terms: defaults.terms,
           notes: "",
           // lines already worked out on the deal (older quotes were built there) carry over
-          lines: dealLines.map((l) => ({ description: l.description, qty: l.qty, costAed: can(access, "margin.see") ? l.costAed : null, unitPriceAed: l.unitPriceAed, supplierName: l.supplierName, itemId: l.itemId, itemSku: l.itemSku })),
+          lines: dealLines.map((l) => ({ description: l.description, qty: l.qty, units: units.get(l.itemId ?? 0), costAed: can(access, "margin.see") ? l.costAed : null, unitPriceAed: l.unitPriceAed, supplierName: l.supplierName, itemId: l.itemId, itemSku: l.itemSku })),
         }}
         initialChoices={choices}
         people={people}

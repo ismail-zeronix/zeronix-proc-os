@@ -1,7 +1,7 @@
 "use server";
 
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
-import { dayString, toAmount, toQty } from "@/lib/validation";
+import { dayString, toAmount, toQty, unitFields } from "@/lib/validation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db, schema } from "@/db";
@@ -20,7 +20,8 @@ import { snapshotForQuote } from "@/lib/proposals-data";
 import { quoteDefaults } from "@/lib/quotes-data";
 import { stageLabel } from "@/lib/sales";
 import { spendDraft } from "@/lib/drafts";
-import { lineItems } from "@/lib/items-check";
+import { lineUnit, unitChoices, type LineUnit } from "@/lib/item-units";
+import { assertUnits, lineItems } from "@/lib/items-check";
 import { addressText } from "@/lib/contacts/address";
 import { parseInput, UserError } from "@/lib/user-error";
 import { isAdmin } from "@/modules/role-keys";
@@ -384,6 +385,7 @@ export async function deleteQuote(quoteId: number) {
 const lineSchema = z.object({
   description: z.string().trim().min(1, "Describe each line").max(400),
   qty: z.number().positive("Quantity must be above zero").max(1e7).transform(toQty),
+  ...unitFields,
   costAed: price.nullable().optional(),
   unitPriceAed: z.number().positive("Every line needs a selling price").max(1e9).transform(toAmount),
   supplierName: z.string().trim().max(160).default(""),
@@ -411,14 +413,16 @@ export type SaveQuoteInput = z.input<typeof saveSchema>;
  * For someone who may not see cost: each line keeps the cost it had (the same text and item), or takes its item's
  * purchase price, so their save never wipes what the company knows about its margin.
  */
-async function keptCosts<L extends { description: string; itemId?: number | null; costAed?: number | null }>(quoteId: number | null, lines: L[]): Promise<L[]> {
+async function keptCosts<L extends { description: string; itemId?: number | null; costAed?: number | null } & LineUnit>(quoteId: number | null, lines: L[]): Promise<L[]> {
   const QI = schema.quoteItems;
-  const old = quoteId ? await db.select({ description: QI.description, itemId: QI.itemId, costAed: QI.costAed }).from(QI).where(eq(QI.quoteId, quoteId)) : [];
+  const old = quoteId ? await db.select({ description: QI.description, itemId: QI.itemId, unitPer: QI.unitPer, costAed: QI.costAed }).from(QI).where(eq(QI.quoteId, quoteId)) : [];
   const ids = [...new Set(lines.flatMap((l) => (l.itemId ? [l.itemId] : [])))];
-  const items = ids.length ? await db.select({ id: schema.items.id, cost: schema.items.purchasePrice }).from(schema.items).where(inArray(schema.items.id, ids)) : [];
+  const items = ids.length ? await db.select({ id: schema.items.id, unit: schema.items.unit, units: schema.items.units, salePrice: schema.items.salePrice, purchasePrice: schema.items.purchasePrice }).from(schema.items).where(inArray(schema.items.id, ids)) : [];
   return lines.map((l) => {
-    const same = old.find((o) => o.description === l.description && (o.itemId ?? null) === (l.itemId ?? null));
-    return { ...l, costAed: same ? same.costAed : (items.find((i) => i.id === l.itemId)?.cost ?? null) };
+    const per = l.unitPer ?? 1;
+    const same = old.find((o) => o.description === l.description && (o.itemId ?? null) === (l.itemId ?? null) && o.unitPer === per);
+    const it = items.find((i) => i.id === l.itemId);
+    return { ...l, costAed: same ? same.costAed : it ? (unitChoices(it).find((u) => u.per === per)?.purchasePrice ?? null) : null };
   });
 }
 
@@ -467,6 +471,7 @@ export async function saveQuote(quoteId: number | null, input: SaveQuoteInput, d
     let id = quoteId;
     let number = "";
     let before: { total: number; status: string; dealId: number | null } | null = null;
+    let kept: { itemId: number | null; unit: string; unitPer: number }[] = [];
     if (!quoteId) await spendDraft(tx, me.id, "quote", draftId);
     if (dealId) {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(7012, ${dealId})`);
@@ -485,6 +490,7 @@ export async function saveQuote(quoteId: number | null, input: SaveQuoteInput, d
         .update(schema.quotes)
         .set({ dealId, companyId: d.companyId, personId: d.personId ?? null, ownerId: d.ownerId, validUntil: d.validUntil, termsDays: d.termsDays, vatPct, terms: d.terms, notes: d.notes, subtotal: t.subtotal, vatAmount: t.vat, total: t.total, ...costFields(t) })
         .where(eq(schema.quotes.id, id));
+      kept = await tx.select({ itemId: schema.quoteItems.itemId, unit: schema.quoteItems.unit, unitPer: schema.quoteItems.unitPer }).from(schema.quoteItems).where(eq(schema.quoteItems.quoteId, id));
       await tx.delete(schema.quoteItems).where(eq(schema.quoteItems.quoteId, id));
     } else {
       number = await takeNumber(tx, "quote", today);
@@ -495,7 +501,8 @@ export async function saveQuote(quoteId: number | null, input: SaveQuoteInput, d
       id = q.id;
     }
     await lineItems(tx, d.lines.map((l) => l.itemId));
-    await tx.insert(schema.quoteItems).values(d.lines.map((l, position) => ({ quoteId: id!, position, description: l.description, qty: l.qty, unitPrice: l.unitPriceAed, costAed: l.costAed ?? null, supplierName: l.supplierName, itemId: l.itemId ?? null })));
+    await assertUnits(tx, d.lines, kept);
+    await tx.insert(schema.quoteItems).values(d.lines.map((l, position) => ({ quoteId: id!, position, description: l.description, qty: l.qty, ...lineUnit(l), unitPrice: l.unitPriceAed, costAed: l.costAed ?? null, supplierName: l.supplierName, itemId: l.itemId ?? null })));
     // the deal is now worth what we quoted (before VAT)
     if (dealId) await tx.update(schema.deals).set({ valueAed: t.subtotal }).where(eq(schema.deals.id, dealId));
     await tx.insert(schema.activities).values({

@@ -19,7 +19,7 @@ import { projectOfDeal } from "@/lib/projects-data";
 import { getQuote, quoteDefaults, quoteLines } from "@/lib/quotes-data";
 import { getSetting } from "@/lib/settings";
 import { param } from "@/lib/list-params";
-import { usualLineKind } from "@/lib/items-data";
+import { unitsOfItems, usualLineKind } from "@/lib/items-data";
 import { addressText } from "@/lib/contacts/address";
 
 export const metadata = { title: "New invoice" };
@@ -50,6 +50,7 @@ export default async function NewInvoicePage({ searchParams }: PageProps<"/invoi
   const orgId = await currentOrgId();
   const [brand, details, accounts] = await Promise.all([quoteBrand(), documentDetails(), can(access, "receipts.make") ? bankAccountOptions(orgId) : []]);
   const [stockStart, stock] = access.features.has("stock") ? await Promise.all([stockStartOf(orgId), lineStockOf(orgId, lines.map((l) => l.itemId))]) : [null, new Map()];
+  const units = await unitsOfItems(lines.map((l) => l.itemId), access);
 
   return (
     <InvoiceForm
@@ -71,7 +72,7 @@ export default async function NewInvoicePage({ searchParams }: PageProps<"/invoi
         termsDays: q?.termsDays ?? company?.customer?.termsDays ?? Math.max(0, Math.floor(Number(termsSetting)) || 0),
         vatPct: q ? rateOnDay(await companyBook(), { vatPct: q.vatPct, day: dubaiToday(q.createdAt) }, dubaiToday()) : defaults.vatPct,
         lineKind,
-        lines: lines.map((l) => ({ description: l.description, qty: l.qty, unitPrice: l.unitPrice, lineKind, itemId: l.itemId, itemSku: l.itemSku, stock: l.itemId ? (stock.get(l.itemId) ?? null) : null })),
+        lines: lines.map((l) => ({ description: l.description, qty: l.qty, unit: l.unit, unitPer: l.unitPer, units: units.get(l.itemId ?? 0), unitPrice: l.unitPrice, lineKind, itemId: l.itemId, itemSku: l.itemSku, stock: l.itemId ? (stock.get(l.itemId) ?? null) : null })),
       }}
     />
   );

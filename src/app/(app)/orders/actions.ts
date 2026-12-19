@@ -97,7 +97,7 @@ export async function convertQuoteToOrder(quoteId: number, input: ConvertInput) 
         createdBy: me.id,
       })
       .returning({ id: schema.salesOrders.id });
-    await tx.insert(schema.salesOrderItems).values(items.map((i, position) => ({ orderId: order.id, position, description: i.description, qty: i.qty, unitPrice: i.unitPrice, itemId: i.itemId })));
+    await tx.insert(schema.salesOrderItems).values(items.map((i, position) => ({ orderId: order.id, position, description: i.description, qty: i.qty, unit: i.unit, unitPer: i.unitPer, unitPrice: i.unitPrice, itemId: i.itemId })));
 
     // the same acceptance rule as the quote page (lib/quote-accept.ts): other open quotes rejected, deal Won
     const accepted = await acceptQuote(tx, { quoteId, userId: me.id, via: `order ${number}` });

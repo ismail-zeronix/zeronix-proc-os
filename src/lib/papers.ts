@@ -4,8 +4,8 @@ import { dueDateFor } from "@/lib/invoicing";
 import { SAYS, termsWords, W } from "@/lib/paper-words";
 
 /** Document lines; the serial numbers sold or delivered on a line are printed under its description. */
-export const paperLines = (rows: { id: number; description: string; qty: number; unitPrice: number; taxCode?: string; serials?: string[] }[]): SalesDocData["items"] =>
-  rows.map((i) => ({ id: i.id, description: i.serials?.length ? `${i.description}\nS/N: ${i.serials.join(", ")}` : i.description, qty: i.qty, unitPrice: i.unitPrice, taxCode: i.taxCode }));
+export const paperLines = (rows: { id: number; description: string; qty: number; unit?: string; unitPrice: number; taxCode?: string; serials?: string[] }[]): SalesDocData["items"] =>
+  rows.map((i) => ({ id: i.id, description: i.serials?.length ? `${i.description}\nS/N: ${i.serials.join(", ")}` : i.description, qty: i.qty, unit: i.unit, unitPrice: i.unitPrice, taxCode: i.taxCode }));
 
 export interface InvoicePaper {
   number: string;

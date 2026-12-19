@@ -5,7 +5,9 @@ import { db, schema } from "@/db";
 import type { getInvoice } from "@/lib/accounts-data";
 import type { Book } from "@/lib/book";
 import { versionOf } from "@/lib/corrections";
+import type { Access } from "@/lib/auth/session";
 import { lineStockOf } from "@/lib/inventory/data";
+import { unitsOfItems } from "@/lib/items-data";
 import { billTax } from "@/lib/purchases";
 import { directInvoiceOptions, orderOptions, type getBill } from "@/lib/purchases-data";
 
@@ -25,15 +27,17 @@ async function skus(ids: readonly (number | null)[]): Promise<Map<number, string
   return new Map((await db.select({ id: schema.items.id, sku: schema.items.sku }).from(schema.items).where(inArray(schema.items.id, want))).map((r) => [r.id, r.sku]));
 }
 
-export async function invoiceToEdit(inv: Saved<typeof getInvoice>, orgId: number, withStock: boolean) {
+export async function invoiceToEdit(inv: Saved<typeof getInvoice>, orgId: number, access: Access) {
+  const withStock = access.features.has("stock");
   const ids = inv.items.map((l) => l.itemId);
   const M = schema.stockMoves;
-  const [version, lock, sku, stock, sold] = await Promise.all([
+  const [version, lock, sku, stock, sold, units] = await Promise.all([
     versionOf("invoice", inv.id),
     lockedUntil(orgId, inv.issueDate),
     skus(ids),
     withStock ? lineStockOf(orgId, ids) : new Map<number, never>(),
     db.select({ itemId: M.itemId, qty: sql<number>`(-sum(${M.qty}))::float` }).from(M).where(and(eq(M.sourceType, "invoice"), eq(M.sourceId, inv.id), eq(M.kind, "sale"), eq(M.voided, false))).groupBy(M.itemId),
+    unitsOfItems(ids, access),
   ]);
   // what it took itself comes back first, so it is there to sell again
   const back = new Map(sold.map((s) => [s.itemId, s.qty]));
@@ -49,14 +53,15 @@ export async function invoiceToEdit(inv: Saved<typeof getInvoice>, orgId: number
     },
     lines: inv.items.map((l) => {
       const s = l.itemId ? stock.get(l.itemId) : undefined;
-      return { id: l.id, description: l.description, qty: l.qty, unitPrice: l.unitPrice, lineKind: l.lineKind, taxCode: l.taxCode, itemId: l.itemId, itemSku: l.itemId ? (sku.get(l.itemId) ?? null) : null, stock: s ? { ...(s as { trackStock: boolean; trackSerials: boolean; onHand: number; unit: string }), onHand: (s as { onHand: number }).onHand + (back.get(l.itemId!) ?? 0) } : null, serials: l.serials };
+      return { id: l.id, description: l.description, qty: l.qty, unit: l.unit, unitPer: l.unitPer, units: units.get(l.itemId ?? 0), unitPrice: l.unitPrice, lineKind: l.lineKind, taxCode: l.taxCode, itemId: l.itemId, itemSku: l.itemId ? (sku.get(l.itemId) ?? null) : null, stock: s ? { ...(s as { trackStock: boolean; trackSerials: boolean; onHand: number; unit: string }), onHand: (s as { onHand: number }).onHand + (back.get(l.itemId!) ?? 0) } : null, serials: l.serials };
     }),
   };
 }
 
-export async function billToEdit(b: Saved<typeof getBill>, orgId: number, withStock: boolean, book: Book) {
+export async function billToEdit(b: Saved<typeof getBill>, orgId: number, access: Access, book: Book) {
+  const withStock = access.features.has("stock");
   const ids = b.items.map((l) => l.itemId);
-  const [version, lock, sku, stock] = await Promise.all([versionOf("bill", b.id), lockedUntil(orgId, b.billDate), skus(ids), withStock ? lineStockOf(orgId, ids) : null]);
+  const [version, lock, sku, stock, units] = await Promise.all([versionOf("bill", b.id), lockedUntil(orgId, b.billDate), skus(ids), withStock ? lineStockOf(orgId, ids) : null, unitsOfItems(ids, access)]);
   const usual = billTax(b.items, book).vat;
   return {
     id: b.id,
@@ -70,7 +75,7 @@ export async function billToEdit(b: Saved<typeof getBill>, orgId: number, withSt
     invoiceId: b.invoiceId,
     notes: b.notes,
     vatTyped: usual === b.vatAmount ? null : b.vatAmount,
-    lines: b.items.map((l) => ({ id: l.id, description: l.description, qty: l.qty, unitCost: l.unitCost, taxCode: l.taxCode, itemId: l.itemId, itemSku: l.itemId ? (sku.get(l.itemId) ?? null) : null, trackSerials: !!(l.itemId && stock?.get(l.itemId)?.trackSerials), serials: l.serials })),
+    lines: b.items.map((l) => ({ id: l.id, description: l.description, qty: l.qty, unit: l.unit, unitPer: l.unitPer, units: units.get(l.itemId ?? 0), unitCost: l.unitCost, taxCode: l.taxCode, itemId: l.itemId, itemSku: l.itemId ? (sku.get(l.itemId) ?? null) : null, trackSerials: !!(l.itemId && stock?.get(l.itemId)?.trackSerials), serials: l.serials })),
     supplierLocked: !!b.purchaseOrderId || b.payments.some((p) => !p.voidedAt),
     lockedUntil: lock,
   };

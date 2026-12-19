@@ -13,16 +13,17 @@ import { getContact } from "@/lib/contacts/data";
 import { dubaiToday } from "@/lib/dates";
 import { sameNumberYear, takeNumber } from "@/lib/doc-numbers";
 import { spendDraft } from "@/lib/drafts";
-import { lineItems } from "@/lib/items-check";
+import { baseQty, lineUnit } from "@/lib/item-units";
+import { assertUnits, lineItems } from "@/lib/items-check";
 import { money, roundMoney } from "@/lib/money";
 import { companyBook, currentOrgId, setTxOrg } from "@/lib/org";
 import { billTax } from "@/lib/purchases";
-import { BILLED, LEFT } from "@/lib/purchase-orders-sql";
+import { BILLED, BILLED_OWN, LEFT } from "@/lib/purchase-orders-sql";
 import { longDay } from "@/lib/quotation";
 import { NO_VAT, purchaseCodes } from "@/lib/tax/doc-tax";
 import type { Tx } from "@/lib/tx";
 import { parseInput, UserError } from "@/lib/user-error";
-import { dayString, toAmount, toQty } from "@/lib/validation";
+import { dayString, toAmount, toQty, unitFields } from "@/lib/validation";
 
 const P = schema.purchaseOrders;
 const I = schema.purchaseOrderItems;
@@ -50,6 +51,7 @@ const orderSchema = z.object({
         id: idOf.nullable().optional(),
         description: z.string().trim().min(1, "Describe each line").max(500),
         qty: z.number().positive("Quantity must be above zero").max(1e7).transform(toQty),
+        ...unitFields,
         unitCost: z.number().min(0, "A price cannot be below zero").max(1e10).transform(toAmount),
         taxCode: z.string().trim().max(4).optional(),
         itemId: idOf.nullable().optional(),
@@ -84,7 +86,7 @@ export async function savePurchaseOrder(id: number | null, input: PurchaseOrderI
   const orgId = await currentOrgId();
   const registered = registeredOn(book, d.orderDate);
   const codes = purchaseCodes(book);
-  const lines = d.lines.map((l) => ({ ...l, unitCost: roundMoney(l.unitCost, book.decimals), taxCode: registered ? (l.taxCode ?? "SR") : NO_VAT, itemId: l.itemId ?? null }));
+  const lines = d.lines.map((l) => ({ ...l, unitCost: roundMoney(l.unitCost, book.decimals), taxCode: registered ? (l.taxCode ?? "SR") : NO_VAT, itemId: l.itemId ?? null, ...lineUnit(l) }));
   for (const l of lines) if (!codes.includes(l.taxCode)) throw new UserError(`${l.taxCode} is not a VAT code for purchases here.`);
   const t = billTax(lines, book);
   if (t.total <= 0) throw new UserError("Enter the price you agreed on at least one line.");
@@ -97,6 +99,7 @@ export async function savePurchaseOrder(id: number | null, input: PurchaseOrderI
     // a sale it already belonged to is not checked again: that order may be closed by now
     const orderId = was && was.orderId === d.orderId ? was.orderId : ((await saleLink(d.orderId, null))?.orderId ?? null);
     await lineItems(tx, lines.map((l) => l.itemId), orgId);
+    await assertUnits(tx, lines, was ? await tx.select({ itemId: I.itemId, unit: I.unit, unitPer: I.unitPer }).from(I).where(eq(I.purchaseOrderId, was.id)) : []);
     const header = {
       supplierId: d.supplierId,
       supplierRef: d.supplierRef,
@@ -112,7 +115,7 @@ export async function savePurchaseOrder(id: number | null, input: PurchaseOrderI
       notes: d.notes,
       updatedAt: new Date(),
     };
-    const row = (l: (typeof lines)[number], position: number) => ({ position, description: l.description, qty: l.qty, unitCost: l.unitCost, taxCode: l.taxCode, itemId: l.itemId });
+    const row = (l: (typeof lines)[number], position: number) => ({ position, description: l.description, qty: l.qty, unit: l.unit, unitPer: l.unitPer, unitCost: l.unitCost, taxCode: l.taxCode, itemId: l.itemId });
 
     if (!was) {
       await spendDraft(tx, me.id, "po", from.draftId);
@@ -127,13 +130,13 @@ export async function savePurchaseOrder(id: number | null, input: PurchaseOrderI
     const bills = await billsOf(tx, was.id);
     if (bills.length && d.supplierId !== was.supplierId) throw new UserError(`${bills.map((b) => b.number).join(", ")} of this supplier ${bills.length === 1 ? "is" : "are"} made from it, so the supplier stays.`);
     if (!(await sameNumberYear(tx, "purchase_order", was.orderDate, d.orderDate))) throw new UserError(`Number ${was.number} belongs to the financial year of ${longDay(was.orderDate)}. Cancel it and make another for the other year.`);
-    const old = (await tx.execute<{ id: number; description: string; itemId: number | null; billed: number }>(sql`SELECT i.id, i.description, i.item_id AS "itemId", ${BILLED}::float AS billed FROM purchase_order_items i WHERE i.purchase_order_id = ${was.id}`)).rows;
+    const old = (await tx.execute<{ id: number; description: string; itemId: number | null; unit: string; billed: number; billedOwn: number }>(sql`SELECT i.id, i.description, i.item_id AS "itemId", i.unit, round(${BILLED}, 3)::float AS billed, ${BILLED_OWN}::float AS "billedOwn" FROM purchase_order_items i WHERE i.purchase_order_id = ${was.id}`)).rows;
     const ids = lines.flatMap((l) => (l.id ? [l.id] : []));
     if (ids.some((i) => !old.some((o) => o.id === i)) || new Set(ids).size !== ids.length) throw new UserError("A line of this order is gone. Open it again.");
     for (const o of old.filter((x) => Number(x.billed) > 0)) {
       const l = lines.find((x) => x.id === o.id);
       if (!l) throw new UserError(`“${o.description}” is on a bill already, so its line stays.`);
-      if (l.qty < Number(o.billed)) throw new UserError(`${o.billed} of “${o.description}” are on a bill already: the order cannot be for less.`);
+      if (baseQty(l) < Number(o.billedOwn)) throw new UserError(`${o.billed}${o.unit ? ` ${o.unit}` : ""} of “${o.description}” are on a bill already: the order cannot be for less.`);
       if (l.itemId !== o.itemId) throw new UserError(`“${o.description}” is on a bill already, so it stays the same item.`);
     }
     await tx.update(P).set(header).where(eq(P.id, was.id));

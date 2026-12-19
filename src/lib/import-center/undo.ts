@@ -82,7 +82,7 @@ async function itemsBack(tx: Tx, made: ImportMade[]): Promise<void> {
   const I = schema.items;
   const ids = madeOf(made, "item");
   if (ids.length) {
-    const uses = ["stock_moves", "stock_adjustment_lines", "deal_items", "quote_items", "sales_order_items", "invoice_items", "credit_note_items", "bill_items", "debit_note_items"];
+    const uses = ["stock_moves", "stock_adjustment_lines", "deal_items", "quote_items", "sales_order_items", "invoice_items", "credit_note_items", "purchase_order_items", "bill_items", "debit_note_items"];
     const any = sql.join(
       uses.map((t) => sql`EXISTS (SELECT 1 FROM ${sql.identifier(t)} x WHERE x.item_id = i.id)`),
       sql` OR `,

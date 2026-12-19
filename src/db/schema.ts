@@ -21,6 +21,7 @@ import type { ChatCard } from "@/lib/chat/types";
 import type { Grant, SettingLock } from "@/lib/access/resolve";
 import type { SellerSnapshot } from "@/lib/seller-types";
 import type { ImportMade } from "@/lib/import-center/made";
+import type { ItemUnit } from "@/lib/item-units";
 
 /**
  * Organisations (tenants): one row per customer company. Every new table carries organization_id, and the accounting tables also get
@@ -227,6 +228,10 @@ export const items = pgTable(
     partNorm: text("part_norm").notNull().default(""),
     /** pcs, hour, day, job... (lib/items.ts UNITS). */
     unit: text("unit").notNull().default("pcs"),
+    /** The code scanned for one of its own unit. Unique in the company, across every item and unit (checked when saved). */
+    barcode: text("barcode").notNull().default(""),
+    /** Bigger units it is also bought and sold in, each with its own price and barcode (lib/item-units.ts). */
+    units: jsonb("units").$type<ItemUnit[]>().notNull().default([]),
     kind: text("kind", { enum: ["goods", "service"] }).notNull().default("goods"),
     trackStock: boolean("track_stock").notNull().default(false),
     trackSerials: boolean("track_serials").notNull().default(false),
@@ -249,6 +254,8 @@ export const items = pgTable(
     uniqueIndex("items_sku_uq").on(t.organizationId, sql`lower(${t.sku})`),
     index("items_category_idx").on(t.organizationId, t.categoryId),
     index("items_part_norm_idx").on(t.organizationId, t.partNorm),
+    uniqueIndex("items_barcode_uq").on(t.organizationId, t.barcode).where(sql`${t.barcode} <> ''`),
+    index("items_units_idx").using("gin", t.units.op("jsonb_path_ops")),
     index("items_name_trgm").using("gin", t.name.op("gin_trgm_ops")),
     check("items_service_no_stock", sql`${t.kind} = 'goods' OR (${t.trackStock} = false AND ${t.trackSerials} = false)`),
     check("items_serials_need_stock", sql`${t.trackSerials} = false OR ${t.trackStock} = true`),
@@ -786,6 +793,8 @@ export const quoteItems = pgTable(
     /** Copied from the project BOQ: section heading and unit ("" on product quotes). */
     section: text("section").notNull().default(""),
     unit: text("unit").notNull().default(""),
+    /** How many of the item's own unit one of these is (a carton of 24: 24). Stock moves qty × this (lib/item-units.ts). */
+    unitPer: numeric("unit_per", { precision: 13, scale: 3, mode: "number" }).notNull().default(1),
     /** Our cost per unit (AED) and who from, so the quote can be edited with its margin; never printed. */
     costAed: numeric("cost_aed", { precision: 15, scale: 3, mode: "number" }),
     supplierName: text("supplier_name").notNull().default(""),
@@ -922,6 +931,10 @@ export const salesOrderItems = pgTable(
     position: integer("position").notNull().default(0),
     description: text("description").notNull(),
     qty: numeric("qty", { precision: 13, scale: 3, mode: "number" }).notNull(),
+    /** The unit it is bought or sold in, as printed; "" on a line typed by hand. */
+    unit: text("unit").notNull().default(""),
+    /** How many of the item's own unit one of these is (a carton of 24: 24). Stock moves qty × this (lib/item-units.ts). */
+    unitPer: numeric("unit_per", { precision: 13, scale: 3, mode: "number" }).notNull().default(1),
     unitPrice: numeric("unit_price", { precision: 15, scale: 3, mode: "number" }).notNull(),
     itemId: integer("item_id").references(() => items.id, { onDelete: "restrict" }),
     /** Serial numbers picked ahead for the customer (taken over by the invoice). */
@@ -992,6 +1005,10 @@ export const invoiceItems = pgTable(
     position: integer("position").notNull().default(0),
     description: text("description").notNull(),
     qty: numeric("qty", { precision: 13, scale: 3, mode: "number" }).notNull(),
+    /** The unit it is bought or sold in, as printed; "" on a line typed by hand. */
+    unit: text("unit").notNull().default(""),
+    /** How many of the item's own unit one of these is (a carton of 24: 24). Stock moves qty × this (lib/item-units.ts). */
+    unitPer: numeric("unit_per", { precision: 13, scale: 3, mode: "number" }).notNull().default(1),
     unitPrice: numeric("unit_price", { precision: 15, scale: 3, mode: "number" }).notNull(),
     /** Decides the sales account: Sales, products or Sales, services. */
     lineKind: text("line_kind", { enum: ["product", "service"] }).notNull().default("product"),
@@ -1043,6 +1060,10 @@ export const creditNoteItems = pgTable(
     position: integer("position").notNull().default(0),
     description: text("description").notNull(),
     qty: numeric("qty", { precision: 13, scale: 3, mode: "number" }).notNull(),
+    /** The unit it is bought or sold in, as printed; "" on a line typed by hand. */
+    unit: text("unit").notNull().default(""),
+    /** How many of the item's own unit one of these is (a carton of 24: 24). Stock moves qty × this (lib/item-units.ts). */
+    unitPer: numeric("unit_per", { precision: 13, scale: 3, mode: "number" }).notNull().default(1),
     unitPrice: numeric("unit_price", { precision: 15, scale: 3, mode: "number" }).notNull(),
     lineKind: text("line_kind", { enum: ["product", "service"] }).notNull().default("product"),
     taxCode: text("tax_code").notNull().default("SR"),
@@ -1171,6 +1192,10 @@ export const purchaseOrderItems = pgTable(
     position: integer("position").notNull().default(0),
     description: text("description").notNull(),
     qty: numeric("qty", { precision: 13, scale: 3, mode: "number" }).notNull(),
+    /** The unit it is bought or sold in, as printed; "" on a line typed by hand. */
+    unit: text("unit").notNull().default(""),
+    /** How many of the item's own unit one of these is (a carton of 24: 24). Stock moves qty × this (lib/item-units.ts). */
+    unitPer: numeric("unit_per", { precision: 13, scale: 3, mode: "number" }).notNull().default(1),
     unitCost: numeric("unit_cost", { precision: 18, scale: 6, mode: "number" }).notNull(),
     taxCode: text("tax_code").notNull().default("SR"),
     itemId: integer("item_id").references(() => items.id, { onDelete: "restrict" }),
@@ -1249,6 +1274,10 @@ export const billItems = pgTable(
     position: integer("position").notNull().default(0),
     description: text("description").notNull(),
     qty: numeric("qty", { precision: 13, scale: 3, mode: "number" }).notNull().default(1),
+    /** The unit it is bought or sold in, as printed; "" on a line typed by hand. */
+    unit: text("unit").notNull().default(""),
+    /** How many of the item's own unit one of these is (a carton of 24: 24). Stock moves qty × this (lib/item-units.ts). */
+    unitPer: numeric("unit_per", { precision: 13, scale: 3, mode: "number" }).notNull().default(1),
     unitCost: numeric("unit_cost", { precision: 18, scale: 6, mode: "number" }).notNull(),
     /** VAT code of this line (lib/tax/ae-vat.ts). */
     taxCode: text("tax_code").notNull().default("SR"),
@@ -1328,6 +1357,10 @@ export const debitNoteItems = pgTable(
     position: integer("position").notNull().default(0),
     description: text("description").notNull(),
     qty: numeric("qty", { precision: 13, scale: 3, mode: "number" }).notNull(),
+    /** The unit it is bought or sold in, as printed; "" on a line typed by hand. */
+    unit: text("unit").notNull().default(""),
+    /** How many of the item's own unit one of these is (a carton of 24: 24). Stock moves qty × this (lib/item-units.ts). */
+    unitPer: numeric("unit_per", { precision: 13, scale: 3, mode: "number" }).notNull().default(1),
     unitCost: numeric("unit_cost", { precision: 18, scale: 6, mode: "number" }).notNull(),
     taxCode: text("tax_code").notNull().default("SR"),
     /** The item of the bill line it sends back or reduces. */

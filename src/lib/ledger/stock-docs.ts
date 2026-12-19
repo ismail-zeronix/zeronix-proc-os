@@ -3,6 +3,7 @@ import { and, asc, eq, inArray, isNotNull } from "drizzle-orm";
 import { schema } from "@/db";
 import { addStock, linkEntry, lockItems, moveSerials, movesOf, removeStock, stockMovesOn, stockSettings, voidMoves, writeMove, type Settled, type StockItem } from "@/lib/inventory/engine";
 import { shareOf } from "@/lib/inventory/costing";
+import { baseQty, type LineUnit } from "@/lib/item-units";
 import { fromMilli, roundMoney, roundQty, sumMinor, toMilli } from "@/lib/money";
 import { lineCost } from "@/lib/purchases";
 import type { Tx } from "@/lib/tx";
@@ -73,8 +74,9 @@ export async function postBillStock(tx: Tx, orgId: number, billId: number, userI
   for (const l of stock) {
     const item = items.get(l.itemId)!;
     if (!(l.qty > 0)) continue;
-    const r = await addStock(tx, { orgId, item, date: b.billDate, kind: "purchase", qty: l.qty, value: lineCost(l, item.dp), sourceType, sourceId: b.id, sourceLineId: l.id, userId });
-    await moveSerials(tx, orgId, item, r.moveId, l.serials, l.qty, "receive");
+    const qty = baseQty(l);
+    const r = await addStock(tx, { orgId, item, date: b.billDate, kind: "purchase", qty, value: lineCost(l, item.dp), sourceType, sourceId: b.id, sourceLineId: l.id, userId });
+    await moveSerials(tx, orgId, item, r.moveId, l.serials, qty, "receive");
     moveIds.push(r.moveId);
     settled.push(...r.settled);
   }
@@ -99,7 +101,7 @@ export async function linkBillStock(tx: Tx, orgId: number, sourceType: string, b
 }
 
 /** A line as stock sees it: what decides the units it moves and, for a bill, what they cost. */
-export interface StockLine {
+export interface StockLine extends LineUnit {
   id: number | null;
   itemId: number | null;
   qty: number;
@@ -116,7 +118,7 @@ export async function stockDiffers(tx: Tx, orgId: number, sourceType: "invoice" 
   const items = await lockItems(tx, orgId, [...before.lines, ...after.lines].flatMap((l) => (l.itemId ? [l.itemId] : [])));
   const settings = await stockSettings(tx, orgId);
   const key = (d: { date: string; lines: readonly StockLine[] }) => {
-    const lines = d.lines.filter((l) => l.itemId && l.qty > 0 && (moved.has(l.id) || items.get(l.itemId)?.trackStock)).map((l) => JSON.stringify([l.id, l.itemId, l.qty, l.cost ?? 0, [...l.serials].sort()]));
+    const lines = d.lines.filter((l) => l.itemId && l.qty > 0 && (moved.has(l.id) || items.get(l.itemId)?.trackStock)).map((l) => JSON.stringify([l.id, l.itemId, baseQty(l), l.cost ?? 0, [...l.serials].sort()]));
     return lines.length ? [moved.size ? d.date : stockMovesOn(settings, d.date), ...lines.sort()].join("|") : "";
   };
   return key(before) !== key(after);
@@ -154,7 +156,7 @@ export async function postInvoiceStock(tx: Tx, orgId: number, invoiceId: number,
   if (!stock.length) return;
   if (settings.negativeStock === "block") {
     const need = new Map<number, number>();
-    for (const l of stock) need.set(l.itemId, (need.get(l.itemId) ?? 0) + l.qty);
+    for (const l of stock) need.set(l.itemId, roundQty((need.get(l.itemId) ?? 0) + baseQty(l)));
     for (const [id, qty] of need) {
       const it = items.get(id)!;
       if (qty > it.onHand) throw new UserError(`Only ${Math.max(it.onHand, 0)} ${it.unit} of ${it.name} (${it.sku}) in stock; this invoice needs ${qty}. Enter the supplier bill first (Settings › Items and stock decides whether an invoice may sell more than is in stock).`);
@@ -164,8 +166,8 @@ export async function postInvoiceStock(tx: Tx, orgId: number, invoiceId: number,
   let cost = 0;
   for (const l of stock) {
     const item = items.get(l.itemId)!;
-    const r = await removeStock(tx, { orgId, item, date: inv.issueDate, kind: "sale", qty: l.qty, sourceType: "invoice", sourceId: inv.id, sourceLineId: l.id, userId, allowShort: true });
-    await moveSerials(tx, orgId, item, r.moveId, l.serials, l.qty, "sell");
+    const r = await removeStock(tx, { orgId, item, date: inv.issueDate, kind: "sale", qty: baseQty(l), sourceType: "invoice", sourceId: inv.id, sourceLineId: l.id, userId, allowShort: true });
+    await moveSerials(tx, orgId, item, r.moveId, l.serials, baseQty(l), "sell");
     moveIds.push(r.moveId);
     cost = sum([cost, r.value]);
   }
@@ -215,7 +217,7 @@ export async function postCreditNoteStock(tx: Tx, orgId: number, creditNoteId: n
     const settles = await tx.select({ value: M.value }).from(M).where(and(eq(M.organizationId, orgId), eq(M.settlesMoveId, sale.id)));
     const sold = -sale.qty;
     const returnable = roundQty(sold - returns.reduce((s, r) => s + r.qty, 0));
-    const qty = Math.min(l.qtyBack ?? 0, returnable);
+    const qty = Math.min(baseQty({ ...l, qty: l.qtyBack ?? 0 }), returnable);
     if (!(qty > 0)) continue;
     // uncosted units first: they had no cost, so they bring none back
     const uncostedBack = Math.min(qty, now.uncosted);
@@ -277,8 +279,8 @@ export async function postDebitNoteStock(tx: Tx, orgId: number, debitNoteId: num
   let value = 0;
   for (const l of lines) {
     const item = items.get(l.itemId as number)!;
-    const r = await removeStock(tx, { orgId, item, date: d.issueDate, kind: "purchase_return", qty: l.qty, sourceType: "debit_note", sourceId: d.id, sourceLineId: l.id, userId, allowShort: false });
-    await moveSerials(tx, orgId, item, r.moveId, l.serials, l.qty, "supplier_return");
+    const r = await removeStock(tx, { orgId, item, date: d.issueDate, kind: "purchase_return", qty: baseQty(l), sourceType: "debit_note", sourceId: d.id, sourceLineId: l.id, userId, allowShort: false });
+    await moveSerials(tx, orgId, item, r.moveId, l.serials, baseQty(l), "supplier_return");
     moveIds.push(r.moveId);
     value = sum([value, r.value]);
   }

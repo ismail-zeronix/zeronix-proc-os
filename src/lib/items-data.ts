@@ -1,6 +1,8 @@
 import "server-only";
-import { and, asc, count, eq, ilike, or, sql } from "drizzle-orm";
+import { and, asc, count, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
+import { can, seesCosts, type Access } from "@/lib/auth/session";
+import { unitChoices, type UnitChoice } from "@/lib/item-units";
 import { partNorm } from "@/lib/items";
 import type { FeatureKey } from "@/modules";
 
@@ -24,6 +26,8 @@ export async function listItems() {
       brand: I.brand,
       partNumber: I.partNumber,
       unit: I.unit,
+      barcode: I.barcode,
+      units: I.units,
       kind: I.kind,
       trackStock: I.trackStock,
       trackSerials: I.trackSerials,
@@ -80,16 +84,37 @@ export interface PickedItem {
   trackStock: boolean;
   trackSerials: boolean;
   onHand: number;
+  /** Every unit it is sold and bought in, its own first (lib/item-units.ts). */
+  units: UnitChoice[];
+  /** The typed text is exactly its code, part number or barcode: a scanner's Enter takes it. */
+  exact: boolean;
+  /** The unit whose barcode was typed or scanned, when it is a bigger one. */
+  scanned: string | null;
+}
+
+/** Units without the prices this person may not see. */
+export const unitsSeen = (units: UnitChoice[], access: Access): UnitChoice[] => withoutPrices(units, { costs: seesCosts(access), prices: can(access, "prices.see") });
+const withoutPrices = (units: UnitChoice[], see: { costs: boolean; prices: boolean }): UnitChoice[] => units.map((u) => ({ ...u, salePrice: see.prices ? u.salePrice : null, purchasePrice: see.costs ? u.purchasePrice : null }));
+
+/** The units of these items, for a form that opens with lines already on it. */
+export async function unitsOfItems(ids: readonly (number | null | undefined)[], access: Access): Promise<Map<number, UnitChoice[]>> {
+  const want = [...new Set(ids.filter((i): i is number => !!i))];
+  if (!want.length) return new Map();
+  const rows = await db.select({ id: I.id, unit: I.unit, units: I.units, salePrice: I.salePrice, purchasePrice: I.purchasePrice }).from(I).where(inArray(I.id, want));
+  return new Map(rows.map((r) => [r.id, unitsSeen(unitChoices(r), access)]));
 }
 
 /**
- * Items for a line picker: the SKU, part number, name or brand typed (an exact SKU or part number first). Active items
- * only. Purchase prices only with `costs`.
+ * Items for a line picker: the SKU, part number, barcode, name or brand typed (an exact code first). Active items only.
+ * Purchase prices only with `costs`.
  */
 export async function searchItems(q: string, opts: { costs: boolean; /** Selling prices too. */ prices?: boolean; limit?: number }): Promise<PickedItem[]> {
   const t = q.trim();
   if (!t) return [];
   const pn = partNorm(t);
+  // the barcode of the item itself, or of one of its bigger units
+  const code = sql<boolean>`(${I.barcode} = ${t} OR ${I.units} @> ${JSON.stringify([{ barcode: t }])}::jsonb)`;
+  const same = sql<boolean>`(lower(${I.sku}) = lower(${t}) OR (${pn} <> '' AND ${I.partNorm} = ${pn}) OR ${code})`;
   const rows = await db
     .select({
       id: I.id,
@@ -106,12 +131,21 @@ export async function searchItems(q: string, opts: { costs: boolean; /** Selling
       trackStock: I.trackStock,
       trackSerials: I.trackSerials,
       onHand: I.onHand,
+      units: I.units,
+      exact: same,
     })
     .from(I)
-    .where(and(eq(I.isActive, true), or(ilike(I.sku, like(t)), ilike(I.name, like(t)), ilike(I.brand, like(t)), pn.length >= 3 ? sql`${I.partNorm} LIKE ${`%${pn}%`}` : sql`false`)))
-    .orderBy(sql`CASE WHEN lower(${I.sku}) = lower(${t}) OR (${pn} <> '' AND ${I.partNorm} = ${pn}) THEN 0 ELSE 1 END`, asc(sql`lower(${I.name})`))
+    .where(and(eq(I.isActive, true), or(ilike(I.sku, like(t)), ilike(I.name, like(t)), ilike(I.brand, like(t)), code, pn.length >= 3 ? sql`${I.partNorm} LIKE ${`%${pn}%`}` : sql`false`)))
+    .orderBy(sql`CASE WHEN ${same} THEN 0 ELSE 1 END`, asc(sql`lower(${I.name})`))
     .limit(opts.limit ?? 12);
-  return rows.map((r) => ({ ...r, purchasePrice: opts.costs ? r.purchasePrice : null, salePrice: opts.prices === false ? null : r.salePrice }));
+  const see = { costs: opts.costs, prices: opts.prices !== false };
+  return rows.map((r) => ({
+    ...r,
+    purchasePrice: see.costs ? r.purchasePrice : null,
+    salePrice: see.prices ? r.salePrice : null,
+    units: withoutPrices(unitChoices(r), see),
+    scanned: r.units.find((u) => u.barcode === t)?.name ?? null,
+  }));
 }
 
 /** How many document lines use an item (an item in use can be switched off, never deleted). */

@@ -15,8 +15,25 @@ import { useMoney } from "@/components/app/company-context";
 
 export type { PickedItem };
 
+/** An item just added from a line, as the line takes it: nothing known but its name. */
+export function newItem(r: { id: number; sku: string }, name: string, kind: "goods" | "service"): PickedItem {
+  const unit = kind === "service" ? "job" : "pcs";
+  return { id: r.id, sku: r.sku, name, description: "", unit, kind, brand: "", partNumber: "", salePrice: null, purchasePrice: null, taxCode: "SR", trackStock: false, trackSerials: false, onHand: 0, units: [{ name: unit, per: 1, salePrice: null, purchasePrice: null }], exact: true, scanned: null };
+}
+
+/** Text that can only be a code: no spaces, with digits. What a barcode scanner types before its Enter. */
+export const looksScanned = (s: string) => /^\S{4,80}$/.test(s) && /\d/.test(s);
+
+/** The one item with exactly this code, part number or barcode; null when there is none, or more than one. */
+export async function itemOfCode(code: string): Promise<PickedItem | null> {
+  const r = await fetch(`/api/items/search?q=${encodeURIComponent(code)}`);
+  if (!r.ok) return null;
+  const hits = ((await r.json()) as { items: PickedItem[] }).items.filter((i) => i.exact);
+  return hits.length === 1 ? hits[0] : null;
+}
+
 /**
- * The item button at the start of a document line: search the item list by SKU, part number, name or brand and pick
+ * The item button at the start of a document line: search the item list by SKU, part number, barcode, name or brand and pick
  * one; the line takes its name, price, unit and VAT code (the form decides which). Typing a line by hand still works.
  * `kind` is what a quick "add as new item" makes.
  */
@@ -56,7 +73,21 @@ export function ItemPickButton({ onPick, kind = "goods", label = "Pick an item" 
         <Package />
       </PopoverTrigger>
       <PopoverContent align="start" className="w-80 p-2">
-        <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="SKU, part number or name…" autoComplete="off" aria-label="Search items" />
+        <Input
+          autoFocus
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          onKeyDown={async (e) => {
+            if (e.key !== "Enter") return;
+            e.preventDefault();
+            const code = e.currentTarget.value.trim();
+            const it = looksScanned(code) ? await itemOfCode(code).catch(() => null) : null;
+            if (it) pick(it);
+          }}
+          placeholder="Code, barcode or name…"
+          autoComplete="off"
+          aria-label="Search items"
+        />
         <div className="mt-1 grid max-h-72 overflow-y-auto">
           {items.map((it) => (
             <button key={it.id} type="button" className="grid gap-0.5 rounded-md px-2 py-1.5 text-left hover:bg-muted" onClick={() => pick(it)}>
@@ -81,7 +112,7 @@ export function ItemPickButton({ onPick, kind = "goods", label = "Pick an item" 
                 startAdd(async () => {
                   try {
                     const r = await saveItem({ name: debounced, kind });
-                    pick({ id: r.id, sku: r.sku, name: debounced, description: "", unit: kind === "service" ? "job" : "pcs", kind, brand: "", partNumber: "", salePrice: null, purchasePrice: null, taxCode: "SR", trackStock: false, trackSerials: false, onHand: 0 });
+                    pick(newItem(r, debounced, kind));
                     toast.success(`Item ${r.sku} added`);
                   } catch (e) {
                     toast.error(errorText(e));

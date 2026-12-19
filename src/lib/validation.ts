@@ -23,3 +23,9 @@ export const toAmount = (n: number) => exact(n);
 
 /** A quantity on an invoice, bill or note: numeric(…,3) in the database, so it is kept to three decimals here too. */
 export const toQty = (n: number) => roundQty(n);
+
+/** The unit of a document line, and how many of the item's own unit are in it (lib/item-units.ts). */
+export const unitFields = {
+  unit: z.string().trim().max(20).default(""),
+  unitPer: z.number().positive("Pick the unit again").max(1_000_000).transform(toQty).default(1),
+};

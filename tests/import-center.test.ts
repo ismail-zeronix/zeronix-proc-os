@@ -279,14 +279,14 @@ describe.skipIf(!live)("bringing files in (throwaway companies)", () => {
     expect(await bySku("SND")).toMatchObject({ taxCode: "ZR" });
     expect(await bySku("DEL")).toMatchObject({ kind: "service", trackStock: false });
 
-    const two = await up("items", `SKU,Item Name,Selling Price\n${tag}-CEM,${tag} Cement 50 kg,3\n`);
+    const two = await up("items", `SKU,Item Name,Selling Price,Barcode,Bigger unit,How many in it,Its barcode\n${tag}-CEM,${tag} Cement 50 kg,3,${tag}1,pallet,40,${tag}2\n`);
     expect((await says(two))[0]).toMatchObject({ does: "none" });
     await expect(A.testImport(two)).rejects.toThrow(/nothing new/);
     await A.saveImportOptions(two, { update: true });
     expect(await A.doImport(two)).toMatchObject({ changed: 1, added: 0 });
-    expect(await bySku("CEM")).toMatchObject({ name: `${tag} Cement 50 kg`, salePrice: 3, unit: "bag" });
+    expect(await bySku("CEM")).toMatchObject({ name: `${tag} Cement 50 kg`, salePrice: 3, unit: "bag", barcode: `${tag}1`, units: [{ name: "pallet", per: 40, salePrice: null, purchasePrice: null, barcode: `${tag}2` }] });
     await A.takeBackImport(two);
-    expect(await bySku("CEM")).toMatchObject({ name: `${tag} Cement`, salePrice: 2.75 });
+    expect(await bySku("CEM")).toMatchObject({ name: `${tag} Cement`, salePrice: 2.75, barcode: "", units: [] });
   });
 
   it("stock, unpaid papers and advances, then the trial balance: what agrees is booked, to three decimals", async () => {

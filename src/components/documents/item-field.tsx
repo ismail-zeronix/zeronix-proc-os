@@ -6,14 +6,14 @@ import { useEffect, useId, useRef, useState } from "react";
 import { saveItem } from "@/app/(app)/items/actions";
 import { useCompany, useMoney } from "@/components/app/company-context";
 import { useSave } from "@/components/app/use-save";
-import { ItemChip } from "@/components/item-picker";
+import { ItemChip, itemOfCode, looksScanned, newItem } from "@/components/item-picker";
 import { Input } from "@/components/ui/input";
 import type { PickedItem } from "@/lib/items-data";
 
 /**
  * The first field of a document line. Type, and items that match the words, the code or the part number are offered
  * below: arrow keys and Enter (or a click) take one, with its price and VAT code. Plain words are fine too. Once an item
- * is taken the words can still be changed; the code under the line shows which item it is, and its cross lets go of it.
+ * is taken the words can still be changed; a scanned barcode takes its item at once; the code under the line shows which item it is, and its cross lets go of it.
  */
 export function ItemField({ value, sku, onText, onPick, onUnlink, kind = "goods", placeholder, autoFocus, items: search = true, children }: {
   value: string;
@@ -67,11 +67,19 @@ export function ItemField({ value, sku, onText, onPick, onUnlink, kind = "goods"
     onPick(it);
     onward();
   };
+  /** A barcode (or a whole code) and Enter: that item, in the unit the barcode is on, without waiting for the list. */
+  const scan = async () => {
+    const it = await itemOfCode(typed).catch(() => null);
+    // typed on meanwhile: not what was scanned any more
+    if (box.current?.querySelector("input")?.value.trim() !== typed) return;
+    if (it) take(it);
+    else onward();
+  };
   const add = () =>
     save(
       () => saveItem({ name: typed, kind }),
       (r) => `Item ${r.sku} added`,
-      { after: (r) => take({ id: r.id, sku: r.sku, name: typed, description: "", unit: kind === "service" ? "job" : "pcs", kind, brand: "", partNumber: "", salePrice: null, purchasePrice: null, taxCode: "SR", trackStock: false, trackSerials: false, onHand: 0 }) },
+      { after: (r) => take(newItem(r, typed, kind)) },
     );
   return (
     <div className="grid min-w-0 gap-0.5">
@@ -102,7 +110,8 @@ export function ItemField({ value, sku, onText, onPick, onUnlink, kind = "goods"
               if (shown && at >= 0) {
                 if (rows[at]) take(rows[at]);
                 else if (!adding) add();
-              } else if (typed) onward();
+              } else if (search && !sku && looksScanned(typed)) void scan();
+              else if (typed) onward();
             } else if (e.key === "Escape" && shown) {
               e.stopPropagation();
               setOpen(false);

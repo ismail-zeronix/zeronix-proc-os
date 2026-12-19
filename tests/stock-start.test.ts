@@ -216,7 +216,7 @@ describe.skipIf(!live)("starting stock and adjusting it (throwaway organisation)
     expect((await item(laptop)).onHand).toBe(1);
     const sold = await DATA.noteStockLines(orgId, "invoice", inv.id);
     const [line] = Object.keys(sold).map(Number);
-    expect(sold[line]).toEqual({ trackSerials: true, serials: ["SN-A", "SN-C"] });
+    expect(sold[line]).toEqual({ trackSerials: true, unit: "pcs", serials: ["SN-A", "SN-C"] });
     await N.createCreditNote(inv.id, { issueDate: today, reason: "One laptop back", goodsBack: true, lines: [{ itemId: line, qty: 1, unitPrice: 1500, qtyBack: 1, serials: ["SN-C"] }] });
     expect((await item(laptop)).onHand).toBe(2);
     expect((await DATA.noteStockLines(orgId, "invoice", inv.id))[line].serials).toEqual(["SN-A"]);

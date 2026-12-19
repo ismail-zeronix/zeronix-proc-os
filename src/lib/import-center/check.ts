@@ -66,6 +66,8 @@ export interface KnownItem {
   trackStock: boolean;
   trackSerials: boolean;
   moved: boolean;
+  /** Its barcode and those of its bigger units. */
+  codes: string[];
 }
 
 /** What the company has and how it works, as far as the checks need it. */
@@ -115,6 +117,9 @@ export interface ItemOut {
   brand?: string;
   partNumber?: string;
   description?: string;
+  barcode?: string;
+  /** One bigger unit: added to the ones the item has, or in place of the one with that name. */
+  bigger?: { name: string; per: number; salePrice: number | null; barcode: string };
 }
 export interface StockOut {
   itemId: number;
@@ -309,6 +314,8 @@ function checkItems(rows: readonly RowIn[], ctx: CheckContext): CheckedRow<ItemO
   const known = new Set(ctx.categories.map((c) => c.toLowerCase()));
   const skuSeen = seenBefore();
   const nameSeen = seenBefore();
+  const codeSeen = seenBefore();
+  const byCode = new Map(ctx.items.flatMap((i) => i.codes.map((c) => [c, i] as const)));
   return rows.map((r) => {
     const w = new Row(r, ctx);
     const name = w.text("name", "The name", 200);
@@ -346,11 +353,33 @@ function checkItems(rows: readonly RowIn[], ctx: CheckContext): CheckedRow<ItemO
     if (stock !== undefined) out.trackStock = stock || !!serials;
     const reorder = w.amount("reorder", "Warn below", { free: true });
     if (reorder !== undefined) out.reorderLevel = roundQty(reorder);
+    const barcode = (key: string) => {
+      const c = w.text(key, "The barcode", 80).replace(/\s+/g, "");
+      if (/^\d(\.\d+)?E\+?\d+$/i.test(c)) w.bad(key, "Excel has shortened this barcode. Make the column text in Excel and bring the file in again, or type it here.");
+      return c;
+    };
+    const code = barcode("barcode");
+    if (code) out.barcode = code;
+    const big = w.text("bigUnit", "The bigger unit", 20);
+    const per = w.amount("bigPer", "How many in it", { free: true });
+    const bigPrice = w.amount("bigPrice", "Its selling price");
+    const bigCode = barcode("bigBarcode");
+    if (big && !(per !== undefined && per > 1)) w.bad("bigPer", `Say how many are in one ${big}: more than 1.`);
+    else if (big && big.toLowerCase() === (out.unit ?? "").toLowerCase()) w.bad("bigUnit", `${big} is the item's own unit already.`);
+    else if (big) out.bigger = { name: big, per: roundQty(per as number), salePrice: bigPrice ?? null, barcode: bigCode };
+    else if (per !== undefined || bigCode) w.bad("bigUnit", "Name the bigger unit, such as carton.");
 
     if (r.skipped) return w.done("add", () => out);
     const twin = sku ? skuSeen(sku.toLowerCase(), r.no) : name ? nameSeen(name.toLowerCase(), r.no) : null;
     if (twin) w.bad(sku ? "sku" : "name", sku ? `Code ${sku} is on row ${twin} too.` : `${name} is on row ${twin} too. Give each its own code, or skip one.`);
     const here = sku ? bySku.get(sku.toLowerCase()) : byName.get(name.toLowerCase());
+    for (const [key, c] of [["barcode", code], ["bigBarcode", bigCode]] as const) {
+      if (!c) continue;
+      const at = codeSeen(c, r.no);
+      const on = byCode.get(c);
+      if (at) w.bad(key, at === r.no ? `Barcode ${c} is twice on this row.` : `Barcode ${c} is on row ${at} too.`);
+      else if (on && on !== here) w.bad(key, `Barcode ${c} is already on ${on.name} (${on.sku}).`);
+    }
     if (here) {
       const switched = (out.kind && out.kind !== here.kind) || (out.trackStock !== undefined && out.trackStock !== here.trackStock) || (out.trackSerials !== undefined && out.trackSerials !== here.trackSerials);
       if (!ctx.update) w.note("name", `${here.name} (${here.sku}) is here already and stays as it is.`);

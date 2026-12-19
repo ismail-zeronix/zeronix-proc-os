@@ -22,7 +22,7 @@ export default async function EditInvoicePage({ params }: PageProps<"/invoices/[
   if (inv.kind !== "sale" || inv.status === "cancelled" || inv.credits.length) redirect(`/invoices/${id}`);
   const orgId = await currentOrgId();
   const withStock = access.features.has("stock");
-  const [{ edit, lines }, ourTrn, stockStart, brand, details] = await Promise.all([invoiceToEdit(inv, orgId, withStock), getSetting("quote_trn"), withStock ? stockStartOf(orgId) : null, quoteBrand(), documentDetails()]);
+  const [{ edit, lines }, ourTrn, stockStart, brand, details] = await Promise.all([invoiceToEdit(inv, orgId, access), getSetting("quote_trn"), withStock ? stockStartOf(orgId) : null, quoteBrand(), documentDetails()]);
   return (
     <InvoiceForm
       nextNumber={inv.number}

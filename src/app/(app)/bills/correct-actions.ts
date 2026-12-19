@@ -10,7 +10,8 @@ import { accountName, assertOpenDays, assertSameVersion, correctionSchema, field
 import { dubaiToday } from "@/lib/dates";
 import { sameNumberYear } from "@/lib/doc-numbers";
 import { dueDateFor, methodLabel, termsLabel } from "@/lib/invoicing";
-import { lineItems } from "@/lib/items-check";
+import { lineUnit } from "@/lib/item-units";
+import { assertUnits, lineItems } from "@/lib/items-check";
 import { pickPaymentAccount, postBillDoc, postSupplierAllocationDoc, postSupplierPaymentDoc, reverseSupplierPayment, undoBillDoc } from "@/lib/ledger/documents";
 import { stockDiffers } from "@/lib/ledger/stock-docs";
 import { exact, money } from "@/lib/money";
@@ -45,7 +46,7 @@ async function saleName(tx: Tx, b: { orderId: number | null; invoiceId: number |
   return "";
 }
 
-type Line = { id: number | null; description: string; qty: number; unitCost: number; taxCode: string; itemId: number | null; serials: string[] };
+type Line = { id: number | null; description: string; qty: number; unit: string; unitPer: number; unitCost: number; taxCode: string; itemId: number | null; serials: string[] };
 const facts = (ls: readonly Line[]): LineFacts[] => ls.map((l) => ({ ...l, price: l.unitCost }));
 
 /** A bill as the ledger sees it: without a change here the books stay as they are. */
@@ -105,7 +106,8 @@ export async function editBill(billId: number, input: BillInput, correction: Cor
     if (dup) throw new UserError(`${supplier} invoice ${d.supplierRef} is already entered as ${dup.number}.`);
 
     await lineItems(tx, lines.map((l) => l.itemId), orgId);
-    const next = lines.map((l) => ({ id: l.id ?? null, description: l.description, qty: l.qty, unitCost: roundUnitCost(l.unitCost), taxCode: l.taxCode, itemId: l.itemId ?? null, serials: l.itemId ? l.serials : [] }));
+    await assertUnits(tx, lines, old);
+    const next = lines.map((l) => ({ id: l.id ?? null, description: l.description, qty: l.qty, ...lineUnit(l), unitCost: roundUnitCost(l.unitCost), taxCode: l.taxCode, itemId: l.itemId ?? null, serials: l.itemId ? l.serials : [] }));
     const header = {
       supplierId: d.supplierId,
       supplierRef: d.supplierRef,

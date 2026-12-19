@@ -8,6 +8,7 @@ import { itemStockCard } from "@/lib/inventory/data";
 import { currentOrgId } from "@/lib/org";
 import { longDay } from "@/lib/quotation";
 import { can, seesCosts } from "@/lib/auth/session";
+import { unitLabel } from "@/lib/item-units";
 import { roundQty } from "@/lib/money";
 import { comingOfItem } from "@/lib/purchase-orders-data";
 import { companyMoney } from "@/lib/org";
@@ -43,7 +44,7 @@ export default async function StockCardPage({ params }: PageProps<"/items/[id]">
         <BackButton fallback="/stock" />
         <div className="grid min-w-0 leading-tight">
           <h1 className="truncate text-base font-semibold">{it.name}</h1>
-          <span className="text-xs text-muted-foreground">{[it.sku, it.categoryName, it.brand, it.partNumber].filter(Boolean).join(" · ")}</span>
+          <span className="text-xs text-muted-foreground">{[it.sku, it.categoryName, it.brand, it.partNumber, it.barcode && `barcode ${it.barcode}`, ...it.units.map((u) => unitLabel(u, it.unit))].filter(Boolean).join(" · ")}</span>
         </div>
         {!it.trackStock && <Badge variant="outline">Stock not tracked</Badge>}
         {!it.isActive && <Badge variant="outline">Off</Badge>}

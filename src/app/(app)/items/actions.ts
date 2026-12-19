@@ -12,6 +12,7 @@ import { seesCosts } from "@/lib/auth/session";
 import type { Right } from "@/modules";
 import { dubaiToday } from "@/lib/dates";
 import { takeNumber } from "@/lib/doc-numbers";
+import { unitsProblem, type ItemUnit } from "@/lib/item-units";
 import { itemFlags, itemsHave, partNorm, STARTER_CATEGORIES } from "@/lib/items";
 import { itemUsage } from "@/lib/items-data";
 import { addCategories } from "@/lib/industry-apply";
@@ -20,7 +21,7 @@ import { currentOrgId, setTxOrg } from "@/lib/org";
 
 import type { Tx } from "@/lib/tx";
 import { parseInput, UserError } from "@/lib/user-error";
-import { exact } from "@/lib/money";
+import { exact, roundQty } from "@/lib/money";
 
 const I = schema.items;
 const C = schema.itemCategories;
@@ -46,6 +47,13 @@ async function salesCode(code: string): Promise<void> {
   if (!salesCodes(await companyBook()).includes(code)) throw new UserError(`${code} is not a VAT code for sales here.`);
 }
 
+/** Spaces a scanner or a paste adds are not part of a barcode. */
+const barcode = z
+  .string()
+  .max(80)
+  .transform((s) => s.replace(/\s+/g, ""))
+  .default("");
+
 const itemSchema = z.object({
   id: z.number().int().positive().optional(),
   sku: z.string().trim().max(40, "Keep the SKU under 40 characters").default(""),
@@ -55,6 +63,13 @@ const itemSchema = z.object({
   brand: z.string().trim().max(80).default(""),
   partNumber: z.string().trim().max(80).default(""),
   unit: z.string().trim().max(20).default("pcs"),
+  /** The code a scanner reads for one of its own unit. */
+  barcode,
+  /** Bigger units it is sold and bought in. Left out, the ones it has stay. */
+  units: z
+    .array(z.object({ name: z.string().trim().min(1, "Give each bigger unit a name, such as carton").max(20), per: z.number().positive("Say how many are in each bigger unit").max(1_000_000).transform(roundQty), salePrice: money.default(null), purchasePrice: money.default(null), barcode }))
+    .max(8, "Eight bigger units are the most an item can have")
+    .optional(),
   kind: z.enum(["goods", "service"]).default("goods"),
   trackStock: z.boolean().default(false),
   trackSerials: z.boolean().default(false),
@@ -76,6 +91,22 @@ async function assertSkuFree(tx: Tx, orgId: number, sku: string, id?: number) {
     .from(I)
     .where(and(eq(I.organizationId, orgId), sql`lower(${I.sku}) = lower(${sku})`, id ? ne(I.id, id) : sql`true`));
   if (taken) throw new UserError(`SKU ${sku} is already used by "${taken.name}".`);
+}
+
+/** A barcode stands for one item and one unit in the whole company: a scan must never be a guess. */
+async function assertBarcodesFree(tx: Tx, orgId: number, codes: string[], id?: number) {
+  const want = [...new Set(codes.filter(Boolean))];
+  if (!want.length) return;
+  // two people saving the same code at once wait for each other
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(7021, ${orgId})`);
+  for (const code of want) {
+    const [taken] = await tx
+      .select({ name: I.name, sku: I.sku })
+      .from(I)
+      .where(and(eq(I.organizationId, orgId), sql`(${I.barcode} = ${code} OR ${I.units} @> ${JSON.stringify([{ barcode: code }])}::jsonb)`, id ? ne(I.id, id) : sql`true`))
+      .limit(1);
+    if (taken) throw new UserError(`Barcode ${code} is already on "${taken.name}" (${taken.sku}).`);
+  }
 }
 
 async function assertCategory(tx: Tx, orgId: number, categoryId: number | null) {
@@ -100,6 +131,17 @@ export async function saveItem(input: ItemInput) {
       throw new UserError("This item already has stock moves, so goods/service, Track stock and Serial numbers can no longer change. Make a new item instead.");
     const sku = d.sku || before?.sku || (await freeSku(tx));
     await assertSkuFree(tx, me.orgId, sku, d.id);
+    const unit = d.unit || (flags.kind === "service" ? "job" : "pcs");
+    // prices and costs somebody does not see stay as they were, unit by unit
+    const units: ItemUnit[] = d.units
+      ? d.units.map((u) => {
+          const was = before?.units.find((x) => x.name === u.name);
+          return { name: u.name, per: u.per, barcode: u.barcode, salePrice: me.prices ? (u.salePrice == null ? null : exact(u.salePrice)) : (was?.salePrice ?? null), purchasePrice: me.costs ? (u.purchasePrice == null ? null : exact(u.purchasePrice)) : (was?.purchasePrice ?? null) };
+        })
+      : (before?.units ?? []);
+    const problem = unitsProblem(unit, d.barcode, units);
+    if (problem) throw new UserError(problem);
+    await assertBarcodesFree(tx, me.orgId, [d.barcode, ...units.map((u) => u.barcode)], d.id);
     const values = {
       sku,
       name: d.name,
@@ -108,7 +150,9 @@ export async function saveItem(input: ItemInput) {
       brand: d.brand,
       partNumber: d.partNumber,
       partNorm: partNorm(d.partNumber),
-      unit: d.unit || (flags.kind === "service" ? "job" : "pcs"),
+      unit,
+      barcode: d.barcode,
+      units,
       ...flags,
       // prices and costs: someone who does not see them leaves them as they were
       salePrice: me.prices ? (d.salePrice == null ? null : exact(d.salePrice)) : (before?.salePrice ?? null),

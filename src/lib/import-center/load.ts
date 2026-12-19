@@ -124,7 +124,7 @@ async function checkContext(tx: Tx, access: Access, b: Pick<Batch, "kind" | "opt
   if (b.kind === "items" || b.kind === "stock") {
     const I = schema.items;
     ctx.items = await tx
-      .select({ id: I.id, sku: I.sku, name: I.name, part: I.partNorm, kind: I.kind, trackStock: I.trackStock, trackSerials: I.trackSerials, moved: sql<boolean>`EXISTS (SELECT 1 FROM stock_moves m WHERE m.item_id = ${I.id})` })
+      .select({ id: I.id, sku: I.sku, name: I.name, part: I.partNorm, kind: I.kind, trackStock: I.trackStock, trackSerials: I.trackSerials, codes: sql<string[]>`array_remove(ARRAY[${I.barcode}] || ARRAY(SELECT u->>'barcode' FROM jsonb_array_elements(${I.units}) u), '')`, moved: sql<boolean>`EXISTS (SELECT 1 FROM stock_moves m WHERE m.item_id = ${I.id})` })
       .from(I)
       .where(eq(I.organizationId, orgId))
       .orderBy(desc(I.id));

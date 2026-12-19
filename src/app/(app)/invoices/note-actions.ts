@@ -21,6 +21,8 @@ const line = z.object({
   itemId: z.number().int().positive(),
   qty: z.number().min(0).max(1e7).transform(toQty),
   unitPrice: z.number().min(0).max(1e10).transform(toAmount),
+  /** Pieces of a line that is in cartons: counted and priced in the item's own unit. */
+  pieces: z.boolean().optional(),
   /** Stock items: units coming back (credit note) and their serial numbers. */
   qtyBack: z.number().min(0).max(1e7).transform(toQty).nullable().optional(),
   serials: z.array(z.string().trim().min(1).max(80)).max(1000).optional(),

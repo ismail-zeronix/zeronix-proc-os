@@ -114,7 +114,7 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
             documentId={inv.id}
             number={inv.number}
             documentDate={inv.issueDate}
-            lines={inv.lines.map((l) => ({ id: l.id, description: l.description, qty: l.qty, unitPrice: l.unitPrice, taxCode: l.taxCode, left: l.left, isProduct: l.lineKind === "product", stock: (noteStock as Record<number, NoteStock>)[l.id] ?? null }))}
+            lines={inv.lines.map((l) => ({ id: l.id, description: l.description, qty: l.qty, unit: l.unit, unitPer: l.unitPer, unitPrice: l.unitPrice, taxCode: l.taxCode, left: l.left, isProduct: l.lineKind === "product", stock: (noteStock as Record<number, NoteStock>)[l.id] ?? null }))}
             vatLeft={exact(inv.vatAmount - inv.credits.reduce((n, c) => n + c.vatAmount, 0))}
             valueLeft={exact(inv.total - inv.creditedTotal)}
             paid={s.paid}

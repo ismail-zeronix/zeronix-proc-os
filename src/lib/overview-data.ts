@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { invoiceVisible, type Viewer } from "@/lib/auth/visibility";
 import { dubaiToday } from "@/lib/dates";
 import { OWED_IN, OWED_OUT } from "@/lib/home";
+import { ownQty } from "@/lib/item-units-sql";
 import { exact } from "@/lib/money";
 import { addDays } from "@/lib/quotation";
 
@@ -101,7 +102,7 @@ export async function owedOut(): Promise<{ total: number; late: number }> {
 /** Units of each item sold in a period (invoices, credit notes not taken off), the most first. */
 export async function bestSellers(from: string, to: string, limit = 5): Promise<{ id: number; name: string; qty: number; unit: string }[]> {
   const r = await rows<{ id: number; name: string; qty: number; unit: string }>(sql`
-    SELECT it.id, it.name, sum(l.qty)::float AS qty, it.unit
+    SELECT it.id, it.name, sum(${ownQty("l")})::float AS qty, it.unit
     FROM invoice_items l JOIN invoices i ON i.id = l.invoice_id JOIN items it ON it.id = l.item_id
     WHERE i.kind = 'sale' AND i.status <> 'cancelled' AND i.issue_date BETWEEN ${from} AND ${to} AND it.kind = 'goods'
     GROUP BY 1, 2, 4 ORDER BY 3 DESC LIMIT ${limit}`);

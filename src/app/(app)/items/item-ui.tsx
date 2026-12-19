@@ -13,7 +13,9 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
+import type { ItemUnit } from "@/lib/item-units";
 import { defaultUnit, type ItemKind, type ItemsHave } from "@/lib/items";
+import { exact } from "@/lib/money";
 import { errorText } from "@/lib/user-error";
 import { addStarterCategories, deleteCategory, deleteItem, saveCategory, saveItem, setItemActive } from "./actions";
 import { unitsOf, useBook, useLists, useVat } from "@/components/app/company-context";
@@ -57,7 +59,9 @@ export interface ItemDraft {
   categoryId: number | null;
   brand: string;
   partNumber: string;
+  barcode: string;
   unit: string;
+  units: ItemUnit[];
   kind: ItemKind;
   trackStock: boolean;
   trackSerials: boolean;
@@ -71,11 +75,74 @@ export interface ItemDraft {
 
 const blank = (have: ItemsHave): ItemDraft => {
   const kind: ItemKind = "goods";
-  return { sku: "", name: "", description: "", categoryId: null, brand: "", partNumber: "", unit: defaultUnit(kind), kind, trackStock: have.stock, trackSerials: false, salePrice: null, purchasePrice: null, taxCode: "SR", reorderLevel: null, notes: "", isActive: true };
+  return { sku: "", name: "", description: "", categoryId: null, brand: "", partNumber: "", barcode: "", unit: defaultUnit(kind), units: [], kind, trackStock: have.stock, trackSerials: false, salePrice: null, purchasePrice: null, taxCode: "SR", reorderLevel: null, notes: "", isActive: true };
 };
 
 const numOrNull = (s: string) => (s.trim() === "" ? null : Number(s));
 const text = (n: number | null) => (n == null ? "" : String(n));
+
+/** A bigger unit as it is typed. */
+type UnitRow = { key: number; name: string; per: string; sale: string; purchase: string; barcode: string };
+let rowKey = 0;
+const unitRow = (u?: ItemUnit): UnitRow => ({ key: ++rowKey, name: u?.name ?? "", per: u ? String(u.per) : "", sale: text(u?.salePrice ?? null), purchase: text(u?.purchasePrice ?? null), barcode: u?.barcode ?? "" });
+
+/**
+ * The bigger units of an item: a carton of 24, a pallet of 40 cartons. Each with its own price and barcode; an empty price
+ * is the item's own times as many, shown in grey.
+ */
+function UnitRows({ rows, setRows, own, names, sale, purchase, seePrices, seeCosts }: { rows: UnitRow[]; setRows: (r: UnitRow[]) => void; own: string; names: string[]; sale: string; purchase: string; seePrices: boolean; seeCosts: boolean }) {
+  const set = (key: number, p: Partial<UnitRow>) => setRows(rows.map((r) => (r.key === key ? { ...r, ...p } : r)));
+  const times = (price: string, per: string) => (price.trim() && Number(per) > 0 && Number.isFinite(Number(price)) ? String(exact(Number(price) * Number(per))) : "");
+  return (
+    <div className="grid gap-2 rounded-lg border p-2.5 sm:col-span-3">
+      <div className="flex items-center justify-between gap-2">
+        <span className="grid text-sm leading-tight">
+          Bigger units
+          <span className="text-xs text-muted-foreground">Sold or bought by the carton too? Stock is always counted in {own || "its own unit"}.</span>
+        </span>
+        <Button type="button" variant="outline" size="xs" disabled={rows.length >= 8} onClick={() => setRows([...rows, unitRow()])}>
+          <Plus /> Unit
+        </Button>
+      </div>
+      {rows.map((r) => (
+        <div key={r.key} className="grid grid-cols-2 items-end gap-1.5 border-t pt-2 sm:flex">
+          <label className="grid gap-0.5 text-xs text-muted-foreground sm:w-24">
+            Unit
+            <Input className="h-7 text-foreground" list="it-big-units" value={r.name} maxLength={20} placeholder="carton" onChange={(e) => set(r.key, { name: e.target.value })} />
+          </label>
+          <label className="grid gap-0.5 text-xs text-muted-foreground sm:w-18">
+            {own || "Pieces"} in it
+            <Input className="h-7 text-right text-foreground" inputMode="decimal" value={r.per} placeholder="24" onChange={(e) => set(r.key, { per: e.target.value })} />
+          </label>
+          {seePrices && (
+            <label className="grid gap-0.5 text-xs text-muted-foreground sm:w-24">
+              Selling price
+              <Input className="h-7 text-right text-foreground" inputMode="decimal" value={r.sale} placeholder={times(sale, r.per)} onChange={(e) => set(r.key, { sale: e.target.value })} />
+            </label>
+          )}
+          {seeCosts && (
+            <label className="grid gap-0.5 text-xs text-muted-foreground sm:w-24">
+              Purchase price
+              <Input className="h-7 text-right text-foreground" inputMode="decimal" value={r.purchase} placeholder={times(purchase, r.per)} onChange={(e) => set(r.key, { purchase: e.target.value })} />
+            </label>
+          )}
+          <label className="grid min-w-0 flex-1 gap-0.5 text-xs text-muted-foreground">
+            Barcode
+            <Input className="h-7 font-mono text-foreground" value={r.barcode} maxLength={80} onChange={(e) => set(r.key, { barcode: e.target.value })} onKeyDown={(e) => e.key === "Enter" && e.preventDefault()} />
+          </label>
+          <Button type="button" variant="ghost" size="icon-xs" className="mb-0.5 justify-self-end text-muted-foreground hover:text-destructive" aria-label={`Remove the unit ${r.name}`} title="Remove this unit. Papers that used it keep it." onClick={() => setRows(rows.filter((x) => x.key !== r.key))}>
+            <Trash2 />
+          </Button>
+        </div>
+      ))}
+      <datalist id="it-big-units">
+        {names.map((u) => (
+          <option key={u} value={u} />
+        ))}
+      </datalist>
+    </div>
+  );
+}
 
 /**
  * Add or change an item. Stock and serial tracking show when the company uses them; the purchase price only to people who
@@ -96,6 +163,7 @@ export function ItemDialog({ item, categories, have, costs, prices: seesPrices =
   const start = () => item ?? blank(have);
   const [f, setF] = useState<ItemDraft>(start);
   const [prices, setPrices] = useState({ sale: text(start().salePrice), purchase: text(start().purchasePrice), reorder: text(start().reorderLevel) });
+  const [bigger, setBigger] = useState<UnitRow[]>(() => start().units.map(unitRow));
   const goods = f.kind === "goods";
   const set = <K extends keyof ItemDraft>(k: K, v: ItemDraft[K]) => setF((x) => ({ ...x, [k]: v }));
   const pickCategory = (id: number | null) => {
@@ -105,7 +173,9 @@ export function ItemDialog({ item, categories, have, costs, prices: seesPrices =
     else set("categoryId", id);
   };
   const units = unitsOf(lists, f.kind);
-  const bad = [prices.sale, prices.purchase, prices.reorder].some((p) => p.trim() !== "" && !(Number(p) >= 0));
+  // a row left empty is not a unit
+  const typedUnits = bigger.filter((r) => r.name.trim() || r.per.trim() || r.barcode.trim());
+  const bad = [prices.sale, prices.purchase, prices.reorder, ...typedUnits.flatMap((r) => [r.sale, r.purchase])].some((p) => p.trim() !== "" && !(Number(p) >= 0)) || typedUnits.some((r) => !r.name.trim() || !(Number(r.per) > 1));
   return (
     <Dialog
       open={open}
@@ -114,18 +184,19 @@ export function ItemDialog({ item, categories, have, costs, prices: seesPrices =
         if (o) {
           const s = start();
           setF(s);
+          setBigger(s.units.map(unitRow));
           setPrices({ sale: text(s.salePrice), purchase: text(s.purchasePrice), reorder: text(s.reorderLevel) });
         }
         setOpen(o);
       }}
     >
       <DialogTrigger render={trigger} />
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{f.id ? `Item ${f.sku}` : "New item"}</DialogTitle>
           <DialogDescription>Pick it on quotes, invoices and bills instead of typing the line.</DialogDescription>
         </DialogHeader>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-3">
           <div className="grid gap-1.5 sm:col-span-2">
             <Label htmlFor="it-name">Name</Label>
             <Input id="it-name" value={f.name} onChange={(e) => set("name", e.target.value)} maxLength={200} placeholder={goods ? "e.g. Copper cable 2.5 mm, 100 m" : "e.g. Delivery and installation"} autoFocus />
@@ -134,18 +205,7 @@ export function ItemDialog({ item, categories, have, costs, prices: seesPrices =
             <Label htmlFor="it-sku">SKU</Label>
             <Input id="it-sku" value={f.sku} onChange={(e) => set("sku", e.target.value)} maxLength={40} placeholder="blank = next number" className="font-mono" />
           </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="it-cat">Category</Label>
-            <NativeSelect id="it-cat" value={f.categoryId ? String(f.categoryId) : ""} onChange={(e) => pickCategory(e.target.value ? Number(e.target.value) : null)}>
-              <NativeSelectOption value="">No category</NativeSelectOption>
-              {categories.map((c) => (
-                <NativeSelectOption key={c.id} value={String(c.id)}>
-                  {c.name}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-          </div>
-          <div className="grid gap-1.5 sm:col-span-2">
+          <div className="grid content-start gap-1.5">
               <Label>Kind</Label>
               <div className="inline-flex w-fit rounded-lg border bg-muted/50 p-0.5" role="radiogroup" aria-label="Kind">
                 {(["goods", "service"] as const).map((k) => (
@@ -162,6 +222,26 @@ export function ItemDialog({ item, categories, have, costs, prices: seesPrices =
                 ))}
               </div>
             </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="it-cat">Category</Label>
+            <NativeSelect className="w-full" id="it-cat" value={f.categoryId ? String(f.categoryId) : ""} onChange={(e) => pickCategory(e.target.value ? Number(e.target.value) : null)}>
+              <NativeSelectOption value="">No category</NativeSelectOption>
+              {categories.map((c) => (
+                <NativeSelectOption key={c.id} value={String(c.id)}>
+                  {c.name}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="it-unit">Unit</Label>
+            <Input id="it-unit" list="it-units" value={f.unit} onChange={(e) => set("unit", e.target.value)} maxLength={20} />
+            <datalist id="it-units">
+              {units.map((u) => (
+                <option key={u} value={u} />
+              ))}
+            </datalist>
+          </div>
           {goods && (
             <>
               <div className="grid gap-1.5">
@@ -175,18 +255,14 @@ export function ItemDialog({ item, categories, have, costs, prices: seesPrices =
             </>
           )}
           <div className="grid gap-1.5">
-            <Label htmlFor="it-unit">Unit</Label>
-            <Input id="it-unit" list="it-units" value={f.unit} onChange={(e) => set("unit", e.target.value)} maxLength={20} />
-            <datalist id="it-units">
-              {units.map((u) => (
-                <option key={u} value={u} />
-              ))}
-            </datalist>
+            <Label htmlFor="it-code">Barcode</Label>
+            {/* a scanner ends with Enter, which must not save a half-filled form */}
+            <Input id="it-code" value={f.barcode} onChange={(e) => set("barcode", e.target.value)} onKeyDown={(e) => e.key === "Enter" && e.preventDefault()} maxLength={80} placeholder="Scan or type it" className="font-mono" />
           </div>
           {vat && (
             <div className="grid gap-1.5">
               <Label htmlFor="it-vat">VAT</Label>
-              <NativeSelect id="it-vat" value={f.taxCode} onChange={(e) => set("taxCode", e.target.value)}>
+              <NativeSelect className="w-full" id="it-vat" value={f.taxCode} onChange={(e) => set("taxCode", e.target.value)}>
                 {VAT_OPTIONS.map((o) => (
                   <NativeSelectOption key={o.code} value={o.code}>
                     {o.label}
@@ -205,8 +281,9 @@ export function ItemDialog({ item, categories, have, costs, prices: seesPrices =
               <Input id="it-cost" inputMode="decimal" className="text-right" value={prices.purchase} onChange={(e) => setPrices({ ...prices, purchase: e.target.value })} />
             </div>
           )}
+          {goods && <UnitRows rows={bigger} setRows={setBigger} own={f.unit.trim()} names={units.filter((u) => u !== f.unit)} sale={prices.sale} purchase={prices.purchase} seePrices={seesPrices} seeCosts={costs} />}
           {have.stock && goods && (
-            <div className="grid gap-2 rounded-lg border p-2.5 sm:col-span-2">
+            <div className="grid gap-2 rounded-lg border p-2.5 sm:col-span-3">
               <label className="flex items-start gap-2 text-sm">
                 <Checkbox className="mt-0.5" checked={f.trackStock} onCheckedChange={(v) => setF((x) => ({ ...x, trackStock: !!v, trackSerials: !!v && x.trackSerials }))} />
                 <span className="grid leading-tight">
@@ -232,7 +309,7 @@ export function ItemDialog({ item, categories, have, costs, prices: seesPrices =
               )}
             </div>
           )}
-          <div className="grid gap-1.5 sm:col-span-2">
+          <div className="grid gap-1.5 sm:col-span-3">
             <Label htmlFor="it-desc">Description on documents</Label>
             <Textarea id="it-desc" rows={2} value={f.description} onChange={(e) => set("description", e.target.value)} maxLength={1000} placeholder="Optional: specs or scope, printed under the name" />
           </div>
@@ -249,6 +326,7 @@ export function ItemDialog({ item, categories, have, costs, prices: seesPrices =
                     salePrice: numOrNull(prices.sale),
                     purchasePrice: numOrNull(prices.purchase),
                     reorderLevel: numOrNull(prices.reorder),
+                    units: goods ? typedUnits.map((r) => ({ name: r.name, per: Number(r.per), salePrice: numOrNull(r.sale), purchasePrice: numOrNull(r.purchase), barcode: r.barcode })) : [],
                     taxCode: f.taxCode,
                   }),
                 f.id ? "Item saved" : "Item added",

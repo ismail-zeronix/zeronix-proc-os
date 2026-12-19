@@ -15,6 +15,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea";
 import { dubaiToday } from "@/lib/dates";
 import { termsLabel } from "@/lib/invoicing";
+import { priceInUnit, type UnitChoice } from "@/lib/item-units";
 import { roundQty } from "@/lib/money";
 import { paperLang } from "@/lib/paper-words";
 import { lineTotal, marginOf, sellPrice, totals } from "@/lib/quotation";
@@ -23,10 +24,11 @@ import { DocField, DocFoot, DocHead, DocScreen, TotalRow } from "./doc-screen";
 import { DocLines, focusLastLine, LineAmount, type LineColumn } from "./doc-lines";
 import { newKey, num, readNum } from "./fields";
 import { ItemField } from "./item-field";
+import { NO_UNITS, pickedUnit, UnitField, unitSent, unitsOf, type LineUnits } from "./unit-field";
 import { useDraft } from "./use-draft";
 
 type Choices = Awaited<ReturnType<typeof customerChoices>>;
-type Line = { key: number; description: string; qty: string; cost: string; margin: string; price: string; supplierName: string; itemId: number | null; itemSku: string | null };
+type Line = { key: number; description: string; qty: string; cost: string; margin: string; price: string; supplierName: string; itemId: number | null; itemSku: string | null } & LineUnits;
 
 /** Everything typed on the form: what a draft keeps. */
 export interface QuoteDraft {
@@ -54,7 +56,7 @@ export interface QuoteFormValues {
   vatPct: number;
   terms: string;
   notes: string;
-  lines: { description: string; qty: number; costAed: number | null; unitPriceAed: number; supplierName: string; itemId?: number | null; itemSku?: string | null }[];
+  lines: ({ description: string; qty: number; costAed: number | null; unitPriceAed: number; supplierName: string; itemId?: number | null; itemSku?: string | null } & LineUnits)[];
 }
 
 const show = (n: number | null | undefined) => (n == null ? "" : String(n));
@@ -103,7 +105,7 @@ export function QuoteForm({ initial, initialChoices, draft = null, people, defau
         terms: initial.terms,
         notes: initial.notes,
         lines: initial.lines.length
-          ? initial.lines.map((l) => ({ key: newKey(), description: l.description, qty: String(l.qty), cost: show(l.costAed), margin: show(marginOf(l.costAed, l.unitPriceAed)), price: String(l.unitPriceAed), supplierName: l.supplierName, itemId: l.itemId ?? null, itemSku: l.itemSku ?? null }))
+          ? initial.lines.map((l) => ({ key: newKey(), description: l.description, qty: String(l.qty), cost: show(l.costAed), margin: show(marginOf(l.costAed, l.unitPriceAed)), price: String(l.unitPriceAed), supplierName: l.supplierName, itemId: l.itemId ?? null, itemSku: l.itemSku ?? null, unit: l.unit, unitPer: l.unitPer, units: l.units }))
           : [blank()],
       },
   );
@@ -151,9 +153,18 @@ export function QuoteForm({ initial, initialChoices, draft = null, people, defau
   };
   /** A line from the item list: its name (and specs), its selling price and, for who may see it, its cost. */
   const fromItem = (it: PickedItem): Partial<Line> => {
-    const cost = it.purchasePrice;
-    const price = it.salePrice ?? (cost != null ? sellPrice(cost, defaultMargin, book.decimals) : null);
-    return { description: it.description ? `${it.name}, ${it.description}` : it.name, cost: show(cost), margin: show(cost != null && price != null ? marginOf(cost, price) : null), price: show(price), supplierName: "", itemId: it.id, itemSku: it.sku };
+    const u = pickedUnit(it);
+    const cost = u.purchasePrice;
+    const price = u.salePrice ?? (cost != null ? sellPrice(cost, defaultMargin, book.decimals) : null);
+    return { description: it.description ? `${it.name}, ${it.description}` : it.name, cost: show(cost), margin: show(cost != null && price != null ? marginOf(cost, price) : null), price: show(price), supplierName: "", itemId: it.id, itemSku: it.sku, ...unitsOf(it) };
+  };
+  /** A carton in place of a piece: its own price and cost, or what was typed, times as many. */
+  const onUnit = (l: Line, to: UnitChoice, from: UnitChoice) => {
+    const cost = costs ? priceInUnit(l.cost, { list: from.purchasePrice, per: from.per }, { list: to.purchasePrice, per: to.per }, book.decimals) : l.cost;
+    const price = priceInUnit(l.price, { list: from.salePrice, per: from.per }, { list: to.salePrice, per: to.per }, book.decimals);
+    const c = readNum(cost);
+    const p = readNum(price);
+    set(l.key, { unit: to.name, unitPer: to.per, cost, price, ...(c != null && p != null ? { margin: show(marginOf(c, p)) } : {}) });
   };
   const addLine = () => {
     setV((cur) => ({ ...cur, lines: [...cur.lines, blank()] }));
@@ -161,7 +172,7 @@ export function QuoteForm({ initial, initialChoices, draft = null, people, defau
   };
 
   const priced = v.lines
-    .map((l) => ({ description: l.description.trim(), qty: roundQty(num(l.qty)), costAed: costs ? readNum(l.cost) : undefined, unitPriceAed: num(l.price), supplierName: l.supplierName, itemId: l.itemId }))
+    .map((l) => ({ description: l.description.trim(), qty: roundQty(num(l.qty)), costAed: costs ? readNum(l.cost) : undefined, unitPriceAed: num(l.price), supplierName: l.supplierName, itemId: l.itemId, ...unitSent(l) }))
     .filter((l) => l.description && l.qty > 0);
   const t = totals(priced.map((l) => ({ qty: l.qty, unitPrice: l.unitPriceAed, cost: l.costAed })), vatPct, book.decimals);
   const profitPct = t.profit != null && t.soldWithCost > 0 ? Math.round((t.profit / t.soldWithCost) * 1000) / 10 : null;
@@ -205,7 +216,7 @@ export function QuoteForm({ initial, initialChoices, draft = null, people, defau
     vatAmount: t.vat,
     total: t.total,
     terms: v.terms,
-    items: priced.map((l, i) => ({ id: i, description: l.description, qty: l.qty, unitPrice: l.unitPriceAed })),
+    items: priced.map((l, i) => ({ id: i, description: l.description, qty: l.qty, unit: l.unit, unitPrice: l.unitPriceAed })),
     company: { name: v.company?.name ?? "The customer", nameAr: choices?.company.nameAr, address: choices?.company.address ?? "", trn: choices?.company.trn ?? "", country: choices?.company.country ?? "", phone: choices?.company.phone ?? "" },
     contact: person ? { name: person.name, jobTitle: person.jobTitle, email: person.email, phone: person.phone } : null,
     author: { name: people.find((p) => String(p.id) === v.ownerId)?.name ?? "", email: "", jobTitle: "", phone: "", mobile: "" },
@@ -296,7 +307,8 @@ export function QuoteForm({ initial, initialChoices, draft = null, people, defau
         onRemove={(key) => patch({ lines: v.lines.filter((l) => l.key !== key) })}
         hint={costs ? "Cost and margin are never on the quote." : undefined}
         item={(l) => (
-          <ItemField value={l.description} sku={l.itemSku} placeholder="Item, code, or what you are selling" onText={(s) => set(l.key, { description: s })} onPick={(it) => set(l.key, fromItem(it))} onUnlink={() => set(l.key, { itemId: null, itemSku: null })}>
+          <ItemField value={l.description} sku={l.itemSku} placeholder="Item, code, or what you are selling" onText={(s) => set(l.key, { description: s })} onPick={(it) => set(l.key, fromItem(it))} onUnlink={() => set(l.key, { itemId: null, itemSku: null, ...NO_UNITS })}>
+            {l.itemId ? <UnitField line={l} qty={num(l.qty)} onChange={(to, from) => onUnit(l, to, from)} /> : null}
             {l.supplierName ? <span>from {l.supplierName}</span> : null}
           </ItemField>
         )}

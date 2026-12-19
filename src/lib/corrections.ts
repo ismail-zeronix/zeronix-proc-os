@@ -6,6 +6,7 @@ import type { Book } from "@/lib/book";
 import { invoiceState } from "@/lib/invoicing";
 import { assertInLedgerPeriod } from "@/lib/ledger/documents";
 import { collectTitle } from "@/lib/ledger/notes";
+import { qtyText, type LineUnit } from "@/lib/item-units";
 import { fromMilli, money, toMilli } from "@/lib/money";
 import { longDay } from "@/lib/quotation";
 import type { Tx } from "@/lib/tx";
@@ -53,7 +54,7 @@ export async function assertOpenDays(tx: Tx, orgId: number, days: readonly strin
 
 /* ---------- what changed, in words ---------- */
 
-export interface LineFacts {
+export interface LineFacts extends LineUnit {
   id: number | null;
   description: string;
   qty: number;
@@ -74,13 +75,13 @@ export function lineChanges(before: readonly LineFacts[], after: readonly LineFa
   for (const l of before) {
     const now = kept.get(l.id as number);
     if (!now) {
-      out.push(`Removed: ${short(l.description)}, ${l.qty} × ${money(l.price, book)}`);
+      out.push(`Removed: ${short(l.description)}, ${qtyText(l)} × ${money(l.price, book)}`);
       continue;
     }
     const parts = fieldChanges(
       [
       ["text", short(l.description), short(now.description)],
-      ["quantity", String(l.qty), String(now.qty)],
+      ["quantity", qtyText(l), qtyText(now)],
       ["price", money(l.price, book), money(now.price, book)],
       ["tax code", l.taxCode, now.taxCode],
       ["item", l.itemId === now.itemId ? "same" : "one", l.itemId === now.itemId ? "same" : "another"],
@@ -91,7 +92,7 @@ export function lineChanges(before: readonly LineFacts[], after: readonly LineFa
     if (parts.length) out.push(`${short(l.description)}: ${parts.join("; ")}`);
     else if (l.description !== now.description) out.push(`${short(l.description)}: text changed`);
   }
-  for (const l of after) if (!l.id) out.push(`Added: ${short(l.description)}, ${l.qty} × ${money(l.price, book)}`);
+  for (const l of after) if (!l.id) out.push(`Added: ${short(l.description)}, ${qtyText(l)} × ${money(l.price, book)}`);
   return out;
 }
 

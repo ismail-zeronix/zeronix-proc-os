@@ -9,7 +9,7 @@ import { exact, money, roundMoney } from "@/lib/money";
 import { billTax, costsWithVat, isCategory } from "@/lib/purchases";
 import { NO_VAT, purchaseCodes } from "@/lib/tax/doc-tax";
 import { UserError } from "@/lib/user-error";
-import { dayString, toAmount, toQty } from "@/lib/validation";
+import { dayString, toAmount, toQty, unitFields } from "@/lib/validation";
 
 /** What the bill and expense forms send, and what it comes to: the same for a new document and for a correction. */
 
@@ -21,6 +21,7 @@ const lineSchema = z.object({
   id: id.nullable().optional(),
   description: z.string().trim().min(1, "Describe each line").max(500),
   qty: z.number().positive("Quantity must be above zero").max(1e7).transform(toQty),
+  ...unitFields,
   unitCost: z.number().min(0, "Cost cannot be below zero").max(1e10).transform(toAmount),
   /** VAT code of the line; left out, what the bill's rate means. */
   taxCode: z.string().trim().max(4).optional(),

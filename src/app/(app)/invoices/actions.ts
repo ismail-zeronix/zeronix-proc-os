@@ -29,7 +29,8 @@ import { getSetting } from "@/lib/settings";
 import { assertInLedgerPeriod, assertOpeningDate, assertOpeningOpen, pickPaymentAccount, postAllocationDoc, postAllocationRemoved, postInvoiceDoc, postReceiptDoc, reversePayment } from "@/lib/ledger/documents";
 import { currentOrgId, setTxOrg, withOrg, companyBook } from "@/lib/org";
 import { spendDraft } from "@/lib/drafts";
-import { lineItems } from "@/lib/items-check";
+import { baseQty, lineUnit } from "@/lib/item-units";
+import { assertUnits, lineItems } from "@/lib/items-check";
 import type { Tx } from "@/lib/tx";
 import { parseInput, UserError } from "@/lib/user-error";
 import { addressText } from "@/lib/contacts/address";
@@ -68,7 +69,7 @@ export async function orderStockLines(orderId: number) {
   const [stockStart, rows] = await Promise.all([
     stockStartOf(orgId),
     db
-      .select({ id: schema.salesOrderItems.id, description: schema.salesOrderItems.description, qty: schema.salesOrderItems.qty, itemId: schema.salesOrderItems.itemId, serials: schema.salesOrderItems.serials })
+      .select({ id: schema.salesOrderItems.id, description: schema.salesOrderItems.description, qty: schema.salesOrderItems.qty, unitPer: schema.salesOrderItems.unitPer, itemId: schema.salesOrderItems.itemId, serials: schema.salesOrderItems.serials })
       .from(schema.salesOrderItems)
       .where(eq(schema.salesOrderItems.orderId, orderId))
       .orderBy(asc(schema.salesOrderItems.position), asc(schema.salesOrderItems.id)),
@@ -78,7 +79,8 @@ export async function orderStockLines(orderId: number) {
     stockStart,
     lines: rows.flatMap((r) => {
       const s = r.itemId ? stock.get(r.itemId) : undefined;
-      return s?.trackStock ? [{ id: r.id, description: r.description, qty: r.qty, serials: r.serials, ...s }] : [];
+      // counted in the item's own unit, like its stock and its serial numbers
+      return s?.trackStock ? [{ id: r.id, description: r.description, qty: baseQty(r), serials: r.serials, ...s }] : [];
     }),
   };
 }
@@ -156,7 +158,7 @@ export async function issueInvoice(orderId: number, input: IssueInput) {
     // a line picked from the item list follows its item (goods are product sales, services service sales)
     const kinds = await lineItems(tx, items.map((i) => i.itemId), orgId);
     await tx.insert(schema.invoiceItems).values(
-      items.map((i, position) => ({ invoiceId: inv.id, position, description: i.description, qty: i.qty, unitPrice: i.unitPrice, lineKind: (i.itemId && kinds.get(i.itemId)?.lineKind) || lineKind, taxCode: registered ? taxCodeForRate(vatPct) : NO_VAT, itemId: i.itemId, serials: i.itemId ? (d.serials[String(i.id)] ?? i.serials) : [] })),
+      items.map((i, position) => ({ invoiceId: inv.id, position, description: i.description, qty: i.qty, unit: i.unit, unitPer: i.unitPer, unitPrice: i.unitPrice, lineKind: (i.itemId && kinds.get(i.itemId)?.lineKind) || lineKind, taxCode: registered ? taxCodeForRate(vatPct) : NO_VAT, itemId: i.itemId, serials: i.itemId ? (d.serials[String(i.id)] ?? i.serials) : [] })),
     );
     await tx.update(schema.salesOrders).set({ status: "invoiced", termsDays: d.termsDays }).where(eq(schema.salesOrders.id, orderId));
     await tx.insert(schema.activities).values({
@@ -577,8 +579,9 @@ export async function createInvoice(input: DirectInvoiceInput, more: { draftId?:
       .returning({ id: schema.invoices.id });
     // a line picked from the item list follows its item (goods are product sales, services service sales)
     const kinds = await lineItems(tx, coded.map((l) => l.itemId), orgId);
+    await assertUnits(tx, coded, quote ? await tx.select({ itemId: schema.quoteItems.itemId, unit: schema.quoteItems.unit, unitPer: schema.quoteItems.unitPer }).from(schema.quoteItems).where(eq(schema.quoteItems.quoteId, quote.id)) : []);
     await tx.insert(schema.invoiceItems).values(
-      coded.map((l, position) => ({ invoiceId: inv.id, position, description: l.description, qty: l.qty, unitPrice: exact(l.unitPrice), lineKind: (l.itemId && kinds.get(l.itemId)?.lineKind) || l.lineKind, taxCode: l.taxCode, itemId: l.itemId ?? null, serials: l.itemId ? l.serials : [] })),
+      coded.map((l, position) => ({ invoiceId: inv.id, position, description: l.description, qty: l.qty, ...lineUnit(l), unitPrice: exact(l.unitPrice), lineKind: (l.itemId && kinds.get(l.itemId)?.lineKind) || l.lineKind, taxCode: l.taxCode, itemId: l.itemId ?? null, serials: l.itemId ? l.serials : [] })),
     );
     // the same acceptance rule as the quote page (lib/quote-accept.ts): other open quotes rejected, deal Won
     const accepted = quote ? (await acceptQuote(tx, { quoteId: quote.id, userId: me.id, via: `invoice ${number}` })).changed : false;

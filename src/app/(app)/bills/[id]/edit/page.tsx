@@ -17,7 +17,7 @@ export default async function EditBillPage({ params }: PageProps<"/bills/[id]/ed
   if (!b) notFound();
   if (b.kind !== "bill" || b.status === "void" || b.debitNotes.length) redirect(`/bills/${id}`);
   const [edit, supplier, sales] = await Promise.all([
-    billToEdit(b, await currentOrgId(), access.features.has("stock"), await companyBook()),
+    billToEdit(b, await currentOrgId(), access, await companyBook()),
     pickedContact(b.supplierId ?? 0),
     salesFor(b, access.features.has("orders")),
   ]);

@@ -13,7 +13,8 @@ import { dubaiToday } from "@/lib/dates";
 import { sameNumberYear } from "@/lib/doc-numbers";
 import { directInvoiceSchema, priceInvoice, type DirectInvoiceInput } from "@/lib/invoice-input";
 import { dueDateFor, invoiceState, methodLabel, termsLabel } from "@/lib/invoicing";
-import { lineItems } from "@/lib/items-check";
+import { lineUnit } from "@/lib/item-units";
+import { assertUnits, lineItems } from "@/lib/items-check";
 import { pickPaymentAccount, postAllocationDoc, postInvoiceDoc, postReceiptDoc, reversePayment, undoInvoiceDoc } from "@/lib/ledger/documents";
 import { stockDiffers } from "@/lib/ledger/stock-docs";
 import { exact, money } from "@/lib/money";
@@ -89,7 +90,8 @@ export async function editInvoice(invoiceId: number, input: DirectInvoiceInput, 
     const ids = lines.flatMap((l) => (l.id ? [l.id] : []));
     if (ids.some((i) => !old.some((o) => o.id === i)) || new Set(ids).size !== ids.length) throw new UserError("A line of this invoice is gone. Open it again.");
     const kinds = await lineItems(tx, lines.map((l) => l.itemId), orgId);
-    const next = lines.map((l) => ({ id: l.id ?? null, description: l.description, qty: l.qty, unitPrice: exact(l.unitPrice), lineKind: (l.itemId && kinds.get(l.itemId)?.lineKind) || l.lineKind, taxCode: l.taxCode, itemId: l.itemId ?? null, serials: l.itemId ? l.serials : [] }));
+    await assertUnits(tx, lines, old);
+    const next = lines.map((l) => ({ id: l.id ?? null, description: l.description, qty: l.qty, ...lineUnit(l), unitPrice: exact(l.unitPrice), lineKind: (l.itemId && kinds.get(l.itemId)?.lineKind) || l.lineKind, taxCode: l.taxCode, itemId: l.itemId ?? null, serials: l.itemId ? l.serials : [] }));
 
     const header = {
       companyId: d.companyId,

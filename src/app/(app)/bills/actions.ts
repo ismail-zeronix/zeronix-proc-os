@@ -20,7 +20,8 @@ import { fromMilli, sumMinor, toMilli, exact, money } from "@/lib/money";
 import { assertInLedgerPeriod, assertOpeningDate, assertOpeningOpen, pickPaymentAccount, postBillDoc, postSupplierAllocationDoc, postSupplierAllocationRemoved, postSupplierPaymentDoc, reverseDocument, reverseSupplierPayment } from "@/lib/ledger/documents";
 import { currentOrgId, setTxOrg, companyBook } from "@/lib/org";
 import { spendDraft } from "@/lib/drafts";
-import { lineItems } from "@/lib/items-check";
+import { lineUnit, type LineUnit } from "@/lib/item-units";
+import { assertUnits, lineItems } from "@/lib/items-check";
 import { voidBillStock } from "@/lib/ledger/stock-docs";
 import type { Tx } from "@/lib/tx";
 import { parseInput, UserError } from "@/lib/user-error";
@@ -40,12 +41,15 @@ function refresh(ids: { billId?: number | null; supplierId?: number | null; orde
 async function insertBill(
   tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
   v: Omit<typeof schema.bills.$inferInsert, "number">,
-  lines: { description: string; qty: number; unitCost: number; taxCode: string; itemId?: number | null; serials?: string[]; poItemId?: number | null }[],
+  lines: ({ description: string; qty: number; unitCost: number; taxCode: string; itemId?: number | null; serials?: string[]; poItemId?: number | null } & LineUnit)[],
+  /** Units the lines may keep: those of the purchase order it comes from. */
+  kept: Parameters<typeof assertUnits>[2] = [],
 ) {
   const number = await takeNumber(tx, "bill", v.billDate);
   const [b] = await tx.insert(schema.bills).values({ ...v, number }).returning({ id: schema.bills.id });
   await lineItems(tx, lines.map((l) => l.itemId), v.organizationId ?? undefined);
-  await tx.insert(schema.billItems).values(lines.map((l, i) => ({ billId: b.id, position: i, description: l.description, qty: l.qty, unitCost: roundUnitCost(l.unitCost), taxCode: l.taxCode, itemId: l.itemId ?? null, serials: l.itemId ? (l.serials ?? []) : [], poItemId: l.poItemId ?? null })));
+  await assertUnits(tx, lines, kept);
+  await tx.insert(schema.billItems).values(lines.map((l, i) => ({ billId: b.id, position: i, description: l.description, qty: l.qty, ...lineUnit(l), unitCost: roundUnitCost(l.unitCost), taxCode: l.taxCode, itemId: l.itemId ?? null, serials: l.itemId ? (l.serials ?? []) : [], poItemId: l.poItemId ?? null })));
   return { id: b.id, number };
 }
 
@@ -102,6 +106,7 @@ export async function createBill(input: BillInput, draftId?: number | null) {
         createdBy: me.id,
       },
       po ? coded : coded.map((l) => ({ ...l, poItemId: null })),
+      po?.lines,
     );
     if (sale) {
       await tx.insert(schema.activities).values({

@@ -20,6 +20,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea";
 import { dubaiToday } from "@/lib/dates";
 import { dueDateFor, PAYMENT_METHODS, termsLabel } from "@/lib/invoicing";
+import { baseQty, priceInUnit } from "@/lib/item-units";
 import { paperLang } from "@/lib/paper-words";
 import { invoicePaper } from "@/lib/papers";
 import { lineTotal, longDay } from "@/lib/quotation";
@@ -29,12 +30,13 @@ import { DocField, DocFoot, DocHead, DocScreen, TotalRow } from "./doc-screen";
 import { DocLines, focusLastLine, LineAmount, type LineColumn } from "./doc-lines";
 import { Choice, newKey, num, TaxCodeSelect } from "./fields";
 import { ItemField } from "./item-field";
+import { NO_UNITS, pickedUnit, UnitField, unitSent, unitsOf, type LineUnits } from "./unit-field";
 import { useDraft } from "./use-draft";
 
 type LineKind = "product" | "service";
 /** What the form knows of a picked item's stock (serial numbers, shortage warning). */
 export type LineStockInfo = { trackStock: boolean; trackSerials: boolean; onHand: number; unit: string };
-type Line = { key: number; id?: number; description: string; lineKind: LineKind; taxCode: string; qty: string; unitPrice: string; itemId: number | null; itemSku: string | null; stock?: LineStockInfo | null; serials?: string };
+type Line = { key: number; id?: number; description: string; lineKind: LineKind; taxCode: string; qty: string; unitPrice: string; itemId: number | null; itemSku: string | null; stock?: LineStockInfo | null; serials?: string } & LineUnits;
 
 /** Everything typed on the form: what a draft keeps. */
 export interface InvoiceDraft {
@@ -63,7 +65,7 @@ export interface InvoiceFormValues {
   quote: { id: number; number: string } | null;
   termsDays: number;
   vatPct: number;
-  lines: { id?: number; description: string; qty: number; unitPrice: number; lineKind: LineKind; taxCode?: string; itemId?: number | null; itemSku?: string | null; stock?: LineStockInfo | null; serials?: string[] }[];
+  lines: ({ id?: number; description: string; qty: number; unitPrice: number; lineKind: LineKind; taxCode?: string; itemId?: number | null; itemSku?: string | null; stock?: LineStockInfo | null; serials?: string[] } & LineUnits)[];
   credit?: { limit: number | null; owes: number } | null;
   /** What a new line starts as: products for a trader, services for a service provider. */
   lineKind?: LineKind;
@@ -120,7 +122,7 @@ export function InvoiceForm({ initial, draft = null, nextNumber, ourTrn, stockSt
         termsDays: initial.termsDays,
         customerRef: edit?.customerRef ?? "",
         lines: initial.lines.length
-          ? initial.lines.map((l) => ({ key: newKey(), id: l.id, description: l.description, lineKind: l.lineKind, taxCode: l.taxCode && l.taxCode !== NO_VAT ? l.taxCode : firstCode, qty: String(l.qty), unitPrice: String(l.unitPrice), itemId: l.itemId ?? null, itemSku: l.itemSku ?? null, stock: l.stock ?? null, serials: (l.serials ?? []).join("\n") }))
+          ? initial.lines.map((l) => ({ key: newKey(), id: l.id, description: l.description, lineKind: l.lineKind, taxCode: l.taxCode && l.taxCode !== NO_VAT ? l.taxCode : firstCode, qty: String(l.qty), unitPrice: String(l.unitPrice), itemId: l.itemId ?? null, itemSku: l.itemSku ?? null, stock: l.stock ?? null, serials: (l.serials ?? []).join("\n"), unit: l.unit, unitPer: l.unitPer, units: l.units }))
           : [blank()],
         paid: { on: false, method: "cash", accountId: null, reference: "" },
       },
@@ -136,7 +138,7 @@ export function InvoiceForm({ initial, draft = null, nextNumber, ourTrn, stockSt
   // stock moves with this invoice: its date is on or after the stock start
   const moves = !!stockStart && !!v.issueDate && v.issueDate >= stockStart;
   const parsed = v.lines
-    .map((l) => ({ id: l.id, description: l.description.trim(), qty: num(l.qty), unitPrice: num(l.unitPrice), lineKind: l.lineKind, taxCode: vat ? l.taxCode : NO_VAT, itemId: l.itemId, serials: moves && l.itemId && l.stock?.trackSerials ? serialList(l.serials ?? "") : [] }))
+    .map((l) => ({ id: l.id, description: l.description.trim(), qty: num(l.qty), unitPrice: num(l.unitPrice), lineKind: l.lineKind, taxCode: vat ? l.taxCode : NO_VAT, itemId: l.itemId, ...unitSent(l), serials: moves && l.itemId && l.stock?.trackSerials ? serialList(l.serials ?? "") : [] }))
     .filter((l) => l.description && l.qty > 0);
   const t = docTax(parsed.map((l) => ({ net: lineTotal(l, book.decimals), code: l.taxCode })), book);
   const paidHere = !edit && v.paid.on;
@@ -161,14 +163,17 @@ export function InvoiceForm({ initial, draft = null, nextNumber, ourTrn, stockSt
   // a line from the item list: name (and specs), price, VAT code, and goods or service
   const fromItem = (it: PickedItem): Partial<Line> => ({
     description: it.description ? `${it.name}, ${it.description}` : it.name,
-    unitPrice: it.salePrice != null ? String(it.salePrice) : "",
+    unitPrice: String(pickedUnit(it).salePrice ?? ""),
     taxCode: salesCodes(book).includes(it.taxCode) ? it.taxCode : firstCode,
     lineKind: it.kind === "service" ? "service" : "product",
     itemId: it.id,
     itemSku: it.sku,
+    ...unitsOf(it),
     stock: { trackStock: it.trackStock, trackSerials: it.trackSerials, onHand: it.onHand, unit: it.unit },
     serials: "",
   });
+  /** What the line takes from stock, counted in the item's own unit. */
+  const inStock = (l: Line) => baseQty({ qty: num(l.qty), unitPer: l.unitPer });
   const addLine = () => {
     setV((cur) => ({ ...cur, lines: [...cur.lines, blank(cur.lines.at(-1)?.taxCode)] }));
     focusLastLine();
@@ -314,15 +319,18 @@ export function InvoiceForm({ initial, draft = null, nextNumber, ourTrn, stockSt
         onRemove={(key) => patch({ lines: v.lines.filter((l) => l.key !== key) })}
         hint={vat ? "Prices are before VAT." : undefined}
         item={(l) => (
-          <ItemField value={l.description} sku={l.itemSku} kind={l.lineKind === "service" ? "service" : "goods"} placeholder="Item, code, or what it is" onText={(s) => set(l.key, { description: s })} onPick={(it) => set(l.key, fromItem(it))} onUnlink={() => set(l.key, { itemId: null, itemSku: null, stock: null, serials: "" })}>
+          <ItemField value={l.description} sku={l.itemSku} kind={l.lineKind === "service" ? "service" : "goods"} placeholder="Item, code, or what it is" onText={(s) => set(l.key, { description: s })} onPick={(it) => set(l.key, fromItem(it))} onUnlink={() => set(l.key, { itemId: null, itemSku: null, stock: null, serials: "", ...NO_UNITS })}>
             {l.itemSku ? (
-              moves && l.stock?.trackStock && <ShortageNote qty={num(l.qty)} onHand={l.stock.onHand} unit={l.stock.unit} />
+              <>
+                <UnitField line={l} qty={num(l.qty)} onChange={(to, from) => set(l.key, { unit: to.name, unitPer: to.per, unitPrice: priceInUnit(l.unitPrice, { list: from.salePrice, per: from.per }, { list: to.salePrice, per: to.per }, book.decimals) })} />
+                {moves && l.stock?.trackStock && <ShortageNote qty={inStock(l)} onHand={l.stock.onHand} unit={l.stock.unit} />}
+              </>
             ) : l.description.trim() ? (
               <Choice label="Goods or service" value={l.lineKind} options={[["product", "Goods"], ["service", "Service"]]} onChange={(k) => set(l.key, { lineKind: k })} />
             ) : null}
           </ItemField>
         )}
-        below={(l) => (moves && l.itemId && l.stock?.trackSerials ? <SerialsField qty={num(l.qty)} value={l.serials ?? ""} onChange={(s) => set(l.key, { serials: s })} label="Serial numbers sold" /> : null)}
+        below={(l) => (moves && l.itemId && l.stock?.trackSerials ? <SerialsField qty={inStock(l)} value={l.serials ?? ""} onChange={(s) => set(l.key, { serials: s })} label="Serial numbers sold" /> : null)}
       />
 
       <DocFoot

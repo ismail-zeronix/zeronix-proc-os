@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { dubaiToday } from "@/lib/dates";
+import { priceInUnit, qtyText } from "@/lib/item-units";
 import { roundMoney, roundQty } from "@/lib/money";
 import { paperLang } from "@/lib/paper-words";
 import { purchaseOrderPaper } from "@/lib/purchase-orders";
@@ -26,9 +27,10 @@ import { DocField, DocFoot, DocHead, DocScreen, TotalRow } from "./doc-screen";
 import { DocLines, focusLastLine, LineAmount, type LineColumn } from "./doc-lines";
 import { newKey, num, TaxCodeSelect } from "./fields";
 import { ItemField } from "./item-field";
+import { NO_UNITS, pickedUnit, UnitField, unitSent, unitsOf, type LineUnits } from "./unit-field";
 import { useDraft } from "./use-draft";
 
-type Line = { key: number; id?: number; /** On the supplier's bills already. */ billed?: number; description: string; qty: string; unitCost: string; taxCode: string; itemId: number | null; itemSku: string | null };
+type Line = { key: number; id?: number; /** On the supplier's bills already. */ billed?: number; description: string; qty: string; unitCost: string; taxCode: string; itemId: number | null; itemSku: string | null } & LineUnits;
 type PaperTo = Awaited<ReturnType<typeof supplierForOrder>>;
 
 /** Everything typed on the form: what a draft keeps. */
@@ -51,7 +53,7 @@ export interface PurchaseOrderValues {
   supplier: PickedContact | null;
   to: PaperTo | null;
   orderId?: number | null;
-  lines: { id?: number; billed?: number; description: string; qty: number; unitCost: number | null; taxCode: string; itemId: number | null; itemSku: string | null }[];
+  lines: ({ id?: number; billed?: number; description: string; qty: number; unitCost: number | null; taxCode: string; itemId: number | null; itemSku: string | null } & LineUnits)[];
   /** A saved order being changed. */
   edit?: { id: number; number: string; seen: string; supplierRef: string; orderDate: string; expectedOn: string | null; termsDays: number; deliverTo: string; notes: string };
 }
@@ -96,13 +98,13 @@ export function PurchaseOrderForm({ initial, draft = null, orders, brand, by }: 
       }
     });
   };
-  const pickItem = (l: Line, it: PickedItem) => set(l.key, { description: it.name, unitCost: it.purchasePrice != null ? String(it.purchasePrice) : l.unitCost, taxCode: purchaseCodes(book).includes(it.taxCode) ? it.taxCode : "SR", itemId: it.id, itemSku: it.sku });
+  const pickItem = (l: Line, it: PickedItem) => set(l.key, { description: it.name, unitCost: String(pickedUnit(it).purchasePrice ?? l.unitCost), ...unitsOf(it), taxCode: purchaseCodes(book).includes(it.taxCode) ? it.taxCode : "SR", itemId: it.id, itemSku: it.sku });
   const addLine = () => {
     setV((cur) => ({ ...cur, lines: [...cur.lines, blank(cur.lines.at(-1)?.taxCode)] }));
     focusLastLine();
   };
 
-  const parsed = v.lines.map((l) => ({ id: l.id, billed: l.billed ?? 0, description: l.description.trim(), qty: roundQty(num(l.qty)), unitCost: num(l.unitCost), taxCode: vat ? l.taxCode : NO_VAT, itemId: l.itemId })).filter((l) => l.description && l.qty > 0);
+  const parsed = v.lines.map((l) => ({ id: l.id, billed: l.billed ?? 0, description: l.description.trim(), qty: roundQty(num(l.qty)), unitCost: num(l.unitCost), taxCode: vat ? l.taxCode : NO_VAT, itemId: l.itemId, ...unitSent(l) })).filter((l) => l.description && l.qty > 0);
   const t = billTax(parsed, book);
   const short = parsed.find((l) => l.qty < l.billed);
   const missing = !v.supplier
@@ -114,7 +116,7 @@ export function PurchaseOrderForm({ initial, draft = null, orders, brand, by }: 
         : v.expectedOn && v.expectedOn < v.orderDate
           ? "The goods cannot come before the order"
           : short
-            ? `${short.billed} of “${short.description}” came already`
+            ? `${qtyText({ ...short, qty: short.billed })} of “${short.description}” came already`
             : null;
   const keep = useDraft("po", { id: draft?.id ?? null, values: { ...v }, label: v.supplier?.name ?? "", total: t.total, worth: !edit && (!!v.supplier || parsed.length > 0) });
 
@@ -216,8 +218,9 @@ export function PurchaseOrderForm({ initial, draft = null, orders, brand, by }: 
         onRemove={(key) => (v.lines.find((l) => l.key === key)?.billed ? void toast.error("This line is on a bill already, so it stays.") : patch({ lines: v.lines.filter((l) => l.key !== key) }))}
         hint={vat ? "Prices before VAT, as agreed with the supplier." : undefined}
         item={(l) => (
-          <ItemField value={l.description} sku={l.itemSku} placeholder="Item, code, or what you are ordering" onText={(s) => set(l.key, { description: s })} onPick={(it) => pickItem(l, it)} onUnlink={() => (l.billed ? void toast.error("This line is on a bill already, so it stays the same item.") : set(l.key, { itemId: null, itemSku: null }))}>
-            {l.billed ? <span>{l.billed} came already</span> : null}
+          <ItemField value={l.description} sku={l.itemSku} placeholder="Item, code, or what you are ordering" onText={(s) => set(l.key, { description: s })} onPick={(it) => pickItem(l, it)} onUnlink={() => (l.billed ? void toast.error("This line is on a bill already, so it stays the same item.") : set(l.key, { itemId: null, itemSku: null, ...NO_UNITS }))}>
+            {l.itemId ? <UnitField line={l} qty={num(l.qty)} locked={l.billed ? "This line is on a bill already, so its unit stays" : undefined} onChange={(to, from) => set(l.key, { unit: to.name, unitPer: to.per, unitCost: priceInUnit(l.unitCost, { list: from.purchasePrice, per: from.per }, { list: to.purchasePrice, per: to.per }, book.decimals) })} /> : null}
+            {l.billed ? <span>{qtyText({ qty: l.billed, unit: l.unit })} came already</span> : null}
           </ItemField>
         )}
       />

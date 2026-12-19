@@ -6,9 +6,11 @@ import { assertFeature } from "@/lib/access/plan";
 import { addressText } from "@/lib/contacts/address";
 import { dubaiToday } from "@/lib/dates";
 import { likeOf, type ListState } from "@/lib/list-params";
+import { asUnit, baseQty, type ItemUnit } from "@/lib/item-units";
+import { ownQty } from "@/lib/item-units-sql";
 import { exact, roundQty } from "@/lib/money";
 import type { PoStateKey, PurchaseOrderPaper } from "@/lib/purchase-orders";
-import { BILLED, comingOrders, LEFT } from "@/lib/purchase-orders-sql";
+import { BILLED, comingOrders, LEFT, LEFT_OWN } from "@/lib/purchase-orders-sql";
 import type { Tx } from "@/lib/tx";
 import { UserError } from "@/lib/user-error";
 
@@ -84,7 +86,7 @@ export const getPurchaseOrder = cache(async (id: number) => {
   const I = schema.purchaseOrderItems;
   const [items, billed, bills, [supplier], order, author] = await Promise.all([
     db.select().from(I).where(eq(I.purchaseOrderId, id)).orderBy(asc(I.position), asc(I.id)),
-    db.execute<{ id: number; billed: number }>(sql`SELECT i.id, ${BILLED}::float AS billed FROM purchase_order_items i WHERE i.purchase_order_id = ${id}`),
+    db.execute<{ id: number; billed: number; left: number; leftOwn: number }>(sql`SELECT i.id, ${BILLED}::float AS billed, ${LEFT}::float AS "left", ${LEFT_OWN}::float AS "leftOwn" FROM purchase_order_items i WHERE i.purchase_order_id = ${id}`),
     db.select({ id: schema.bills.id, number: schema.bills.number, supplierRef: schema.bills.supplierRef, billDate: schema.bills.billDate, total: schema.bills.total, status: schema.bills.status }).from(schema.bills).where(eq(schema.bills.purchaseOrderId, id)).orderBy(desc(schema.bills.billDate), desc(schema.bills.id)),
     db.select().from(schema.contacts).where(eq(schema.contacts.id, p.supplierId)),
     p.orderId
@@ -97,10 +99,11 @@ export const getPurchaseOrder = cache(async (id: number) => {
       : null,
     p.createdBy ? db.select({ name: schema.users.name }).from(schema.users).where(eq(schema.users.id, p.createdBy)).then((r) => r[0]?.name ?? "") : "",
   ]);
-  const of = new Map(billed.rows.map((b) => [Number(b.id), Number(b.billed)]));
+  const of = new Map(billed.rows.map((b) => [Number(b.id), b]));
   const lines = items.map((i) => {
-    const done = of.get(i.id) ?? 0;
-    return { ...i, billed: done, left: roundQty(Math.max(0, i.qty - done)) };
+    const x = of.get(i.id);
+    // `leftOwn`: in the item's own unit, for a bill that brings a part of a carton
+    return { ...i, billed: roundQty(Number(x?.billed ?? 0)), left: roundQty(Number(x?.left ?? i.qty)), leftOwn: roundQty(Number(x?.leftOwn ?? i.qty)) };
   });
   const sum = (f: (l: (typeof lines)[number]) => number) => roundQty(lines.reduce((s, l) => s + f(l), 0));
   return { ...p, lines, bills, supplier, order, author, billed: sum((l) => l.billed), left: sum((l) => l.left) };
@@ -118,7 +121,7 @@ export const paperOfOrder = (p: PurchaseOrder): PurchaseOrderPaper => ({
 /** The open orders an item is still to come on, the soonest first. */
 export async function comingOfItem(itemId: number): Promise<{ id: number; number: string; supplierName: string; expectedOn: string | null; left: number }[]> {
   const r = await db.execute<{ id: number; number: string; supplierName: string; expectedOn: string | null; left: number }>(sql`
-    SELECT p.id, p.number, s.name AS "supplierName", p.expected_on::text AS "expectedOn", sum(${LEFT})::float AS "left"
+    SELECT p.id, p.number, s.name AS "supplierName", p.expected_on::text AS "expectedOn", sum(${LEFT_OWN})::float AS "left"
     FROM purchase_order_items i JOIN purchase_orders p ON p.id = i.purchase_order_id JOIN contacts s ON s.id = p.supplier_id
     WHERE i.item_id = ${itemId} AND p.id IN (${comingOrders})
     GROUP BY p.id, p.number, s.name, p.expected_on HAVING sum(${LEFT}) > 0 ORDER BY p.expected_on NULLS LAST, p.id`);
@@ -130,23 +133,28 @@ export async function comingOfItem(itemId: number): Promise<{ id: number; number
  * purchase price, or at the cost it was quoted with.
  */
 export async function linesToOrder(orderId: number) {
-  const r = await db.execute<{ description: string; qty: number; unitCost: number | null; taxCode: string; itemId: number | null; itemSku: string | null }>(sql`
-    SELECT l.description, l.qty::float AS qty, coalesce(it.purchase_price, (SELECT q.cost_aed FROM quote_items q WHERE q.quote_id = o.quote_id AND (q.item_id = l.item_id OR q.description = l.description) ORDER BY q.position LIMIT 1))::float AS "unitCost",
+  const r = await db.execute<{ description: string; qty: number; unit: string; unitPer: number; own: string | null; units: ItemUnit[] | null; price: number | null; quoted: number | null; taxCode: string; itemId: number | null; itemSku: string | null }>(sql`
+    SELECT l.description, l.qty::float AS qty, l.unit, l.unit_per::float AS "unitPer", it.unit AS own, it.units, it.purchase_price::float AS price, (SELECT q.cost_aed FROM quote_items q WHERE q.quote_id = o.quote_id AND (q.item_id = l.item_id OR q.description = l.description) ORDER BY q.position LIMIT 1)::float AS quoted,
       coalesce(it.tax_code, 'SR') AS "taxCode", l.item_id AS "itemId", it.sku AS "itemSku"
     FROM sales_order_items l JOIN sales_orders o ON o.id = l.order_id LEFT JOIN items it ON it.id = l.item_id
     WHERE l.order_id = ${orderId} AND coalesce(it.kind, 'goods') = 'goods' ORDER BY l.position, l.id`);
   const on = await db.execute<{ itemId: number | null; description: string; qty: number }>(sql`
-    SELECT i.item_id AS "itemId", i.description, i.qty::float AS qty FROM purchase_order_items i JOIN purchase_orders p ON p.id = i.purchase_order_id WHERE p.order_id = ${orderId} AND p.status <> 'cancelled'`);
+    SELECT i.item_id AS "itemId", i.description, ${ownQty("i")}::float AS qty FROM purchase_order_items i JOIN purchase_orders p ON p.id = i.purchase_order_id WHERE p.order_id = ${orderId} AND p.status <> 'cancelled'`);
   const ordered = on.rows.map((x) => ({ ...x }));
   return r.rows.flatMap((l) => {
-    let qty = l.qty;
+    let qty = baseQty(l);
     for (const x of ordered) {
       if (l.itemId ? x.itemId !== l.itemId : x.description !== l.description) continue;
       const take = Math.min(qty, x.qty);
       qty = roundQty(qty - take);
       x.qty = roundQty(x.qty - take);
     }
-    return qty > 0 ? [{ ...l, qty }] : [];
+    if (!(qty > 0)) return [];
+    const now = asUnit(qty, l, l.own ?? "");
+    const listed = l.units?.find((u) => u.name === now.unit && u.per === now.unitPer)?.purchasePrice ?? (l.price == null ? null : exact(l.price * now.unitPer));
+    // quoted with a cost: per unit of the sale
+    const unitCost = listed ?? (l.quoted == null ? null : exact((l.quoted * now.unitPer) / l.unitPer));
+    return [{ description: l.description, ...now, unitCost, taxCode: l.taxCode, itemId: l.itemId, itemSku: l.itemSku }];
   });
 }
 
@@ -154,7 +162,7 @@ export async function linesToOrder(orderId: number) {
  * Checks a bill made from a purchase order, with the order locked until the bill is saved. A line may bring more than was
  * ordered, but not again what is billed in full already: that is the same delivery entered twice.
  */
-export async function assertBillsOrder(tx: Tx, purchaseOrderId: number, supplierId: number, lines: readonly { description: string; poItemId?: number | null }[]): Promise<{ number: string }> {
+export async function assertBillsOrder(tx: Tx, purchaseOrderId: number, supplierId: number, lines: readonly { description: string; poItemId?: number | null }[]): Promise<{ number: string; lines: { itemId: number | null; unit: string; unitPer: number }[] }> {
   await assertFeature("po");
   const P = schema.purchaseOrders;
   const [p] = await tx.select({ number: P.number, status: P.status, supplierId: P.supplierId }).from(P).where(eq(P.id, purchaseOrderId)).for("update");
@@ -170,5 +178,6 @@ export async function assertBillsOrder(tx: Tx, purchaseOrderId: number, supplier
     if (!line) throw new UserError(`${p.number} was changed meanwhile. Open it and make the bill again.`);
     if (Number(line.left) <= 0) throw new UserError(`“${l.description}” of ${p.number} is billed in full already. Check the bills of that order first.`);
   }
-  return { number: p.number };
+  const I = schema.purchaseOrderItems;
+  return { number: p.number, lines: await tx.select({ itemId: I.itemId, unit: I.unit, unitPer: I.unitPer }).from(I).where(eq(I.purchaseOrderId, purchaseOrderId)) };
 }

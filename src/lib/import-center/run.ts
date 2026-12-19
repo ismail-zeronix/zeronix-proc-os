@@ -9,6 +9,7 @@ import { createContact, saveCustomer, saveSupplier } from "@/lib/contacts/save";
 import { dubaiToday } from "@/lib/dates";
 import { takeNumber } from "@/lib/doc-numbers";
 import { startStockTx } from "@/lib/inventory/start";
+import { unitsProblem, type ItemUnit } from "@/lib/item-units";
 import { defaultUnit, itemFlags, itemsHave, partNorm } from "@/lib/items";
 import { assertOpeningOpen } from "@/lib/ledger/documents";
 import { exact, roundQty } from "@/lib/money";
@@ -62,6 +63,13 @@ async function contacts(tx: Tx, rows: Rows<ContactOut>): Promise<Done> {
   return { made, result: n };
 }
 
+/** The item's bigger units with this one added, or in place of the one with its name (whose purchase price stays). */
+function withUnit(units: readonly ItemUnit[], u: NonNullable<ItemOut["bigger"]>): ItemUnit[] {
+  const was = units.find((x) => x.name.toLowerCase() === u.name.toLowerCase());
+  const now: ItemUnit = { name: u.name, per: u.per, salePrice: u.salePrice ?? was?.salePrice ?? null, purchasePrice: was?.purchasePrice ?? null, barcode: u.barcode || (was?.barcode ?? "") };
+  return was ? units.map((x) => (x === was ? now : x)) : [...units, now];
+}
+
 async function items(tx: Tx, access: Access, rows: Rows<ItemOut>): Promise<Done> {
   const { orgId, user } = access;
   const I = schema.items;
@@ -107,7 +115,11 @@ async function items(tx: Tx, access: Access, rows: Rows<ItemOut>): Promise<Done>
       ...(out.brand ? { brand: out.brand } : {}),
       ...(out.partNumber ? { partNumber: out.partNumber, partNorm: partNorm(out.partNumber) } : {}),
       ...(out.description ? { description: out.description } : {}),
+      ...(out.barcode ? { barcode: out.barcode } : {}),
+      ...(out.bigger ? { units: withUnit(before?.units ?? [], out.bigger) } : {}),
     };
+    const problem = unitsProblem(given.unit ?? before?.unit ?? (cat?.unit || defaultUnit(out.kind ?? cat?.kind ?? "goods")), given.barcode ?? before?.barcode ?? "", given.units ?? before?.units ?? []);
+    if (problem) throw new UserError(`${out.name}: ${problem}`);
     if (before) {
       const flags = itemFlags({ kind: out.kind ?? before.kind, trackStock: out.trackStock ?? before.trackStock, trackSerials: out.trackSerials ?? before.trackSerials }, have, before);
       const values = { name: out.name, ...given, ...flags };

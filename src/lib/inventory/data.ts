@@ -3,6 +3,7 @@ import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { dubaiToday } from "@/lib/dates";
 import { inventoryValue } from "@/lib/ledger/period";
+import { ownQty } from "@/lib/item-units-sql";
 import { exact } from "@/lib/money";
 
 const I = schema.items;
@@ -62,7 +63,7 @@ export async function stockOnHand(orgId: number): Promise<StockRow[]> {
     FROM items i
     LEFT JOIN item_categories c ON c.id = i.category_id
     LEFT JOIN (
-      SELECT oi.item_id, sum(oi.qty) AS qty FROM sales_order_items oi JOIN sales_orders so ON so.id = oi.order_id
+      SELECT oi.item_id, sum(${ownQty("oi")}) AS qty FROM sales_order_items oi JOIN sales_orders so ON so.id = oi.order_id
       WHERE so.organization_id = ${orgId} AND so.status IN ('open', 'delivered') AND oi.item_id IS NOT NULL GROUP BY oi.item_id
     ) o ON o.item_id = i.id
     LEFT JOIN (
@@ -288,6 +289,8 @@ export async function lineStockOf(orgId: number, ids: readonly (number | null | 
 export interface NoteStock {
   trackSerials: boolean;
   serials: string[];
+  /** The item's own unit: what comes back in pieces, of a line in cartons. */
+  unit: string;
 }
 
 /**
@@ -297,7 +300,7 @@ export interface NoteStock {
 export async function noteStockLines(orgId: number, doc: "invoice" | "bill", id: number): Promise<Record<number, NoteStock>> {
   const M = schema.stockMoves;
   const moves = await db
-    .select({ lineId: M.sourceLineId, trackSerials: I.trackSerials })
+    .select({ lineId: M.sourceLineId, trackSerials: I.trackSerials, unit: I.unit })
     .from(M)
     .innerJoin(I, eq(I.id, M.itemId))
     .where(and(eq(M.organizationId, orgId), inArray(M.sourceType, doc === "invoice" ? ["invoice"] : ["bill", "expense"]), eq(M.sourceId, id), eq(M.kind, doc === "invoice" ? "sale" : "purchase"), eq(M.voided, false)));
@@ -317,7 +320,7 @@ export async function noteStockLines(orgId: number, doc: "invoice" | "bill", id:
   for (const m of moves) {
     if (m.lineId == null) continue;
     const gone = new Set(back.filter((b) => b.id === m.lineId).flatMap((b) => b.serials));
-    out[m.lineId] = { trackSerials: m.trackSerials, serials: (lines.find((l) => l.id === m.lineId)?.serials ?? []).filter((s) => !gone.has(s)) };
+    out[m.lineId] = { trackSerials: m.trackSerials, unit: m.unit, serials: (lines.find((l) => l.id === m.lineId)?.serials ?? []).filter((s) => !gone.has(s)) };
   }
   return out;
 }

@@ -31,7 +31,7 @@ export interface PurchaseOrderPaper {
   supplierRef: string;
   deliverTo: string;
   supplier: { name: string; nameAr?: string; address: string; phone: string; trn: string };
-  lines: { id: number; description: string; qty: number; unitCost: number; taxCode: string }[];
+  lines: { id: number; description: string; qty: number; unit?: string; unitCost: number; taxCode: string }[];
   vatPct: number;
   subtotal: number;
   vatAmount: number;
@@ -59,7 +59,7 @@ export function purchaseOrderPaper(p: PurchaseOrderPaper, book: Book, prices = t
     ],
     to: { name: p.supplier.name, nameAr: p.supplier.nameAr, lines: [p.supplier.address, p.supplier.phone], trn: p.supplier.trn },
     shipTo: p.deliverTo ? { label: W.deliverTo, lines: [p.deliverTo] } : undefined,
-    items: paperLines(p.lines.map((l) => ({ id: l.id, description: l.description, qty: l.qty, unitPrice: l.unitCost, taxCode: l.taxCode }))),
+    items: paperLines(p.lines.map((l) => ({ id: l.id, description: l.description, qty: l.qty, unit: l.unit, unitPrice: l.unitCost, taxCode: l.taxCode }))),
     showPrices: prices,
     vatPerLine: registered,
     vatPct: p.vatPct,

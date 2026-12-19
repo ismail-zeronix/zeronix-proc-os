@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { requirePage } from "@/lib/access/guard";
 import { can, seesCosts } from "@/lib/auth/session";
 import { importKinds } from "@/lib/import-center/load";
+import { unitLabel } from "@/lib/item-units";
 import { itemsHave } from "@/lib/items";
 import { listCategories, listItems, type ItemRow } from "@/lib/items-data";
 import { matching, pageOf, readList, sortRows, param } from "@/lib/list-params";
@@ -37,7 +38,9 @@ const draftOf = (i: ItemRow): ItemDraft => ({
   categoryId: i.categoryId,
   brand: i.brand,
   partNumber: i.partNumber,
+  barcode: i.barcode,
   unit: i.unit,
+  units: i.units,
   kind: i.kind,
   trackStock: i.trackStock,
   trackSerials: i.trackSerials,
@@ -71,7 +74,7 @@ export default async function ItemsPage({ searchParams: asked }: PageProps<"/ite
   const path = `/items`;
   const list = readList(searchParams, ["name", "sku", "price", "stock"], { sort: "name", dir: "asc" });
   const inView = all.filter((i) => view.match(i) && (!cat || i.categoryId === cat.id));
-  const found = matching(inView, list.q, (i) => [i.name, i.sku, i.partNumber, i.brand, i.categoryName, i.description]);
+  const found = matching(inView, list.q, (i) => [i.name, i.sku, i.partNumber, i.barcode, i.units.map((u) => u.barcode).join(" "), i.brand, i.categoryName, i.description]);
   const sorted = sortRows(found, { name: (i) => i.name.toLowerCase(), sku: (i) => i.sku.toLowerCase(), price: (i) => i.salePrice, stock: (i) => (i.trackStock ? i.onHand : null) }, list);
   const rows = pageOf(sorted, list);
   const head = (label: string, col: string, align?: "right") => <SortHead label={label} col={col} path={path} sp={searchParams} list={list} align={align} />;
@@ -84,7 +87,7 @@ export default async function ItemsPage({ searchParams: asked }: PageProps<"/ite
   };
   const costs = seesCosts(access);
   // prices and costs this person may not see never reach the browser
-  const draftFor = (i: ItemRow): ItemDraft => ({ ...draftOf(i), ...(prices ? {} : { salePrice: null }), ...(costs ? {} : { purchasePrice: null }) });
+  const draftFor = (i: ItemRow): ItemDraft => ({ ...draftOf(i), ...(prices ? {} : { salePrice: null }), ...(costs ? {} : { purchasePrice: null }), units: i.units.map((u) => ({ ...u, ...(prices ? {} : { salePrice: null }), ...(costs ? {} : { purchasePrice: null }) })) });
   const newButton = can(access, "items.make") && (
     <ItemDialog
       categories={categories}
@@ -120,7 +123,7 @@ export default async function ItemsPage({ searchParams: asked }: PageProps<"/ite
           </div>
         )}
         <div className="ml-auto flex items-center gap-1.5">
-          <ListSearch placeholder="Code, part number, name…" />
+          <ListSearch placeholder="Code, barcode, name…" />
           {edit && <CategoriesPopover categories={categories} have={have} canDelete={remove} />}
           {importKinds(access).includes("items") && <ImportLink kind="items" />}
           {newButton}
@@ -170,6 +173,7 @@ export default async function ItemsPage({ searchParams: asked }: PageProps<"/ite
                 {!i.isActive && <Badge variant="outline">Off</Badge>}
                 {i.kind === "service" && <span>Service</span>}
                 {have.serials && i.trackSerials && <span>Serials</span>}
+                {i.units.length > 0 && <span className="truncate">{i.units.map((u) => unitLabel(u, i.unit)).join(", ")}</span>}
                 <span className="truncate md:hidden">{i.sku}</span>
               </div>
             </div>,

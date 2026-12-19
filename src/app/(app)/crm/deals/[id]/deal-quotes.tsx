@@ -4,6 +4,7 @@ import { QuoteStatusBadge } from "@/components/quote-bits";
 import { Button } from "@/components/ui/button";
 import { dayLabel } from "@/lib/dates";
 import { ago } from "@/lib/format";
+import { qtyText } from "@/lib/item-units";
 import { lineTotal } from "@/lib/quotation";
 import { companyMoney } from "@/lib/org";
 import type { QuoteSummary, quoteLines } from "@/lib/quotes-data";
@@ -112,7 +113,7 @@ export async function DealQuotes({
                     {l.section && <span className="mr-1.5 text-xs text-muted-foreground">{l.section} ·</span>}
                     {l.description}
                   </td>
-                  <td className="px-3 py-1.5 text-right tabular-nums">{l.qty}</td>
+                  <td className="px-3 py-1.5 text-right whitespace-nowrap tabular-nums">{qtyText(l)}</td>
                   <td className="hidden px-3 py-1.5 text-right tabular-nums sm:table-cell">{money(l.unitPrice)}</td>
                   <td className="px-3 py-1.5 text-right tabular-nums">{money(lineTotal(l, currency.decimals))}</td>
                 </tr>
