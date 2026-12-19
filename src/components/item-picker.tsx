@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { PickedItem } from "@/lib/items-data";
+import { roundQty } from "@/lib/money";
 import { errorText } from "@/lib/user-error";
 import { useMoney } from "@/components/app/company-context";
 
@@ -125,7 +126,7 @@ export const serialList = (s: string) =>
  * the quantity before the document saves (the server checks it too).
  */
 export function SerialsField({ qty, value, onChange, label = "Serial numbers" }: { qty: number; value: string; onChange: (v: string) => void; label?: string }) {
-  const need = Number.isFinite(qty) && qty > 0 ? Math.round(qty * 100) / 100 : 0;
+  const need = Number.isFinite(qty) && qty > 0 ? roundQty(qty) : 0;
   const typed = serialList(value).length;
   if (!need) return null;
   return (

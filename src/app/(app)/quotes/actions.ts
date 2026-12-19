@@ -1,7 +1,7 @@
 "use server";
 
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
-import { dayString, toAmount } from "@/lib/validation";
+import { dayString, toAmount, toQty } from "@/lib/validation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db, schema } from "@/db";
@@ -19,7 +19,10 @@ import { audit } from "@/lib/audit";
 import { snapshotForQuote } from "@/lib/proposals-data";
 import { quoteDefaults } from "@/lib/quotes-data";
 import { stageLabel } from "@/lib/sales";
+import { spendDraft } from "@/lib/drafts";
 import { lineItems } from "@/lib/items-check";
+import { addressText } from "@/lib/contacts/address";
+import { termsOf } from "@/lib/contacts/country";
 import { parseInput, UserError } from "@/lib/user-error";
 import { isAdmin } from "@/modules/role-keys";
 import { exact, money, roundMoney } from "@/lib/money";
@@ -35,7 +38,7 @@ function refresh(dealId?: number | null) {
 
 const itemSchema = z.object({
   description: z.string().trim().min(1, "Describe the item").max(400),
-  qty: z.number().int().min(1, "Quantity must be at least 1").max(100000),
+  qty: z.number().positive("Quantity must be above zero").max(1e7).transform(toQty),
   /** Our cost per unit in AED, when known. */
   costAed: price.nullable().optional(),
   unitPriceAed: price,
@@ -381,7 +384,7 @@ export async function deleteQuote(quoteId: number) {
 
 const lineSchema = z.object({
   description: z.string().trim().min(1, "Describe each line").max(400),
-  qty: z.number().int().min(1, "Quantity must be at least 1").max(100000),
+  qty: z.number().positive("Quantity must be above zero").max(1e7).transform(toQty),
   costAed: price.nullable().optional(),
   unitPriceAed: z.number().positive("Every line needs a selling price").max(1e9).transform(toAmount),
   supplierName: z.string().trim().max(160).default(""),
@@ -425,7 +428,7 @@ async function keptCosts<L extends { description: string; itemId?: number | null
  * optional, so a customer can be quoted at once without a lead. With a deal, the deal follows (value, timeline) and keeps
  * one quote in play. The salesperson may be someone other than who types it. Lines are kept with their cost, never printed.
  */
-export async function saveQuote(quoteId: number | null, input: SaveQuoteInput) {
+export async function saveQuote(quoteId: number | null, input: SaveQuoteInput, draftId?: number | null) {
   const access = await assertAccess("quotes.make");
   const me = access.user;
   if (quoteId) await assertDealOf("quotes", quoteId);
@@ -465,6 +468,7 @@ export async function saveQuote(quoteId: number | null, input: SaveQuoteInput) {
     let id = quoteId;
     let number = "";
     let before: { total: number; status: string; dealId: number | null } | null = null;
+    if (!quoteId) await spendDraft(tx, me.id, "quote", draftId);
     if (dealId) {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(7012, ${dealId})`);
       const { accepted, open } = await quotesInPlay(tx, dealId);
@@ -528,9 +532,13 @@ export async function customerChoices(companyId: number, quoteId?: number) {
   if (!viaQuote && !(await canSeeCompany(v, companyId))) throw new UserError("That customer does not exist or is not yours.");
   const crm = access.features.has("crm");
   const [[customer], contacts, deals] = await Promise.all([
-    db.select({ termsDays: schema.contactCustomers.termsDays }).from(schema.contactCustomers).where(eq(schema.contactCustomers.contactId, companyId)),
     db
-      .select({ id: schema.contactPeople.id, name: schema.contactPeople.name, jobTitle: schema.contactPeople.jobTitle })
+      .select({ termsDays: schema.contactCustomers.termsDays, contact: schema.contacts })
+      .from(schema.contacts)
+      .leftJoin(schema.contactCustomers, eq(schema.contactCustomers.contactId, schema.contacts.id))
+      .where(eq(schema.contacts.id, companyId)),
+    db
+      .select({ id: schema.contactPeople.id, name: schema.contactPeople.name, jobTitle: schema.contactPeople.jobTitle, email: schema.contactPeople.email, phone: schema.contactPeople.phone })
       .from(schema.contactPeople)
       .where(eq(schema.contactPeople.companyId, companyId))
       .orderBy(desc(schema.contactPeople.isDecisionMaker), schema.contactPeople.name),
@@ -540,5 +548,7 @@ export async function customerChoices(companyId: number, quoteId?: number) {
       .where(and(eq(schema.deals.companyId, companyId), ne(schema.deals.stage, "lost"), eq(schema.deals.kind, "product"), dealVisible(v, schema.deals.id), crm ? sql`true` : sql`false`))
       .orderBy(desc(schema.deals.createdAt)),
   ]);
-  return { contacts, termsDays: customer?.termsDays ?? null, deals: deals.map((d) => ({ ...d, stageLabel: stageLabel(d.stage) })) };
+  if (!customer) throw new UserError("That customer no longer exists.");
+  const c = customer.contact;
+  return { company: { address: addressText(c), trn: c.taxNumber, phone: c.phone, taxId: termsOf(c.country).taxId }, contacts, termsDays: customer.termsDays, deals: deals.map((d) => ({ ...d, stageLabel: stageLabel(d.stage) })) };
 }

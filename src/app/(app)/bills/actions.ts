@@ -18,6 +18,7 @@ import { fromMilli, sumMinor, toMilli, exact, money } from "@/lib/money";
 
 import { assertInLedgerPeriod, assertOpeningDate, assertOpeningOpen, pickPaymentAccount, postBillDoc, postSupplierAllocationDoc, postSupplierAllocationRemoved, postSupplierPaymentDoc, reverseDocument, reverseSupplierPayment } from "@/lib/ledger/documents";
 import { currentOrgId, setTxOrg, companyBook } from "@/lib/org";
+import { spendDraft } from "@/lib/drafts";
 import { lineItems } from "@/lib/items-check";
 import { voidBillStock } from "@/lib/ledger/stock-docs";
 import type { Tx } from "@/lib/tx";
@@ -51,7 +52,7 @@ async function insertBill(
  * Records a supplier's invoice to pay later (or, `opening`, one still unpaid from before the portal). Linked to a customer
  * order, its cost counts against that order's profit and shows on the deal timeline.
  */
-export async function createBill(input: BillInput) {
+export async function createBill(input: BillInput, draftId?: number | null) {
   const me = await assertCan("bills.make");
   const d = parseInput(billSchema, input);
   if (d.billDate > dubaiToday()) throw new UserError("The bill date cannot be in the future.");
@@ -72,6 +73,7 @@ export async function createBill(input: BillInput) {
 
   const r = await db.transaction(async (tx) => {
     await setTxOrg(tx, orgId);
+    await spendDraft(tx, me.id, "bill", draftId);
     if (d.kind === "opening") {
       await assertOpeningDate(tx, orgId, d.billDate);
       await assertOpeningOpen(tx, orgId);

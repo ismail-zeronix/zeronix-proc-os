@@ -92,7 +92,7 @@ describe.skipIf(!live)("quote actions (needs the dev database)", () => {
   it("rejects bad lines", async () => {
     const dealId = await newDeal("Bad");
     await expect(Q.addItem(dealId, { description: "  ", qty: 1, unitPriceAed: 10 })).rejects.toThrow();
-    await expect(Q.addItem(dealId, { description: "x", qty: 0, unitPriceAed: 10 })).rejects.toThrow(/at least 1/);
+    await expect(Q.addItem(dealId, { description: "x", qty: 0, unitPriceAed: 10 })).rejects.toThrow(/above zero/);
     await expect(Q.addItem(dealId, { description: "x", qty: 1, unitPriceAed: -5 })).rejects.toThrow();
   });
 

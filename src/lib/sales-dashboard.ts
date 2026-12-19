@@ -89,7 +89,7 @@ export const salesDashboard = cache(async (userId: number, team: boolean, range:
       FROM sales_orders o JOIN contacts c ON c.id = o.company_id
       WHERE ${live} AND ${oMine} AND o.created_at >= ${curStart} GROUP BY c.name ORDER BY v DESC LIMIT 8`),
     db.execute<{ name: string; v: number; qty: number }>(sql`
-      SELECT left(i.description, 80) AS name, sum(i.qty * i.unit_price)::float AS v, sum(i.qty)::int AS qty
+      SELECT left(i.description, 80) AS name, sum(i.qty * i.unit_price)::float AS v, sum(i.qty)::float AS qty
       FROM sales_order_items i JOIN sales_orders o ON o.id = i.order_id
       WHERE ${live} AND ${oMine} AND o.created_at >= ${curStart} GROUP BY 1 ORDER BY v DESC LIMIT 8`),
     db.execute<{ id: number; name: string; sales: number; orders: number; waiting: number }>(sql`

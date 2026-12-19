@@ -1,0 +1,162 @@
+"use client";
+
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { Package, Plus } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import { saveItem } from "@/app/(app)/items/actions";
+import { useCompany, useMoney } from "@/components/app/company-context";
+import { useSave } from "@/components/app/use-save";
+import { ItemChip } from "@/components/item-picker";
+import { Input } from "@/components/ui/input";
+import type { PickedItem } from "@/lib/items-data";
+
+/**
+ * The first field of a document line. Type, and items that match the words, the code or the part number are offered
+ * below: arrow keys and Enter (or a click) take one, with its price and VAT code. Plain words are fine too. Once an item
+ * is taken the words can still be changed; the code under the line shows which item it is, and its cross lets go of it.
+ */
+export function ItemField({ value, sku, onText, onPick, onUnlink, kind = "goods", placeholder, autoFocus, items: search = true, children }: {
+  value: string;
+  sku: string | null | undefined;
+  onText: (v: string) => void;
+  onPick: (item: PickedItem) => void;
+  onUnlink: () => void;
+  /** What "add as a new item" makes. */
+  kind?: "goods" | "service";
+  placeholder?: string;
+  autoFocus?: boolean;
+  /** False for a line that is never an item (an opening balance). */
+  items?: boolean;
+  children?: React.ReactNode;
+}) {
+  const { money } = useMoney();
+  const { rights } = useCompany();
+  const listId = useId();
+  const box = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  /** -1: nothing marked, so Enter never swaps typed words for an item by surprise. */
+  const [at, setAt] = useState(-1);
+  const [q, setQ] = useState("");
+  const [adding, save] = useSave();
+  const typed = value.trim();
+  useEffect(() => {
+    const t = setTimeout(() => setQ(typed.slice(0, 80)), 180);
+    return () => clearTimeout(t);
+  }, [typed]);
+  const on = search && !sku && open && q.length >= 2;
+  const hits = useQuery<{ items: PickedItem[] }>({
+    queryKey: ["item-picker", q],
+    queryFn: () => fetch(`/api/items/search?q=${encodeURIComponent(q)}`).then((r) => r.json()),
+    enabled: on,
+    placeholderData: keepPreviousData,
+    staleTime: 10_000,
+  });
+  const rows = hits.data?.items ?? [];
+  const mayAdd = rights.includes("items.make") && typed.length >= 2 && !rows.some((i) => i.name.toLowerCase() === typed.toLowerCase());
+  const shown = on && !!hits.data && (rows.length > 0 || mayAdd);
+  const count = rows.length + (mayAdd ? 1 : 0);
+  /** On to the quantity of this line, marked, so it can be typed over. */
+  const onward = () => {
+    const next = box.current?.closest("[data-line]")?.querySelector<HTMLInputElement>("[data-cells] input");
+    next?.focus();
+    next?.select();
+  };
+  const take = (it: PickedItem) => {
+    setOpen(false);
+    setAt(-1);
+    onPick(it);
+    onward();
+  };
+  const add = () =>
+    save(
+      () => saveItem({ name: typed, kind }),
+      (r) => `Item ${r.sku} added`,
+      { after: (r) => take({ id: r.id, sku: r.sku, name: typed, description: "", unit: kind === "service" ? "job" : "pcs", kind, brand: "", partNumber: "", salePrice: null, purchasePrice: null, taxCode: "SR", trackStock: false, trackSerials: false, onHand: 0 }) },
+    );
+  return (
+    <div className="grid min-w-0 gap-0.5">
+      <div ref={box} className="relative min-w-0" onBlur={(e) => !box.current?.contains(e.relatedTarget) && setOpen(false)}>
+        <Input
+          aria-label="Item or description"
+          role="combobox"
+          aria-expanded={shown}
+          aria-controls={listId}
+          aria-activedescendant={shown && at >= 0 ? `${listId}-${at}` : undefined}
+          autoComplete="off"
+          autoFocus={autoFocus}
+          maxLength={500}
+          value={value}
+          title={value}
+          placeholder={placeholder}
+          onChange={(e) => {
+            onText(e.target.value);
+            setOpen(true);
+            setAt(-1);
+          }}
+          onKeyDown={(e) => {
+            if (shown && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+              e.preventDefault();
+              setAt((n) => Math.max(-1, Math.min(count - 1, n + (e.key === "ArrowDown" ? 1 : -1))));
+            } else if (e.key === "Enter") {
+              e.preventDefault();
+              if (shown && at >= 0) {
+                if (rows[at]) take(rows[at]);
+                else if (!adding) add();
+              } else if (typed) onward();
+            } else if (e.key === "Escape" && shown) {
+              e.stopPropagation();
+              setOpen(false);
+            }
+          }}
+        />
+        {shown && (
+          <ul id={listId} role="listbox" aria-label="Items" className="absolute start-0 top-full z-50 mt-1 grid max-h-72 w-full min-w-72 overflow-y-auto rounded-lg border bg-popover p-1 text-popover-foreground shadow-(--shadow-pop)">
+            {rows.map((it, i) => (
+              <li
+                key={it.id}
+                id={`${listId}-${i}`}
+                role="option"
+                aria-selected={i === at}
+                // mousedown, so the field does not lose the focus (and close the list) before the click lands
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  take(it);
+                }}
+                onMouseEnter={() => setAt(i)}
+                className={`flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 ${i === at ? "bg-muted" : ""}`}
+              >
+                <Package className="size-4 shrink-0 text-muted-foreground" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm">{it.name}</span>
+                  <span className="block truncate text-xs text-muted-foreground">{[it.sku, it.partNumber, it.brand, it.trackStock ? `${it.onHand} ${it.unit} in stock` : it.kind === "service" ? "service" : ""].filter(Boolean).join(" · ")}</span>
+                </span>
+                {it.salePrice != null && <span className="shrink-0 text-xs tabular-nums">{money(it.salePrice)}</span>}
+              </li>
+            ))}
+            {mayAdd && (
+              <li
+                id={`${listId}-${rows.length}`}
+                role="option"
+                aria-selected={at === rows.length}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  if (!adding) add();
+                }}
+                onMouseEnter={() => setAt(rows.length)}
+                className={`flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm ${at === rows.length ? "bg-muted" : ""} ${rows.length ? "border-t" : ""}`}
+              >
+                <Plus className="size-4 shrink-0" /> <span className="truncate">Save “{typed}” as a new item</span>
+              </li>
+            )}
+          </ul>
+        )}
+      </div>
+      {(sku || children) && (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 px-1 text-[11px] text-muted-foreground">
+          {sku && <ItemChip sku={sku} onClear={onUnlink} />}
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}

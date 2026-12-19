@@ -10,11 +10,12 @@ import { currentOrgId, setTxOrg } from "@/lib/org";
 import { saveAdjustmentTx, startStockTx, undoStockStartTx, type StartResult } from "@/lib/inventory/start";
 import { voidAdjustmentDoc } from "@/lib/ledger/stock-docs";
 import { parseInput, UserError } from "@/lib/user-error";
+import { toQty } from "@/lib/validation";
 
 /* ---------- stock start and adjustments (lib/inventory/start.ts) ---------- */
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a valid date");
-const qty = z.number().min(0).max(1e7).transform((n) => Math.round(n * 100) / 100);
+const qty = z.number().min(0).max(1e7).transform(toQty);
 const serials = z.array(z.string().trim().max(80)).max(5000).default([]);
 
 const startSchema = z.object({

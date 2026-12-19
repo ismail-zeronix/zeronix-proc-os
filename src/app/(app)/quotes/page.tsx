@@ -1,4 +1,6 @@
 import { FilePlus2 } from "lucide-react";
+import { DraftsMenu } from "@/components/documents/drafts-menu";
+import { listDrafts } from "@/lib/drafts";
 import Link from "next/link";
 import { AppLink } from "@/components/app-link";
 import { DataTable } from "@/components/data-table";
@@ -53,6 +55,7 @@ export default async function QuotesPage({ searchParams: sp }: PageProps<"/quote
             active: status === f.key,
           }))}
         />
+        {can(access, "quotes.make") && <DraftsMenu kind="quote" rows={await listDrafts(access.user.id, "quote")} />}
         {can(access, "quotes.make") && (
           <Button size="sm" nativeButton={false} render={<Link href="/quotes/new" />}>
             <FilePlus2 /> New quote

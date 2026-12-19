@@ -14,7 +14,10 @@ import { dealItemsOf, quoteDefaults, quotesOfDeal } from "@/lib/quotes-data";
 import { getDeal, salesPeople } from "@/lib/sales-data";
 import { getSetting } from "@/lib/settings";
 import { customerChoices } from "@/app/(app)/quotes/actions";
-import { QuoteForm } from "@/app/(app)/quotes/quote-form";
+import { QuoteForm, type QuoteDraft } from "@/components/documents/quote-form";
+import { DRAFT_SHAPE } from "@/lib/draft-kinds";
+import { openDraft } from "@/lib/drafts";
+import { quoteBrand } from "@/lib/quote-view";
 import { param } from "@/lib/list-params";
 
 export const metadata = { title: "New quote" };
@@ -23,15 +26,17 @@ const one = (v: string | string[] | undefined) => Number(param(v)) || 0;
 
 /**
  * New quote. Pick any customer or lead on the left (no deal needed for a quick quote), or arrive from a CRM deal
- * (`?deal=`) or a customer page (`?company=`) with it filled in. A deal that already has an open quote opens that one.
+ * (`?deal=`) or a customer page (`?company=`) with it filled in, or carry on with a draft (`?draft=`). A deal that already has an open quote opens that one.
  */
 export default async function NewQuotePage({ searchParams }: PageProps<"/quotes/new">) {
   const access = await requirePage("quotes.make");
   const sp = await searchParams;
   const { user } = access;
   const v = viewerOf(access);
-  const dealId = one(sp.deal);
-  let companyId = one(sp.company);
+  const draft = await openDraft<QuoteDraft>(user.id, "quote", one(sp.draft), DRAFT_SHAPE.quote);
+  // a draft knows its own deal and customer
+  const dealId = draft ? Number(draft.data.dealId) || 0 : one(sp.deal);
+  let companyId = draft ? (draft.data.company?.id ?? 0) : one(sp.company);
   const [people, defaults, termsSetting] = await Promise.all([salesPeople(), quoteDefaults(), getSetting("default_terms_days")]);
 
   let deal: Awaited<ReturnType<typeof getDeal>> = null;
@@ -63,6 +68,8 @@ export default async function NewQuotePage({ searchParams }: PageProps<"/quotes/
 
   return (
     <QuoteForm
+        draft={draft}
+        brand={await quoteBrand("quote")}
         backHref={`/quotes`}
         initial={{
           id: null,

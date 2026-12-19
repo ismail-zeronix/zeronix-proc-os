@@ -7,7 +7,8 @@ import { projectOfDeal } from "@/lib/projects-data";
 import { getQuote, quoteDefaults, quoteLines } from "@/lib/quotes-data";
 import { salesPeople } from "@/lib/sales-data";
 import { customerChoices } from "@/app/(app)/quotes/actions";
-import { QuoteForm } from "@/app/(app)/quotes/quote-form";
+import { QuoteForm } from "@/components/documents/quote-form";
+import { quoteBrand } from "@/lib/quote-view";
 
 export const metadata = { title: "Edit quote" };
 
@@ -27,6 +28,8 @@ export default async function EditQuotePage({ params }: PageProps<"/quotes/[id]/
 
   return (
     <QuoteForm
+        brand={await quoteBrand("quote")}
+        createdAt={q.createdAt}
         backHref={`/quotes/${id}`}
         subtitle={q.status === "sent" ? "already sent: send it again after saving" : undefined}
         initial={{

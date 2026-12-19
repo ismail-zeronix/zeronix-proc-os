@@ -696,7 +696,7 @@ export const dealItems = pgTable(
       .references(() => deals.id, { onDelete: "cascade" }),
     position: integer("position").notNull().default(0),
     description: text("description").notNull(),
-    qty: integer("qty").notNull().default(1),
+    qty: numeric("qty", { precision: 13, scale: 3, mode: "number" }).notNull().default(1),
     /** The item it is, when picked from the item list (carried on to the quote, order and invoice). */
     itemId: integer("item_id").references(() => items.id, { onDelete: "restrict" }),
     /** Who we would buy it from, copied when the price was picked (stays even if the price list is deleted). */
@@ -773,7 +773,7 @@ export const quoteItems = pgTable(
       .references(() => quotes.id, { onDelete: "cascade" }),
     position: integer("position").notNull().default(0),
     description: text("description").notNull(),
-    qty: integer("qty").notNull().default(1),
+    qty: numeric("qty", { precision: 13, scale: 3, mode: "number" }).notNull().default(1),
     unitPrice: numeric("unit_price", { precision: 15, scale: 3, mode: "number" }).notNull().default(0),
     /** Copied from the project BOQ: section heading and unit ("" on product quotes). */
     section: text("section").notNull().default(""),
@@ -913,7 +913,7 @@ export const salesOrderItems = pgTable(
       .references(() => salesOrders.id, { onDelete: "cascade" }),
     position: integer("position").notNull().default(0),
     description: text("description").notNull(),
-    qty: integer("qty").notNull(),
+    qty: numeric("qty", { precision: 13, scale: 3, mode: "number" }).notNull(),
     unitPrice: numeric("unit_price", { precision: 15, scale: 3, mode: "number" }).notNull(),
     itemId: integer("item_id").references(() => items.id, { onDelete: "restrict" }),
     /** Serial numbers picked ahead for the customer (taken over by the invoice). */
@@ -1745,6 +1745,30 @@ export const documentVersions = pgTable(
     changedAt: timestamp("changed_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("document_versions_doc_uq").on(t.organizationId, t.docType, t.docId, t.version), orgPolicy()],
+);
+
+/**
+ * A new quote, invoice or bill as far as its writer got: the form's own values, saved while typing. No number and not in
+ * the books; only the writer sees it, and it is deleted in the transaction that makes the document (lib/drafts.ts).
+ */
+export const docDrafts = pgTable(
+  "doc_drafts",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: orgId(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** quote, invoice, bill (lib/draft-kinds.ts). */
+    kind: text("kind").notNull(),
+    /** Who it is for, as the list of drafts shows it. */
+    label: text("label").notNull().default(""),
+    total: numeric("total", { precision: 15, scale: 3, mode: "number" }).notNull().default(0),
+    data: jsonb("data").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("doc_drafts_mine_idx").on(t.organizationId, t.userId, t.kind), orgPolicy()],
 );
 
 /**

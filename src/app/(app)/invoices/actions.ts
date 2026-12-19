@@ -28,6 +28,7 @@ import { acceptQuote } from "@/lib/quote-accept";
 import { getSetting } from "@/lib/settings";
 import { assertInLedgerPeriod, assertOpeningDate, assertOpeningOpen, pickPaymentAccount, postAllocationDoc, postAllocationRemoved, postInvoiceDoc, postReceiptDoc, reversePayment } from "@/lib/ledger/documents";
 import { currentOrgId, setTxOrg, withOrg, companyBook } from "@/lib/org";
+import { spendDraft } from "@/lib/drafts";
 import { lineItems } from "@/lib/items-check";
 import type { Tx } from "@/lib/tx";
 import { parseInput, UserError } from "@/lib/user-error";
@@ -282,6 +283,19 @@ async function allocatedTo(tx: Tx, invoiceId: number): Promise<number> {
  * left is an advance, kept for the customer until it is applied to an invoice. A fully paid invoice closes its collection task.
  */
 async function saveReceipt(me: { id: number }, d: z.infer<typeof receiptSchema>) {
+  const orgId = await currentOrgId();
+  const result = await db.transaction(async (tx) => {
+    await setTxOrg(tx, orgId);
+    return receiveMoney(tx, orgId, me, d);
+  });
+  revalidatePath("/tasks");
+  refresh({ companyId: d.companyId });
+  for (const x of result.parts) refresh({ dealId: x.inv.dealId, orderId: x.inv.orderId, invoiceId: x.inv.id });
+  return { id: result.id, number: result.number, advance: result.advance, fullyPaid: result.parts.length > 0 && result.parts.every((x) => x.after.key === "paid") };
+}
+
+/** The receipt itself, inside a transaction: also used by an invoice that is paid as it is issued. */
+async function receiveMoney(tx: Tx, orgId: number, me: { id: number }, d: z.infer<typeof receiptSchema>) {
   const today = dubaiToday();
   if (d.paidOn > today) throw new UserError("The payment date cannot be in the future.");
   if (d.method === "bank" && !d.reference) throw new UserError("Add the bank reference (transfer number) so the payment can be found on the statement.");
@@ -290,72 +304,63 @@ async function saveReceipt(me: { id: number }, d: z.infer<typeof receiptSchema>)
   if (new Set(wanted.map((x) => x.invoiceId)).size !== wanted.length) throw new UserError("The same invoice is listed twice.");
   const setAgainst = fromMilli(sumMinor(wanted.map((x) => toMilli(x.amount))));
   if (toMilli(setAgainst) > toMilli(amount)) throw new UserError(`The invoices add up to ${money(setAgainst, await companyBook())}, more than the ${money(amount, await companyBook())} received.`);
-  const orgId = await currentOrgId();
-
-  const result = await db.transaction(async (tx) => {
-    await setTxOrg(tx, orgId);
-    const [company] = await tx.select({ id: schema.contacts.id, name: schema.contacts.name }).from(schema.contacts).where(eq(schema.contacts.id, d.companyId));
-    if (!company) throw new UserError("That customer no longer exists.");
-    // locked in id order, so two receipts for the same invoices cannot block each other
-    const invoices = wanted.length ? await tx.select().from(schema.invoices).where(inArray(schema.invoices.id, wanted.map((x) => x.invoiceId))).orderBy(asc(schema.invoices.id)).for("update") : [];
-    const parts = [];
-    for (const w of wanted) {
-      const inv = invoices.find((i) => i.id === w.invoiceId);
-      if (!inv) throw new UserError("That invoice no longer exists.");
-      if (inv.companyId !== d.companyId) throw new UserError(`Invoice ${inv.number} belongs to another customer.`);
-      if (inv.status === "cancelled") throw new UserError(`Invoice ${inv.number} was cancelled.`);
-      if (d.paidOn < inv.issueDate) throw new UserError(wanted.length === 1 ? "The payment date cannot be before the invoice date." : `The payment date cannot be before the date of invoice ${inv.number}.`);
-      const paid = await allocatedTo(tx, inv.id);
-      const problem = checkPaymentAmount(w.amount, invoiceState(inv, paid, today).balance, await companyBook());
-      if (problem) throw new UserError(wanted.length === 1 ? problem : `${inv.number}: ${problem}`);
-      parts.push({ inv, amount: w.amount, after: invoiceState(inv, paid + w.amount, today) });
-    }
-    await assertInLedgerPeriod(tx, orgId, d.paidOn);
-    const number = await takeNumber(tx, "receipt", d.paidOn);
-    const [p] = await tx
-      .insert(schema.payments)
-      .values({
-        sellerSnapshot: await sellerSnapshot(),
-        number,
-        companyId: d.companyId,
-        paidOn: d.paidOn,
-        amount,
-        method: d.method,
-        bankAccountId: await pickPaymentAccount(tx, orgId, d.bankAccountId, d.method),
-        reference: d.reference,
-        notes: d.notes,
-        createdBy: me.id,
-      })
-      .returning({ id: schema.payments.id });
-    if (parts.length) await tx.insert(schema.paymentAllocations).values(parts.map((x) => ({ paymentId: p.id, invoiceId: x.inv.id, amount: x.amount, appliedOn: d.paidOn, createdBy: me.id })));
-    await postReceiptDoc(tx, orgId, p.id, me.id);
-    const how = `by ${methodLabel(d.method).toLowerCase()}${d.reference ? ` (${d.reference})` : ""}`;
-    for (const x of parts) {
-      if (x.after.key === "paid") await closeCollectTask(tx, x.inv.number);
-      await tx.insert(schema.activities).values({
-        type: "note",
-        body: `Payment ${number} received for invoice ${x.inv.number}: ${money(x.amount, await companyBook())} ${how}. ${x.after.key === "paid" ? "Invoice fully paid." : `Still owed: ${money(x.after.balance, await companyBook())}.`}`,
-        dealId: x.inv.dealId,
-        companyId: x.inv.companyId,
-        userId: me.id,
-      });
-    }
-    const advance = fromMilli(toMilli(amount) - toMilli(setAgainst));
-    if (advance > 0) await tx.insert(schema.activities).values({ type: "note", body: `Advance ${number} received: ${money(advance, await companyBook())} ${how}, kept until it is applied to an invoice.`, companyId: d.companyId, userId: me.id });
-    await audit(tx, {
+  const [company] = await tx.select({ id: schema.contacts.id, name: schema.contacts.name }).from(schema.contacts).where(eq(schema.contacts.id, d.companyId));
+  if (!company) throw new UserError("That customer no longer exists.");
+  // locked in id order, so two receipts for the same invoices cannot block each other
+  const invoices = wanted.length ? await tx.select().from(schema.invoices).where(inArray(schema.invoices.id, wanted.map((x) => x.invoiceId))).orderBy(asc(schema.invoices.id)).for("update") : [];
+  const parts = [];
+  for (const w of wanted) {
+    const inv = invoices.find((i) => i.id === w.invoiceId);
+    if (!inv) throw new UserError("That invoice no longer exists.");
+    if (inv.companyId !== d.companyId) throw new UserError(`Invoice ${inv.number} belongs to another customer.`);
+    if (inv.status === "cancelled") throw new UserError(`Invoice ${inv.number} was cancelled.`);
+    if (d.paidOn < inv.issueDate) throw new UserError(wanted.length === 1 ? "The payment date cannot be before the invoice date." : `The payment date cannot be before the date of invoice ${inv.number}.`);
+    const paid = await allocatedTo(tx, inv.id);
+    const problem = checkPaymentAmount(w.amount, invoiceState(inv, paid, today).balance, await companyBook());
+    if (problem) throw new UserError(wanted.length === 1 ? problem : `${inv.number}: ${problem}`);
+    parts.push({ inv, amount: w.amount, after: invoiceState(inv, paid + w.amount, today) });
+  }
+  await assertInLedgerPeriod(tx, orgId, d.paidOn);
+  const number = await takeNumber(tx, "receipt", d.paidOn);
+  const [p] = await tx
+    .insert(schema.payments)
+    .values({
+      sellerSnapshot: await sellerSnapshot(),
+      number,
+      companyId: d.companyId,
+      paidOn: d.paidOn,
+      amount,
+      method: d.method,
+      bankAccountId: await pickPaymentAccount(tx, orgId, d.bankAccountId, d.method),
+      reference: d.reference,
+      notes: d.notes,
+      createdBy: me.id,
+    })
+    .returning({ id: schema.payments.id });
+  if (parts.length) await tx.insert(schema.paymentAllocations).values(parts.map((x) => ({ paymentId: p.id, invoiceId: x.inv.id, amount: x.amount, appliedOn: d.paidOn, createdBy: me.id })));
+  await postReceiptDoc(tx, orgId, p.id, me.id);
+  const how = `by ${methodLabel(d.method).toLowerCase()}${d.reference ? ` (${d.reference})` : ""}`;
+  for (const x of parts) {
+    if (x.after.key === "paid") await closeCollectTask(tx, x.inv.number);
+    await tx.insert(schema.activities).values({
+      type: "note",
+      body: `Payment ${number} received for invoice ${x.inv.number}: ${money(x.amount, await companyBook())} ${how}. ${x.after.key === "paid" ? "Invoice fully paid." : `Still owed: ${money(x.after.balance, await companyBook())}.`}`,
+      dealId: x.inv.dealId,
+      companyId: x.inv.companyId,
       userId: me.id,
-      action: "payment.record",
-      entity: "payment",
-      entityId: p.id,
-      summary: `${number}: ${money(amount, await companyBook())} from ${company.name} by ${d.method}${parts.length ? `, for ${parts.map((x) => x.inv.number).join(", ")}` : ""}${advance > 0 ? `, advance ${money(advance, await companyBook())}` : ""}`,
-      after: { number, companyId: d.companyId, paidOn: d.paidOn, amount, advance, method: d.method, reference: d.reference, allocations: wanted },
     });
-    return { id: p.id, number, advance, parts };
+  }
+  const advance = fromMilli(toMilli(amount) - toMilli(setAgainst));
+  if (advance > 0) await tx.insert(schema.activities).values({ type: "note", body: `Advance ${number} received: ${money(advance, await companyBook())} ${how}, kept until it is applied to an invoice.`, companyId: d.companyId, userId: me.id });
+  await audit(tx, {
+    userId: me.id,
+    action: "payment.record",
+    entity: "payment",
+    entityId: p.id,
+    summary: `${number}: ${money(amount, await companyBook())} from ${company.name} by ${d.method}${parts.length ? `, for ${parts.map((x) => x.inv.number).join(", ")}` : ""}${advance > 0 ? `, advance ${money(advance, await companyBook())}` : ""}`,
+    after: { number, companyId: d.companyId, paidOn: d.paidOn, amount, advance, method: d.method, reference: d.reference, allocations: wanted },
   });
-  revalidatePath("/tasks");
-  refresh({ companyId: d.companyId });
-  for (const x of result.parts) refresh({ dealId: x.inv.dealId, orderId: x.inv.orderId, invoiceId: x.inv.id });
-  return { id: result.id, number: result.number, advance: result.advance, fullyPaid: result.parts.length > 0 && result.parts.every((x) => x.after.key === "paid") };
+  return { id: p.id, number, advance, parts };
 }
 
 /** Money received for one invoice, full or part (the invoice page). */
@@ -497,12 +502,17 @@ export async function voidPayment(paymentId: number, reason: string) {
   for (const x of touched.live) refresh({ dealId: x.dealId, orderId: x.orderId, invoiceId: x.invoiceId });
 }
 
+const paidNowSchema = z.object({ method: z.enum(["cash", "bank"]), reference: z.string().trim().max(120).default(""), bankAccountId: z.number().int().positive().nullable().optional() });
+
 /**
  * A tax invoice with no sales order: typed directly, or made from a quote. The same rules and number series as an invoice
- * made from an order, and it posts to the ledger the same way.
+ * made from an order, and it posts to the ledger the same way. `paid`: the customer paid all of it on the spot, so its
+ * receipt is made with it, on the same day. `draftId`: the draft it was written in, used up by it.
  */
-export async function createInvoice(input: DirectInvoiceInput) {
+export async function createInvoice(input: DirectInvoiceInput, more: { draftId?: number | null; paid?: z.input<typeof paidNowSchema> | null } = {}) {
   const me = await assertCan("invoices.make");
+  const paid = more.paid ? parseInput(paidNowSchema, more.paid) : null;
+  if (paid) await assertCan("receipts.make");
   const tasks = await hasFeature("tasks");
   const parsed = directInvoiceSchema.safeParse(input);
   if (!parsed.success) throw new UserError(parsed.error.issues[0]?.message ?? "Check the invoice.");
@@ -516,6 +526,7 @@ export async function createInvoice(input: DirectInvoiceInput) {
 
   const result = await db.transaction(async (tx) => {
     await setTxOrg(tx, orgId);
+    await spendDraft(tx, me.id, "invoice", more.draftId);
     await assertInLedgerPeriod(tx, orgId, d.issueDate);
     const [company] = await tx.select().from(schema.contacts).where(eq(schema.contacts.id, d.companyId));
     if (!company) throw new UserError("That customer no longer exists.");
@@ -579,7 +590,7 @@ export async function createInvoice(input: DirectInvoiceInput) {
       userId: me.id,
     });
     // a reminder to collect the money, for a company that uses Tasks
-    if (tasks) await tx.insert(schema.tasks).values({
+    if (tasks && !paid) await tx.insert(schema.tasks).values({
       title: collectTitle(number),
       notes: `${company.name}: ${money(t.total, await companyBook())} due ${dueDate}. Record the payment when it arrives.`,
       dueDate,
@@ -598,13 +609,14 @@ export async function createInvoice(input: DirectInvoiceInput) {
       summary: `${number} issued to ${company.name}${quote ? ` from ${quote.number}` : ""}: ${money(t.total, await companyBook())}`,
       after: { number, quoteId: quote?.id ?? null, issueDate: d.issueDate, dueDate, subtotal: t.subtotal, vatAmount: t.vat, total: t.total },
     });
-    return { id: inv.id, number, dealId: quote?.dealId ?? null, quoteId: quote?.id ?? null, accepted };
+    const receipt = paid ? (await receiveMoney(tx, orgId, me, { ...paid, notes: "", companyId: d.companyId, paidOn: d.issueDate, amount: t.total, allocations: [{ invoiceId: inv.id, amount: t.total }] })).number : null;
+    return { id: inv.id, number, receipt, dealId: quote?.dealId ?? null, quoteId: quote?.id ?? null, accepted };
   });
   if (result.accepted && result.quoteId) await quoteDecided(result.quoteId, "accepted", me.id);
   refresh({ dealId: result.dealId, invoiceId: result.id, companyId: d.companyId });
   revalidatePath("/tasks");
   if (result.quoteId) revalidatePath("/", "layout");
-  return { id: result.id, number: result.number };
+  return { id: result.id, number: result.number, receipt: result.receipt };
 }
 
 /** What the invoice form takes over from the customer once they are picked: address, tax number, days to pay, and where they stand against their limit. */
@@ -613,7 +625,7 @@ export async function customerBilling(companyId: number) {
   await assertCompany(companyId);
   const [c, p] = await Promise.all([getContact(companyId), contactPosition(companyId)]);
   if (!c) throw new UserError("That customer no longer exists.");
-  return { address: addressText(c), trn: c.taxNumber, taxId: termsOf(c.country).taxId, termsDays: c.customer?.termsDays ?? null, creditLimit: c.customer?.creditLimit ?? null, owes: p.theyOwe };
+  return { address: addressText(c), trn: c.taxNumber, taxId: termsOf(c.country).taxId, phone: c.phone, termsDays: c.customer?.termsDays ?? null, creditLimit: c.customer?.creditLimit ?? null, owes: p.theyOwe };
 }
 
 /** A customer's open invoices and unused advances, for the new receipt form. */

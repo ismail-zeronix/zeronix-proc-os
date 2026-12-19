@@ -1,11 +1,13 @@
 import { notFound, redirect } from "next/navigation";
-import { InvoiceForm } from "@/components/invoice-form";
+import { InvoiceForm } from "@/components/documents/invoice-form";
 import { requirePage } from "@/lib/access/guard";
-import { getInvoice } from "@/lib/accounts-data";
+import { documentDetails, getInvoice } from "@/lib/accounts-data";
 import { canSeeInvoice, viewerOf } from "@/lib/auth/visibility";
 import { invoiceToEdit } from "@/lib/corrections-data";
 import { stockStartOf } from "@/lib/inventory/data";
 import { currentOrgId } from "@/lib/org";
+import { quoteBrand } from "@/lib/quote-view";
+import { bankFor, brandFor } from "@/lib/seller";
 import { getSetting } from "@/lib/settings";
 
 export const metadata = { title: "Correct an invoice" };
@@ -20,13 +22,14 @@ export default async function EditInvoicePage({ params }: PageProps<"/invoices/[
   if (inv.kind !== "sale" || inv.status === "cancelled" || inv.credits.length) redirect(`/invoices/${id}`);
   const orgId = await currentOrgId();
   const withStock = access.features.has("stock");
-  const [{ edit, lines }, ourTrn, stockStart] = await Promise.all([invoiceToEdit(inv, orgId, withStock), getSetting("quote_trn"), withStock ? stockStartOf(orgId) : null]);
+  const [{ edit, lines }, ourTrn, stockStart, brand, details] = await Promise.all([invoiceToEdit(inv, orgId, withStock), getSetting("quote_trn"), withStock ? stockStartOf(orgId) : null, quoteBrand(), documentDetails()]);
   return (
     <InvoiceForm
       nextNumber={inv.number}
       ourTrn={ourTrn}
       stockStart={stockStart}
-      initial={{ company: { id: inv.companyId, name: inv.customerName }, address: inv.customerAddress, trn: inv.customerTrn, quote: null, termsDays: inv.termsDays, vatPct: inv.vatPct, lines, edit }}
+      paper={{ brand: brandFor(brand, inv.sellerSnapshot), bank: bankFor(details.bank, inv.sellerSnapshot), by: inv.author?.name }}
+      initial={{ company: { id: inv.companyId, name: inv.customerName }, address: inv.customerAddress, trn: inv.customerTrn, phone: inv.companyPhone, quote: null, termsDays: inv.termsDays, vatPct: inv.vatPct, lines, edit }}
     />
   );
 }

@@ -8,6 +8,7 @@ import { longDay } from "@/lib/quotation";
 import type { Book } from "@/lib/book";
 import { dubaiToday } from "@/lib/dates";
 import { exact, money } from "@/lib/money";
+import { invoicePaper, paperLines } from "@/lib/papers";
 import { bankFor } from "@/lib/seller";
 import { addressText } from "@/lib/contacts/address";
 import { registeredOn } from "@/lib/book";
@@ -16,9 +17,7 @@ import { companyBook } from "@/lib/org";
 type Order = NonNullable<Awaited<ReturnType<typeof getOrder>>>;
 type Invoice = NonNullable<Awaited<ReturnType<typeof getInvoice>>>;
 
-/** Document lines; the serial numbers sold or delivered on a line are printed under its description. */
-const items = (rows: { id: number; description: string; qty: number; unitPrice: number; taxCode?: string; serials?: string[] }[]) =>
-  rows.map((i) => ({ id: i.id, description: i.serials?.length ? `${i.description}\nS/N: ${i.serials.join(", ")}` : i.description, qty: i.qty, unitPrice: i.unitPrice, taxCode: i.taxCode }));
+const items = paperLines;
 
 function customerLines(o: Order): string[] {
   return [
@@ -85,39 +84,22 @@ export function deliveryDoc(o: Order, plain = false, book?: Book): SalesDocData 
   };
 }
 
-/**
- * The tax invoice, with what the tax authorities ask for: both tax numbers, date of supply, VAT per line, totals. Issued
- * while the company was not registered for VAT it is a plain invoice: no VAT, and never called a tax invoice.
- */
+/** A saved invoice as its paper (lib/papers.ts). */
 export async function invoiceDoc(inv: Invoice): Promise<SalesDocData> {
   const [det, book] = await Promise.all([documentDetails(), companyBook()]);
-  const registered = registeredOn(book, inv.issueDate);
-  return {
-    title: registered ? "TAX INVOICE" : "INVOICE",
-    noVat: !registered,
-    number: inv.number,
-    meta: [
-      ["Invoice date", longDay(inv.issueDate)],
-      ["Date of supply", longDay(inv.supplyDate)],
-      ["Due date", longDay(inv.dueDate)],
-      ["Terms", termsLabel(inv.termsDays)],
-      ...(inv.customerRef ? ([["Your PO", inv.customerRef]] as [string, string][]) : []),
-      ...(inv.order?.dnNumber ? ([["Delivery note", inv.order.dnNumber]] as [string, string][]) : []),
-    ],
-    to: { name: inv.customerName, lines: [inv.customerAddress, inv.companyPhone], trn: inv.customerTrn },
-    items: items(inv.items),
-    showPrices: true,
-    vatPerLine: registered,
-    vatPct: inv.vatPct,
-    subtotal: inv.subtotal,
-    vatAmount: inv.vatAmount,
-    total: inv.total,
-    amountInWords: true,
-    notes: [`Please pay by ${longDay(inv.dueDate)} and quote ${inv.number} with your payment.`],
-    bank: bankFor(det.bank, inv.sellerSnapshot),
-    stamp: inv.status === "cancelled" ? "CANCELLED" : undefined,
-    preparedBy: inv.author?.name,
-  };
+  return invoicePaper(
+    {
+      ...inv,
+      deliveryNote: inv.order?.dnNumber,
+      customer: { name: inv.customerName, address: inv.customerAddress, phone: inv.companyPhone, trn: inv.customerTrn },
+      lines: inv.items,
+      bank: bankFor(det.bank, inv.sellerSnapshot),
+      cancelled: inv.status === "cancelled",
+      paid: inv.status !== "cancelled" && inv.credits.length === 0 && inv.state.balance <= 0,
+      preparedBy: inv.author?.name,
+    },
+    book,
+  );
 }
 
 /**

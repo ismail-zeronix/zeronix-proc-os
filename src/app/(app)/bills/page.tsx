@@ -1,4 +1,6 @@
 import { FilePlus2, History } from "lucide-react";
+import { DraftsMenu } from "@/components/documents/drafts-menu";
+import { listDrafts } from "@/lib/drafts";
 import Link from "next/link";
 import { DataTable } from "@/components/data-table";
 import { ExportActions } from "@/components/list-actions";
@@ -58,6 +60,7 @@ export default async function BillsPage({ searchParams }: PageProps<"/bills">) {
             <History /> Opening balance
           </Button>
         )}
+        {can(access, "bills.make") && <DraftsMenu kind="bill" rows={await listDrafts(access.user.id, "bill")} />}
         {can(access, "bills.make") && (
           <Button size="sm" nativeButton={false} render={<Link href="/bills/new" />}>
             <FilePlus2 /> New bill

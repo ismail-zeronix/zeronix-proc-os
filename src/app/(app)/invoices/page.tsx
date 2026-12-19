@@ -1,4 +1,6 @@
 import { ReceiptText } from "lucide-react";
+import { DraftsMenu } from "@/components/documents/drafts-menu";
+import { listDrafts } from "@/lib/drafts";
 import Link from "next/link";
 import { DataTable } from "@/components/data-table";
 import { ExportActions } from "@/components/list-actions";
@@ -55,6 +57,7 @@ export default async function InvoicesPage({ searchParams }: PageProps<"/invoice
           ]}
         />
         {can(access, "books.edit") && <OpeningInvoiceDialog />}
+        {can(access, "invoices.make") && <DraftsMenu kind="invoice" rows={await listDrafts(access.user.id, "invoice")} />}
         {can(access, "invoices.make") && (
           <Button size="sm" nativeButton={false} render={<Link href="/invoices/new" />}>
             <ReceiptText /> New invoice
