@@ -5,7 +5,8 @@ import { EARLY_REASONS, LATE_REASONS } from "@/lib/attendance";
 import { TERMS_OPTIONS } from "@/lib/invoicing";
 import { GOODS_UNITS, SERVICE_UNITS, type ItemKind } from "@/lib/items";
 import { INDUSTRIES, LOST_REASONS, SOURCES } from "@/lib/sales";
-import type { Book } from "@/lib/book";
+import { registeredOn, type Book } from "@/lib/book";
+import { dubaiToday } from "@/lib/dates";
 import { printersOf } from "@/lib/money";
 import { wordsOf } from "@/lib/countries/words";
 import type { FeatureKey, Right } from "@/modules";
@@ -61,6 +62,8 @@ export function useCompany(): CompanyInfo {
 export const useLists = () => useCompany().lists;
 /** The company's currency and tax, for amounts worked out on the screen. */
 export const useBook = () => useCompany().book;
+/** Is the company registered for VAT on that day (left out: today)? A form about one document gives the document's day. */
+export const useVat = (day?: string): boolean => registeredOn(useCompany().book, day || dubaiToday());
 /** Money printers in the company's currency: `const { money } = useMoney();` */
 export const useMoney = () => printersOf(useCompany().book);
 /** What the company's country calls the tax number, the regions and itself: `const w = useWords();` */

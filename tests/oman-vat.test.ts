@@ -8,7 +8,7 @@ import { buildOmReturn } from "@/lib/tax/om-return";
 import { omVat } from "@/lib/tax/om-vat";
 import { buildReturn, regimeFor, TAX_REGIMES } from "@/lib/tax/regime";
 
-const OM = { code: "OMR", decimals: 3, tax: "OM_VAT", country: "OM" } as const;
+const OM = { code: "OMR", decimals: 3, vatFrom: "2018-01-01", tax: "OM_VAT", country: "OM" } as const;
 
 describe("country packs", () => {
   it("give each country its currency, tax and regions, and every regime has a chart of accounts for all its codes", () => {

@@ -6,14 +6,17 @@ import { displayCompany } from "@/lib/proposal";
 import { parseDocStyles, styleFor, withAccent } from "@/lib/doc-style";
 import { printedBank } from "@/lib/printed-bank";
 import { getSetting } from "@/lib/settings";
+import { registeredOn, type Book } from "@/lib/book";
+import { dubaiToday } from "@/lib/dates";
 import { companyBook } from "@/lib/org";
 import { getQuote, quoteDefaults } from "@/lib/quotes-data";
 
 type Loaded = NonNullable<Awaited<ReturnType<typeof getQuote>>>;
 
 /** The quote in the shape the document component draws. Cost and margin are never part of it. */
-export function toDoc(q: Loaded): QuoteDocData {
+export function toDoc(q: Loaded, book: Book): QuoteDocData {
   return {
+    noVat: q.vatPct === 0 && !registeredOn(book, dubaiToday(q.createdAt)),
     number: q.number,
     createdAt: q.createdAt,
     validUntil: q.validUntil,

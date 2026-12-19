@@ -19,7 +19,7 @@ import { dubaiToday } from "@/lib/dates";
 import { dueDateFor, PAYMENT_METHODS, termsLabel } from "@/lib/invoicing";
 import { longDay } from "@/lib/quotation";
 import { errorText } from "@/lib/user-error";
-import { termsWith, useLists, useMoney } from "@/components/app/company-context";
+import { termsWith, useLists, useMoney, useVat } from "@/components/app/company-context";
 
 function useRun() {
   const router = useRouter();
@@ -297,6 +297,8 @@ export function IssueInvoiceDialog({
   const [stock, setStock] = useState<Awaited<ReturnType<typeof orderStockLines>> | null>(null);
   const [serials, setSerials] = useState<Record<number, string>>({});
   const due = dueDateFor(f.issueDate || dubaiToday(), f.termsDays);
+  // the invoice's own day decides whether it carries VAT
+  const vat = useVat(f.issueDate);
   const moves = !!stock?.stockStart && !!f.issueDate && f.issueDate >= stock.stockStart;
   const serialLines = moves ? (stock?.lines.filter((l) => l.trackSerials) ?? []) : [];
   const shortLines = moves ? (stock?.lines.filter((l) => l.qty > l.onHand) ?? []) : [];
@@ -324,9 +326,9 @@ export function IssueInvoiceDialog({
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Tax invoice for {orderNumber}</DialogTitle>
+          <DialogTitle>{vat ? "Tax invoice" : "Invoice"} for {orderNumber}</DialogTitle>
           <DialogDescription>
-            Will be {nextNumber}, {money(total)} with VAT. Once issued it cannot be edited; a mistake is fixed with a credit note.
+            Will be {nextNumber}, {money(total)}{vat ? " with VAT" : ""}. Once issued it cannot be edited; a mistake is fixed with a credit note.
           </DialogDescription>
         </DialogHeader>
         <div className="grid grid-cols-2 gap-3">
@@ -346,12 +348,12 @@ export function IssueInvoiceDialog({
           <Label htmlFor="ii-addr">Customer address on the invoice</Label>
           <Textarea id="ii-addr" rows={2} value={f.customerAddress} onChange={(e) => setF({ ...f, customerAddress: e.target.value })} maxLength={500} />
         </div>
-        {!ourTrn && (
+        {vat && !ourTrn && (
           <p className="rounded-md bg-danger-subtle px-2 py-1.5 text-xs text-danger-fg">
             Our tax number is not set. The owner or an admin adds it in Settings › Tax; a tax invoice must show it.
           </p>
         )}
-        {!customerTrn && <p className="text-xs text-warning-fg">The customer has no tax number saved. Fine if they are not VAT registered; otherwise add it on the company first.</p>}
+        {vat && !customerTrn && <p className="text-xs text-warning-fg">The customer has no tax number saved. Fine if they are not VAT registered; otherwise add it on the company first.</p>}
         {shortLines.length > 0 && (
           <p className="text-xs text-warning-fg">
             Not enough in stock: {shortLines.map((l) => `${l.description.split("\n")[0]} (${Math.max(l.onHand, 0)} of ${l.qty} ${l.unit})`).join("; ")}.
@@ -369,7 +371,7 @@ export function IssueInvoiceDialog({
         )}
         <DialogFooter>
           <Button
-            pending={pending || (open && !stock)} disabled={!f.issueDate || !ourTrn}
+            pending={pending || (open && !stock)} disabled={!f.issueDate || (vat && !ourTrn)}
             onClick={() =>
               run(
                 () => issueInvoice(orderId, { ...f, serials: Object.fromEntries(serialLines.map((l) => [String(l.id), serialList(serials[l.id] ?? "")])) }),

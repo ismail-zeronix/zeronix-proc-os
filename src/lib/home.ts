@@ -109,9 +109,11 @@ export const homeNeeds = cache(async (access: Access): Promise<Need[]> => {
 async function vatNeed(orgId: number, today: string): Promise<Need | null> {
   const s = schema.accountingSettings;
   const [[set], filed] = await Promise.all([db.select({ months: s.vatPeriodMonths, start: s.vatPeriodStartMonth, cutover: s.cutoverDate }).from(s).where(eq(s.organizationId, orgId)), filedReturns(orgId)]);
-  if (!set?.cutover) return null;
-  const open = vatPeriods(today, set.months, set.start, regimeFor((await orgProfile(orgId)).taxRegime).returnDays)
-    .filter((p) => p.to < today && p.to >= set.cutover! && !filed.some((f) => f.periodEnd === p.to) && (!filed.length || p.to > filed[0].periodEnd))
+  const org = await orgProfile(orgId);
+  if (!set?.cutover || !org.vatFrom) return null;
+  const first = org.vatFrom > set.cutover ? org.vatFrom : set.cutover;
+  const open = vatPeriods(today, set.months, set.start, regimeFor(org.taxRegime).returnDays)
+    .filter((p) => p.to < today && p.to >= first && !filed.some((f) => f.periodEnd === p.to) && (!filed.length || p.to > filed[0].periodEnd))
     .at(-1);
   return open ? { key: "vat", count: 1, hint: `${open.label}, due ${new Date(`${open.due}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" })}` } : null;
 }

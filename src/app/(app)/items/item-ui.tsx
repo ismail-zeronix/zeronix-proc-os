@@ -16,7 +16,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { defaultUnit, ITEM_CSV_TEMPLATE, parseItemsCsv, type ItemCsvRow, type ItemKind, type ItemsHave } from "@/lib/items";
 import { errorText } from "@/lib/user-error";
 import { addStarterCategories, deleteCategory, deleteItem, importItems, saveCategory, saveItem, setItemActive } from "./actions";
-import { unitsOf, useBook, useLists } from "@/components/app/company-context";
+import { unitsOf, useBook, useLists, useVat } from "@/components/app/company-context";
 import { salesCodes, taxCodeOptions } from "@/lib/tax/doc-tax";
 
 function useRun() {
@@ -85,7 +85,8 @@ export function ItemDialog({ item, categories, have, costs, prices: seesPrices =
   const [open, setOpen] = useState(defaultOpen);
   const lists = useLists();
   const book = useBook();
-  // the VAT codes of the company's country
+  const vat = useVat();
+  // the VAT codes of the company's country; a company that is not registered is not asked, the item keeps the usual code
   const VAT_OPTIONS = taxCodeOptions(salesCodes(book), book);
   // opened from "+ New" (?new=1): once, and the address forgets it
   useEffect(() => {
@@ -182,23 +183,25 @@ export function ItemDialog({ item, categories, have, costs, prices: seesPrices =
               ))}
             </datalist>
           </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="it-vat">VAT</Label>
-            <NativeSelect id="it-vat" value={f.taxCode} onChange={(e) => set("taxCode", e.target.value)}>
-              {VAT_OPTIONS.map((o) => (
-                <NativeSelectOption key={o.code} value={o.code}>
-                  {o.label}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-          </div>
+          {vat && (
+            <div className="grid gap-1.5">
+              <Label htmlFor="it-vat">VAT</Label>
+              <NativeSelect id="it-vat" value={f.taxCode} onChange={(e) => set("taxCode", e.target.value)}>
+                {VAT_OPTIONS.map((o) => (
+                  <NativeSelectOption key={o.code} value={o.code}>
+                    {o.label}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </div>
+          )}
           {seesPrices && <div className="grid gap-1.5">
-            <Label htmlFor="it-sale">{goods ? "Selling price" : "Rate"} (before VAT)</Label>
+            <Label htmlFor="it-sale">{goods ? "Selling price" : "Rate"}{vat ? " (before VAT)" : ""}</Label>
             <Input id="it-sale" inputMode="decimal" className="text-right" value={prices.sale} onChange={(e) => setPrices({ ...prices, sale: e.target.value })} />
           </div>}
           {costs && (
             <div className="grid gap-1.5">
-              <Label htmlFor="it-cost">Purchase price (before VAT)</Label>
+              <Label htmlFor="it-cost">Purchase price{vat ? " (before VAT)" : ", with any VAT in it"}</Label>
               <Input id="it-cost" inputMode="decimal" className="text-right" value={prices.purchase} onChange={(e) => setPrices({ ...prices, purchase: e.target.value })} />
             </div>
           )}

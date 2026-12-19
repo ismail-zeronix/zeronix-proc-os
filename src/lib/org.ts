@@ -5,9 +5,10 @@ import { db, runAsOrg, schema } from "@/db";
 import { resolveOrgId } from "@/db/org-context";
 import { UserError } from "@/lib/user-error";
 import { getBrandRow } from "@/lib/brand";
-import type { Book } from "@/lib/book";
+import { registeredOn, type Book } from "@/lib/book";
 import type { CountryCode } from "@/lib/countries";
 import { currencyFormat, type CurrencyFormat } from "@/lib/currency";
+import { dubaiToday } from "@/lib/dates";
 import { printersOf, type Printers } from "@/lib/money";
 import { wordsOf, type Words } from "@/lib/countries/words";
 import { orgCached } from "@/lib/org-config";
@@ -55,6 +56,8 @@ export interface OrgProfile {
   baseCurrency: string;
   taxRegime: TaxRegimeKey;
   emirate: string;
+  /** The first day registered for VAT; null = not registered. */
+  vatFrom: string | null;
   fiscalYearStartMonth: number;
   timezone: string;
   /** TRN in the UAE, GSTIN in India. Set in Admin › Settings › Company & branding (setting quote_trn). */
@@ -81,6 +84,7 @@ export const orgProfile = cache(async (orgId?: number): Promise<OrgProfile> => {
     baseCurrency: org.baseCurrency,
     taxRegime: org.taxRegime,
     emirate: org.emirate,
+    vatFrom: org.vatFrom,
     fiscalYearStartMonth: org.fiscalYearStartMonth,
     timezone: org.timezone,
     taxRegNo: trn.trim(),
@@ -89,13 +93,16 @@ export const orgProfile = cache(async (orgId?: number): Promise<OrgProfile> => {
 });
 
 /** A company's currency and tax (lib/book.ts): every amount of its books is rounded and written this way. */
-export const bookOf = (o: Pick<OrgProfile, "baseCurrency" | "taxRegime" | "country">): Book => ({ ...currencyFormat(o.baseCurrency), tax: o.taxRegime, country: o.country as CountryCode });
+export const bookOf = (o: Pick<OrgProfile, "baseCurrency" | "taxRegime" | "country" | "vatFrom">): Book => ({ ...currencyFormat(o.baseCurrency), tax: o.taxRegime, vatFrom: o.vatFrom, country: o.country as CountryCode });
 
 /** The book of an organisation: for ledger posting and jobs, which know the organisation they work for. */
 export const orgBook = cache(async (orgId: number): Promise<Book> => bookOf(await orgProfile(orgId)));
 
 /** The book of the current company (a page, an action). */
 export const companyBook = cache(async (): Promise<Book> => bookOf(await orgProfile()));
+
+/** Is the current company registered for VAT today? What is not about one document's own day asks this. */
+export const companyVat = cache(async (): Promise<boolean> => registeredOn(await companyBook(), dubaiToday()));
 
 /** Money printers in the current company's currency, for a server page: `const { money } = await companyMoney();` */
 export const companyMoney = cache(async (): Promise<Printers> => printersOf(await companyBook()));

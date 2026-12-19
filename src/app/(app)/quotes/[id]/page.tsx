@@ -47,13 +47,14 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
   const pBrand = snapshot ? await proposalBrand() : null;
   // the payment terms offered on the quote; older quotes fall back to the default
   const defaultTerms = q.termsDays ?? Math.max(0, Math.floor(Number(settings.default_terms_days)) || 0);
-  const doc = toDoc(q);
+  const doc = toDoc(q, book);
   const text = quoteWhatsApp({
     number: q.number,
     company: q.company.name,
     contact: q.contact?.name ?? "",
     validUntil: q.validUntil,
     vatPct: q.vatPct,
+    noVat: doc.noVat,
     items: doc.items,
     subtotal: q.subtotal,
     vatAmount: q.vatAmount,
@@ -64,7 +65,7 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
   const canMail = platformMailReady();
   const mailValues = quoteEmailValues({
     currency: book,
-    quote: { number: q.number, company: q.company.name, contact: q.contact?.name ?? "", validUntil: q.validUntil, total: q.total, items: doc.items },
+    quote: { number: q.number, company: q.company.name, contact: q.contact?.name ?? "", validUntil: q.validUntil, total: q.total, noVat: doc.noVat, items: doc.items },
     deal: q.dealTitle,
     myName: user.name,
     ourCompany: brand.company,
@@ -174,7 +175,7 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
             <h2 className="mb-1.5 text-sm font-medium">Inside the company only</h2>
             <dl className="grid gap-1 text-sm">
               <div className="flex justify-between">
-                <dt className="text-muted-foreground">Quoted (before VAT)</dt>
+                <dt className="text-muted-foreground">Quoted{doc.noVat ? "" : " (before VAT)"}</dt>
                 <dd className="tabular-nums">{money(q.subtotal)}</dd>
               </div>
               {margin && q.costTotal != null && (

@@ -17,6 +17,9 @@ import { PRODUCT } from "@/lib/product";
 
 type Reader = Pick<Tx, "execute">;
 
+/** A period's first day that counts: never before the company was registered for VAT. */
+const fromRegistration = (org: { vatFrom: string | null }, from: string): string => (org.vatFrom && org.vatFrom > from ? org.vatFrom : from);
+
 /** What the ledger holds per tax code in a period. Opening balances belong to Zoho's returns; a settlement moves VAT, it is not VAT. */
 export async function vatLedgerRows(reader: Reader, orgId: number, from: string, to: string): Promise<VatLedgerRow[]> {
   const r = await reader.execute<{ code: string; type: string; key: string | null; base: number; credit: number }>(sql`
@@ -42,8 +45,10 @@ export async function vatInLedger(reader: Reader, orgId: number, from: string, t
 
 export async function vatReturnFor(reader: Reader, orgId: number, from: string, to: string): Promise<{ boxes: VatReturn; ledger: number; difference: number }> {
   const org = await orgProfile(orgId);
-  const boxes = buildReturn(org.taxRegime, await vatLedgerRows(reader, orgId, from, to), org.emirate);
-  const ledger = await vatInLedger(reader, orgId, from, to);
+  // the first return starts on the day of registration, also in the middle of a period
+  const start = fromRegistration(org, from);
+  const boxes = buildReturn(org.taxRegime, await vatLedgerRows(reader, orgId, start, to), org.emirate);
+  const ledger = await vatInLedger(reader, orgId, start, to);
   return { boxes, ledger, difference: fromMilli(toMilli(ledger) - toMilli(boxes.payable)) };
 }
 
@@ -97,8 +102,9 @@ interface Problem {
 const execRows = async <T extends Record<string, unknown>>(q: ReturnType<typeof sql>) => (await db.execute<T>(q)).rows;
 
 /** What would make a document fail as a tax invoice, or its VAT unsafe to reclaim. */
-export async function vatProblems(from: string, to: string): Promise<Problem[]> {
-  const w = await companyWords();
+export async function vatProblems(periodFrom: string, to: string): Promise<Problem[]> {
+  const [w, org] = await Promise.all([companyWords(), orgProfile()]);
+  const from = fromRegistration(org, periodFrom);
   type Doc = { id: number; number: string; date: string; who: string; amount: number; check: string };
   const inv = await execRows<Doc>(sql`
     SELECT x.id, x.number, x.date, x.who, x.amount, x.check FROM (
@@ -174,8 +180,9 @@ export async function vatCheckReport(p: ReportParams): Promise<Report> {
 const toCountry = (emirate: string) => (emirate === "Outside UAE" ? "OUTSIDE UAE" : "AE"); // country-ok
 
 /** Everything the audit file carries for a period, as CSV. */
-export async function fafFile(orgId: number, from: string, to: string): Promise<string> {
+export async function fafFile(orgId: number, periodFrom: string, to: string): Promise<string> {
   const org = await orgProfile(orgId);
+  const from = fromRegistration(org, periodFrom);
   const dp = bookOf(org).decimals;
   const purchaseLines = await execRows<{ who: string | null; trn: string | null; date: string; ref: string; number: string; line: number; description: string; qty: number; cost: number; code: string; vat: number; sign: number }>(sql`
     SELECT coalesce(s.name, b.paid_to) AS who, s.trn, b.bill_date::text AS date, b.supplier_ref AS ref, b.number, it.position AS line, it.description, it.qty::float AS qty, it.unit_cost::float AS cost, it.tax_code AS code, b.vat_amount::float AS vat, 1 AS sign

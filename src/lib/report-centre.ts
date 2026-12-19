@@ -66,9 +66,9 @@ export const REPORT_GROUPS: readonly { label: string; reports: readonly ReportDe
   {
     label: "VAT",
     reports: [
-      { key: "vat-return", label: "VAT return (VAT 201)", hint: "Every box of the return, from the ledger" },
-      { key: "vat", label: "VAT summary", hint: "VAT charged minus VAT paid, document by document" },
-      { key: "vat-check", label: "Tax invoice checks", hint: "Documents a tax inspector could question" },
+      { key: "vat-return", label: "VAT return (VAT 201)", hint: "Every box of the return, from the ledger", right: "vat.see" },
+      { key: "vat", label: "VAT summary", hint: "VAT charged minus VAT paid, document by document", right: "vat.see" },
+      { key: "vat-check", label: "Tax invoice checks", hint: "Documents a tax inspector could question", right: "vat.see" },
     ],
   },
   {

@@ -77,8 +77,11 @@ export const workingFeatures = (states: readonly FeatureState[]): Set<FeatureKey
 /** A company's own changes to a ready role: right → allowed or not. */
 export type RoleChanges = Readonly<Record<string, boolean>>;
 
-/** What a role allows, leaving out everything that belongs to a feature that does not work. */
-export function rightsOf(role: RoleKey, changes: RoleChanges | null | undefined, features: ReadonlySet<FeatureKey>): Set<Right> {
+/** What only a company registered for VAT has: without them the return, its reports and its alerts are not there. */
+const VAT_RIGHTS: readonly Right[] = ["vat.see", "vat.make"];
+
+/** What a role allows, leaving out everything that belongs to a feature that does not work, and VAT where the company is not registered. */
+export function rightsOf(role: RoleKey, changes: RoleChanges | null | undefined, features: ReadonlySet<FeatureKey>, vat = true): Set<Right> {
   const base = roleDef(role).rights;
   const out = new Set<Right>();
   for (const r of RIGHTS) {
@@ -87,6 +90,7 @@ export function rightsOf(role: RoleKey, changes: RoleChanges | null | undefined,
   }
   // the plan is the owner's alone, whatever a copied role says
   if (role !== "owner") out.delete("plan.manage");
+  if (!vat) for (const r of VAT_RIGHTS) out.delete(r);
   return out;
 }
 

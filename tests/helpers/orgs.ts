@@ -13,12 +13,13 @@ function pool(): Pool {
   return (admin ??= new Pool({ connectionString: url, max: 2 }));
 }
 
-/** A new company with every feature (as the platform's "full" package), or only `features`. */
-export async function createTestOrg(values: { name: string; emirate?: string; country?: string; features?: string[]; userLimit?: number | null }): Promise<{ id: number }[]> {
-  const r = await pool().query<{ id: number }>("INSERT INTO organizations (name, emirate, country) VALUES ($1, coalesce($2, 'dubai'), coalesce($3, 'AE')) RETURNING id", [
+/** A new company with every feature (as the platform's "full" package), or only `features`; registered for VAT unless `vatFrom` is null. */
+export async function createTestOrg(values: { name: string; emirate?: string; country?: string; vatFrom?: string | null; features?: string[]; userLimit?: number | null }): Promise<{ id: number }[]> {
+  const r = await pool().query<{ id: number }>("INSERT INTO organizations (name, emirate, country, vat_from) VALUES ($1, coalesce($2, 'dubai'), coalesce($3, 'AE'), $4) RETURNING id", [
     values.name,
     values.emirate ?? null,
     values.country ?? null,
+    values.vatFrom === undefined ? "2018-01-01" : values.vatFrom,
   ]);
   await pool().query("INSERT INTO org_access (organization_id, package, features, user_limit) VALUES ($1, 'full', $2, $3)", [r.rows[0].id, values.features ?? FEATURES.map((f) => f.key), values.userLimit ?? null]);
   return r.rows;

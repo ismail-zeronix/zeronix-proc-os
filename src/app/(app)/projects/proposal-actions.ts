@@ -8,6 +8,7 @@ import { assertCan } from "@/lib/access/guard";
 import { assertDeal } from "@/lib/auth/visibility";
 import { groupBoq } from "@/lib/boq";
 import { getBrand } from "@/lib/brand";
+import { companyVat } from "@/lib/org";
 import { type Block, blocksSchema, cloneBlock, defaultProposal, displayCompany } from "@/lib/proposal";
 import { parseInput, UserError } from "@/lib/user-error";
 import { isAdmin } from "@/modules/role-keys";
@@ -56,8 +57,9 @@ function refresh(projectId: number) {
 
 /** The standard proposal for a project, filled from its customer, site and BOQ. */
 async function standardFor(p: Awaited<ReturnType<typeof projectFor>>["p"]): Promise<Block[]> {
-  const [brand, lines] = await Promise.all([
+  const [brand, vat, lines] = await Promise.all([
     getBrand(),
+    companyVat(),
     db
       .select({ id: schema.dealItems.id, section: schema.dealItems.section, position: schema.dealItems.position, qty: schema.dealItems.qty, unit: schema.dealItems.unit, description: schema.dealItems.description, optional: schema.dealItems.optional, unitPriceAed: schema.dealItems.unitPriceAed, costAed: schema.dealItems.costAed })
       .from(schema.dealItems)
@@ -72,6 +74,7 @@ async function standardFor(p: Awaited<ReturnType<typeof projectFor>>["p"]): Prom
     customer: p.customer,
     site: p.site,
     company,
+    vat,
     boq: groupBoq(lines, p.sections),
   });
 }

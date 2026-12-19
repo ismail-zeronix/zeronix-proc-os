@@ -8,8 +8,8 @@ import { amountInWords } from "@/lib/words";
 import { shareOf, takeOut } from "@/lib/inventory/costing";
 
 /** An Omani company: rials of 1000 baisa, Oman VAT. */
-const OMR = { ...currencyFormat("OMR"), tax: "OM_VAT", country: "OM" } as const;
-const AED = { ...currencyFormat("AED"), tax: "AE_VAT", country: "AE" } as const;
+const OMR = { ...currencyFormat("OMR"), vatFrom: "2018-01-01", tax: "OM_VAT", country: "OM" } as const;
+const AED = { ...currencyFormat("AED"), vatFrom: "2018-01-01", tax: "AE_VAT", country: "AE" } as const;
 
 describe("money in a three-decimal currency", () => {
   it("knows which currencies have three decimals", () => {

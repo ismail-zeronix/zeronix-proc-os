@@ -6,7 +6,9 @@ import { nextInvoiceNumber } from "@/lib/accounts-data";
 import { requirePage } from "@/lib/access/guard";
 import { viewerOf } from "@/lib/auth/visibility";
 import { lineStockOf, stockStartOf } from "@/lib/inventory/data";
-import { currentOrgId, companyWords } from "@/lib/org";
+import { dubaiToday } from "@/lib/dates";
+import { currentOrgId, companyBook, companyWords } from "@/lib/org";
+import { rateOnDay } from "@/lib/tax/doc-tax";
 import { invoiceOfQuote, orderOfQuote } from "@/lib/orders-data";
 import { projectOfDeal } from "@/lib/projects-data";
 import { getQuote, quoteDefaults, quoteLines } from "@/lib/quotes-data";
@@ -51,7 +53,7 @@ export default async function NewInvoicePage({ searchParams }: PageProps<"/invoi
         trn: company?.trn ?? "",
         quote: q ? { id: q.id, number: q.number } : null,
         termsDays: q?.termsDays ?? Math.max(0, Math.floor(Number(termsSetting)) || 0),
-        vatPct: q?.vatPct ?? defaults.vatPct,
+        vatPct: q ? rateOnDay(await companyBook(), { vatPct: q.vatPct, day: dubaiToday(q.createdAt) }, dubaiToday()) : defaults.vatPct,
         lineKind,
         lines: lines.map((l) => ({ description: l.description, qty: l.qty, unitPrice: l.unitPrice, lineKind, itemId: l.itemId, itemSku: l.itemSku, stock: l.itemId ? (stock.get(l.itemId) ?? null) : null })),
       }}

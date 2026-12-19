@@ -39,6 +39,7 @@ export default async function OrderPage({ params, searchParams: asked }: PagePro
   if (!Number.isInteger(id) || id < 1) notFound();
   const o = await getOrder(id, viewerOf(access));
   if (!o) notFound();
+  const vat = o.vatPct > 0 || access.vat;
   const tab = param(searchParams.tab);
   const prices = can(access, "prices.see");
   const margin = can(access, "margin.see");
@@ -124,7 +125,7 @@ export default async function OrderPage({ params, searchParams: asked }: PagePro
       )}
       <StatStrip
         items={[
-          ...(prices ? [{ label: "Total with VAT", value: money(o.total), hint: `${money(o.subtotal)} + VAT ${o.vatPct}%` }] : []),
+          ...(prices ? [vat ? { label: "Total with VAT", value: money(o.total), hint: `${money(o.subtotal)} + VAT ${o.vatPct}%` } : { label: "Total", value: money(o.total) }] : []),
           { label: "Customer PO", value: o.customerRef || "-", hint: `${termsLabel(o.termsDays)}${o.customerRefDate ? ` · PO dated ${longDay(o.customerRefDate)}` : ""}` },
           ...(access.features.has("delivery")
             ? [
@@ -183,14 +184,16 @@ export default async function OrderPage({ params, searchParams: asked }: PagePro
                       ))}
                     </TableBody>
                     {prices && <TableFooter>
-                      <TableRow>
-                        <TableCell colSpan={4} className="py-1.5 text-right text-muted-foreground">
-                          Subtotal · VAT {o.vatPct}%
-                        </TableCell>
-                        <TableCell className="py-1.5 text-right tabular-nums">
-                          {money(o.subtotal)} · {money(o.vatAmount)}
-                        </TableCell>
-                      </TableRow>
+                      {vat && (
+                        <TableRow>
+                          <TableCell colSpan={4} className="py-1.5 text-right text-muted-foreground">
+                            Subtotal · VAT {o.vatPct}%
+                          </TableCell>
+                          <TableCell className="py-1.5 text-right tabular-nums">
+                            {money(o.subtotal)} · {money(o.vatAmount)}
+                          </TableCell>
+                        </TableRow>
+                      )}
                       <TableRow>
                         <TableCell colSpan={4} className="py-1.5 text-right font-semibold">
                           Total

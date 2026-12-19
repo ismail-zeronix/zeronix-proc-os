@@ -214,9 +214,9 @@ const EXCLUSIONS = [
   "The customer will provide site access during working hours and a single point of contact for the project.",
 ];
 
-function conditions(company: string, validDays: number, typeKey: string): string[] {
+function conditions(company: string, validDays: number, typeKey: string, vat: boolean): string[] {
   return [
-    "All prices exclude VAT; the VAT is shown in the quotation table.",
+    ...(vat ? ["All prices exclude VAT; the VAT is shown in the quotation table."] : []),
     `This quotation is valid for ${validDays} days from the date of issue.`,
     "Payment terms are as per the payment schedule above.",
     "The delivery and installation schedule will be confirmed on receipt of the purchase order and advance payment, and is subject to stock availability.",
@@ -232,7 +232,7 @@ function conditions(company: string, validDays: number, typeKey: string): string
 }
 
 /** Standard texts offered by "Standard text" in a terms block (the library adds the ones people saved). */
-export const standardTerms = (company: string): { key: string; title: string; doc: RichDoc }[] => [
+export const standardTerms = (company: string, vat = true): { key: string; title: string; doc: RichDoc }[] => [
   {
     key: "warranty",
     title: "Warranty",
@@ -245,7 +245,7 @@ export const standardTerms = (company: string): { key: string; title: string; do
     ),
   },
   { key: "exclusions", title: "Exclusions and customer responsibilities", doc: richDoc(numbered(...EXCLUSIONS)) },
-  { key: "conditions", title: "Terms and conditions", doc: richDoc(numbered(...conditions(company || "the seller", PROJECT_VALID_DAYS, ""))) },
+  { key: "conditions", title: "Terms and conditions", doc: richDoc(numbered(...conditions(company || "the seller", PROJECT_VALID_DAYS, "", vat))) },
   {
     key: "site",
     title: "Site requirements",
@@ -268,6 +268,8 @@ export interface DefaultInput {
   site: string;
   /** Our legal name, as printed in the terms and the signature ("Gulf Trading LLC"). */
   company: string;
+  /** Is the company registered for VAT? The terms speak of it only then. */
+  vat?: boolean;
   /** The BOQ so far, to fill the proposed solution table: section names and their lines. */
   boq: { section: string; lines: { qty: number; unit: string; description: string; optional: boolean }[] }[];
   validDays?: number;
@@ -347,7 +349,7 @@ export function defaultProposal(p: DefaultInput): Block[] {
     b("payment", { title: "Payment schedule", rows: PAYMENT_DEFAULT.map((r) => ({ ...r })) }),
     b("bank", { title: "Bank details for payment" }),
     h("Terms and Conditions"),
-    b("text", { style: "plain", doc: richDoc(numbered(...conditions(p.company, validDays, p.typeKey))) }),
+    b("text", { style: "plain", doc: richDoc(numbered(...conditions(p.company, validDays, p.typeKey, p.vat ?? true))) }),
     b("signature", { ourLabel: `For ${p.company}`, customerLabel: "Accepted by the Customer", note: "" }),
   ];
 }

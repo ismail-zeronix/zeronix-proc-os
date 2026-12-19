@@ -2,12 +2,18 @@ import "server-only";
 import { can, type Access } from "@/lib/auth/session";
 import { LEDGER_REPORTS, runLedgerReport } from "@/lib/ledger/reports/data";
 import { registerRunner } from "@/lib/ledger/reports/registers";
+import { companyVat } from "@/lib/org";
 import { reportDef, type ReportParams } from "@/lib/report-centre";
-import { isReport, type Report } from "@/lib/reports";
+import { isReport, withoutVat, type Report } from "@/lib/reports";
 import { runReport } from "@/lib/reports-data";
 
 /** Runs any report of the report centre: from the ledger, from the documents, or one of the earlier document reports. */
 export async function runCentreReport(p: ReportParams): Promise<Report> {
+  const r = await run(p);
+  return (await companyVat()) ? r : withoutVat(r);
+}
+
+async function run(p: ReportParams): Promise<Report> {
   if (LEDGER_REPORTS.has(p.key)) return runLedgerReport(p);
   const reg = registerRunner(p.key);
   if (reg) return reg(p);

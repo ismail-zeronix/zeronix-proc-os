@@ -54,6 +54,7 @@ function Control({ id, def, value, onChange, disabled }: { id: string; def: Sett
   if (def.type === "list") return <ListEditor id={id} value={value as string[]} onChange={onChange} disabled={disabled} />;
   if (def.type === "days") return <DayPicker value={value as string[]} onChange={onChange} disabled={disabled} label={def.label} />;
   if (def.type === "time") return <Input id={id} type="time" value={String(value)} onChange={(e) => onChange(e.target.value)} disabled={disabled} className="w-32" />;
+  if (def.type === "date") return <Input id={id} type="date" value={String(value)} onChange={(e) => onChange(e.target.value)} disabled={disabled} className="w-40" />;
   if (def.type === "color")
     return (
       <div className="flex items-center gap-2">

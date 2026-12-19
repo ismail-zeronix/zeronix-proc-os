@@ -42,7 +42,8 @@ export default async function PrintOrder({ params, searchParams }: PageProps<"/p
   const dn = sp.doc === "delivery";
   if (dn && !o.dnNumber) notFound();
   const plain = dn && sp.plain === "1";
-  const [brand, d] = await Promise.all([quoteBrand(), dn ? companyWords().then((w) => deliveryDoc(o, w, plain)) : proformaDoc(o)]);
+  const brand = await quoteBrand();
+  const d = dn ? deliveryDoc(o, await companyWords(), plain, brand.book) : await proformaDoc(o);
   return (
     <PrintPage back={`/orders/${o.id}`} number={d.number} options={dn ? <DeliveryChoice id={o.id} plain={plain} /> : undefined}>
       <SalesDocument d={d} brand={plain ? { ...brand, plain: true } : brand} />

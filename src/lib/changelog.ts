@@ -66,11 +66,12 @@ export const RELEASES: Release[] = [
       { kind: "new", area: "portal", text: "A home made for your job: the owner sees the whole company, sales people their day and their target, the accountant the money, the store keeper deliveries and stock." },
       { kind: "new", area: "sales", text: "A monthly sales target for each person, set in Settings › People. Their home shows how far they are.", admins: true },
       { kind: "new", area: "accounts", text: "Companies in Oman: rials with three decimals, Omani VAT codes and the VAT return in the boxes of the Omani form. Check the return with your accountant before you file it." },
+      { kind: "new", area: "accounts", text: "Not registered for VAT? Leave the date empty in Settings › Tax: your invoices then carry no VAT, and the VAT your suppliers charge becomes part of the cost. When you register, enter the date and everything from that day carries VAT.", admins: true },
       { kind: "improved", area: "admin", text: "One Settings screen for the whole company, with a list of every page at the side.", admins: true },
       { kind: "improved", area: "crm", text: "The CRM and Projects overviews use the same slim row of figures as the other apps, and each figure opens its list where there is one." },
       { kind: "improved", area: "chat", text: "Chat opens from the top bar (or Alt+C) instead of a round button over the page. On a phone it is in the menu." },
     ],
-    commits: ["bd47810", "f4a1928", "13b6783", "14ba166"],
+    commits: ["bd47810", "f4a1928", "13b6783", "14ba166", "40680fe"],
   },
   {
     version: "2026.48",

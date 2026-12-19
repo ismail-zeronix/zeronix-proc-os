@@ -66,14 +66,14 @@ export async function OwesMostBlock({ access, currency }: HomeProps) {
   );
 }
 
-/** Sales by month (and all costs, for whoever may see them), before VAT. */
+/** Sales by month (and all costs, for whoever may see them). */
 export async function TrendBlock({ access, currency, title, months = 12 }: HomeProps & { title: string; months?: number }) {
   const t = await homeTrend(access);
   if (!t) return null;
   return (
     <TrendPanel
       title={title}
-      hint={`${currency.code}, before VAT`}
+      hint={access.vat ? `${currency.code}, before VAT` : currency.code}
       format="aed"
       points={t.points.slice(-months)}
       series={[{ key: "sales", label: "Sales", color: "var(--series-1)" }, ...(t.costs ? [{ key: "costs", label: "All costs", color: "var(--series-2)" }] : [])]}

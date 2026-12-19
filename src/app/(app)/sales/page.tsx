@@ -26,7 +26,7 @@ export default async function SalesOverview() {
   const props = { access, currency };
   return (
     <Page>
-      <PageHead title="Sales overview" hint={access.seesAll ? "this month, before VAT" : "your customers, this month, before VAT"} />
+      <PageHead title="Sales overview" hint={`${access.seesAll ? "" : "your customers, "}this month${access.vat ? ", before VAT" : ""}`} />
       <Suspense fallback={<Wait h="h-[4.625rem]" />}>
         <SalesFigures {...props} />
       </Suspense>
@@ -96,7 +96,7 @@ async function SalesFigures({ access, currency }: HomeProps) {
 
 async function Weekly({ access, currency }: HomeProps) {
   const points = await salesByWeek(viewerOf(access), 10);
-  return <TrendPanel title="Sales by week" hint={`${currency.code}, before VAT, last 10 weeks`} format="aed" points={points} series={[{ key: "sales", label: "Sales", color: "var(--series-1)" }]} />;
+  return <TrendPanel title="Sales by week" hint={`${currency.code}${access.vat ? ", before VAT" : ""}, last 10 weeks`} format="aed" points={points} series={[{ key: "sales", label: "Sales", color: "var(--series-1)" }]} />;
 }
 
 async function ToCollect({ access, currency }: HomeProps) {

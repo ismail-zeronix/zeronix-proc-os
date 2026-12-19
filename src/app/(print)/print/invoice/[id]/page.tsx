@@ -21,7 +21,7 @@ export async function generateMetadata({ params, searchParams }: PageProps<"/pri
   const inv = await visibleInvoice(Number((await params).id)).catch(() => null);
   const sp = await searchParams;
   const note = sp.doc === "credit" ? (inv?.credits.find((c) => c.id === Number(sp.cn)) ?? inv?.credits.at(-1)) : null;
-  return { title: inv ? (note ? `Credit note ${note.number}` : `Tax invoice ${inv.number}`) : "Invoice" };
+  return { title: inv ? (note ? `Credit note ${note.number}` : `Invoice ${inv.number}`) : "Invoice" };
 }
 
 /** The tax invoice, or one of its credit notes (?doc=credit&cn=id). */

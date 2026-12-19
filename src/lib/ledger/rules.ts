@@ -13,7 +13,7 @@ const fromMinor = (n: number) => fromMinorIn(n, EXACT);
 import { categorySystemKey } from "./coa-templates";
 import type { PostLine } from "./post";
 
-/** What a document-level rate means on a sale that has no line codes (an order's lines): 5% is standard-rated, 0% zero-rated. */
+/** What a document-level rate means on a sale of a registered company that has no line codes (an order's lines): 5% is standard-rated, 0% zero-rated. */
 export const taxCodeForRate = (vatPct: number) => (vatPct > 0 ? "SR" : "ZR");
 /** A purchase with no VAT on it is simply outside the return: "zero-rated" is a claim about sales. */
 export const purchaseTaxCode = (vatPct: number) => (vatPct > 0 ? "SR" : "OS");

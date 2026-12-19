@@ -121,7 +121,7 @@ export async function DealQuotes({
             <tfoot className="text-xs">
               <tr className="border-t">
                 <td colSpan={3} className="px-3 py-1.5 text-right text-muted-foreground">
-                  Subtotal {money(latest.subtotal)} · with VAT
+                  {latest.total === latest.subtotal ? "Total" : `Subtotal ${money(latest.subtotal)} · with VAT`}
                 </td>
                 <td className="px-3 py-1.5 text-right font-medium tabular-nums">{money(latest.total)}</td>
               </tr>

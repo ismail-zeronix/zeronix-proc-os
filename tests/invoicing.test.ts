@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ageBucket, buildStatement, checkPaymentAmount, daysBetween, dueDateFor, invoiceState, termsLabel } from "@/lib/invoicing";
 
 /** Amounts of these tests are UAE dirhams: two decimals, UAE VAT. */
-const AED_BOOK = { code: "AED", decimals: 2, tax: "AE_VAT", country: "AE" } as const;
+const AED_BOOK = { code: "AED", decimals: 2, vatFrom: "2018-01-01", tax: "AE_VAT", country: "AE" } as const;
 
 describe("credit terms and due dates", () => {
   it("adds the credit days to the invoice date", () => {

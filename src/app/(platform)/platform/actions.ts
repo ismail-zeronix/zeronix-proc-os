@@ -34,6 +34,7 @@ const newTenantSchema = z.object({
   /** The country decides the currency, the tax and the time zone (lib/countries); it is locked once the books start. */
   country: z.enum(["AE", "OM"], "Pick the country"),
   trn: z.string().trim().max(30).default(""),
+  vatRegistered: z.boolean().default(true),
   region: z.string().trim().max(40).default(""),
   adminName: z.string().trim().min(2, "Enter the owner's name").max(120),
   adminEmail: z.string().trim().toLowerCase().email("Enter the owner's email"),

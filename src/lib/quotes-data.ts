@@ -3,7 +3,8 @@ import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { quoteVisible, type Viewer } from "@/lib/auth/visibility";
 import { dubaiToday } from "@/lib/dates";
-import { effectiveStatus, DEFAULT_MARGIN_PCT, DEFAULT_VALID_DAYS, DEFAULT_VAT_PCT } from "@/lib/quotation";
+import { effectiveStatus, DEFAULT_MARGIN_PCT, DEFAULT_VALID_DAYS, DEFAULT_VAT_PCT, withoutVatTerm } from "@/lib/quotation";
+import { companyVat } from "@/lib/org";
 import { getSettings } from "@/lib/settings";
 
 export interface DealItemRow {
@@ -146,14 +147,16 @@ export async function getQuote(id: number, v: Viewer) {
 
 /** What a new quote starts with, from Admin (or the built-in defaults). */
 export async function quoteDefaults() {
-  const s = await getSettings();
+  const [s, vat] = await Promise.all([getSettings(), companyVat()]);
   const n = (v: string, fallback: number) => (Number.isFinite(Number(v)) && v.trim() !== "" ? Number(v) : fallback);
   return {
     marginPct: n(s.quote_margin_pct, DEFAULT_MARGIN_PCT),
     validDays: Math.max(1, Math.round(n(s.quote_valid_days, DEFAULT_VALID_DAYS))),
-    vatPct: n(s.quote_vat_pct, DEFAULT_VAT_PCT),
-    terms: s.quote_terms,
-    trn: s.quote_trn,
+    /** 0 while the company is not registered for VAT. */
+    vatPct: vat ? n(s.quote_vat_pct, DEFAULT_VAT_PCT) : 0,
+    terms: vat ? s.quote_terms : withoutVatTerm(s.quote_terms),
+    /** Printed on our papers: a company that is not registered (yet) prints none. */
+    trn: vat ? s.quote_trn : "",
   };
 }
 

@@ -26,7 +26,7 @@ export const metadata = { title: "Supplier" };
 
 /** One supplier from the money side: billing details, what we owe, their bills and our payments. */
 export default async function AccountsSupplierPage({ params, searchParams }: PageProps<"/suppliers/[id]">) {
-  await requirePage("suppliers.see");
+  const access = await requirePage("suppliers.see");
   const { money } = await companyMoney();
   const id = Number((await params).id);
   if (!Number.isInteger(id) || id < 1) notFound();
@@ -66,7 +66,7 @@ export default async function AccountsSupplierPage({ params, searchParams }: Pag
         items={[
           { label: "We owe", value: money(owed) },
           { label: "Overdue", value: money(overdue) },
-          { label: `Bought in ${year}`, value: money(boughtThisYear), hint: "before VAT" },
+          { label: `Bought in ${year}`, value: money(boughtThisYear), hint: access.vat ? "before VAT" : undefined },
           { label: `Paid in ${year}`, value: money(paidThisYear) },
           ...(advance > 0 ? [{ label: "Paid in advance", value: money(advance), hint: `${advances.length} voucher${advances.length === 1 ? "" : "s"} not used yet` }] : []),
         ]}

@@ -25,6 +25,7 @@ const blank = { name: "", legalName: "", country: "", trn: "", region: "", admin
 
 export function NewTenantForm({ from = null, packs, first }: { from?: FromRequest | null; packs: { key: string; name: string; price: number; userLimit: number | null }[]; first: string }) {
   const [f, setF] = useState(from ? { ...blank, name: from.name, adminName: from.adminName, adminEmail: from.adminEmail } : blank);
+  const [registered, setRegistered] = useState(true);
   const [pack, setPack] = useState(first);
   const [requestId, setRequestId] = useState(from?.requestId ?? null);
   const [made, setMade] = useState<{ id: number; inviteUrl: string; expiresAt: string; emailedTo: string | null } | null>(null);
@@ -45,7 +46,7 @@ export function NewTenantForm({ from = null, packs, first }: { from?: FromReques
             <Button nativeButton={false} render={<Link href={`/platform/tenants/${made.id}`} />}>
               Open the company
             </Button>
-            <Button variant="outline" onClick={() => (setMade(null), setF(blank), setRequestId(null))}>
+            <Button variant="outline" onClick={() => (setMade(null), setF(blank), setRegistered(true), setRequestId(null))}>
               Make another
             </Button>
           </div>
@@ -59,7 +60,7 @@ export function NewTenantForm({ from = null, packs, first }: { from?: FromReques
         onSubmit={(e) => {
           e.preventDefault();
           go(
-            () => createTenantAction({ ...f, country: f.country as "AE" | "OM", package: pack, requestId }),
+            () => createTenantAction({ ...f, vatRegistered: registered, country: f.country as "AE" | "OM", package: pack, requestId }),
             undefined,
             (r) => setMade({ id: r.id, inviteUrl: r.inviteUrl, expiresAt: new Date(r.expiresAt).toISOString(), emailedTo: r.emailed ? f.adminEmail.trim().toLowerCase() : null }),
           );
@@ -90,7 +91,14 @@ export function NewTenantForm({ from = null, packs, first }: { from?: FromReques
             </NativeSelect>
           </div>
         )}
-        {field("trn", country ? `${country.taxIdLabel} (optional: ${country.taxIdHint.split(": ")[1]})` : "Tax number (optional)")}
+        <div className="grid gap-1">
+          <Label htmlFor="nt-vat">VAT</Label>
+          <NativeSelect id="nt-vat" value={registered ? "yes" : "no"} onChange={(e) => setRegistered(e.target.value === "yes")} className="w-full">
+            <NativeSelectOption value="yes">Registered for VAT</NativeSelectOption>
+            <NativeSelectOption value="no">Not registered: no VAT on its papers</NativeSelectOption>
+          </NativeSelect>
+        </div>
+        {registered && field("trn", country ? `${country.taxIdLabel} (optional: ${country.taxIdHint.split(": ")[1]})` : "Tax number (optional)")}
         {field("adminName", "Owner's name", { required: true })}
         {field("adminEmail", "Owner's email", { type: "email", required: true })}
         <div className="grid gap-1 sm:col-span-2">

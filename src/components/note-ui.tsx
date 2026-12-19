@@ -16,7 +16,7 @@ import { lineTotal } from "@/lib/quotation";
 import { noteVat, taxCodeLabel } from "@/lib/tax/doc-tax";
 import { errorText } from "@/lib/user-error";
 import { exact } from "@/lib/money";
-import { useMoney, useBook } from "@/components/app/company-context";
+import { useMoney, useBook, useVat } from "@/components/app/company-context";
 
 export interface NoteLine {
   id: number;
@@ -85,6 +85,8 @@ export function NoteDialog(p: {
 }) {
   const { money } = useMoney();
   const book = useBook();
+  // the note follows the paper it corrects: one issued without VAT is given back without VAT
+  const registered = useVat(p.documentDate);
   const customer = p.party === "customer";
   const noun = customer ? "credit note" : "debit note";
   const router = useRouter();
@@ -171,7 +173,7 @@ export function NoteDialog(p: {
           <DialogTitle>
             {customer ? "Credit note" : "Debit note"} on {p.number}
           </DialogTitle>
-          <DialogDescription>Type the quantity going back, or lower the price for a price reduction. The VAT comes back with it.</DialogDescription>
+          <DialogDescription>Type the quantity going back, or lower the price for a price reduction.{registered ? " The VAT comes back with it." : ""}</DialogDescription>
         </DialogHeader>
 
         <div className="grid gap-2">
@@ -188,7 +190,7 @@ export function NoteDialog(p: {
                   {l.description}
                 </span>
                 <span className="text-xs text-muted-foreground">
-                  {l.qty} × {money(l.unitPrice)} · {taxCodeLabel(l.taxCode, book)}
+                  {l.qty} × {money(l.unitPrice)}{registered ? ` · ${taxCodeLabel(l.taxCode, book)}` : ""}
                 </span>
               </span>
               <button type="button" className="text-right text-sm tabular-nums underline-offset-2 hover:underline" title="Give back all of this line" onClick={() => set(l.id, l.left === lineTotal({ qty: l.qty, unitPrice: l.unitPrice }, book.decimals) ? { qty: String(l.qty), price: String(l.unitPrice) } : { qty: "1", price: String(l.left) }, l)}>
@@ -213,7 +215,7 @@ export function NoteDialog(p: {
             </div>
           )}
           {lateBy < 0 && <p className="text-sm text-destructive sm:col-span-2">The return date cannot be after the credit note&apos;s date.</p>}
-          {lateBy > 14 && <p className="rounded-md bg-warning-subtle px-3 py-2 text-sm text-warning-fg sm:col-span-2">This is {lateBy} days after the return. A tax credit note is due within 14 days. You can still save it; it will show in the Tax invoice checks.</p>}
+          {registered && lateBy > 14 && <p className="rounded-md bg-warning-subtle px-3 py-2 text-sm text-warning-fg sm:col-span-2">This is {lateBy} days after the return. A tax credit note is due within 14 days. You can still save it; it will show in the Tax invoice checks.</p>}
           {!customer && (
             <div className="grid gap-1.5">
               <Label htmlFor="n-ref">Their credit note no.</Label>
@@ -260,15 +262,19 @@ export function NoteDialog(p: {
         )}
 
         <dl className="ml-auto grid w-full max-w-72 gap-1 text-sm">
-          <div className="flex justify-between">
-            <dt className="text-muted-foreground">Before VAT</dt>
-            <dd className="tabular-nums">{money(net)}</dd>
-          </div>
-          <div className="flex justify-between">
-            <dt className="text-muted-foreground">VAT</dt>
-            <dd className="tabular-nums">{money(vat)}</dd>
-          </div>
-          <div className="flex justify-between border-t pt-1 font-semibold">
+          {registered && (
+            <>
+              <div className="flex justify-between">
+                <dt className="text-muted-foreground">Before VAT</dt>
+                <dd className="tabular-nums">{money(net)}</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-muted-foreground">VAT</dt>
+                <dd className="tabular-nums">{money(vat)}</dd>
+              </div>
+            </>
+          )}
+          <div className={`flex justify-between font-semibold ${registered ? "border-t pt-1" : ""}`}>
             <dt>Total</dt>
             <dd className="tabular-nums">{money(total)}</dd>
           </div>

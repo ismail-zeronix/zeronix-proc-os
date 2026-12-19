@@ -16,7 +16,9 @@ import { acceptQuote } from "@/lib/quote-accept";
 import { audit } from "@/lib/audit";
 import { stageLabel, trnProblem } from "@/lib/sales";
 import { parseInput, UserError } from "@/lib/user-error";
-import { money } from "@/lib/money";
+import { registeredOn } from "@/lib/book";
+import { exact, money, roundMoney } from "@/lib/money";
+import { rateOnDay } from "@/lib/tax/doc-tax";
 import { companyBook } from "@/lib/org";
 
 const day = dayString("Pick a valid date");
@@ -64,6 +66,11 @@ export async function convertQuoteToOrder(quoteId: number, input: ConvertInput) 
     const items = await tx.select().from(schema.quoteItems).where(eq(schema.quoteItems.quoteId, quoteId)).orderBy(asc(schema.quoteItems.position), asc(schema.quoteItems.id));
     if (!items.length) throw new UserError("This quote has no lines.");
 
+    // the quote's own amounts, unless the company registered for VAT since: then today decides
+    const book = await companyBook();
+    const vatPct = rateOnDay(book, { vatPct: q.vatPct, day: dubaiToday(q.createdAt) }, today);
+    const vatAmount = vatPct === q.vatPct ? q.vatAmount : roundMoney((q.subtotal * vatPct) / 100, book.decimals);
+    const total = exact(q.subtotal + vatAmount);
     const number = await takeNumber(tx, "order", today);
     const [order] = await tx
       .insert(schema.salesOrders)
@@ -76,10 +83,10 @@ export async function convertQuoteToOrder(quoteId: number, input: ConvertInput) 
         customerRef: d.customerRef,
         customerRefDate: d.customerRefDate ?? null,
         termsDays: d.termsDays,
-        vatPct: q.vatPct,
+        vatPct,
         subtotal: q.subtotal,
-        vatAmount: q.vatAmount,
-        total: q.total,
+        vatAmount,
+        total,
         costTotal: q.costTotal,
         soldWithCost: q.soldWithCost,
         uncostedLines: q.uncostedLines,
@@ -94,12 +101,12 @@ export async function convertQuoteToOrder(quoteId: number, input: ConvertInput) 
     const accepted = await acceptQuote(tx, { quoteId, userId: me.id, via: `order ${number}` });
     await tx.insert(schema.activities).values({
       type: "note",
-      body: `Order ${number} made from quote ${q.number}: ${money(q.total, await companyBook())} with VAT, ${termsLabel(d.termsDays).toLowerCase()}${d.customerRef ? `, customer PO ${d.customerRef}` : ""}.`,
+      body: `Order ${number} made from quote ${q.number}: ${money(total, book)}${registeredOn(book, today) ? " with VAT" : ""}, ${termsLabel(d.termsDays).toLowerCase()}${d.customerRef ? `, customer PO ${d.customerRef}` : ""}.`,
       dealId: q.dealId,
       companyId: q.companyId,
       userId: me.id,
     });
-    await audit(tx, { userId: me.id, action: "order.create", entity: "sales_order", entityId: order.id, summary: `${number} made from ${q.number}: ${money(q.total, await companyBook())}`, after: { quoteId, total: q.total, termsDays: d.termsDays, customerRef: d.customerRef } });
+    await audit(tx, { userId: me.id, action: "order.create", entity: "sales_order", entityId: order.id, summary: `${number} made from ${q.number}: ${money(total, book)}`, after: { quoteId, total, termsDays: d.termsDays, customerRef: d.customerRef } });
     return { id: order.id, number, dealId: q.dealId, accepted: accepted.changed };
   });
   if (result.accepted) await quoteDecided(quoteId, "accepted", me.id);

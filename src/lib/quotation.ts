@@ -18,8 +18,15 @@ export const quoteStatusLabel = (k: string) => QUOTE_STATUSES.find((s) => s.key 
 export const DEFAULT_VAT_PCT = 5;
 export const DEFAULT_MARGIN_PCT = 10;
 export const DEFAULT_VALID_DAYS = 7;
+/** The term of a registered company about VAT; a company that is not registered leaves it out. */
+const VAT_TERM = "Prices exclude VAT unless shown.";
+export const withoutVatTerm = (terms: string): string =>
+  terms
+    .split(/\r?\n/)
+    .filter((t) => t.trim() !== VAT_TERM)
+    .join("\n");
 export const DEFAULT_TERMS = [
-  "Prices exclude VAT unless shown.",
+  VAT_TERM,
   "Subject to stock availability at the time of order.",
   "Payment: as agreed on the confirmed order.",
 ].join("\n");
@@ -128,6 +135,8 @@ export interface QuoteDoc {
   contact: string;
   validUntil: string;
   vatPct: number;
+  /** Made while the company is not registered for VAT: no VAT line at all. */
+  noVat?: boolean;
   items: { description: string; qty: number; unitPrice: number; section?: string; unit?: string }[];
   subtotal: number;
   vatAmount: number;
@@ -147,8 +156,8 @@ export function quoteWhatsApp(q: QuoteDoc, c: CurrencyFormat): string {
     lines.push(`   ${i.qty}${i.unit ? ` ${i.unit}` : ""} x ${m(i.unitPrice)} = ${m(lineTotal(i, c.decimals))}`);
   });
   lines.push("");
-  lines.push(`Subtotal: ${m(q.subtotal)}`);
-  lines.push(q.vatPct > 0 ? `VAT ${q.vatPct}%: ${m(q.vatAmount)}` : "VAT 0% (zero-rated)");
+  if (!q.noVat) lines.push(`Subtotal: ${m(q.subtotal)}`);
+  if (!q.noVat) lines.push(q.vatPct > 0 ? `VAT ${q.vatPct}%: ${m(q.vatAmount)}` : "VAT 0% (zero-rated)");
   lines.push(`*Total: ${m(q.total)}*`);
   lines.push("");
   lines.push(`Valid until ${longDay(q.validUntil)}. Subject to stock.`);

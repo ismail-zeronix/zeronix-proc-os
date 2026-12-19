@@ -17,6 +17,7 @@ import { currentOrgId, companyBook } from "@/lib/org";
 import { billKindLabel, categoryLabel, lineCost } from "@/lib/purchases";
 import { getBill, supplierAdvances } from "@/lib/purchases-data";
 import { longDay } from "@/lib/quotation";
+import { registeredOn } from "@/lib/book";
 import { docTax, taxCodeLabel } from "@/lib/tax/doc-tax";
 import { PhoneCards } from "@/components/phone-cards";
 import { can } from "@/lib/auth/session";
@@ -49,6 +50,8 @@ export default async function BillPage({ params, searchParams }: PageProps<"/bil
   const live = b.payments.filter((p) => !p.voidedAt);
   const orgId = await currentOrgId();
   const [accounts, noteStock] = await Promise.all([bankAccountOptions(orgId), access.features.has("stock") && b.kind === "bill" ? noteStockLines(orgId, "bill", b.id) : Promise.resolve({} as Record<number, NoteStock>)]);
+  // by the bill's own day: what was bought before registering has its VAT in the cost
+  const vat = b.vatAmount > 0 || registeredOn(book, b.billDate);
   const selfAssessed = docTax(b.items.map((l) => ({ net: lineCost(l, book.decimals), code: l.taxCode })), book).selfAssessed;
   const advances = !expense && b.status !== "void" && (b.state.balance > 0 || b.debitNotes.length > 0) && b.supplierId ? await supplierAdvances(b.supplierId) : [];
 
@@ -91,7 +94,7 @@ export default async function BillPage({ params, searchParams }: PageProps<"/bil
 
       <StatStrip
         items={[
-          { label: "Total with VAT", value: money(b.total), hint: b.creditedTotal > 0 ? `${money(b.creditedTotal)} on debit notes` : `${money(b.subtotal)} + VAT ${money(b.vatAmount)}` },
+          { label: vat ? "Total with VAT" : "Total", value: money(b.total), hint: b.creditedTotal > 0 ? `${money(b.creditedTotal)} on debit notes` : vat ? `${money(b.subtotal)} + VAT ${money(b.vatAmount)}` : undefined },
           { label: "Paid", value: money(b.state.paid), hint: `${live.length} payment${live.length === 1 ? "" : "s"}` },
           { label: "Still to pay", value: money(b.state.balance), hint: b.state.label },
           { label: expense ? "Paid on" : "Due date", value: longDay(b.dueDate), hint: expense ? categoryLabel(b.category) : `${termsLabel(b.termsDays)} from ${longDay(b.billDate)}` },
@@ -104,7 +107,7 @@ export default async function BillPage({ params, searchParams }: PageProps<"/bil
             <thead className="text-xs text-muted-foreground">
               <tr className="border-b">
                 <th className="px-3 py-2 text-left font-medium">Item</th>
-                <th className="px-3 py-2 text-left font-medium">VAT</th>
+                {vat && <th className="px-3 py-2 text-left font-medium">VAT</th>}
                 <th className="px-3 py-2 text-right font-medium">Qty</th>
                 <th className="px-3 py-2 text-right font-medium">Unit cost</th>
                 <th className="px-3 py-2 text-right font-medium">Total</th>
@@ -114,7 +117,7 @@ export default async function BillPage({ params, searchParams }: PageProps<"/bil
               {b.items.map((l) => (
                 <tr key={l.id} className="border-b last:border-0">
                   <td className="px-3 py-1.5">{l.description}</td>
-                  <td className="px-3 py-1.5 text-xs whitespace-nowrap text-muted-foreground">{taxCodeLabel(l.taxCode, book)}</td>
+                  {vat && <td className="px-3 py-1.5 text-xs whitespace-nowrap text-muted-foreground">{taxCodeLabel(l.taxCode, book)}</td>}
                   <td className="px-3 py-1.5 text-right tabular-nums">{l.qty}</td>
                   <td className="px-3 py-1.5 text-right tabular-nums">{money(l.unitCost)}</td>
                   <td className="px-3 py-1.5 text-right tabular-nums">{money(lineCost(l, book.decimals))}</td>
@@ -122,20 +125,24 @@ export default async function BillPage({ params, searchParams }: PageProps<"/bil
               ))}
             </tbody>
             <tfoot className="text-xs">
-              <tr className="border-t">
-                <td colSpan={4} className="px-3 py-1 text-right text-muted-foreground">
-                  Subtotal
-                </td>
-                <td className="px-3 py-1 text-right tabular-nums">{money(b.subtotal)}</td>
-              </tr>
-              <tr>
-                <td colSpan={4} className="px-3 py-1 text-right text-muted-foreground">
-                  VAT {b.vatPct}%
-                </td>
-                <td className="px-3 py-1 text-right tabular-nums">{money(b.vatAmount)}</td>
-              </tr>
-              <tr>
-                <td colSpan={4} className="px-3 py-1 text-right font-medium">
+              {vat && (
+                <>
+                  <tr className="border-t">
+                    <td colSpan={4} className="px-3 py-1 text-right text-muted-foreground">
+                      Subtotal
+                    </td>
+                    <td className="px-3 py-1 text-right tabular-nums">{money(b.subtotal)}</td>
+                  </tr>
+                  <tr>
+                    <td colSpan={4} className="px-3 py-1 text-right text-muted-foreground">
+                      VAT {b.vatPct}%
+                    </td>
+                    <td className="px-3 py-1 text-right tabular-nums">{money(b.vatAmount)}</td>
+                  </tr>
+                </>
+              )}
+              <tr className={vat ? "" : "border-t"}>
+                <td colSpan={vat ? 4 : 3} className="px-3 py-1 text-right font-medium">
                   Total
                 </td>
                 <td className="px-3 py-1 text-right font-semibold tabular-nums">{money(b.total)}</td>

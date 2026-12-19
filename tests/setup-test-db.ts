@@ -31,7 +31,7 @@ export default async function setup() {
   const pool = new Pool({ connectionString: onDb(TEST_DB) });
   await migrateDatabase(pool, fileURLToPath(new URL("../src/db/migrations", import.meta.url)));
   for (const stmt of appRoleSql(TEST_APP_ROLE, TEST_APP_PASSWORD, TEST_DB)) await pool.query(stmt);
-  await pool.query("INSERT INTO organizations (name) VALUES ('Test Trading LLC')");
+  await pool.query("INSERT INTO organizations (name, vat_from) VALUES ('Test Trading LLC', '2018-01-01')");
   // every feature, no limits: a test that needs less makes its own company (tests/helpers/orgs.ts)
   await pool.query("INSERT INTO org_access (organization_id, package, features) VALUES (1, 'full', $1)", [FEATURES.map((f) => f.key)]);
   for (const [i, t] of projectTemplates("it").entries()) {

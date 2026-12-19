@@ -74,7 +74,7 @@ describe("ProposalDocument", () => {
           vatPct: 5,
         },
         brand: {
-          book: { code: "AED", decimals: 2, tax: "AE_VAT", country: "AE" },
+          book: { code: "AED", decimals: 2, vatFrom: "2018-01-01", tax: "AE_VAT", country: "AE" },
           company: "Zeronix Technology LLC",
           tagline: "Complete IT Infrastructure and Technology Solutions",
           address: "Office 19, Khurram Building, Al Fahidi, Bur Dubai",
@@ -126,7 +126,7 @@ describe("ProposalDocument", () => {
         blocks: [{ id: "b", type: "bank", data: { title: "Bank details for payment" } }],
         cover: { customer: "X", contact: "", contactTitle: "", site: "", projectNumber: "ZPJ-1", quoteNumber: null, date: "2026-10-23", bank: null },
         boq: { lines: [], sections: [], vatPct: 5 },
-        brand: { book: { code: "AED", decimals: 2, tax: "AE_VAT", country: "AE" }, company: "Z", tagline: "", address: "", website: "", mainPhone: "", color: "#16a34a", trn: "", logoSrc: null, email: "", phones: "", tradeLicense: "", logoDarkSrc: null, signatureSrc: null, stampSrc: null },
+        brand: { book: { code: "AED", decimals: 2, vatFrom: "2018-01-01", tax: "AE_VAT", country: "AE" }, company: "Z", tagline: "", address: "", website: "", mainPhone: "", color: "#16a34a", trn: "", logoSrc: null, email: "", phones: "", tradeLicense: "", logoDarkSrc: null, signatureSrc: null, stampSrc: null },
       }),
     );
     expect(out).not.toContain("Bank details for payment");

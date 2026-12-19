@@ -26,7 +26,7 @@ export default async function PurchasesOverview() {
   const props = { access, currency };
   return (
     <Page>
-      <PageHead title="Purchases overview" hint="this month, before VAT" />
+      <PageHead title="Purchases overview" hint={access.vat ? "this month, before VAT" : "this month"} />
       <Suspense fallback={<Wait h="h-[4.625rem]" />}>
         <BuyFigures {...props} />
       </Suspense>
@@ -83,13 +83,13 @@ async function BuyFigures({ access, currency }: HomeProps) {
   );
 }
 
-async function Spending({ currency }: HomeProps) {
+async function Spending({ access, currency }: HomeProps) {
   const today = dubaiToday();
   const { from } = thisMonth();
   const last = lastMonths(today, 2)[0];
   const [now, before] = await Promise.all([spendByCategory(from, today), spendByCategory(`${last}-01`, addDays(from, -1))]);
   const view = (key: string, label: string, list: typeof now) => ({ key, label, format: "aed" as const, unit: currency.code, empty: "Nothing bought or spent", data: list.map((s) => ({ label: categoryLabel(s.category), value: s.net })) });
-  return <HBarPanel title="Spending by kind" hint={`${currency.code}, before VAT`} views={[view("now", "This month", now), view("last", "Last month", before)]} />;
+  return <HBarPanel title="Spending by kind" hint={access.vat ? `${currency.code}, before VAT` : currency.code} views={[view("now", "This month", now), view("last", "Last month", before)]} />;
 }
 
 async function ToPay({ currency }: HomeProps) {

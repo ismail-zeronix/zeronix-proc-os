@@ -47,7 +47,7 @@ export function CompanyHome({ access, currency }: HomeProps) {
             </Suspense>
             {team && (
               <Suspense fallback={null}>
-                <Team currency={currency} />
+                <Team access={access} currency={currency} />
               </Suspense>
             )}
             {can(access, "leads.see") && (
@@ -102,13 +102,13 @@ async function CompanyFigures({ access, currency }: HomeProps) {
   return <Figures>{list.slice(0, 6)}</Figures>;
 }
 
-async function Team({ currency }: Pick<HomeProps, "currency">) {
+async function Team({ access, currency }: HomeProps) {
   const rows = await teamThisMonth();
   // one person is not a team: the key figures already say what they sold
   if (rows.length < 2) return null;
   const p = printersOf(currency);
   return (
-    <Block title="Team this month" hint="sold before VAT, quotes waiting, follow-ups late" flush>
+    <Block title="Team this month" hint={`sold${access.vat ? " before VAT" : ""}, quotes waiting, follow-ups late`} flush>
       <TeamTable rows={rows.map((r) => ({ id: r.id, name: r.name, sold: p.whole(r.sold), pct: r.target ? (r.sold / r.target) * 100 : null, quotes: r.quotes, late: r.late }))} />
     </Block>
   );

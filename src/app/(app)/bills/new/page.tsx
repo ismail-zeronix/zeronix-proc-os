@@ -23,7 +23,7 @@ export default async function NewBillPage({ searchParams }: PageProps<"/bills/ne
       <div className="flex items-center gap-3">
         <BackButton fallback="/bills" />
         <h1 className="text-sm font-semibold">New bill</h1>
-        <span className="text-xs text-muted-foreground">Prices before VAT, as on the supplier&apos;s invoice.</span>
+        {access.vat && <span className="text-xs text-muted-foreground">Prices before VAT, as on the supplier&apos;s invoice.</span>}
       </div>
       <section className="rounded-xl border bg-card p-3 sm:p-4">
         <BillForm suppliers={suppliers} orders={orders} invoices={invoices} preset={{ orderId, invoiceId, supplierId, kind: opening ? "opening" : "bill", category: kind === "product" ? "cogs" : "services" }} />

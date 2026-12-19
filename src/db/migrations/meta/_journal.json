@@ -29,6 +29,13 @@
       "when": 1797551657688,
       "tag": "0003_monthly_target",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797654736772,
+      "tag": "0004_vat_registration",
+      "breakpoints": true
     }
   ]
 }

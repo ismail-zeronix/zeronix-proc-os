@@ -5,10 +5,13 @@ import { termsLabel } from "@/lib/invoicing";
 import { getOrder } from "@/lib/orders-data";
 import { getBill } from "@/lib/purchases-data";
 import { longDay } from "@/lib/quotation";
-import { exact, money, type CurrencyFormat } from "@/lib/money";
+import type { Book } from "@/lib/book";
+import { dubaiToday } from "@/lib/dates";
+import { exact, money } from "@/lib/money";
 import { bankFor } from "@/lib/seller";
 import { regionAddress, type Words } from "@/lib/countries/words";
-import { companyWords } from "@/lib/org";
+import { registeredOn } from "@/lib/book";
+import { companyBook, companyWords } from "@/lib/org";
 
 type Order = NonNullable<Awaited<ReturnType<typeof getOrder>>>;
 type Invoice = NonNullable<Awaited<ReturnType<typeof getInvoice>>>;
@@ -27,8 +30,10 @@ function customerLines(o: Order, w: Words): string[] {
 
 /** Proforma invoice: for customers who pay before delivery. Not a tax invoice, says so, carries the bank details. */
 export async function proformaDoc(o: Order): Promise<SalesDocData> {
-  const det = await documentDetails();
+  const [det, book] = await Promise.all([documentDetails(), companyBook()]);
+  const noVat = o.vatPct === 0 && !registeredOn(book, dubaiToday(o.createdAt));
   return {
+    noVat,
     title: "PROFORMA INVOICE",
     number: o.number,
     meta: [
@@ -45,7 +50,7 @@ export async function proformaDoc(o: Order): Promise<SalesDocData> {
     vatAmount: o.vatAmount,
     total: o.total,
     amountInWords: true,
-    notes: ["This is a proforma invoice, not a tax invoice. The tax invoice follows on delivery.", ...(o.notes ? [o.notes] : [])],
+    notes: [noVat ? "This is a proforma invoice. The invoice follows on delivery." : "This is a proforma invoice, not a tax invoice. The tax invoice follows on delivery.", ...(o.notes ? [o.notes] : [])],
     bank: det.bank,
     stamp: o.status === "cancelled" ? "CANCELLED" : undefined,
     preparedBy: o.author?.name,
@@ -54,8 +59,9 @@ export async function proformaDoc(o: Order): Promise<SalesDocData> {
 
 /** Delivery note: quantities only, signature boxes for both sides. */
 /** `plain`: the version without our details, which shows prices and the total value instead (see print/order). */
-export function deliveryDoc(o: Order, w: Words, plain = false): SalesDocData {
+export function deliveryDoc(o: Order, w: Words, plain = false, book?: Book): SalesDocData {
   return {
+    noVat: !!book && o.vatPct === 0 && !registeredOn(book, dubaiToday(o.createdAt)),
     title: "DELIVERY NOTE",
     number: o.dnNumber ?? "(not delivered yet)",
     meta: [
@@ -79,11 +85,16 @@ export function deliveryDoc(o: Order, w: Words, plain = false): SalesDocData {
   };
 }
 
-/** The tax invoice, with what the tax authorities ask for: both tax numbers, date of supply, VAT per line, totals. */
+/**
+ * The tax invoice, with what the tax authorities ask for: both tax numbers, date of supply, VAT per line, totals. Issued
+ * while the company was not registered for VAT it is a plain invoice: no VAT, and never called a tax invoice.
+ */
 export async function invoiceDoc(inv: Invoice): Promise<SalesDocData> {
-  const det = await documentDetails();
+  const [det, book] = await Promise.all([documentDetails(), companyBook()]);
+  const registered = registeredOn(book, inv.issueDate);
   return {
-    title: "TAX INVOICE",
+    title: registered ? "TAX INVOICE" : "INVOICE",
+    noVat: !registered,
     number: inv.number,
     meta: [
       ["Invoice date", longDay(inv.issueDate)],
@@ -96,7 +107,7 @@ export async function invoiceDoc(inv: Invoice): Promise<SalesDocData> {
     to: { name: inv.customerName, lines: [inv.customerAddress, inv.companyPhone], trn: inv.customerTrn },
     items: items(inv.items),
     showPrices: true,
-    vatPerLine: true,
+    vatPerLine: registered,
     vatPct: inv.vatPct,
     subtotal: inv.subtotal,
     vatAmount: inv.vatAmount,
@@ -113,13 +124,16 @@ export async function invoiceDoc(inv: Invoice): Promise<SalesDocData> {
  * A tax credit note: refers to the invoice it adjusts, says why, and shows what the invoice is worth afterwards.
  * `creditId` picks one when an invoice has several; left out, the latest.
  */
-export function creditDoc(inv: Invoice, cur: CurrencyFormat, creditId?: number): SalesDocData | null {
+export function creditDoc(inv: Invoice, cur: Book, creditId?: number): SalesDocData | null {
+  // it follows its invoice, whatever day the note is made
+  const registered = registeredOn(cur, inv.issueDate);
   const c = inv.credits.find((x) => x.id === creditId) ?? inv.credits.at(-1);
   if (!c) return null;
   const upToThis = inv.credits.filter((x) => x.id <= c.id);
   const after = exact(inv.total - upToThis.reduce((s, x) => s + x.total, 0));
   return {
-    title: "TAX CREDIT NOTE",
+    title: registered ? "TAX CREDIT NOTE" : "CREDIT NOTE",
+    noVat: !registered,
     number: c.number,
     meta: [
       ["Date", longDay(c.issueDate)],
@@ -131,7 +145,7 @@ export function creditDoc(inv: Invoice, cur: CurrencyFormat, creditId?: number):
     to: { name: inv.customerName, lines: [inv.customerAddress], trn: inv.customerTrn },
     items: items(c.items),
     showPrices: true,
-    vatPerLine: true,
+    vatPerLine: registered,
     vatPct: inv.vatPct,
     subtotal: c.subtotal,
     vatAmount: c.vatAmount,
@@ -142,12 +156,14 @@ export function creditDoc(inv: Invoice, cur: CurrencyFormat, creditId?: number):
 }
 
 /** A debit note to a supplier: what we take back off their bill, and why. */
-export function debitDoc(b: NonNullable<Awaited<ReturnType<typeof getBill>>>, debitId: number, cur: CurrencyFormat): SalesDocData | null {
+export function debitDoc(b: NonNullable<Awaited<ReturnType<typeof getBill>>>, debitId: number, cur: Book): SalesDocData | null {
+  const registered = registeredOn(cur, b.billDate);
   const d = b.debitNotes.find((x) => x.id === debitId);
   if (!d) return null;
   const after = exact(b.total - b.debitNotes.filter((x) => x.id <= d.id).reduce((s, x) => s + x.total, 0));
   return {
     title: "DEBIT NOTE",
+    noVat: !registered,
     partyLabel: "Supplier",
     number: d.number,
     meta: [
@@ -160,7 +176,7 @@ export function debitDoc(b: NonNullable<Awaited<ReturnType<typeof getBill>>>, de
     to: { name: b.payee, lines: [b.supplier?.address ?? ""], trn: b.supplier?.trn ?? "" },
     items: d.items.map((i) => ({ id: i.id, description: i.description, qty: i.qty, unitPrice: i.unitCost, taxCode: i.taxCode })),
     showPrices: true,
-    vatPerLine: true,
+    vatPerLine: registered,
     vatPct: b.vatPct,
     subtotal: d.subtotal,
     vatAmount: d.vatAmount,

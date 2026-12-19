@@ -5,11 +5,13 @@ import { cache } from "react";
 import { db, schema } from "@/db";
 import { getBrandRow } from "@/lib/brand";
 import { printedBank } from "@/lib/printed-bank";
+import { companyVat } from "@/lib/org";
 import { getSetting } from "@/lib/settings";
 
 /** A new company's first steps, each read from the real settings, so it ticks itself. Once per request. */
 export const setupSteps = cache(async () => {
-  const [brand, trn, bank, docStyle, [people]] = await Promise.all([
+  const [vat, brand, trn, bank, docStyle, [people]] = await Promise.all([
+    companyVat(),
     getBrandRow(),
     getSetting("quote_trn"),
     printedBank().catch(() => null),
@@ -19,7 +21,8 @@ export const setupSteps = cache(async () => {
   return [
     { done: !!brand?.address.trim() && !!brand?.mainPhone.trim(), label: "Company name, address and phone", hint: "They print on every quote and invoice.", href: "/settings/company" },
     { done: !!brand?.logoB64, label: "Your logo", hint: "Shown on your papers and emails.", href: "/settings/company?find=logo" },
-    { done: !!trn.trim(), label: "VAT registration number", hint: "A tax invoice must show it.", href: "/settings/tax" },
+    // not registered for VAT: no number to ask for
+    ...(vat ? [{ done: !!trn.trim(), label: "VAT registration number", hint: "A tax invoice must show it. Not registered? Empty the date there.", href: "/settings/tax" }] : []),
     { done: !!(bank && (bank.iban || bank.accountNumber)), label: "Bank account for customer payments", hint: "Printed on invoices and proformas.", href: "/settings/accounting" },
     { done: !!docStyle.trim(), label: "Choose how documents look", hint: "Classic, Bold or Minimal, in your colours.", href: "/settings/paper" },
     { done: people.n > 1, label: "Invite your team", hint: "A one-time link each; they choose their own password.", href: "/settings/people" },

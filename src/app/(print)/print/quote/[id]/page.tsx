@@ -37,7 +37,7 @@ export default async function PrintQuote({ params }: PageProps<"/print/quote/[id
   }
   return (
     <PrintPage back={back} number={q.number}>
-      <QuoteDocument q={toDoc(q)} brand={brand} />
+      <QuoteDocument q={toDoc(q, brand.book)} brand={brand} />
     </PrintPage>
   );
 }

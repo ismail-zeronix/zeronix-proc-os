@@ -13,7 +13,7 @@ import { exact } from "@/lib/money";
 import { printedBank } from "@/lib/printed-bank";
 import { getSettings } from "@/lib/settings";
 import { companyVisible, dealVisible, invoiceVisible, quoteVisible, type Viewer } from "@/lib/auth/visibility";
-import { companyBook } from "@/lib/org";
+import { companyBook, companyVat } from "@/lib/org";
 
 export interface InvoiceRow {
   id: number;
@@ -359,8 +359,9 @@ export async function statement(companyId: number, from: string, to: string) {
 
 /** Bank details (the default bank account) and our TRN, printed on invoices and statements. */
 export async function documentDetails() {
-  const [s, bank] = await Promise.all([getSettings(), printedBank()]);
-  return { trn: s.quote_trn, bank };
+  const [s, bank, vat] = await Promise.all([getSettings(), printedBank(), companyVat()]);
+  // a company that is not registered for VAT (yet) prints no tax number
+  return { trn: vat ? s.quote_trn : "", bank };
 }
 
 /** Customers with something owed, for a company page badge: balance and overdue amount. */

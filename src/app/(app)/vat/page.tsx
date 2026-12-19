@@ -44,8 +44,9 @@ export default async function VatPage({ searchParams }: PageProps<"/vat">) {
   const due = regime.returnDays;
   const months = settings.vatPeriodMonths;
   const start = settings.vatPeriodStartMonth;
-  // nothing before the ledger starts can be on a return from here
-  const periods = vatPeriods(today, months, start, due).filter((p) => !settings.cutoverDate || p.to >= settings.cutoverDate);
+  // nothing before the ledger starts, or before the company was registered, can be on a return from here
+  const first = [settings.cutoverDate, org.vatFrom].reduce<string>((a, b) => (b && b > a ? b : a), "");
+  const periods = vatPeriods(today, months, start, due).filter((p) => p.to >= first);
   if (!periods.length) periods.push(vatPeriodOf(today, months, start, due));
   for (const f of filed) if (!periods.some((p) => p.from === f.periodStart)) periods.push(vatPeriodOf(f.periodStart, months, start, due));
   const firstOpen = [...periods].reverse().find((p) => p.to < today && !filed.some((f) => f.periodEnd === p.to) && (!filed.length || p.to > filed[0].periodEnd));

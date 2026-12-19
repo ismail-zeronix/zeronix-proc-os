@@ -17,6 +17,8 @@ export interface QuoteDocData {
   total: number;
   terms: string;
   /** `section` and `unit` come from a project BOQ; product quotes leave them empty. */
+  /** Made while the company is not registered for VAT: the totals say nothing about VAT. */
+  noVat?: boolean;
   items: { id: number; description: string; qty: number; unitPrice: number; section?: string; unit?: string }[];
   company: { name: string; emirate: string; address: string; trn: string; phone: string };
   contact: { name: string; jobTitle: string; email: string; phone: string } | null;
@@ -107,7 +109,7 @@ export function QuoteDocument({ q, brand }: { q: QuoteDocData; brand: QuoteBrand
         code={brand.book.code}
         words={amountInWords(q.total, brand.book)}
         total={amt(q.total, brand.book)}
-        rows={[
+        rows={q.noVat ? [] : [
           ["Subtotal", amt(q.subtotal, brand.book)],
           // a zero-rated supply still says so on the document
           [q.vatPct > 0 ? `VAT (${q.vatPct}%)` : "VAT 0% (zero-rated)", amt(q.vatAmount, brand.book)],

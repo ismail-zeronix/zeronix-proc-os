@@ -46,6 +46,8 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
   const live = rows.filter((r) => r.status !== "void");
   const spent = exact(live.reduce((s, r) => s + r.subtotal, 0));
   const vat = exact(live.reduce((s, r) => s + r.vatAmount, 0));
+  // a company that is not registered has its VAT in the amount itself
+  const withVat = access.vat || vat > 0;
   const byCat = new Map<string, number>();
   for (const r of live) byCat.set(r.category, exact((byCat.get(r.category) ?? 0) + r.subtotal));
   const months = [-2, -1, 0].map((i) => shift(thisMonth, i));
@@ -61,8 +63,12 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
       </PageToolbar>
       <StatStrip
         items={[
-          { label: "Spent before VAT", value: money(spent) },
-          { label: "VAT paid (to reclaim)", value: money(vat) },
+          ...(withVat
+            ? [
+                { label: "Spent before VAT", value: money(spent) },
+                { label: "VAT paid (to reclaim)", value: money(vat) },
+              ]
+            : []),
           { label: "Paid in total", value: money(exact(spent + vat)) },
           { label: "Biggest category", value: byCat.size ? categoryLabel([...byCat.entries()].sort((a, b) => b[1] - a[1])[0][0]) : "-" },
         ]}
@@ -80,7 +86,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
             { label: head("Paid to", "payee") },
             { label: head("Category", "category"), className: "hidden sm:table-cell" },
             { label: head("Amount", "amount", "right"), className: "text-right" },
-            { label: "VAT", className: "hidden text-right md:table-cell" },
+            ...(withVat ? [{ label: "VAT", className: "hidden text-right md:table-cell" }] : []),
           ]}
           rows={shown.map((r) => ({
             id: r.id,
@@ -102,15 +108,19 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
               <span key="a" className={`tabular-nums ${r.status === "void" ? "text-muted-foreground line-through" : ""}`}>
                 {money(r.subtotal)}
               </span>,
-              <span key="v" className="text-xs tabular-nums">
-                {r.vatAmount ? money(r.vatAmount) : "-"}
-              </span>,
+              ...(withVat
+                ? [
+                    <span key="v" className="text-xs tabular-nums">
+                      {r.vatAmount ? money(r.vatAmount) : "-"}
+                    </span>,
+                  ]
+                : []),
             ],
           }))}
         />
         <HBarPanel
           title="Where it went"
-          hint={`${monthName(month)}, before VAT`}
+          hint={`${monthName(month)}${withVat ? ", before VAT" : ""}`}
           color="var(--series-5)"
           views={[{ key: "amount", label: "Amount", format: "aed", unit: "Value", empty: "Nothing spent.", data: [...byCat.entries()].sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ label: categoryLabel(k), value: v })) }]}
         />

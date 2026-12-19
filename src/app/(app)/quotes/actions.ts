@@ -23,7 +23,7 @@ import { lineItems } from "@/lib/items-check";
 import { parseInput, UserError } from "@/lib/user-error";
 import { isAdmin } from "@/modules/role-keys";
 import { exact, money, roundMoney } from "@/lib/money";
-import { companyBook } from "@/lib/org";
+import { companyBook, companyVat } from "@/lib/org";
 
 const price = z.number().min(0).max(1e9).transform(toAmount);
 
@@ -159,7 +159,7 @@ export async function createQuote(dealId: number, input: z.input<typeof quoteInp
   const d = parseInput(quoteInput, input);
   const defaults = await quoteDefaults();
   const today = dubaiToday();
-  const vatPct = d.vatPct ?? defaults.vatPct;
+  const vatPct = (await companyVat()) ? (d.vatPct ?? defaults.vatPct) : 0;
 
   const result = await db.transaction(async (tx) => {
     const [deal] = await tx
@@ -205,7 +205,7 @@ export async function createQuote(dealId: number, input: z.input<typeof quoteInp
     await tx.update(schema.deals).set({ valueAed: t.subtotal }).where(eq(schema.deals.id, dealId));
     await tx.insert(schema.activities).values({
       type: "note",
-      body: `Quote ${number} made: ${money(t.total, await companyBook())} with VAT (${items.length} item${items.length === 1 ? "" : "s"}).`,
+      body: `Quote ${number} made: ${money(t.total, await companyBook())}${vatPct > 0 ? " with VAT" : ""} (${items.length} item${items.length === 1 ? "" : "s"}).`,
       dealId,
       companyId: deal.companyId,
       userId: me.id,
@@ -250,7 +250,7 @@ export async function reviseQuote(quoteId: number) {
     await tx.update(schema.deals).set({ valueAed: t.subtotal }).where(eq(schema.deals.id, dealId));
     await tx.insert(schema.activities).values({
       type: "note",
-      body: `Quote ${q.number} updated: ${money(exact(q.total), await companyBook())} to ${money(t.total, await companyBook())} with VAT (${items.length} item${items.length === 1 ? "" : "s"}).${q.status === "sent" ? " Send it to the customer again." : ""}`,
+      body: `Quote ${q.number} updated: ${money(exact(q.total), await companyBook())} to ${money(t.total, await companyBook())}${q.vatPct > 0 ? " with VAT" : ""} (${items.length} item${items.length === 1 ? "" : "s"}).${q.status === "sent" ? " Send it to the customer again." : ""}`,
       dealId,
       companyId: deal.companyId,
       userId: me.id,
@@ -456,7 +456,9 @@ export async function saveQuote(quoteId: number | null, input: SaveQuoteInput) {
     if (deal.kind === "project") throw new UserError("A project is quoted from its BOQ in Projects.");
   }
   if (!access.rights.has("margin.see")) d.lines = await keptCosts(quoteId, d.lines);
-  const t = totals(d.lines.map((l) => ({ qty: l.qty, unitPrice: l.unitPriceAed, cost: l.costAed ?? null })), d.vatPct, (await companyBook()).decimals);
+  // not registered for VAT: no rate, whatever the form sent
+  const vatPct = (await companyVat()) ? d.vatPct : 0;
+  const t = totals(d.lines.map((l) => ({ qty: l.qty, unitPrice: l.unitPriceAed, cost: l.costAed ?? null })), vatPct, (await companyBook()).decimals);
   const today = dubaiToday();
 
   const result = await db.transaction(async (tx) => {
@@ -478,14 +480,14 @@ export async function saveQuote(quoteId: number | null, input: SaveQuoteInput) {
       number = q.number;
       await tx
         .update(schema.quotes)
-        .set({ dealId, companyId: d.companyId, contactId: d.contactId ?? null, ownerId: d.ownerId, validUntil: d.validUntil, termsDays: d.termsDays, vatPct: d.vatPct, terms: d.terms, notes: d.notes, subtotal: t.subtotal, vatAmount: t.vat, total: t.total, ...costFields(t) })
+        .set({ dealId, companyId: d.companyId, contactId: d.contactId ?? null, ownerId: d.ownerId, validUntil: d.validUntil, termsDays: d.termsDays, vatPct, terms: d.terms, notes: d.notes, subtotal: t.subtotal, vatAmount: t.vat, total: t.total, ...costFields(t) })
         .where(eq(schema.quotes.id, id));
       await tx.delete(schema.quoteItems).where(eq(schema.quoteItems.quoteId, id));
     } else {
       number = await takeNumber(tx, "quote", today);
       const [q] = await tx
         .insert(schema.quotes)
-        .values({ number, dealId, companyId: d.companyId, contactId: d.contactId ?? null, ownerId: d.ownerId, validUntil: d.validUntil, termsDays: d.termsDays, vatPct: d.vatPct, terms: d.terms, notes: d.notes, subtotal: t.subtotal, vatAmount: t.vat, total: t.total, ...costFields(t), createdBy: me.id })
+        .values({ number, dealId, companyId: d.companyId, contactId: d.contactId ?? null, ownerId: d.ownerId, validUntil: d.validUntil, termsDays: d.termsDays, vatPct, terms: d.terms, notes: d.notes, subtotal: t.subtotal, vatAmount: t.vat, total: t.total, ...costFields(t), createdBy: me.id })
         .returning({ id: schema.quotes.id });
       id = q.id;
     }
@@ -496,8 +498,8 @@ export async function saveQuote(quoteId: number | null, input: SaveQuoteInput) {
     await tx.insert(schema.activities).values({
       type: "note",
       body: before
-        ? `Quote ${number} updated: ${money(exact(before.total), await companyBook())} to ${money(t.total, await companyBook())} with VAT (${d.lines.length} item${d.lines.length === 1 ? "" : "s"}).${before.status === "sent" ? " Send it to the customer again." : ""}`
-        : `Quote ${number} made: ${money(t.total, await companyBook())} with VAT (${d.lines.length} item${d.lines.length === 1 ? "" : "s"})${dealId ? "" : ", an instant quote"}.`,
+        ? `Quote ${number} updated: ${money(exact(before.total), await companyBook())} to ${money(t.total, await companyBook())}${vatPct > 0 ? " with VAT" : ""} (${d.lines.length} item${d.lines.length === 1 ? "" : "s"}).${before.status === "sent" ? " Send it to the customer again." : ""}`
+        : `Quote ${number} made: ${money(t.total, await companyBook())}${vatPct > 0 ? " with VAT" : ""} (${d.lines.length} item${d.lines.length === 1 ? "" : "s"})${dealId ? "" : ", an instant quote"}.`,
       dealId,
       companyId: d.companyId,
       userId: me.id,

@@ -9,7 +9,7 @@ import type { Holds } from "./menu";
  * `key` says where it is kept: "brand.x" in the company's profile, "org.x" on the company itself, "books.x" with its
  * books, and everything else in the settings table (lib/settings.ts). lib/settings/values.ts reads and writes all four.
  */
-export type SettingType = "text" | "textarea" | "number" | "time" | "color" | "choice" | "switch" | "list" | "days";
+export type SettingType = "text" | "textarea" | "number" | "time" | "color" | "choice" | "switch" | "list" | "days" | "date";
 export type SettingValue = string | number | boolean | string[];
 
 export interface SettingDef {
@@ -30,6 +30,8 @@ export interface SettingDef {
   feature?: FeatureKey;
   /** Who may change it, when that is not the page's own right. */
   right?: Right;
+  /** Only shown to someone who has this right: VAT questions are not asked of a company that is not registered. */
+  needs?: Right;
   /** Other words people search for. */
   words?: string;
 }
@@ -44,6 +46,7 @@ export interface SettingsCard {
   settings?: readonly SettingDef[];
   part?: PartKey;
   feature?: FeatureKey;
+  needs?: Right;
   words?: string;
   /** About how many rows it is tall, so two columns come out even. */
   size?: number;
@@ -108,7 +111,7 @@ export const SETTINGS: readonly SettingsPage[] = [
     key: "tax",
     group: "Business",
     label: "Tax",
-    hint: "Your VAT registration and returns.",
+    hint: "Your VAT registration and returns. Not registered? Leave the date empty.",
     icon: Percent,
     see: ["settings.see", "books.edit"],
     edit: "settings.edit",
@@ -117,14 +120,15 @@ export const SETTINGS: readonly SettingsPage[] = [
         key: "vat",
         title: "VAT",
         settings: [
+          { key: "org.vatFrom", label: "Registered for VAT from", hint: "Empty: not registered. Invoices then carry no VAT, and VAT you pay is part of the cost. What was issued before this day never changes", type: "date", words: "vat registration registered not registered effective date" },
           { key: "quote_trn", label: "Tax number", hint: "TRN in the UAE, VATIN in Oman: printed on every tax invoice, which cannot be issued without it", type: "text", maxLength: 30, words: "vat trn vatin registration" }, // country-ok
           { key: "org.emirate", label: "Emirate or governorate", hint: "Where the company is based; the UAE return reports sales by emirate", type: "choice" }, // country-ok
-          { key: "books.vatPeriodMonths", label: "VAT return", type: "choice", options: [{ value: "3", label: "Every 3 months" }, { value: "1", label: "Every month" }], right: "books.edit", words: "vat period quarter" },
-          { key: "books.vatPeriodStartMonth", label: "A return starts in", type: "choice", options: MONTHS, right: "books.edit" },
-          { key: "quote_vat_pct", label: "Usual VAT on a new document", type: "number", unit: "%", min: 0, max: 30 },
+          { key: "books.vatPeriodMonths", label: "VAT return", type: "choice", options: [{ value: "3", label: "Every 3 months" }, { value: "1", label: "Every month" }], right: "books.edit", needs: "vat.see", words: "vat period quarter" },
+          { key: "books.vatPeriodStartMonth", label: "A return starts in", type: "choice", options: MONTHS, right: "books.edit", needs: "vat.see" },
+          { key: "quote_vat_pct", label: "Usual VAT on a new document", type: "number", unit: "%", min: 0, max: 30, needs: "vat.see" },
         ],
       },
-      { key: "codes", title: "Tax codes", hint: "What a line of a document can carry, and the boxes of the return it goes to", part: "taxCodes", size: 9, words: "vat zero rated exempt reverse charge" },
+      { key: "codes", title: "Tax codes", hint: "What a line of a document can carry, and the boxes of the return it goes to", part: "taxCodes", size: 9, needs: "vat.see", words: "vat zero rated exempt reverse charge" },
     ],
   },
   { key: "features", group: "Business", label: "Features", hint: "Switch on only what you use. The rest stays out of your way.", icon: ToggleRight, see: ["settings.see"], edit: "settings.edit", wide: true, words: "apps modules switch stock serial numbers delivery orders margin crm projects tasks files chat attendance", cards: [{ key: "features", part: "features" }] },
@@ -341,6 +345,7 @@ export const SETTINGS: readonly SettingsPage[] = [
 /* ---------- who sees what ---------- */
 
 const works = (h: Holds, f?: FeatureKey) => !f || h.features.has(f);
+const asked = (h: Holds, r?: Right) => !r || h.rights.has(r);
 
 /** The pages this person finds, with only the cards and settings of features that work, and without what the platform hides. */
 export function settingsFor(h: Holds, hidden: ReadonlySet<string> = new Set()): SettingsPage[] {
@@ -348,9 +353,9 @@ export function settingsFor(h: Holds, hidden: ReadonlySet<string> = new Set()): 
     .map((p) => ({
       ...p,
       cards: p.cards.flatMap((c): SettingsCard[] => {
-        if (!works(h, c.feature)) return [];
+        if (!works(h, c.feature) || !asked(h, c.needs)) return [];
         if (!c.settings) return [c];
-        const settings = c.settings.filter((s) => works(h, s.feature) && !hidden.has(s.key));
+        const settings = c.settings.filter((s) => works(h, s.feature) && asked(h, s.needs) && !hidden.has(s.key));
         return settings.length || c.part ? [{ ...c, settings }] : [];
       }),
     }))
@@ -420,6 +425,7 @@ export function settingProblem(def: SettingDef, value: SettingValue): string | n
     return null;
   }
   if (t === "color") return /^#[0-9a-f]{6}$/i.test(text) ? null : `${def.label}: a colour looks like #2a78d6.`;
+  if (t === "date") return !text || /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(text) ? null : `${def.label}: use a date.`;
   if (t === "time") return /^([01]\d|2[0-3]):[0-5]\d$/.test(text) ? null : `${def.label}: use a time such as 08:30.`;
   if (t === "choice") return !def.options || def.options.some((o) => o.value === text) ? null : `${def.label}: choose one of the answers.`;
   if (def.required && !text) return `${def.label} cannot be empty.`;

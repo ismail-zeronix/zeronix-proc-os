@@ -5,7 +5,7 @@ import { useState } from "react";
 import { addPerson, cancelInvite, changePerson, invitePerson } from "@/app/(app)/settings/people-actions";
 import { Block } from "@/components/app/page";
 import { SidePanel } from "@/components/app/side-panel";
-import { useMoney } from "@/components/app/company-context";
+import { useMoney, useVat } from "@/components/app/company-context";
 import { useSave } from "@/components/app/use-save";
 import { CopyButton } from "@/components/copy-button";
 import { Badge } from "@/components/ui/badge";
@@ -231,6 +231,7 @@ function NewPerson({ roles, mail, onClose }: { roles: OwnRole[]; mail: boolean; 
 
 function PersonPanel({ person: p, roles, self, onClose }: { person: PersonRow; roles: OwnRole[]; self: boolean; onClose: () => void }) {
   const { currency } = useMoney();
+  const vat = useVat();
   const [f, setF] = useState({ name: p.name, role: pickOf(p), dataScope: p.dataScope, target: p.monthlyTarget == null ? "" : String(p.monthlyTarget) });
   const [password, setPassword] = useState("");
   const [pending, save] = useSave();
@@ -287,7 +288,7 @@ function PersonPanel({ person: p, roles, self, onClose }: { person: PersonRow; r
         {isScoped(baseOf(f.role, roles)) && <ScopeSelect value={f.dataScope} onChange={(dataScope) => setF({ ...f, dataScope })} />}
         {(sells || p.monthlyTarget != null) && (
           <div className="grid gap-1">
-            <Label htmlFor="p-target">Monthly sales target ({currency.code}, before VAT)</Label>
+            <Label htmlFor="p-target">Monthly sales target ({currency.code}{vat ? ", before VAT" : ""})</Label>
             <Input id="p-target" type="number" inputMode="decimal" min={0} step="any" value={f.target} placeholder="No target" aria-invalid={badTarget || undefined} onChange={(e) => setF({ ...f, target: e.target.value })} />
             <p className="text-xs text-muted-foreground">Shown on {self ? "your" : "their"} home as a ring, and to you in the team table. Leave empty for none.</p>
           </div>

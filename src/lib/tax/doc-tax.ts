@@ -6,16 +6,31 @@
  *
  * Every function is given the company's book (lib/book.ts): its currency's decimals and its country's tax.
  */
-import type { Book } from "@/lib/book";
+import { registeredOn, type Book } from "@/lib/book";
 import { allocate, fromMinor, pctOf, toMinor, type Dp } from "@/lib/money";
 import { regimeFor } from "./regime";
 
-/** The codes a sales line and a purchase line may carry in the company's country. */
+/** A line with no VAT at all: every line of a company that is not registered, on both sides. */
+export const NO_VAT = "OS";
+
+/** The codes a sales line may carry in the company's country, and what an item can be set to. */
 export const salesCodes = (book: Pick<Book, "tax">): readonly string[] => regimeFor(book.tax).salesCodes;
 export const purchaseCodes = (book: Pick<Book, "tax">): readonly string[] => regimeFor(book.tax).purchaseCodes;
 
+/**
+ * The VAT rate of a paper made from an earlier one (an order from a quote, an invoice from an order), by its own day:
+ * none while not registered, and the standard rate when the earlier paper was made before registering.
+ */
+export function rateOnDay(book: Pick<Book, "tax" | "vatFrom">, earlier: { vatPct: number; day: string }, day: string): number {
+  if (!registeredOn(book, day)) return 0;
+  return registeredOn(book, earlier.day) ? earlier.vatPct : standardRate(book);
+}
+
 /** The standard rate's code in every regime: the one a credit note gives tax back on. */
 const STANDARD = "SR";
+
+/** The standard rate of the company's country, in percent. */
+export const standardRate = (book: Pick<Book, "tax">): number => regimeFor(book.tax).code(STANDARD).ratePct;
 
 const find = (book: Pick<Book, "tax">, code: string) => regimeFor(book.tax).codes.find((c) => c.code === code);
 

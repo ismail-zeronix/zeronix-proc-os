@@ -69,9 +69,11 @@ async function BookFigures({ access, currency }: HomeProps) {
           {W(f.profit.now)}
         </Figure>
       )}
-      <Figure label="VAT return" hint={vat ? vat.hint : "nothing waiting to file"} href="/vat">
-        <span className={vat ? "text-warning-fg" : ""}>{vat ? "To file" : "Up to date"}</span>
-      </Figure>
+      {access.vat && (
+        <Figure label="VAT return" hint={vat ? vat.hint : "nothing waiting to file"} href="/vat">
+          <span className={vat ? "text-warning-fg" : ""}>{vat ? "To file" : "Up to date"}</span>
+        </Figure>
+      )}
       <Figure label="Owed to you, net" hint={`${p.whole(owedIn)} in · ${p.whole(out.total)} out`} href="/reports">
         {W(owedIn - out.total)}
       </Figure>

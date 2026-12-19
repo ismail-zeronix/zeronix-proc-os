@@ -20,7 +20,7 @@ import { PAYMENT_METHODS } from "@/lib/invoicing";
 import { fromMilli, sumMinor, toMilli } from "@/lib/money";
 import { longDay } from "@/lib/quotation";
 import { errorText } from "@/lib/user-error";
-import { useMoney } from "@/components/app/company-context";
+import { useMoney, useVat } from "@/components/app/company-context";
 
 export interface OpenItem {
   id: number;
@@ -44,6 +44,7 @@ const num = (s: string) => {
  */
 export function MoneyForm({ party, initial, suppliers, preselect, accounts }: { party: "customer" | "supplier"; initial: PickedCustomer | null; suppliers?: { id: number; name: string; termsDays: number }[]; /** A document to tick straight away. */ preselect?: number; accounts: BankOption[] }) {
   const { money } = useMoney();
+  const vat = useVat();
   const router = useRouter();
   const customer = party === "customer";
   const [pending, start] = useTransition();
@@ -225,7 +226,7 @@ export function MoneyForm({ party, initial, suppliers, preselect, accounts }: { 
               <span className="tabular-nums">{money(Math.abs(rest))}</span>
             </div>
           </div>
-          {rest > 0 && customer && <p className="text-xs text-warning-fg">No VAT is posted on an advance here. An advance can create a tax point: ask your accountant how to treat it.</p>}
+          {vat && rest > 0 && customer && <p className="text-xs text-warning-fg">No VAT is posted on an advance here. An advance can create a tax point: ask your accountant how to treat it.</p>}
         </aside>
 
         <section className="grid content-start overflow-x-auto rounded-xl border bg-card" aria-label={customer ? "Open invoices" : "Unpaid bills"}>

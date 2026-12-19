@@ -86,6 +86,8 @@ export interface NewTenant {
   /** Decides the currency, the tax regime, the time zone and the regions. */
   country: CountryCode;
   trn?: string;
+  /** Registered for VAT; left out, yes. The exact day can be set in its own settings (Tax). */
+  vatRegistered?: boolean;
   /** Emirate or governorate (key or name); left out, the first of the country. */
   region?: string;
   /** The first person: the owner of the company. */
@@ -105,7 +107,8 @@ export async function createTenant(admin: PlatformSession, input: NewTenant): Pr
   const name = input.name.trim();
   if (name.length < 2) throw new UserError("Enter the company name.");
   const pack = countryPack(input.country);
-  const trn = (input.trn ?? "").replace(/[\s-]/g, "").toUpperCase();
+  const registered = input.vatRegistered ?? true;
+  const trn = registered ? (input.trn ?? "").replace(/[\s-]/g, "").toUpperCase() : "";
   const badTrn = regimeFor(pack.tax).validateTaxId(trn);
   if (badTrn) throw new UserError(badTrn);
   const p = await getPackage(input.package ?? DEFAULT_PACKAGE);
@@ -122,6 +125,8 @@ export async function createTenant(admin: PlatformSession, input: NewTenant): Pr
       baseCurrency: pack.currency,
       taxRegime: pack.tax,
       timezone: pack.timezone,
+      // registered from the first day the country had VAT: everything it enters here carries VAT
+      vatFrom: registered ? pack.vatSince : null,
       emirate: (input.region && regionOf(pack, input.region)?.key) || pack.regions[0].key,
       // a free trial from today (lib/billing.ts); the console can change it
       plan: "trial",
@@ -138,7 +143,7 @@ export async function createTenant(admin: PlatformSession, input: NewTenant): Pr
   });
   const invite = await createInvite(org.id, { email: input.adminEmail, name: input.adminName, role: "owner", createdBy: null });
   const emailed = await emailInvite({ to: input.adminEmail.trim().toLowerCase(), name: input.adminName, orgName: name, url: invite.url, expiresAt: invite.expiresAt });
-  await platformAudit({ admin, action: "tenant.create", orgId: org.id, summary: `${name} (${pack.name}, ${pack.currency}) created with package ${p.name}; owner invited: ${input.adminEmail.trim().toLowerCase()}${emailed ? " (emailed)" : ""}` });
+  await platformAudit({ admin, action: "tenant.create", orgId: org.id, summary: `${name} (${pack.name}, ${pack.currency}${registered ? "" : ", not registered for VAT"}) created with package ${p.name}; owner invited: ${input.adminEmail.trim().toLowerCase()}${emailed ? " (emailed)" : ""}` });
   return { id: org.id, inviteUrl: invite.url, expiresAt: invite.expiresAt, emailed };
 }
 

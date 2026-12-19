@@ -17,7 +17,7 @@ import { marginOf, sellPrice, totals } from "@/lib/quotation";
 import { customerChoices, saveQuote } from "./actions";
 import { ItemChip, ItemPickButton, type PickedItem } from "@/components/item-picker";
 import { errorText } from "@/lib/user-error";
-import { termsWith, useLists, useMoney, useBook } from "@/components/app/company-context";
+import { termsWith, useLists, useMoney, useBook, useVat } from "@/components/app/company-context";
 import { useCompany } from "@/components/app/company-context";
 
 type Co = { id: number; name: string };
@@ -87,7 +87,10 @@ export function QuoteForm({
   const [ownerId, setOwnerId] = useState(String(initial.ownerId));
   const [validUntil, setValidUntil] = useState(initial.validUntil);
   const [termsDays, setTermsDays] = useState(initial.termsDays);
-  const [vatPct, setVatPct] = useState(initial.vatPct);
+  // not registered for VAT: no rate to choose, whatever an older quote carries
+  const vat = useVat();
+  const [rate, setVatPct] = useState(initial.vatPct);
+  const vatPct = vat ? rate : 0;
   const [terms, setTerms] = useState(initial.terms);
   const [notes, setNotes] = useState(initial.notes);
   const [lines, setLines] = useState<Line[]>(() =>
@@ -339,7 +342,7 @@ export function QuoteForm({
                 <Input id="qf-valid" type="date" min={dubaiToday()} value={validUntil} onChange={(e) => setValidUntil(e.target.value)} />
               </div>
             </div>
-            <div className="grid gap-1">
+            {vat && <div className="grid gap-1">
               <span className={label}>VAT</span>
               <div className="grid grid-cols-2 rounded-lg border bg-muted/50 p-0.5" role="radiogroup" aria-label="VAT">
                 {[
@@ -358,7 +361,7 @@ export function QuoteForm({
                   </button>
                 ))}
               </div>
-            </div>
+            </div>}
           </section>
 
           <section className={`${group} mt-auto bg-muted/30`} aria-label="Totals">
@@ -369,10 +372,10 @@ export function QuoteForm({
                 </dt>
                 <dd className="tabular-nums">{money(t.subtotal)}</dd>
               </div>
-              <div className="flex justify-between">
+              {vat && <div className="flex justify-between">
                 <dt className="text-muted-foreground">{vatPct ? `VAT ${vatPct}%` : "VAT (zero-rated)"}</dt>
                 <dd className="tabular-nums">{money(t.vat)}</dd>
-              </div>
+              </div>}
               <div className="flex justify-between border-t pt-1.5 text-base font-semibold">
                 <dt>Total</dt>
                 <dd className="tabular-nums">{money(t.total)}</dd>

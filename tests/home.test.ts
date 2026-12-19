@@ -40,6 +40,7 @@ const person = (id: number, role: RoleKey, seesAll: boolean, orgId: number, feat
   admin: role === "owner" || role === "admin",
   features,
   rights: rightsOf(role, null, features),
+  vat: true,
   seesAll,
   support: null,
 });

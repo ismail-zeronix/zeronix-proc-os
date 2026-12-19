@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { methodLabel } from "@/lib/invoicing";
 import { categoryLabel } from "@/lib/purchases";
 import { exact } from "@/lib/money";
-import { buildPnl, monthLabel, monthsBetween, pct, REPORTS, type Report, type ReportKey } from "@/lib/reports";
+import { buildPnl, monthLabel, monthsBetween, pct, REPORTS, SALES_BEFORE_VAT, type Report, type ReportKey } from "@/lib/reports";
 
 type Row = Record<string, unknown>;
 const rows = async <T extends Row>(q: ReturnType<typeof sql>) => (await db.execute<T>(q)).rows;
@@ -38,7 +38,7 @@ async function pnlReport(from: string, to: string, period: string): Promise<Repo
   const p = buildPnl({ months, categoryLabel });
   const t = p.totals;
   const lines: (string | number | null)[][] = [
-    ["Sales (invoiced, before VAT)", t.sales, null],
+    [SALES_BEFORE_VAT, t.sales, null],
     ["Less credit notes", t.credits ? -t.credits : 0, null],
     ["Net sales", t.net, 100],
     ["Cost of goods sold", t.cogs ? -t.cogs : 0, pct(t.cogs, t.net)],

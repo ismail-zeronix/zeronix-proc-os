@@ -96,6 +96,37 @@ export interface Report {
   landscape?: boolean;
 }
 
+/**
+ * The same report for a company that is not registered for VAT: no VAT column or figure, and no "before VAT". A report that
+ * does hold some VAT (a company that registered later) is left as it is.
+ */
+export function withoutVat(r: Report): Report {
+  const some = r.tables.some((t) => t.columns.some((c, i) => c.label === "VAT" && t.rows.some((row) => !!row[i])));
+  if (some) return r;
+  const words = (s: string) => s.replace(/,? before VAT/g, "");
+  return {
+    ...r,
+    kpis: r.kpis
+      // "Before VAT" and "With VAT" are one figure now
+      .filter((k) => k.label !== "VAT" && k.label !== "VAT paid" && k.label !== "Before VAT")
+      .map((k) => ({ ...k, label: k.label === "With VAT" ? "Total" : words(k.label), hint: k.hint === "before VAT" ? undefined : k.hint })),
+    tables: r.tables.map((t) => {
+      const total = t.columns.some((c) => c.label === "Total");
+      const keep = t.columns.map((c) => c.label !== "VAT" && !(total && c.label === "Before VAT"));
+      const cut = (row: Cell[]) => row.filter((_, i) => keep[i]);
+      return {
+        ...t,
+        columns: t.columns.filter((_, i) => keep[i]).map((c) => ({ ...c, label: c.label === "Before VAT" ? "Amount" : words(c.label) })),
+        rows: t.rows.map((row) => cut(row).map((c, i) => (i === 0 && c === SALES_BEFORE_VAT ? words(c) : c))),
+        total: t.total && cut(t.total),
+        note: t.note && words(t.note),
+      };
+    }),
+  };
+}
+/** The first line of the profit and loss. */
+export const SALES_BEFORE_VAT = "Sales (invoiced, before VAT)";
+
 export const pct = (part: number, whole: number) => (whole ? Math.round((part / whole) * 10000) / 100 : null);
 
 export interface PnlInput {

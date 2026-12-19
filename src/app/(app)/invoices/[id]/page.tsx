@@ -28,7 +28,8 @@ import { quoteBrand } from "@/lib/quote-view";
 import { FitWidth } from "@/components/fit-width";
 import { can } from "@/lib/auth/session";
 import { AppLink } from "@/components/app-link";
-import { companyMoney } from "@/lib/org";
+import { registeredOn } from "@/lib/book";
+import { companyBook, companyMoney } from "@/lib/org";
 import { exact } from "@/lib/money";
 
 export async function generateMetadata({ params }: PageProps<"/invoices/[id]">) {
@@ -49,6 +50,7 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
   if (!(await canSeeInvoice(v, id))) notFound();
   const inv = await getInvoice(id);
   if (!inv) notFound();
+  const vat = registeredOn(await companyBook(), inv.issueDate);
   const may = {
     cancel: can(access, "invoices.cancel"),
     payments: can(access, "receipts.see"),
@@ -121,7 +123,7 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
 
       <StatStrip
         items={[
-          { label: "Total with VAT", value: money(inv.total), hint: inv.creditedTotal > 0 ? `${money(inv.creditedTotal)} credited` : `${money(inv.subtotal)} + VAT ${money(inv.vatAmount)}` },
+          { label: vat ? "Total with VAT" : "Total", value: money(inv.total), hint: inv.creditedTotal > 0 ? `${money(inv.creditedTotal)} credited` : vat ? `${money(inv.subtotal)} + VAT ${money(inv.vatAmount)}` : undefined },
           { label: "Paid", value: money(s.paid), hint: `${live.length} payment${live.length === 1 ? "" : "s"}` },
           { label: "Still owed", value: money(s.balance), hint: s.label },
           { label: "Due date", value: longDay(inv.dueDate), hint: `${termsLabel(inv.termsDays)} from ${longDay(inv.issueDate)}` },

@@ -7,7 +7,7 @@ import { docTax } from "@/lib/tax/doc-tax";
 import { isDay, toAmount } from "@/lib/validation";
 
 /** Amounts of these tests are UAE dirhams: two decimals, UAE VAT. */
-const AED_BOOK = { code: "AED", decimals: 2, tax: "AE_VAT", country: "AE" } as const;
+const AED_BOOK = { code: "AED", decimals: 2, vatFrom: "2018-01-01", tax: "AE_VAT", country: "AE" } as const;
 
 describe("one rounding rule for quotes, orders and invoices", () => {
   it("rounds half away from zero to the fil", () => {

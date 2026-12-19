@@ -68,7 +68,7 @@ export function SalesDocument({ d, brand }: { d: SalesDocData; brand: QuoteBrand
   const codes = [...new Set(d.items.map((i) => i.taxCode).filter((c): c is string => !!c))];
   // more than one VAT code: the amount under each, as a tax invoice must show
   const byCode: [string, string][] =
-    codes.length > 1 ? codes.map((c) => [`${taxCodeLabel(c, b)} on ${money(exact(d.items.filter((i) => i.taxCode === c).reduce((s, i) => s + lineTotal(i, b.decimals), 0)))}`, money(c === "SR" ? d.vatAmount : 0)]) : [];
+    codes.length > 1 && !d.noVat ? codes.map((c) => [`${taxCodeLabel(c, b)} on ${money(exact(d.items.filter((i) => i.taxCode === c).reduce((s, i) => s + lineTotal(i, b.decimals), 0)))}`, money(c === "SR" ? d.vatAmount : 0)]) : [];
   const single = codes.length === 1 ? codes[0] : null;
   // the document's VAT shared over its lines, so the line column adds up to the VAT in the totals
   const lineVat = d.vatPerLine ? lineVats(d.items.map((i) => ({ net: lineTotal(i, b.decimals), ratePct: rateOf(i) })), d.vatAmount, b.decimals) : [];

@@ -29,7 +29,7 @@ import {
 } from "../../boq-actions";
 import { errorText } from "@/lib/user-error";
 import { exact } from "@/lib/money";
-import { useMoney, useBook } from "@/components/app/company-context";
+import { useMoney, useBook, useVat } from "@/components/app/company-context";
 
 // item | kind | qty | unit | cost | margin | price | total | actions
 const COLS = "grid-cols-4 lg:grid-cols-[minmax(0,1fr)_6.5rem_3.5rem_4.75rem_5.5rem_4.25rem_6rem_6.5rem_5.25rem]";
@@ -403,6 +403,7 @@ function SectionHeader({
 }) {
   const { money } = useMoney();
   const book = useBook();
+  const registered = useVat();
   const [mode, setMode] = useState<"" | "rename" | "margin">("");
   const [name, setName] = useState(section);
   const [margin, setMargin] = useState(String(defaultMargin));
@@ -456,7 +457,7 @@ function SectionHeader({
         <h3 className={`text-sm font-semibold ${section ? "" : "text-muted-foreground"}`}>{title}</h3>
       )}
       <span className="ml-auto flex items-center gap-3 text-xs text-muted-foreground tabular-nums">
-        <span title="Selling total of this section, before VAT">
+        <span title={`Selling total of this section${registered ? ", before VAT" : ""}`}>
           <span className="font-medium text-foreground">{money(m.sell)}</span>
         </span>
         {m.cost > 0 && <span title="Our cost of the lines that have one">cost {money(m.cost)}</span>}
@@ -556,6 +557,7 @@ export function BoqEditor({
   const groups = groupBoq(lines, sections);
   const known = new Set(sections);
   const m = boqMoney(lines, book.decimals);
+  const registered = useVat();
   const vat = exact((m.sell * defaults.vatPct) / 100);
   const accepted = quotes.find((q) => q.status === "accepted");
   const open = quotes.find((q) => q.status === "draft" || q.status === "sent");
@@ -573,7 +575,7 @@ export function BoqEditor({
       <div className="flex flex-wrap items-center gap-2">
         <AddSection projectId={projectId} />
         <p className="min-w-0 flex-1 text-xs text-muted-foreground">
-          Group the work in sections. Prices are in AED before VAT; typed boxes save when you leave them.
+          Group the work in sections. Prices are in {book.code}{registered ? " before VAT" : ""}; typed boxes save when you leave them.
         </p>
         {accepted ? (
           <span className="flex items-center gap-1.5 text-xs text-muted-foreground" title="The customer accepted this quote. Changes here no longer reach the customer.">
@@ -670,15 +672,19 @@ export function BoqEditor({
           )}
         </div>
         <div className="ml-auto grid w-full max-w-80 gap-0.5 text-sm">
-          <div className="flex justify-between">
-            <span className="text-muted-foreground">Subtotal</span>
-            <span className="tabular-nums">{money(m.sell)}</span>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-muted-foreground">VAT {defaults.vatPct}%</span>
-            <span className="tabular-nums">{money(vat)}</span>
-          </div>
-          <div className="flex justify-between border-t pt-1 font-semibold">
+          {registered && (
+            <>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Subtotal</span>
+                <span className="tabular-nums">{money(m.sell)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">VAT {defaults.vatPct}%</span>
+                <span className="tabular-nums">{money(vat)}</span>
+              </div>
+            </>
+          )}
+          <div className={`flex justify-between font-semibold ${registered ? "border-t pt-1" : ""}`}>
             <span>Total</span>
             <span className="tabular-nums">{money(exact(m.sell + vat))}</span>
           </div>

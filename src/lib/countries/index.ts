@@ -30,6 +30,8 @@ export interface CountryPack {
   regionLabel: string;
   regionLabelAr: string;
   regions: readonly Region[];
+  /** The day the country's VAT began: no company can be registered before it. */
+  vatSince: string;
   /** Registration for VAT is required above this many in a year (voluntary above the second figure). */
   vatMustRegister: number;
   vatMayRegister: number;
@@ -61,6 +63,7 @@ const AE: CountryPack = {
     { key: "ras_al_khaimah", name: "Ras Al Khaimah", nameAr: "رأس الخيمة" },
     { key: "fujairah", name: "Fujairah", nameAr: "الفجيرة" },
   ],
+  vatSince: "2018-01-01",
   vatMustRegister: 375_000,
   vatMayRegister: 187_500,
   phonePrefix: "+971",
@@ -94,6 +97,7 @@ const OM: CountryPack = {
     { key: "adh_dhahirah", name: "Adh Dhahirah", nameAr: "الظاهرة" },
     { key: "al_wusta", name: "Al Wusta", nameAr: "الوسطى" },
   ],
+  vatSince: "2021-04-16",
   vatMustRegister: 38_500,
   vatMayRegister: 19_250,
   phonePrefix: "+968",

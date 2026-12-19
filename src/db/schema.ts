@@ -37,6 +37,8 @@ export const organizations = pgTable("organizations", {
   taxRegime: text("tax_regime", { enum: ["AE_VAT", "OM_VAT"] }).notNull().default("AE_VAT"),
   /** UAE: emirate of the fixed establishment, where standard-rated sales are reported (VAT 201 box 1). */
   emirate: text("emirate").notNull().default("dubai"),
+  /** The first day the company is registered for VAT; null = not registered: no VAT on its papers, and VAT it pays is part of the cost. */
+  vatFrom: date("vat_from"),
   /** 1 = January (UAE); India runs April to March (4). */
   fiscalYearStartMonth: integer("fiscal_year_start_month").notNull().default(1),
   timezone: text("timezone").notNull().default("Asia/Dubai"),

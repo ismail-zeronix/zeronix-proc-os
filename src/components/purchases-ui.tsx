@@ -16,6 +16,7 @@ import { AccountPicker, pickedAccount, type BankOption } from "@/components/acco
 import { ItemChip, ItemPickButton, SerialsField, serialList, type PickedItem } from "@/components/item-picker";
 import { NewSupplierDialog } from "@/components/party-pickers";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -23,11 +24,12 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea";
 import { dubaiToday } from "@/lib/dates";
 import { dueDateFor, PAYMENT_METHODS, termsLabel } from "@/lib/invoicing";
-import { billTax, CATEGORIES, lineCost } from "@/lib/purchases";
-import { purchaseCodes, taxCodeOptions } from "@/lib/tax/doc-tax";
+import { exact } from "@/lib/money";
+import { billTax, CATEGORIES, costsWithVat, lineCost } from "@/lib/purchases";
+import { NO_VAT, purchaseCodes, taxCodeOptions } from "@/lib/tax/doc-tax";
 import { longDay } from "@/lib/quotation";
 import { errorText } from "@/lib/user-error";
-import { termsWith, useCompany, useLists, useMoney, useBook, TaxId } from "@/components/app/company-context";
+import { termsWith, useCompany, useLists, useMoney, useBook, useVat, TaxId } from "@/components/app/company-context";
 
 function useRun() {
   const router = useRouter();
@@ -182,6 +184,9 @@ export function BillForm({ suppliers, orders, invoices, preset }: { suppliers: S
   const [supplierId, setSupplierId] = useState(preset.supplierId ? String(preset.supplierId) : "");
   const [supplierRef, setSupplierRef] = useState("");
   const [billDate, setBillDate] = useState(today);
+  // the bill's own day decides: registered, the VAT is claimed back; not registered, it is part of the cost
+  const vat = useVat(billDate);
+  const [addVat, setAddVat] = useState(false);
   const { supplierTerms } = useCompany();
   const [termsDays, setTermsDays] = useState(suppliers.find((s) => s.id === preset.supplierId)?.termsDays ?? supplierTerms);
   const [sale, setSale] = useState(preset.orderId ? `o${preset.orderId}` : preset.invoiceId ? `i${preset.invoiceId}` : "");
@@ -191,9 +196,12 @@ export function BillForm({ suppliers, orders, invoices, preset }: { suppliers: S
   const [lines, setLines] = useState<Line[]>([{ description: "", qty: "1", unitCost: "", taxCode: "SR" }]);
   const opening = kind === "opening";
   const parsed = lines
-    .map((l) => ({ description: l.description.trim(), qty: num(l.qty), unitCost: num(l.unitCost), taxCode: (opening ? "OS" : l.taxCode) as PurchaseCode, itemId: opening ? null : (l.itemId ?? null), serials: !opening && l.itemId && l.trackSerials ? serialList(l.serials ?? "") : [] }))
+    .map((l) => ({ description: l.description.trim(), qty: num(l.qty), unitCost: num(l.unitCost), taxCode: (opening || !vat ? NO_VAT : l.taxCode) as PurchaseCode, itemId: opening ? null : (l.itemId ?? null), serials: !opening && l.itemId && l.trackSerials ? serialList(l.serials ?? "") : [] }))
     .filter((l) => l.description && l.qty > 0);
-  const t = billTax(parsed, book, !opening && vatOverride.trim() ? num(vatOverride) : null);
+  const typedVat = !opening && vatOverride.trim() ? num(vatOverride) : null;
+  const costly = !vat && addVat && !opening;
+  const net = billTax(parsed, book).subtotal;
+  const t = costly ? billTax(costsWithVat(parsed, book, typedVat), book) : billTax(parsed, book, vat ? typedVat : null);
   const charged = parsed.some((l) => l.taxCode === "SR");
   const set = (i: number, k: keyof Line, v: string) => setLines(lines.map((l, j) => (j === i ? { ...l, [k]: v } : l)));
   // a line from the item list: its name, last purchase price and VAT code; goods make it a goods bill
@@ -220,7 +228,8 @@ export function BillForm({ suppliers, orders, invoices, preset }: { suppliers: S
               ...saleOf(sale),
               lines: parsed,
               vatPct: t.vatPct,
-              vatAmount: !opening && charged && vatOverride.trim() ? num(vatOverride) : null,
+              vatAmount: charged || costly ? typedVat : null,
+              addVat: costly,
               notes,
             }),
           "Bill saved",
@@ -287,16 +296,16 @@ export function BillForm({ suppliers, orders, invoices, preset }: { suppliers: S
       </div>
 
       <div className="grid gap-1.5">
-        <div className={`hidden gap-2 text-xs text-muted-foreground sm:grid ${opening ? "grid-cols-[minmax(0,1fr)_5rem_8rem_8rem_2rem]" : "grid-cols-[minmax(0,1fr)_12rem_5rem_8rem_8rem_2rem]"}`}>
+        <div className={`hidden gap-2 text-xs text-muted-foreground sm:grid ${opening || !vat ? "grid-cols-[minmax(0,1fr)_5rem_8rem_8rem_2rem]" : "grid-cols-[minmax(0,1fr)_12rem_5rem_8rem_8rem_2rem]"}`}>
           <span>{opening ? "What is still owed (one line is enough)" : "Item"}</span>
-          {!opening && <span>VAT</span>}
+          {!opening && vat && <span>VAT</span>}
           <span className="text-right">Qty</span>
           <span className="text-right">Unit cost</span>
           <span className="text-right">Total</span>
           <span />
         </div>
         {lines.map((l, i) => (
-          <div key={i} className={`grid items-center gap-2 ${opening ? "grid-cols-[minmax(0,1fr)_4rem_6rem_2rem] sm:grid-cols-[minmax(0,1fr)_5rem_8rem_8rem_2rem]" : "grid-cols-[minmax(0,1fr)_4rem_6rem_2rem] sm:grid-cols-[minmax(0,1fr)_12rem_5rem_8rem_8rem_2rem]"}`}>
+          <div key={i} className={`grid items-center gap-2 ${opening || !vat ? "grid-cols-[minmax(0,1fr)_4rem_6rem_2rem] sm:grid-cols-[minmax(0,1fr)_5rem_8rem_8rem_2rem]" : "grid-cols-[minmax(0,1fr)_4rem_6rem_2rem] sm:grid-cols-[minmax(0,1fr)_12rem_5rem_8rem_8rem_2rem]"}`}>
             <div className="grid min-w-0 gap-0.5">
               <div className="flex items-center gap-1">
                 {!opening && <ItemPickButton onPick={(it) => pickItem(i, it)} />}
@@ -309,13 +318,13 @@ export function BillForm({ suppliers, orders, invoices, preset }: { suppliers: S
               )}
               {!opening && l.itemId && l.trackSerials && <SerialsField qty={num(l.qty)} value={l.serials ?? ""} onChange={(v) => set(i, "serials", v)} label="Serial numbers received" />}
             </div>
-            {!opening && (
+            {!opening && vat && (
               <span className="col-span-4 row-start-2 sm:col-span-1 sm:row-start-auto">
                 <TaxCodeSelect value={l.taxCode} onChange={(v) => set(i, "taxCode", v)} />
               </span>
             )}
             <Input aria-label="Quantity" inputMode="decimal" className="text-right" value={l.qty} onChange={(e) => set(i, "qty", e.target.value)} />
-            <Input aria-label="Unit cost before VAT" inputMode="decimal" className="text-right" value={l.unitCost} onChange={(e) => set(i, "unitCost", e.target.value)} placeholder="0.00" />
+            <Input aria-label={vat || costly ? "Unit cost before VAT" : "Unit cost"} inputMode="decimal" className="text-right" value={l.unitCost} onChange={(e) => set(i, "unitCost", e.target.value)} placeholder="0.00" />
             <span className="hidden text-right text-sm tabular-nums sm:block">{money(lineCost({ qty: num(l.qty), unitCost: num(l.unitCost) }, book.decimals))}</span>
             <Button type="button" variant="ghost" size="icon-sm" aria-label="Remove line" disabled={lines.length === 1} onClick={() => setLines(lines.filter((_, j) => j !== i))}>
               <Trash2 />
@@ -333,14 +342,25 @@ export function BillForm({ suppliers, orders, invoices, preset }: { suppliers: S
           <Textarea id="b-notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={1000} placeholder="optional" />
         </div>
         <div className="ml-auto grid w-full max-w-80 gap-1 text-sm">
-          <div className="flex justify-between">
-            <span className="text-muted-foreground">Subtotal</span>
-            <span className="tabular-nums">{money(t.subtotal)}</span>
-          </div>
-          {!opening && (
+          {!opening && !vat && (
+            <label className="mb-1 flex items-start gap-2" title="You are not registered for VAT, so VAT you pay cannot be claimed back: it is part of what the goods cost">
+              <Checkbox className="mt-0.5" checked={addVat} onCheckedChange={(v) => setAddVat(v === true)} />
+              <span>
+                These prices are before VAT: add it
+                <span className="block text-xs text-muted-foreground">It becomes part of the cost. Leave it off when the prices include VAT or there is none.</span>
+              </span>
+            </label>
+          )}
+          {(vat || costly || opening) && (
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Subtotal</span>
+              <span className="tabular-nums">{money(costly ? net : t.subtotal)}</span>
+            </div>
+          )}
+          {!opening && (vat || costly) && (
             <div className="flex items-center justify-between gap-2">
               <span className="text-muted-foreground">VAT</span>
-              {charged ? <Input aria-label="VAT amount on their invoice" title="Type the VAT amount only when their invoice shows a different figure" inputMode="decimal" className="h-7 w-28 text-right" value={vatOverride} onChange={(e) => setVatOverride(e.target.value)} placeholder={String(t.vat)} /> : <span className="tabular-nums">{money(0)}</span>}
+              {charged || costly ? <Input aria-label="VAT amount on their invoice" title="Type the VAT amount only when their invoice shows a different figure" inputMode="decimal" className="h-7 w-28 text-right" value={vatOverride} onChange={(e) => setVatOverride(e.target.value)} placeholder={costly ? String(exact(billTax(costsWithVat(parsed, book), book).subtotal - net)) : String(t.vat)} /> : <span className="tabular-nums">{money(0)}</span>}
             </div>
           )}
           {t.selfAssessed > 0 && (
@@ -371,7 +391,8 @@ export function ExpenseDialog({ suppliers, orders, invoices, defaultOpen = false
   const blank = { paidOn: dubaiToday(), category: "transport", supplierId: "", paidTo: "", description: "", amount: "", taxCode: "OS", method: "cash" as "cash" | "bank", reference: "", orderId: "", notes: "" };
   const [f, setF] = useState(blank);
   const [bankAccountId, setBankAccountId] = useState<number | null>(null);
-  const t = billTax([{ qty: 1, unitCost: num(f.amount), taxCode: f.taxCode }], book);
+  const vat = useVat(f.paidOn);
+  const t = billTax([{ qty: 1, unitCost: num(f.amount), taxCode: vat ? f.taxCode : NO_VAT }], book);
   const can = num(f.amount) > 0 && f.description.trim().length >= 2 && (!!f.supplierId || !!f.paidTo.trim()) && (f.method === "cash" || !!f.reference.trim());
   return (
     <Dialog
@@ -412,15 +433,17 @@ export function ExpenseDialog({ suppliers, orders, invoices, defaultOpen = false
           <Label htmlFor="ex-desc">What for</Label>
           <Input id="ex-desc" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} placeholder="e.g. Fuel for delivery van, October" maxLength={300} />
         </div>
-        <div className="grid grid-cols-2 gap-3">
+        <div className={`grid gap-3 ${vat ? "grid-cols-2" : ""}`}>
           <div className="grid gap-1.5">
-            <Label htmlFor="ex-amt">Amount before VAT</Label>
+            <Label htmlFor="ex-amt">{vat ? "Amount before VAT" : "Amount paid, with any VAT in it"}</Label>
             <Input id="ex-amt" inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} placeholder="Amount" />
           </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="ex-vat">VAT on the receipt</Label>
-            <TaxCodeSelect id="ex-vat" value={f.taxCode} onChange={(v) => setF({ ...f, taxCode: v })} />
-          </div>
+          {vat && (
+            <div className="grid gap-1.5">
+              <Label htmlFor="ex-vat">VAT on the receipt</Label>
+              <TaxCodeSelect id="ex-vat" value={f.taxCode} onChange={(v) => setF({ ...f, taxCode: v })} />
+            </div>
+          )}
         </div>
         <div className="grid gap-1.5">
           <span className="text-sm font-medium">Paid by · total {money(t.total)}</span>

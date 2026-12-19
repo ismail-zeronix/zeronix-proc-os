@@ -390,7 +390,7 @@ export function ProposalDocument({ blocks, cover, boq, brand }: { blocks: Block[
               return (
                 <section key={b.id} className="my-4 break-inside-avoid">
                   {title(b.data.title)}
-                  <PaymentTable c={brand.book} rows={b.data.rows} total={total} />
+                  <PaymentTable c={brand.book} rows={b.data.rows} total={total} vat={boq.vatPct > 0} />
                 </section>
               );
             case "bank":

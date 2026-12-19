@@ -44,7 +44,7 @@ export default async function QuotesPage({ searchParams: sp }: PageProps<"/quote
 
   return (
     <div className={LIST_PAGE}>
-      <PageToolbar title="Quotes" meta={waiting.length ? `${waiting.length} waiting for an answer · ${aedShort(waitingValue)} before VAT` : "Nothing waiting for an answer"}>
+      <PageToolbar title="Quotes" meta={waiting.length ? `${waiting.length} waiting for an answer · ${aedShort(waitingValue)}${access.vat ? " before VAT" : ""}` : "Nothing waiting for an answer"}>
         <Segmented
           items={FILTERS.map((f) => ({
             href: f.key === "all" ? `/quotes` : `/quotes?status=${f.key}`,

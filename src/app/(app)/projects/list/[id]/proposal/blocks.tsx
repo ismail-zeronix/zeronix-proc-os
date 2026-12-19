@@ -285,7 +285,7 @@ function Payment({ b, onChange, ctx }: { b: BlockOf<"payment">; onChange: Change
             <tr className="border-b-2 bg-neutral-100 text-left text-[11px] tracking-wide text-neutral-600 uppercase" style={{ borderColor: ctx.brand.color }}>
               <th className="px-2 py-1.5 font-medium">Payment</th>
               <th className="w-24 px-2 py-1.5 text-right font-medium">Share %</th>
-              <th className="w-36 px-2 py-1.5 text-right font-medium">Amount incl. VAT</th>
+              <th className="w-36 px-2 py-1.5 text-right font-medium">{ctx.boq.vatPct > 0 ? "Amount incl. VAT" : "Amount"}</th>
               <th className="w-7" />
             </tr>
           </thead>
@@ -329,7 +329,7 @@ function Payment({ b, onChange, ctx }: { b: BlockOf<"payment">; onChange: Change
         </div>
       </div>
       <div className="hidden print:block">
-        <PaymentTable c={ctx.brand.book} rows={b.data.rows} total={total} accent={ctx.brand.color} />
+        <PaymentTable c={ctx.brand.book} rows={b.data.rows} total={total} vat={ctx.boq.vatPct > 0} accent={ctx.brand.color} />
       </div>
     </div>
   );
@@ -388,7 +388,7 @@ function Terms({ b, onChange, ctx }: { b: BlockOf<"terms">; onChange: Change<"te
           <DropdownMenuContent align="end" className="w-64">
             <DropdownMenuGroup>
               <DropdownMenuLabel>Insert</DropdownMenuLabel>
-              {standardTerms(ctx.brand.company).map((t) => (
+              {standardTerms(ctx.brand.company, ctx.boq.vatPct > 0).map((t) => (
                 <DropdownMenuItem key={t.key} onClick={() => insert(t)}>
                   {t.title}
                 </DropdownMenuItem>

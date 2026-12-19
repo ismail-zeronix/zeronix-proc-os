@@ -7,7 +7,7 @@ import { CATEGORIES } from "@/lib/purchases";
 import { aeVat } from "@/lib/tax/ae-vat";
 
 /** Amounts of these tests are UAE dirhams: two decimals, UAE VAT. */
-const AED_BOOK = { code: "AED", decimals: 2, tax: "AE_VAT", country: "AE" } as const;
+const AED_BOOK = { code: "AED", decimals: 2, vatFrom: "2018-01-01", tax: "AE_VAT", country: "AE" } as const;
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => new Headers() }));

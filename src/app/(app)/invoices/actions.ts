@@ -19,7 +19,8 @@ import { checkPaymentAmount, dueDateFor, invoiceState, methodLabel, termsLabel }
 import { lineTotal } from "@/lib/quotation";
 import { collectTitle, writeCreditNote } from "@/lib/ledger/notes";
 import { taxCodeForRate } from "@/lib/ledger/rules";
-import { docTax, salesCodes } from "@/lib/tax/doc-tax";
+import { registeredOn } from "@/lib/book";
+import { docTax, NO_VAT, rateOnDay, salesCodes } from "@/lib/tax/doc-tax";
 import { fromMilli, sumMinor, toMilli, exact, money, roundMoney } from "@/lib/money";
 import { quoteDecided } from "@/lib/notifications/events";
 
@@ -94,8 +95,10 @@ export async function issueInvoice(orderId: number, input: IssueInput) {
   const d = parseInput(issueSchema, input);
   const today = dubaiToday();
   if (d.issueDate > today) throw new UserError("The invoice date cannot be in the future.");
-  // a UAE tax invoice must carry the seller TRN
-  if (!(await getSetting("quote_trn")).trim()) throw new UserError("Add our tax number in Settings › Tax first: a tax invoice must show it.");
+  const book = await companyBook();
+  const registered = registeredOn(book, d.issueDate);
+  // a tax invoice must carry the seller's tax number; a company that is not registered has none
+  if (registered && !(await getSetting("quote_trn")).trim()) throw new UserError("Add our tax number in Settings › Tax first: a tax invoice must show it.");
   const orgId = await currentOrgId();
 
   const result = await db.transaction(async (tx) => {
@@ -113,6 +116,10 @@ export async function issueInvoice(orderId: number, input: IssueInput) {
     const badTrn = trnProblem(company.trn, await companyBook());
     if (badTrn) throw new UserError(`${badTrn} Fix it on the customer's page before issuing the invoice.`);
     const items = await tx.select().from(schema.salesOrderItems).where(eq(schema.salesOrderItems.orderId, orderId)).orderBy(asc(schema.salesOrderItems.position), asc(schema.salesOrderItems.id));
+    // the order's own amounts, unless the company registered for VAT between the two: then the invoice's day decides
+    const vatPct = rateOnDay(book, { vatPct: o.vatPct, day: dubaiToday(o.createdAt) }, d.issueDate);
+    const vatAmount = vatPct === o.vatPct ? o.vatAmount : roundMoney((o.subtotal * vatPct) / 100, book.decimals);
+    const total = exact(o.subtotal + vatAmount);
     // who collects the money: the deal owner, or the salesperson of the instant quote
     const [deal] = o.dealId ? await tx.select({ ownerId: schema.deals.ownerId }).from(schema.deals).where(eq(schema.deals.id, o.dealId)) : [];
     const [quote] = await tx.select({ ownerId: schema.quotes.ownerId }).from(schema.quotes).where(eq(schema.quotes.id, o.quoteId));
@@ -135,10 +142,10 @@ export async function issueInvoice(orderId: number, input: IssueInput) {
         customerAddress,
         customerTrn: company.trn,
         customerRef: o.customerRef,
-        vatPct: o.vatPct,
+        vatPct,
         subtotal: o.subtotal,
-        vatAmount: o.vatAmount,
-        total: o.total,
+        vatAmount,
+        total,
         createdBy: me.id,
       })
       .returning({ id: schema.invoices.id });
@@ -148,12 +155,12 @@ export async function issueInvoice(orderId: number, input: IssueInput) {
     // a line picked from the item list follows its item (goods are product sales, services service sales)
     const kinds = await lineItems(tx, items.map((i) => i.itemId), orgId);
     await tx.insert(schema.invoiceItems).values(
-      items.map((i, position) => ({ invoiceId: inv.id, position, description: i.description, qty: i.qty, unitPrice: i.unitPrice, lineKind: (i.itemId && kinds.get(i.itemId)?.lineKind) || lineKind, taxCode: taxCodeForRate(o.vatPct), itemId: i.itemId, serials: i.itemId ? (d.serials[String(i.id)] ?? i.serials) : [] })),
+      items.map((i, position) => ({ invoiceId: inv.id, position, description: i.description, qty: i.qty, unitPrice: i.unitPrice, lineKind: (i.itemId && kinds.get(i.itemId)?.lineKind) || lineKind, taxCode: registered ? taxCodeForRate(vatPct) : NO_VAT, itemId: i.itemId, serials: i.itemId ? (d.serials[String(i.id)] ?? i.serials) : [] })),
     );
     await tx.update(schema.salesOrders).set({ status: "invoiced", termsDays: d.termsDays }).where(eq(schema.salesOrders.id, orderId));
     await tx.insert(schema.activities).values({
       type: "note",
-      body: `Invoice ${number} issued: ${money(o.total, await companyBook())} with VAT, ${termsLabel(d.termsDays).toLowerCase()}, due ${dueDate}.`,
+      body: `Invoice ${number} issued: ${money(total, book)}${registered ? " with VAT" : ""}, ${termsLabel(d.termsDays).toLowerCase()}, due ${dueDate}.`,
       dealId: o.dealId,
       companyId: o.companyId,
       userId: me.id,
@@ -161,7 +168,7 @@ export async function issueInvoice(orderId: number, input: IssueInput) {
     // a reminder to collect the money, for a company that uses Tasks
     if (tasks) await tx.insert(schema.tasks).values({
       title: collectTitle(number),
-      notes: `${company.name}: ${money(o.total, await companyBook())} due ${dueDate}. Record the payment when it arrives.`,
+      notes: `${company.name}: ${money(total, book)} due ${dueDate}. Record the payment when it arrives.`,
       dueDate,
       priority: "normal",
       assignedTo: deal?.ownerId ?? quote?.ownerId ?? o.createdBy ?? me.id,
@@ -175,8 +182,8 @@ export async function issueInvoice(orderId: number, input: IssueInput) {
       action: "invoice.issue",
       entity: "invoice",
       entityId: inv.id,
-      summary: `${number} issued to ${company.name}: ${money(o.total, await companyBook())}`,
-      after: { number, orderId, issueDate: d.issueDate, dueDate, subtotal: o.subtotal, vatAmount: o.vatAmount, total: o.total },
+      summary: `${number} issued to ${company.name}: ${money(total, book)}`,
+      after: { number, orderId, issueDate: d.issueDate, dueDate, subtotal: o.subtotal, vatAmount, total },
     });
     return { id: inv.id, number, dealId: o.dealId, companyId: o.companyId };
   });
@@ -534,9 +541,11 @@ export async function createInvoice(input: DirectInvoiceInput) {
   if (d.quoteId) await assertDealOf("quotes", d.quoteId);
   else await assertCompany(d.companyId);
   if (d.issueDate > dubaiToday()) throw new UserError("The invoice date cannot be in the future.");
-  if (!(await getSetting("quote_trn")).trim()) throw new UserError("Add our tax number in Settings › Tax first: a tax invoice must show it.");
-  const coded = d.lines.map((l) => ({ ...l, taxCode: l.taxCode ?? taxCodeForRate(d.vatPct) }));
   const book = await companyBook();
+  const registered = registeredOn(book, d.issueDate);
+  if (registered && !(await getSetting("quote_trn")).trim()) throw new UserError("Add our tax number in Settings › Tax first: a tax invoice must show it.");
+  // not registered on the invoice's day: no VAT, whatever the form sent
+  const coded = d.lines.map((l) => ({ ...l, taxCode: registered ? (l.taxCode ?? taxCodeForRate(d.vatPct)) : NO_VAT }));
   for (const l of coded) if (!salesCodes(book).includes(l.taxCode)) throw new UserError(`${l.taxCode} is not a VAT code for sales here.`);
   const t = docTax(coded.map((l) => ({ net: lineTotal(l, book.decimals), code: l.taxCode })), book);
   if (t.total <= 0) throw new UserError("The invoice total must be above zero.");
@@ -601,7 +610,7 @@ export async function createInvoice(input: DirectInvoiceInput) {
     const accepted = quote ? (await acceptQuote(tx, { quoteId: quote.id, userId: me.id, via: `invoice ${number}` })).changed : false;
     await tx.insert(schema.activities).values({
       type: "note",
-      body: `Invoice ${number} issued${quote ? ` from quote ${quote.number}` : ""}: ${money(t.total, await companyBook())} with VAT, ${termsLabel(d.termsDays).toLowerCase()}, due ${dueDate}.`,
+      body: `Invoice ${number} issued${quote ? ` from quote ${quote.number}` : ""}: ${money(t.total, book)}${registered ? " with VAT" : ""}, ${termsLabel(d.termsDays).toLowerCase()}, due ${dueDate}.`,
       dealId: quote?.dealId ?? null,
       companyId: d.companyId,
       userId: me.id,

@@ -142,7 +142,7 @@ export function PriceTable({
               ))}
           <tr className="break-inside-avoid">
             <td colSpan={cols - 1} className={`${cell} bg-[#e9efe9] text-right font-semibold`}>
-              Subtotal (excl. VAT)
+              {vatPct > 0 ? "Subtotal (excl. VAT)" : "Subtotal"}
             </td>
             <td className={`${cell} bg-[#e9efe9] text-right font-semibold tabular-nums`}>{amount(t.subtotal, c)}</td>
           </tr>
@@ -156,7 +156,7 @@ export function PriceTable({
           )}
           <tr className="break-inside-avoid">
             <td colSpan={cols - 1} className={`${cell} bg-[#e9efe9] text-right font-bold`}>
-              Grand Total (incl. VAT)
+              {vatPct > 0 ? "Grand Total (incl. VAT)" : "Grand Total"}
             </td>
             <td className={`${cell} bg-[#e9efe9] text-right font-bold tabular-nums`}>{amount(t.total, c)}</td>
           </tr>
@@ -189,7 +189,7 @@ export function PriceTable({
 }
 
 /** The payment schedule: each part as a share of the total with VAT, adding up exactly to it. */
-export function PaymentTable({ rows, total, c }: { rows: { label: string; percent: number }[]; total: number; c: CurrencyFormat; accent?: string }) {
+export function PaymentTable({ rows, total, c, vat = true }: { rows: { label: string; percent: number }[]; total: number; c: CurrencyFormat; /** The total has VAT in it. */ vat?: boolean; accent?: string }) {
   const amounts = splitByPercent(total, rows.map((r) => r.percent), c.decimals);
   return (
     <table className="w-full border-collapse text-[12.5px] text-neutral-900">
@@ -197,7 +197,7 @@ export function PaymentTable({ rows, total, c }: { rows: { label: string; percen
         <tr>
           <th className={head}>Payment</th>
           <th className={`${head} w-20 text-center`}>Share</th>
-          <th className={`${head} w-40 text-right`}>Amount incl. VAT ({c.code})</th>
+          <th className={`${head} w-40 text-right`}>{vat ? "Amount incl. VAT" : "Amount"} ({c.code})</th>
         </tr>
       </thead>
       <tbody>

@@ -7,6 +7,8 @@ import { db, schema } from "@/db";
 import { companyFeatures } from "@/lib/access/plan";
 import { rightsOf, workingFeatures } from "@/lib/access/resolve";
 import { dubaiToday } from "@/lib/dates";
+import { registeredOn } from "@/lib/book";
+import { orgProfile } from "@/lib/org";
 import { getSetting } from "@/lib/settings";
 import { UserError } from "@/lib/user-error";
 import type { FeatureKey, Right } from "@/modules";
@@ -36,6 +38,8 @@ export interface Access {
   admin: boolean;
   /** What works for this company now: allowed by the platform, switched on by the owner. */
   features: ReadonlySet<FeatureKey>;
+  /** The company is registered for VAT today; without it nobody has the VAT rights. */
+  vat: boolean;
   /** What this person may do, with everything of a feature that is off already left out. */
   rights: ReadonlySet<Right>;
   /** True when they see every sales record; false = only the records they are on (a sales role set to "own"). */
@@ -87,14 +91,17 @@ export const loadAccess = cache(async (): Promise<Access | null> => {
     support = { adminId: platform.id, adminName: platform.name, readOnly: session.support.readOnly };
   }
   const user: SessionUser = { id: session.id, name: row.name, email: row.email, role: row.role, sv: session.sv, org: row.organizationId, support: session.support ?? null };
-  const features = workingFeatures(await companyFeatures(row.organizationId));
+  const [states, org] = await Promise.all([companyFeatures(row.organizationId), orgProfile(row.organizationId)]);
+  const features = workingFeatures(states);
+  const vat = registeredOn(org, dubaiToday());
   return {
     user,
     orgId: row.organizationId,
     role: { key: row.role, label: row.ownRole ?? roleLabel(row.role) },
     admin: isAdmin(row.role),
     features,
-    rights: rightsOf(row.role, row.changes, features),
+    vat,
+    rights: rightsOf(row.role, row.changes, features, vat),
     seesAll: seesEverything(row.role, row.dataScope),
     support,
   };

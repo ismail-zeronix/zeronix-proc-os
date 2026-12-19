@@ -6,8 +6,8 @@ import { billKindLabel, categoryLabel } from "@/lib/purchases";
 import { quoteStatusLabel } from "@/lib/quotation";
 import { canAny, type Access } from "@/lib/auth/session";
 import { companyVisible, invoiceVisible, orderVisible, quoteVisible, type Viewer } from "@/lib/auth/visibility";
-import { currentOrgId } from "@/lib/org";
-import type { Cell, Column, Report } from "@/lib/reports";
+import { companyVat, currentOrgId } from "@/lib/org";
+import { withoutVat, type Cell, type Column, type Report } from "@/lib/reports";
 import type { Right } from "@/modules";
 
 /**
@@ -163,5 +163,6 @@ export function parseIds(s: string | null | undefined): number[] {
 
 export async function listReport(key: string, asked: number[], v: Viewer): Promise<Report> {
   const ids = await visibleIds(v, key, asked);
-  return BUILDERS[key](ids.length ? ids : [0]);
+  const r = await BUILDERS[key](ids.length ? ids : [0]);
+  return (await companyVat()) ? r : withoutVat(r);
 }

@@ -340,7 +340,7 @@ describe.skipIf(!live)("order to cash (needs the dev database)", () => {
     // the TRN changes later: the old invoice still prints the one it was issued with
     await db.update(schema.settings).set({ value: "100000000000099" }).where(eq(schema.settings.key, "quote_trn"));
     const { brandFor, bankFor } = await import("@/lib/seller");
-    const current = { company: "New name", tagline: "", address: "New address", website: "", mainPhone: "", color: "#000", trn: "100000000000099", logoSrc: null, book: { code: "AED", decimals: 2, tax: "AE_VAT", country: "AE" } as const };
+    const current = { company: "New name", tagline: "", address: "New address", website: "", mainPhone: "", color: "#000", trn: "100000000000099", logoSrc: null, book: { code: "AED", decimals: 2, vatFrom: "2018-01-01", tax: "AE_VAT", country: "AE" } as const };
     expect(brandFor(current, row.snap).trn).toBe("100000000000003");
     expect(brandFor(current, null).trn).toBe("100000000000099");
     expect(bankFor({ name: "Now", accountName: "", accountNumber: "1", iban: "", swift: "" }, row.snap)).toEqual(row.snap?.bank ?? null);

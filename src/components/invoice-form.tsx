@@ -16,9 +16,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { dubaiToday } from "@/lib/dates";
 import { dueDateFor, termsLabel } from "@/lib/invoicing";
 import { lineTotal, longDay } from "@/lib/quotation";
-import { docTax, salesCodes, taxCodeOptions } from "@/lib/tax/doc-tax";
+import { docTax, NO_VAT, salesCodes, taxCodeOptions } from "@/lib/tax/doc-tax";
 import { errorText } from "@/lib/user-error";
-import { termsWith, useLists, useMoney, useBook, TaxId } from "@/components/app/company-context";
+import { termsWith, useLists, useMoney, useBook, useVat, TaxId } from "@/components/app/company-context";
 
 type LineKind = "product" | "service";
 /** What the form knows of a picked item's stock (serial numbers, shortage warning). */
@@ -55,6 +55,8 @@ export function InvoiceForm({ initial, nextNumber, ourTrn, stockStart = null }: 
   const [address, setAddress] = useState(initial.address);
   const [trn, setTrn] = useState(initial.trn);
   const [issueDate, setIssueDate] = useState(today);
+  // the invoice's own day decides whether it carries VAT
+  const vat = useVat(issueDate);
   const [termsDays, setTermsDays] = useState(initial.termsDays);
   const [customerRef, setCustomerRef] = useState("");
   const firstCode = initial.vatPct > 0 ? "SR" : "ZR";
@@ -66,7 +68,7 @@ export function InvoiceForm({ initial, nextNumber, ourTrn, stockStart = null }: 
   // stock moves with this invoice: its date is on or after the stock start
   const moves = !!stockStart && !!issueDate && issueDate >= stockStart;
   const parsed = lines
-    .map((l) => ({ description: l.description.trim(), qty: num(l.qty), unitPrice: num(l.unitPrice), lineKind: l.lineKind, taxCode: l.taxCode, itemId: l.itemId, serials: moves && l.itemId && l.stock?.trackSerials ? serialList(l.serials ?? "") : [] }))
+    .map((l) => ({ description: l.description.trim(), qty: num(l.qty), unitPrice: num(l.unitPrice), lineKind: l.lineKind, taxCode: vat ? l.taxCode : NO_VAT, itemId: l.itemId, serials: moves && l.itemId && l.stock?.trackSerials ? serialList(l.serials ?? "") : [] }))
     .filter((l) => l.description && l.qty > 0);
   const t = docTax(parsed.map((l) => ({ net: lineTotal(l, book.decimals), code: l.taxCode })), book);
   const TAX_OPTIONS = taxCodeOptions(salesCodes(book), book);
@@ -82,7 +84,7 @@ export function InvoiceForm({ initial, nextNumber, ourTrn, stockStart = null }: 
     stock: { trackStock: it.trackStock, trackSerials: it.trackSerials, onHand: it.onHand, unit: it.unit },
     serials: "",
   });
-  const can = !!company && !!ourTrn && parsed.length > 0 && t.total > 0 && !!issueDate;
+  const can = !!company && (!vat || !!ourTrn) && parsed.length > 0 && t.total > 0 && !!issueDate;
   const pick = (c: PickedCustomer | null) => {
     setCompany(c);
     if (!c) {
@@ -126,14 +128,14 @@ export function InvoiceForm({ initial, nextNumber, ourTrn, stockStart = null }: 
         </Button>
       </div>
 
-      {!ourTrn && <p className="rounded-md bg-danger-subtle px-3 py-2 text-sm text-danger-fg">Our tax number is not set. The owner or an admin adds it in Settings › Tax; a tax invoice must show it.</p>}
+      {vat && !ourTrn && <p className="rounded-md bg-danger-subtle px-3 py-2 text-sm text-danger-fg">Our tax number is not set. The owner or an admin adds it in Settings › Tax; a tax invoice must show it.</p>}
 
       <div className="grid gap-3 lg:grid-cols-[20rem_minmax(0,1fr)]">
         <aside className="grid content-start gap-3 rounded-xl border bg-card p-3" aria-label="Customer and terms">
           <div className="grid gap-1.5">
             <Label htmlFor="in-co">Customer</Label>
             <CustomerPicker id="in-co" value={company} onChange={pick} locked={!!initial.quote} />
-            {company && !trn && <span className="text-xs text-warning-fg">No tax number saved. Fine if they are not VAT registered.</span>}
+            {vat && company && !trn && <span className="text-xs text-warning-fg">No tax number saved. Fine if they are not VAT registered.</span>}
             {company && trn && (
               <span className="text-xs text-muted-foreground">
                 <TaxId /> {trn}
@@ -142,7 +144,7 @@ export function InvoiceForm({ initial, nextNumber, ourTrn, stockStart = null }: 
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="in-addr">Address on the invoice</Label>
-            <Textarea id="in-addr" rows={2} value={address} onChange={(e) => setAddress(e.target.value)} maxLength={500} placeholder="A tax invoice needs the customer's address" />
+            <Textarea id="in-addr" rows={2} value={address} onChange={(e) => setAddress(e.target.value)} maxLength={500} placeholder="An invoice needs the customer's address" />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="grid gap-1.5">
@@ -166,15 +168,19 @@ export function InvoiceForm({ initial, nextNumber, ourTrn, stockStart = null }: 
             <Input id="in-ref" value={customerRef} onChange={(e) => setCustomerRef(e.target.value)} maxLength={60} placeholder="Optional" />
           </div>
           <div className="grid gap-1 border-t pt-2 text-sm">
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Subtotal</span>
-              <span className="tabular-nums">{money(t.subtotal)}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">VAT</span>
-              <span className="tabular-nums">{money(t.vat)}</span>
-            </div>
-            <div className="flex justify-between border-t pt-1 font-semibold">
+            {vat && (
+              <>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Subtotal</span>
+                  <span className="tabular-nums">{money(t.subtotal)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">VAT</span>
+                  <span className="tabular-nums">{money(t.vat)}</span>
+                </div>
+              </>
+            )}
+            <div className={`flex justify-between font-semibold ${vat ? "border-t pt-1" : ""}`}>
               <span>Total</span>
               <span className="tabular-nums">{money(t.total)}</span>
             </div>
@@ -182,17 +188,17 @@ export function InvoiceForm({ initial, nextNumber, ourTrn, stockStart = null }: 
         </aside>
 
         <section className="grid content-start gap-1.5 rounded-xl border bg-card p-3" aria-label="Lines">
-          <div className="hidden grid-cols-[minmax(0,1fr)_6.5rem_8.5rem_4.5rem_7rem_7rem_2rem] gap-2 text-xs text-muted-foreground sm:grid">
+          <div className={`hidden gap-2 text-xs text-muted-foreground sm:grid ${vat ? "grid-cols-[minmax(0,1fr)_6.5rem_8.5rem_4.5rem_7rem_7rem_2rem]" : "grid-cols-[minmax(0,1fr)_6.5rem_4.5rem_7rem_7rem_2rem]"}`}>
             <span>Item</span>
             <span>Type</span>
-            <span>VAT</span>
+            {vat && <span>VAT</span>}
             <span className="text-right">Qty</span>
             <span className="text-right">Unit price</span>
             <span className="text-right">Amount</span>
             <span />
           </div>
           {lines.map((l) => (
-            <div key={l.key} className="grid grid-cols-[minmax(0,1fr)_7rem] items-center gap-2 sm:grid-cols-[minmax(0,1fr)_6.5rem_8.5rem_4.5rem_7rem_7rem_2rem]">
+            <div key={l.key} className={`grid grid-cols-[minmax(0,1fr)_7rem] items-center gap-2 ${vat ? "sm:grid-cols-[minmax(0,1fr)_6.5rem_8.5rem_4.5rem_7rem_7rem_2rem]" : "sm:grid-cols-[minmax(0,1fr)_6.5rem_4.5rem_7rem_7rem_2rem]"}`}>
               <div className="grid min-w-0 gap-0.5">
                 <div className="flex items-center gap-1">
                   <ItemPickButton onPick={(it) => set(l.key, fromItem(it))} />
@@ -210,15 +216,17 @@ export function InvoiceForm({ initial, nextNumber, ourTrn, stockStart = null }: 
                 <NativeSelectOption value="product">Product</NativeSelectOption>
                 <NativeSelectOption value="service">Service</NativeSelectOption>
               </NativeSelect>
-              <NativeSelect aria-label="VAT code" title={TAX_OPTIONS.find((o) => o.code === l.taxCode)?.hint} value={l.taxCode} onChange={(e) => set(l.key, { taxCode: e.target.value })}>
-                {TAX_OPTIONS.map((o) => (
-                  <NativeSelectOption key={o.code} value={o.code}>
-                    {o.label}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
+              {vat && (
+                <NativeSelect aria-label="VAT code" title={TAX_OPTIONS.find((o) => o.code === l.taxCode)?.hint} value={l.taxCode} onChange={(e) => set(l.key, { taxCode: e.target.value })}>
+                  {TAX_OPTIONS.map((o) => (
+                    <NativeSelectOption key={o.code} value={o.code}>
+                      {o.label}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              )}
               <Input aria-label="Quantity" inputMode="decimal" className="text-right" value={l.qty} onChange={(e) => set(l.key, { qty: e.target.value })} />
-              <Input aria-label="Unit price before VAT" inputMode="decimal" className="text-right" value={l.unitPrice} onChange={(e) => set(l.key, { unitPrice: e.target.value })} placeholder="0.00" />
+              <Input aria-label={vat ? "Unit price before VAT" : "Unit price"} inputMode="decimal" className="text-right" value={l.unitPrice} onChange={(e) => set(l.key, { unitPrice: e.target.value })} placeholder="0.00" />
               <span className="text-right text-sm tabular-nums">{money(lineTotal({ qty: num(l.qty), unitPrice: num(l.unitPrice) }, book.decimals))}</span>
               <Button type="button" variant="ghost" size="icon-sm" aria-label="Remove line" disabled={lines.length === 1} onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}>
                 <Trash2 />
@@ -228,7 +236,7 @@ export function InvoiceForm({ initial, nextNumber, ourTrn, stockStart = null }: 
           <Button type="button" variant="outline" size="sm" className="mt-1 w-fit" onClick={() => setLines((ls) => [...ls, { key: nextKey++, description: "", lineKind: initial.lineKind ?? "product", taxCode: ls.at(-1)?.taxCode ?? firstCode, qty: "1", unitPrice: "", itemId: null, itemSku: null }])}>
             <Plus /> Line
           </Button>
-          <p className="mt-2 text-xs text-muted-foreground">Products and services post to their own sales accounts. Prices are before VAT. Exports outside the GCC are zero-rated.</p>
+          <p className="mt-2 text-xs text-muted-foreground">Products and services post to their own sales accounts.{vat ? " Prices are before VAT. Exports outside the GCC are zero-rated." : ""}</p>
         </section>
       </div>
     </div>

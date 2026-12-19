@@ -1,8 +1,8 @@
 /** Purchases rules in one place: what money goes out on (categories), bill states and line totals. No database here. */
 import { invoiceState, type InvoiceState } from "@/lib/invoicing";
 import type { Book } from "@/lib/book";
-import { roundMoney, type Dp } from "@/lib/money";
-import { docTax } from "@/lib/tax/doc-tax";
+import { allocate, fromMinor, pctOf, roundMoney, sumMinor, toMinor, type Dp } from "@/lib/money";
+import { docTax, standardRate } from "@/lib/tax/doc-tax";
 
 /**
  * Where money goes. "cogs" (goods) and "services" (work bought in) are the cost of what we sold, so they count against
@@ -51,6 +51,23 @@ export interface BillLine {
 }
 
 export const lineCost = (l: Pick<BillLine, "qty" | "unitCost">, dp: Dp) => roundMoney(l.qty * l.unitCost, dp);
+
+/**
+ * What lines cost a company that is not registered for VAT when the supplier's invoice prints prices before VAT: it
+ * cannot claim the VAT back, so each line carries its share of it. The lines add up to exactly what the supplier asks.
+ * `vatAmount`: the VAT as printed, when it is not the standard rate of the total.
+ */
+export function costsWithVat<L extends Pick<BillLine, "qty" | "unitCost">>(lines: readonly L[], book: Book, vatAmount?: number | null): L[] {
+  const dp = book.decimals;
+  const nets = lines.map((l) => toMinor(lineCost(l, dp), dp));
+  const net = sumMinor(nets);
+  if (net <= 0) return [...lines];
+  const shares = allocate(vatAmount == null ? pctOf(net, standardRate(book)) : toMinor(vatAmount, dp), nets);
+  return lines.map((l, i) => ({ ...l, unitCost: roundUnitCost(fromMinor(nets[i] + shares[i], dp) / l.qty) }));
+}
+
+/** A unit cost as the database keeps it (six decimals). */
+export const roundUnitCost = (n: number) => Math.round(n * 1e6) / 1e6;
 
 /**
  * Subtotal, VAT and total of a bill, per VAT code. If the supplier's invoice shows another VAT amount (`vatAmount`, e.g. a

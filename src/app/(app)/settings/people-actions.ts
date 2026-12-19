@@ -34,7 +34,7 @@ async function roleFrom(access: Access, pick: string): Promise<{ role: RoleKey; 
   const base = own ? row.base : pick;
   if (!isRoleKey(base)) throw new UserError("Choose a role.");
   if (base === "owner") throw new UserError("There is one owner. To pass it on, use “Hand over” in Settings › Plan and data.");
-  const too = beyond(rightsOf(base, row?.changes, access.features), access.rights, access.features);
+  const too = beyond(rightsOf(base, row?.changes, access.features, access.vat), access.rights, access.features);
   if (too.length) throw new UserError(`You cannot give a role that may ${rightWords(too[0])}: yours may not.`);
   return { role: base, roleId: row?.id ?? null, label: row?.name ?? roleLabel(base) };
 }

@@ -3,6 +3,7 @@
 import { ChevronDown, RotateCcw } from "lucide-react";
 import { useMemo, useState } from "react";
 import { saveDocStyles } from "@/app/(app)/settings/actions";
+import { useVat } from "@/components/app/company-context";
 import { useSave } from "@/components/app/use-save";
 import type { QuoteBrand } from "@/components/doc-parts";
 import { FitWidth } from "@/components/fit-width";
@@ -11,6 +12,7 @@ import { SalesDocument, type SalesDocData } from "@/components/sales-document";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { NO_VAT } from "@/lib/tax/doc-tax";
 import { type DocStyle, type DocStyles, LIMITS, OPTIONS, type Preset, PRESET_LABELS, PRESETS, PRESETS_LIST, withAccent } from "@/lib/doc-style";
 
 /** What the preview prints: made-up lines, never a real customer. */
@@ -61,6 +63,10 @@ const SAMPLE_INVOICE: SalesDocData = {
   bank: { name: "Sample Bank", accountName: "Your company", accountNumber: "0123456789", iban: "AE07 0331 2345 6789 0123 456", swift: "SAMPAEAD" },
   preparedBy: "Accounts",
 };
+
+/** The same samples for a company that is not registered for VAT. */
+const PLAIN_QUOTE: QuoteDocData = { ...SAMPLE_QUOTE, vatPct: 0, vatAmount: 0, total: SUBTOTAL, noVat: true, terms: SAMPLE_QUOTE.terms.replace("Prices exclude VAT and include delivery.", "Prices include delivery.") };
+const PLAIN_INVOICE: SalesDocData = { ...SAMPLE_INVOICE, title: "INVOICE", items: SAMPLE_ITEMS.map((i) => ({ ...i, taxCode: NO_VAT })), vatPerLine: false, vatPct: 0, vatAmount: 0, total: SUBTOTAL, noVat: true };
 
 function Group({ title, children, open: first }: { title: string; children: React.ReactNode; open?: boolean }) {
   const [open, setOpen] = useState(!!first);
@@ -244,6 +250,7 @@ function StyleControls({ s, set, brandColor }: { s: DocStyle; set: (p: Partial<D
  * for every paper; "Quotes look different" gives the quote its own.
  */
 export function DocTemplateEditor({ initial, brand, edit }: { initial: DocStyles; brand: QuoteBrand; edit: boolean }) {
+  const [sampleQuote, sampleInvoice] = useVat() ? [SAMPLE_QUOTE, SAMPLE_INVOICE] : [PLAIN_QUOTE, PLAIN_INVOICE];
   const [pending, run] = useSave();
   const [styles, setStyles] = useState<DocStyles>(initial);
   const [editing, setEditing] = useState<"all" | "quote">("all");
@@ -297,7 +304,7 @@ export function DocTemplateEditor({ initial, brand, edit }: { initial: DocStyles
           >
             <div className="pointer-events-none h-28 overflow-hidden rounded border bg-white" aria-hidden>
               <FitWidth>
-                <QuoteDocument q={SAMPLE_QUOTE} brand={{ ...brand, style: withAccent(PRESETS[p], s.accent || brand.color) }} />
+                <QuoteDocument q={sampleQuote} brand={{ ...brand, style: withAccent(PRESETS[p], s.accent || brand.color) }} />
               </FitWidth>
             </div>
             <span className="text-sm font-medium">{PRESET_LABELS[p].label}</span>
@@ -328,7 +335,7 @@ export function DocTemplateEditor({ initial, brand, edit }: { initial: DocStyles
             />
           )}
           <div className="overflow-hidden rounded-lg border bg-white shadow-sm">
-            <FitWidth>{shownKind === "quote" ? <QuoteDocument q={SAMPLE_QUOTE} brand={docBrand} /> : <SalesDocument d={SAMPLE_INVOICE} brand={docBrand} />}</FitWidth>
+            <FitWidth>{shownKind === "quote" ? <QuoteDocument q={sampleQuote} brand={docBrand} /> : <SalesDocument d={sampleInvoice} brand={docBrand} />}</FitWidth>
           </div>
         </div>
       </div>

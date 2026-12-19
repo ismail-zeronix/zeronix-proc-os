@@ -12,9 +12,10 @@ import { assertFeature } from "@/lib/access/plan";
 import { dubaiToday } from "@/lib/dates";
 import { takeNumber } from "@/lib/doc-numbers";
 import { checkPaymentAmount, dueDateFor } from "@/lib/invoicing";
-import { billState, billTax, categoryLabel, isCategory } from "@/lib/purchases";
+import { billState, billTax, categoryLabel, costsWithVat, isCategory, roundUnitCost } from "@/lib/purchases";
 import { purchaseTaxCode } from "@/lib/ledger/rules";
-import { purchaseCodes } from "@/lib/tax/doc-tax";
+import { registeredOn } from "@/lib/book";
+import { NO_VAT, purchaseCodes } from "@/lib/tax/doc-tax";
 import { openBills, supplierAdvances } from "@/lib/purchases-data";
 import { fromMilli, sumMinor, toMilli, exact, money, roundMoney } from "@/lib/money";
 
@@ -62,6 +63,8 @@ const billSchema = z.object({
   vatPct: z.number().min(0).max(100).default(5),
   /** Only when the supplier's invoice shows a different VAT amount (rounding). */
   vatAmount: z.number().min(0).max(1e10).nullable().optional(),
+  /** Not registered for VAT: the costs are before VAT, so the supplier's VAT is added to them (it cannot be claimed back). */
+  addVat: z.boolean().default(false),
   notes: z.string().trim().max(1000).default(""),
 });
 export type BillInput = z.input<typeof billSchema>;
@@ -75,7 +78,7 @@ async function insertBill(
   const number = await takeNumber(tx, "bill", v.billDate);
   const [b] = await tx.insert(schema.bills).values({ ...v, number }).returning({ id: schema.bills.id });
   await lineItems(tx, lines.map((l) => l.itemId), v.organizationId ?? undefined);
-  await tx.insert(schema.billItems).values(lines.map((l, i) => ({ billId: b.id, position: i, description: l.description, qty: l.qty, unitCost: exact(l.unitCost), taxCode: l.taxCode, itemId: l.itemId ?? null, serials: l.itemId ? (l.serials ?? []) : [] })));
+  await tx.insert(schema.billItems).values(lines.map((l, i) => ({ billId: b.id, position: i, description: l.description, qty: l.qty, unitCost: roundUnitCost(l.unitCost), taxCode: l.taxCode, itemId: l.itemId ?? null, serials: l.itemId ? (l.serials ?? []) : [] })));
   return { id: b.id, number };
 }
 
@@ -122,10 +125,12 @@ export async function createBill(input: BillInput) {
   }
   const sale = await saleLink(d.orderId, d.invoiceId);
   // an opening balance was reported in Zoho's VAT returns already
-  const coded = d.lines.map((l) => ({ ...l, taxCode: d.kind === "opening" ? "OS" : (l.taxCode ?? purchaseTaxCode(d.vatPct)) }));
   const book = await companyBook();
+  const registered = registeredOn(book, d.billDate);
+  const costs = !registered && d.addVat && d.kind === "bill" ? costsWithVat(d.lines, book, d.vatAmount) : d.lines;
+  const coded = costs.map((l) => ({ ...l, taxCode: d.kind === "opening" || !registered ? NO_VAT : (l.taxCode ?? purchaseTaxCode(d.vatPct)) }));
   for (const l of coded) if (!purchaseCodes(book).includes(l.taxCode)) throw new UserError(`${l.taxCode} is not a VAT code for purchases here.`);
-  const t = billTax(coded, book, d.kind === "opening" ? null : d.vatAmount);
+  const t = billTax(coded, book, d.kind === "opening" || !registered ? null : d.vatAmount);
   if (t.total <= 0) throw new UserError("The bill total must be above zero.");
   const orgId = await currentOrgId();
 
@@ -152,7 +157,7 @@ export async function createBill(input: BillInput) {
         subtotal: t.subtotal,
         vatAmount: t.vat,
         total: t.total,
-        notes: d.notes,
+        notes: costs === d.lines ? d.notes : [d.notes, `The supplier's VAT of ${money(exact(t.subtotal - billTax(d.lines.map((l) => ({ ...l, taxCode: NO_VAT })), book).subtotal), book)} is part of the cost: we are not registered for VAT.`].filter(Boolean).join("\n"),
         createdBy: me.id,
       },
       coded,
@@ -160,7 +165,7 @@ export async function createBill(input: BillInput) {
     if (sale) {
       await tx.insert(schema.activities).values({
         type: "note",
-        body: `Supplier bill ${b.number} from ${supplier.name}${d.supplierRef ? ` (${d.supplierRef})` : ""} for ${sale.label}: ${money(t.subtotal, await companyBook())} before VAT.`,
+        body: `Supplier bill ${b.number} from ${supplier.name}${d.supplierRef ? ` (${d.supplierRef})` : ""} for ${sale.label}: ${money(t.subtotal, book)}${registered ? " before VAT" : ""}.`,
         dealId: sale.dealId,
         companyId: sale.companyId,
         userId: me.id,
@@ -187,7 +192,7 @@ const expenseSchema = z.object({
   supplierId: id.nullable().optional(),
   paidTo: z.string().trim().max(120).default(""),
   description: z.string().trim().min(2, "Say what it was for").max(300),
-  amount: z.number().positive("Enter the amount before VAT").max(1e10).transform(toAmount),
+  amount: z.number().positive("Enter the amount").max(1e10).transform(toAmount),
   vatPct: z.number().min(0).max(100).default(0),
   /** VAT code; left out, what the rate means. */
   taxCode: z.string().trim().max(4).optional(),
@@ -213,8 +218,10 @@ export async function createExpense(input: ExpenseInput) {
     : null;
   if (d.supplierId && !supplier) throw new UserError("That supplier no longer exists.");
   const sale = await saleLink(d.orderId, d.invoiceId);
-  const lines = [{ description: d.description, qty: 1, unitCost: d.amount, taxCode: d.taxCode ?? purchaseTaxCode(d.vatPct) }];
   const book = await companyBook();
+  // not registered: the amount is what was paid, and any VAT in it is part of the cost
+  const registered = registeredOn(book, d.paidOn);
+  const lines = [{ description: d.description, qty: 1, unitCost: d.amount, taxCode: registered ? (d.taxCode ?? purchaseTaxCode(d.vatPct)) : NO_VAT }];
   if (!purchaseCodes(book).includes(lines[0].taxCode)) throw new UserError(`${lines[0].taxCode} is not a VAT code for purchases here.`);
   const t = billTax(lines, book);
   const orgId = await currentOrgId();

@@ -1,5 +1,5 @@
 import "server-only";
-import { eq, sql } from "drizzle-orm";
+import { eq, sql, type SQL } from "drizzle-orm";
 import { cache } from "react";
 import { db, schema } from "@/db";
 import { audit } from "@/lib/audit";
@@ -11,6 +11,7 @@ import { ensureLedger } from "@/lib/ledger/setup";
 import { configChanged } from "@/lib/org-config";
 import { bookOf, orgProfile, withOrg } from "@/lib/org";
 import { PRODUCT } from "@/lib/product";
+import { longDay } from "@/lib/quotation";
 import { trnProblem } from "@/lib/sales";
 import { countryPack } from "@/lib/countries";
 import { ALL_DEFAULTS, getSettings, setSettings, type SettingKey } from "@/lib/settings";
@@ -51,6 +52,7 @@ async function readAll(orgId: number): Promise<Texts> {
     ...Object.fromEntries(BRAND.map((k) => [`brand.${k}`, brand?.[k] ?? (k === "color" ? DEFAULT_BRAND.color : "")])),
     "org.name": org.name,
     "org.emirate": org.emirate,
+    "org.vatFrom": org.vatFrom ?? "",
     "org.fiscalYearStartMonth": String(org.fiscalYearStartMonth),
     "books.vatPeriodMonths": String(books?.vatPeriodMonths ?? 3),
     "books.vatPeriodStartMonth": String(books?.vatPeriodStartMonth ?? 1),
@@ -118,6 +120,7 @@ async function rules(tx: Tx, orgId: number, next: Texts, all: Texts): Promise<vo
     const bad = trnProblem(next.quote_trn, bookOf(await orgProfile(orgId)));
     if (bad) throw new UserError(bad);
   }
+  if ("org.vatFrom" in next) await vatFromRules(tx, orgId, next["org.vatFrom"]);
   if (next["brand.docEmail"] && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(next["brand.docEmail"])) throw new UserError("That email address does not look right.");
   if (changed("work_start", "work_end", "work_break_start", "work_break_end")) {
     if (all.work_start >= all.work_end) throw new UserError("Work must end after it starts.");
@@ -125,6 +128,32 @@ async function rules(tx: Tx, orgId: number, next: Texts, all: Texts): Promise<vo
     if (all.work_start > all.work_break_start || all.work_break_end > all.work_end) throw new UserError("The break must be inside the working day.");
   }
   if (changed("org.fiscalYearStartMonth") && (await ledgerInUse(tx, orgId))) throw new UserError("The financial year cannot change any more: the books already hold entries, which are numbered and reported by it.");
+}
+
+/**
+ * The first day registered for VAT can only be what the papers already say: nothing with VAT before it, nothing sold
+ * without VAT after it, and no filed return that would change.
+ */
+async function vatFromRules(tx: Tx, orgId: number, from: string): Promise<void> {
+  const org = await orgProfile(orgId);
+  const pack = countryPack(org.country);
+  if (from && from < pack.vatSince) throw new UserError(`VAT in ${pack.name} began on ${longDay(pack.vatSince)}: choose that day or a later one.`);
+  const first = async (q: SQL) => (await tx.execute<{ number: string; day: string }>(q)).rows[0];
+  const filed = await first(sql`SELECT 'VAT' AS number, min(period_start)::text AS day FROM vat_returns WHERE organization_id = ${orgId} AND undone_at IS NULL`);
+  if (filed?.day && (!from || from > filed.day)) throw new UserError(`A VAT return that starts on ${longDay(filed.day)} is filed, so you were registered by then. Undo the filing first if that is wrong.`);
+  const before = from || "9999-12-31";
+  const taxed = await first(sql`
+    SELECT number, day FROM (
+      SELECT number, issue_date::text AS day FROM invoices WHERE organization_id = ${orgId} AND status <> 'cancelled' AND vat_amount > 0 AND issue_date < ${before}
+      UNION ALL SELECT number, bill_date::text FROM bills WHERE organization_id = ${orgId} AND status <> 'void' AND vat_amount > 0 AND bill_date < ${before}) x
+    ORDER BY day LIMIT 1`);
+  if (taxed) throw new UserError(`${taxed.number} of ${longDay(taxed.day)} has VAT on it${from ? `: choose that day or an earlier one` : ", so the company cannot be “not registered”"}. Cancel it first if it was a mistake.`);
+  if (!from) return;
+  const untaxed = await first(sql`
+    SELECT number, issue_date::text AS day FROM invoices
+    WHERE organization_id = ${orgId} AND kind = 'sale' AND status <> 'cancelled' AND issue_date >= ${from} AND issue_date < ${org.vatFrom ?? "9999-12-31"}
+    ORDER BY issue_date DESC LIMIT 1`);
+  if (untaxed) throw new UserError(`${untaxed.number} of ${longDay(untaxed.day)} was issued without VAT. Choose a later day, or cancel it and issue it again with VAT.`);
 }
 
 /** Saves answers of any page together, or none of them. Returns what they were, for Undo. */
@@ -185,7 +214,7 @@ async function write(tx: Tx, orgId: number, next: Texts, by: number | null): Pro
   if (Object.keys(org).length || brand.company) {
     await tx
       .update(schema.organizations)
-      .set({ ...(org.name ? { name: org.name } : {}), ...(org.emirate ? { emirate: org.emirate } : {}), ...(org.fiscalYearStartMonth ? { fiscalYearStartMonth: Number(org.fiscalYearStartMonth) } : {}), ...(brand.company ? { legalName: brand.company } : {}), updatedAt: now })
+      .set({ ...(org.name ? { name: org.name } : {}), ...(org.emirate ? { emirate: org.emirate } : {}), ...("vatFrom" in org ? { vatFrom: org.vatFrom || null } : {}), ...(org.fiscalYearStartMonth ? { fiscalYearStartMonth: Number(org.fiscalYearStartMonth) } : {}), ...(brand.company ? { legalName: brand.company } : {}), updatedAt: now })
       .where(eq(schema.organizations.id, orgId));
     await configChanged(orgId, "org", tx);
   }

@@ -19,6 +19,9 @@ Please feel free to contact us if you have any questions or would like to go ahe
 
 Best regards,`;
 
+/** Not a placeholder people see: marks a quote that carries no VAT at all. */
+const NO_VAT_KEY = "no-vat";
+
 /** Placeholders an admin can use, with what each one becomes. */
 export const QUOTE_EMAIL_FIELDS: { key: string; meaning: string }[] = [
   { key: "customer", meaning: "customer company" },
@@ -36,7 +39,7 @@ export const QUOTE_EMAIL_FIELDS: { key: string; meaning: string }[] = [
 export interface QuoteEmailVars {
   /** The company's currency, for the total. */
   currency: CurrencyFormat;
-  quote: Pick<QuoteDoc, "number" | "company" | "contact" | "validUntil" | "total" | "items">;
+  quote: Pick<QuoteDoc, "number" | "company" | "contact" | "validUntil" | "total" | "items" | "noVat">;
   deal: string;
   myName: string;
   ourCompany: string;
@@ -52,6 +55,7 @@ export function quoteEmailValues(v: QuoteEmailVars): Record<string, string> {
     deal: v.deal,
     items: v.quote.items.map((i, n) => `${n + 1}. ${i.description} (Qty ${i.qty}${i.unit ? ` ${i.unit}` : ""})`).join("\n"),
     total: money(v.quote.total, v.currency),
+    ...(v.quote.noVat ? { [NO_VAT_KEY]: "1" } : {}),
     valid_until: longDay(v.quote.validUntil),
     my_name: v.myName,
     our_company: v.ourCompany,
@@ -60,7 +64,9 @@ export function quoteEmailValues(v: QuoteEmailVars): Record<string, string> {
 
 /** Replaces {name} with its value. Unknown placeholders are left as typed, so a typo is visible before sending. */
 export function fillTemplate(template: string, values: Record<string, string>): string {
-  return template.replace(/\{([a-z_]+)\}/g, (m, k: string) => (k in values ? values[k] : m));
+  // the usual text says "(including VAT)" after the total, which is wrong for a company that is not registered
+  const text = values[NO_VAT_KEY] ? template.replaceAll("{total} (including VAT)", "{total}") : template;
+  return text.replace(/\{([a-z_]+)\}/g, (m, k: string) => (k in values ? values[k] : m));
 }
 
 /** A safe file name for the attached PDF: "Quotation QT-2026-0001 - Customer.pdf" (or "Proposal ..." for a project). */
