@@ -65,7 +65,7 @@ describe("contact rules (no database)", () => {
     expect(text.match(/Dubai/g)).toHaveLength(1);
     expect(text.split("\n")[0]).toBe("Office 204, Sample Tower");
     expect(addressLine(a)).not.toContain("\n");
-    expect(partyOf({ ...a, name: "X", taxNumber: "1" })).toEqual({ name: "X", address: text, trn: "1", taxId: "TRN" });
+    expect(partyOf({ ...a, name: "X", nameAr: "س", paperLang: "", taxNumber: "1" })).toEqual({ name: "X", nameAr: "س", paperLang: "", address: text, trn: "1", country: "AE" });
   });
 });
 

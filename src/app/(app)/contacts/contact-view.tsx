@@ -41,7 +41,7 @@ import { companyMoney, currentOrgId } from "@/lib/org";
 import { categoryLabel } from "@/lib/purchases";
 import { listBills, listSupplierPayments, openBills, supplierAdvances } from "@/lib/purchases-data";
 import { longDay } from "@/lib/quotation";
-import { quoteBrand } from "@/lib/quote-view";
+import { inLang, quoteBrand } from "@/lib/quote-view";
 import { listQuotes } from "@/lib/quotes-data";
 import { listRefunds } from "@/lib/refunds-data";
 import { stageLabel } from "@/lib/sales";
@@ -250,7 +250,7 @@ export async function ContactView({ access, id, from, sp }: { access: Access; id
             </Button>
           </form>
           <div className="overflow-hidden rounded-lg border">
-            <StatementDocument brand={brand} s={{ customer: partyOf(st.company), from: start, to, opening: st.opening, lines: st.lines, closing: st.closing }} />
+            <StatementDocument brand={inLang(brand, st.company.paperLang)} s={{ customer: partyOf(st.company), from: start, to, opening: st.opening, lines: st.lines, closing: st.closing }} />
           </div>
         </section>
       ),

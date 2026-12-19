@@ -170,7 +170,7 @@ describe.skipIf(!live)("a company that is not registered for VAT (needs the dev 
     expect(inv).toMatchObject({ subtotal: 100, vatAmount: 0, total: 100, vatPct: 0 });
     expect(inv.items[0].taxCode).toBe(NO_VAT);
     const { invoiceDoc } = await import("@/lib/doc-views");
-    expect(await invoiceDoc(inv)).toMatchObject({ title: "INVOICE", noVat: true, vatPerLine: false, total: 100 });
+    expect(await invoiceDoc(inv)).toMatchObject({ title: { en: "INVOICE" }, noVat: true, vatPerLine: false, total: 100 });
     expect(await onVat()).toBe(0);
     expect((await H.adminQuery<{ n: number }>("SELECT count(*)::int AS n FROM journal_entries WHERE organization_id = $1", [org]))[0].n).toBeGreaterThan(0);
   });
@@ -224,10 +224,10 @@ describe.skipIf(!live)("a company that is not registered for VAT (needs the dev 
     // the order said 200 without VAT: VAT is added on top
     expect(inv).toMatchObject({ subtotal: 200, vatAmount: 10, total: 210, vatPct: 5 });
     const { invoiceDoc } = await import("@/lib/doc-views");
-    expect(await invoiceDoc(inv)).toMatchObject({ title: "TAX INVOICE", noVat: false });
+    expect(await invoiceDoc(inv)).toMatchObject({ title: { en: "TAX INVOICE" }, noVat: false });
     // the invoice of the day before is still a plain one
     const [old] = await db.select({ id: schema.invoices.id }).from(schema.invoices).where(eq(schema.invoices.issueDate, yesterday));
-    expect(await invoiceDoc((await getInvoice(old.id))!)).toMatchObject({ title: "INVOICE", noVat: true });
+    expect(await invoiceDoc((await getInvoice(old.id))!)).toMatchObject({ title: { en: "INVOICE" }, noVat: true });
     // and the company cannot un-register under an invoice that has VAT on it
     await expect(setVatFrom("")).rejects.toThrow(/has VAT on it/);
     await expect(setVatFrom(tomorrow)).rejects.toThrow(/has VAT on it/);

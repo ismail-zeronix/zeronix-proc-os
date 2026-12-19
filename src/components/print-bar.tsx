@@ -18,25 +18,25 @@ export function PrintBar({ dealHref, number, pdfHref, options }: { dealHref: str
     setTimeout(() => router.push(dealHref), 150); // only runs when the browser would not close the tab
   };
   return (
-    <div className="mx-auto flex max-w-[794px] items-center gap-2 print:hidden">
+    <div className="mx-auto flex max-w-[794px] flex-wrap items-center gap-2 sm:flex-nowrap print:hidden">
       <Button variant="outline" size="sm" onClick={back}>
-        <ArrowLeft /> Back
+        <ArrowLeft /> <span className="max-sm:sr-only">Back</span>
       </Button>
       {pdfHref ? (
         <>
           {/* the server-made PDF has the running header, page numbers and a full-page cover */}
-          <span className="flex-1 truncate text-sm text-muted-foreground">{number}</span>
+          <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{number}</span>
           {options}
           <Button variant="outline" size="sm" onClick={() => window.print()}>
-            <Printer /> Print
+            <Printer /> <span className="max-sm:sr-only">Print</span>
           </Button>
           <ExportButton size="sm" url={pdfHref} label={`${number} (PDF)`}>
-            <Download /> Download PDF
+            <Download /> <span className="max-sm:sr-only">Download</span> PDF
           </ExportButton>
         </>
       ) : (
         <>
-          <span className="flex-1 truncate text-sm text-muted-foreground">{number}: choose “Save as PDF” in the print window to get a file.</span>
+          <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{number}: choose “Save as PDF” in the print window to get a file.</span>
           {options}
           <Button size="sm" onClick={() => window.print()}>
             <Printer /> Print / PDF

@@ -41,6 +41,11 @@ export const taxCodeOptions = (codes: readonly string[], book: Pick<Book, "tax">
     return d ? [{ code: c, label: d.label, hint: d.hint }] : [];
   });
 export const taxCodeLabel = (code: string, book: Pick<Book, "tax">) => find(book, code)?.label ?? code;
+/** The code's name on a paper, in both languages. */
+export const taxCodeWords = (code: string, book: Pick<Book, "tax">) => {
+  const c = find(book, code);
+  return { en: c?.label ?? code, ar: c?.labelAr ?? code };
+};
 /** The tax that shows on a document line: self-assessed tax is not charged on it. */
 export const chargedRate = (code: string, book: Pick<Book, "tax">) => {
   const d = find(book, code);

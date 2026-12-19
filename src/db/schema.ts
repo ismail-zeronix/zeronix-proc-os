@@ -501,6 +501,8 @@ export const contacts = pgTable(
     /** The legal name, as on a tax invoice. */
     name: text("name").notNull(),
     nameAr: text("name_ar").notNull().default(""),
+    /** The language of their papers (lib/paper-words.ts); empty = the company's usual one (Settings › Paper design). */
+    paperLang: text("paper_lang").notNull().default(""),
     /** Lower-case name without spaces/punctuation, to spot duplicates ("ABC Trading LLC" = "abc trading llc"). */
     nameNorm: text("name_norm").notNull(),
     industry: text("industry").notNull().default(""),

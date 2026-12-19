@@ -16,6 +16,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { dubaiToday } from "@/lib/dates";
 import { termsLabel } from "@/lib/invoicing";
 import { roundQty } from "@/lib/money";
+import { paperLang } from "@/lib/paper-words";
 import { lineTotal, marginOf, sellPrice, totals } from "@/lib/quotation";
 import { errorText } from "@/lib/user-error";
 import { DocField, DocFoot, DocHead, DocScreen, TotalRow } from "./doc-screen";
@@ -205,7 +206,7 @@ export function QuoteForm({ initial, initialChoices, draft = null, people, defau
     total: t.total,
     terms: v.terms,
     items: priced.map((l, i) => ({ id: i, description: l.description, qty: l.qty, unitPrice: l.unitPriceAed })),
-    company: { name: v.company?.name ?? "The customer", address: choices?.company.address ?? "", trn: choices?.company.trn ?? "", taxId: choices?.company.taxId ?? "", phone: choices?.company.phone ?? "" },
+    company: { name: v.company?.name ?? "The customer", nameAr: choices?.company.nameAr, address: choices?.company.address ?? "", trn: choices?.company.trn ?? "", country: choices?.company.country ?? "", phone: choices?.company.phone ?? "" },
     contact: person ? { name: person.name, jobTitle: person.jobTitle, email: person.email, phone: person.phone } : null,
     author: { name: people.find((p) => String(p.id) === v.ownerId)?.name ?? "", email: "", jobTitle: "", phone: "", mobile: "" },
   };
@@ -228,7 +229,7 @@ export function QuoteForm({ initial, initialChoices, draft = null, people, defau
           <Save /> {initial.id ? "Save quote" : "Make quote"}
         </Button>
       }
-      paper={<QuoteDocument q={doc} brand={brand} />}
+      paper={<QuoteDocument q={doc} brand={{ ...brand, lang: paperLang(choices?.company.paperLang, brand.lang) }} />}
     >
       <DocHead>
         <DocField id="qf-co" label="Customer" wide>

@@ -18,15 +18,15 @@ import type { TaxByCode, TaxCodeDef, TaxLineInput, TaxRegime, TaxResult } from "
 const VAT = [{ key: "vat", label: "VAT", share: 1 }];
 
 const CODES: readonly TaxCodeDef[] = [
-  { code: "SR", label: "Standard 5%", hint: "Most sales and purchases in Oman", ratePct: 5, selfAssessed: false, boxes: { sale: ["1a"], purchase: ["6a"] }, components: VAT },
-  { code: "ZR", label: "Zero-rated 0%", hint: "Basic food items, health care, education and other zero-rated supplies in Oman", ratePct: 0, selfAssessed: false, boxes: { sale: ["1b"], purchase: [] }, components: VAT },
-  { code: "EX", label: "Exempt", hint: "Financial services, residential rent, bare land, local passenger transport", ratePct: 0, selfAssessed: false, boxes: { sale: ["1c"], purchase: [] }, components: VAT },
-  { code: "XP", label: "Export 0%", hint: "Goods and services sold to customers outside Oman", ratePct: 0, selfAssessed: false, boxes: { sale: ["3a"], purchase: [] }, components: VAT },
-  { code: "RC", label: "Reverse charge 5%", hint: "Services or goods bought from abroad (software, cloud, ads): we account for the VAT", ratePct: 5, selfAssessed: true, boxes: { sale: [], purchase: ["2b"] }, components: VAT },
-  { code: "IP", label: "Import, postponed 5%", hint: "Goods imported with postponed VAT payment: we account for the VAT on the return", ratePct: 5, selfAssessed: true, boxes: { sale: [], purchase: ["4a", "4b"] }, components: VAT },
-  { code: "IC", label: "Import, VAT paid at customs 5%", hint: "The VAT paid at the border on goods imported, as on the customs bill", ratePct: 5, selfAssessed: false, boxes: { sale: [], purchase: ["4b"] }, components: VAT },
-  { code: "FA", label: "Fixed asset 5%", hint: "Equipment, vehicles or furniture bought to keep, not to sell", ratePct: 5, selfAssessed: false, boxes: { sale: [], purchase: ["6c"] }, components: VAT },
-  { code: "OS", label: "Out of scope", hint: "No VAT and not on the return: government fees, fines, salaries", ratePct: 0, selfAssessed: false, boxes: { sale: [], purchase: [] }, components: VAT },
+  { code: "SR", label: "Standard 5%", labelAr: "النسبة الأساسية 5%", hint: "Most sales and purchases in Oman", ratePct: 5, selfAssessed: false, boxes: { sale: ["1a"], purchase: ["6a"] }, components: VAT },
+  { code: "ZR", label: "Zero-rated 0%", labelAr: "نسبة الصفر 0%", hint: "Basic food items, health care, education and other zero-rated supplies in Oman", ratePct: 0, selfAssessed: false, boxes: { sale: ["1b"], purchase: [] }, components: VAT },
+  { code: "EX", label: "Exempt", labelAr: "معفى من الضريبة", hint: "Financial services, residential rent, bare land, local passenger transport", ratePct: 0, selfAssessed: false, boxes: { sale: ["1c"], purchase: [] }, components: VAT },
+  { code: "XP", label: "Export 0%", labelAr: "تصدير 0%", hint: "Goods and services sold to customers outside Oman", ratePct: 0, selfAssessed: false, boxes: { sale: ["3a"], purchase: [] }, components: VAT },
+  { code: "RC", label: "Reverse charge 5%", labelAr: "الاحتساب العكسي 5%", hint: "Services or goods bought from abroad (software, cloud, ads): we account for the VAT", ratePct: 5, selfAssessed: true, boxes: { sale: [], purchase: ["2b"] }, components: VAT },
+  { code: "IP", label: "Import, postponed 5%", labelAr: "استيراد مؤجل الضريبة 5%", hint: "Goods imported with postponed VAT payment: we account for the VAT on the return", ratePct: 5, selfAssessed: true, boxes: { sale: [], purchase: ["4a", "4b"] }, components: VAT },
+  { code: "IC", label: "Import, VAT paid at customs 5%", labelAr: "استيراد مدفوع الضريبة 5%", hint: "The VAT paid at the border on goods imported, as on the customs bill", ratePct: 5, selfAssessed: false, boxes: { sale: [], purchase: ["4b"] }, components: VAT },
+  { code: "FA", label: "Fixed asset 5%", labelAr: "أصل ثابت 5%", hint: "Equipment, vehicles or furniture bought to keep, not to sell", ratePct: 5, selfAssessed: false, boxes: { sale: [], purchase: ["6c"] }, components: VAT },
+  { code: "OS", label: "Out of scope", labelAr: "خارج نطاق الضريبة", hint: "No VAT and not on the return: government fees, fines, salaries", ratePct: 0, selfAssessed: false, boxes: { sale: [], purchase: [] }, components: VAT },
 ];
 
 const byCode = new Map(CODES.map((c) => [c.code, c]));

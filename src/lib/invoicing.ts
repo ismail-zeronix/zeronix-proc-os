@@ -3,6 +3,7 @@
  * status is today, and how old an unpaid amount is. Shared by the pages, the server actions and the tests.
  */
 import { exact, fitsCurrency, money, type CurrencyFormat } from "@/lib/money";
+import type { Bi } from "@/lib/paper-words";
 import { addDays } from "@/lib/quotation";
 
 /** Credit terms offered on an order. 0 = cash or payment on delivery. */
@@ -95,7 +96,7 @@ export const ORDER_STATUSES = [
 export const orderStatusLabel = (k: string) => ORDER_STATUSES.find((s) => s.key === k)?.label ?? k;
 
 /** One line of a statement of account, in date order, with the running balance. */
-export interface StatementLine {
+export interface StatementLine<N = Bi> {
   date: string;
   kind: "invoice" | "payment" | "credit" | "refund";
   number: string;
@@ -103,14 +104,14 @@ export interface StatementLine {
   debit: number;
   credit: number;
   balance: number;
-  note?: string;
+  note?: N;
 }
 
 /** Puts invoices, credit notes and payments in date order and keeps the running balance. */
-export function buildStatement(
-  entries: { date: string; kind: StatementLine["kind"]; number: string; amount: number; note?: string }[],
+export function buildStatement<N = Bi>(
+  entries: { date: string; kind: StatementLine["kind"]; number: string; amount: number; note?: N }[],
   opening = 0,
-): { lines: StatementLine[]; closing: number } {
+): { lines: StatementLine<N>[]; closing: number } {
   const order = { invoice: 0, credit: 1, payment: 2, refund: 3 } as const;
   const sorted = [...entries].sort((a, b) => a.date.localeCompare(b.date) || order[a.kind] - order[b.kind] || a.number.localeCompare(b.number));
   let bal = exact(opening);

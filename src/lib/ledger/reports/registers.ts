@@ -91,7 +91,7 @@ async function customerStatement(p: ReportParams): Promise<Report> {
       {
         title: "Statement of account",
         columns: [{ label: "Date", kind: "date" }, { label: "Document" }, { label: "Details" }, { label: "Invoiced", kind: "money" }, { label: "Paid / credited", kind: "money" }, { label: "Balance", kind: "money" }],
-        rows: [[null, null, "Balance brought forward", null, null, s.opening], ...s.lines.map((l): Cell[] => [l.date, l.number, `${kinds[l.kind]}${l.note ? ` · ${l.note}` : ""}`, l.debit || null, l.credit || null, l.balance])],
+        rows: [[null, null, "Balance brought forward", null, null, s.opening], ...s.lines.map((l): Cell[] => [l.date, l.number, `${kinds[l.kind]}${l.note ? ` · ${l.note.en}` : ""}`, l.debit || null, l.credit || null, l.balance])],
         total: ["Balance due", null, null, total(s.lines.map((l) => l.debit)), total(s.lines.map((l) => l.credit)), s.closing],
       },
     ],

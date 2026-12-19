@@ -1,13 +1,29 @@
-import type { QuoteBrand } from "@/components/quote-document";
+import { Ar, langOf, Say, type QuoteBrand } from "@/components/doc-parts";
 import { methodLabel, type StatementLine } from "@/lib/invoicing";
+import { type Bi, nameWords, oneOf, type PaperLang, taxIdWords, type Val, W } from "@/lib/paper-words";
 import { longDay } from "@/lib/quotation";
-import { amountInWords } from "@/lib/words";
+import { amountInWords, amountInWordsAr } from "@/lib/words";
 import { money as moneyIn, type CurrencyFormat } from "@/lib/money";
 import { wordsOf } from "@/lib/countries/words";
 
 const safeColor = (c: string) => (/^#[0-9a-f]{6}$/i.test(c) ? c : "#2a78d6");
 
-export function Head({ brand, title, number, meta }: { brand: QuoteBrand; title: string; number: string; meta: [string, string][] }) {
+/** The sheet of a receipt, voucher or statement: its language, and the word across it when it is void. */
+function Sheet({ lang, label, stamp, children }: { lang: PaperLang; label: string; stamp?: Bi | null; children: React.ReactNode }) {
+  return (
+    <article dir={lang === "ar" ? "rtl" : "ltr"} lang={lang === "ar" ? "ar" : "en"} className={`zx-paper relative bg-white p-6 text-[13px] leading-relaxed text-neutral-800 sm:p-10 print:p-0 ${lang === "en" ? "" : "zx-font-arabic"}`} aria-label={label}>
+      {stamp && (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center" aria-hidden>
+          <span className="-rotate-30 rounded-xl border-8 border-red-600/30 px-8 py-2 text-7xl font-black tracking-widest text-red-600/25">{oneOf(stamp, lang)}</span>
+        </div>
+      )}
+      {children}
+    </article>
+  );
+}
+
+export function Head({ brand, title, number, meta, lang = langOf(brand) }: { brand: QuoteBrand; title: Bi | string; number: string; meta: [Bi | string, Val][]; lang?: PaperLang }) {
+  const address = lang === "ar" && brand.addressAr ? brand.addressAr : brand.address;
   return (
     <header className="flex flex-wrap items-start justify-between gap-4 border-b-2 pb-4" style={{ borderColor: safeColor(brand.color) }}>
       <div>
@@ -15,20 +31,53 @@ export function Head({ brand, title, number, meta }: { brand: QuoteBrand; title:
           // eslint-disable-next-line @next/next/no-img-element
           <img src={brand.logoSrc} alt={brand.company} className="max-h-14 max-w-56 object-contain" />
         ) : (
-          <div className="text-2xl font-bold tracking-tight text-neutral-900">{brand.company}</div>
+          <div className="text-2xl font-bold tracking-tight text-neutral-900">{oneOf(nameWords(brand.company, brand.companyAr), lang)}</div>
         )}
-        <div className="mt-1 text-xs whitespace-pre-line text-neutral-500">
-          {[brand.address, brand.mainPhone && `Tel: ${brand.mainPhone}`, brand.trn && `${wordsOf(brand.book).taxId}: ${brand.trn}`].filter(Boolean).join("\n")}
+        {/* a logo carries the English name; the Arabic one stands under it */}
+        {lang !== "en" && brand.companyAr && (lang === "both" || brand.logoSrc) && (
+          <div className="mt-1 text-sm font-semibold text-neutral-900">
+            <Ar>{brand.companyAr}</Ar>
+          </div>
+        )}
+        <div className="mt-1 text-xs text-neutral-500">
+          {address && (
+            <div className="whitespace-pre-line">
+              <bdi>{address}</bdi>
+            </div>
+          )}
+          {brand.mainPhone && (
+            <div>
+              {oneOf(W.tel, lang)}: <bdi>{brand.mainPhone}</bdi>
+            </div>
+          )}
+          {brand.trn && (
+            <div>
+              <Say t={taxIdWords(brand.book.country)} lang={lang} />: <bdi>{brand.trn}</bdi>
+            </div>
+          )}
         </div>
       </div>
-      <div className="text-right">
-        <div className="text-xl font-semibold tracking-wide text-neutral-900">{title}</div>
-        {number && <div className="font-mono text-sm font-medium">{number}</div>}
+      <div className="text-end">
+        <div className="text-xl font-semibold tracking-wide text-neutral-900">{oneOf(title, lang)}</div>
+        {lang === "both" && typeof title !== "string" && (
+          <div className="text-lg font-semibold text-neutral-900">
+            <Ar>{title.ar}</Ar>
+          </div>
+        )}
+        {number && (
+          <div className="font-mono text-sm font-medium">
+            <bdi>{number}</bdi>
+          </div>
+        )}
         <dl className="mt-1 grid grid-cols-[auto_auto] justify-end gap-x-2 text-xs text-neutral-600">
           {meta.map(([k, v]) => (
-            <div key={k} className="contents">
-              <dt>{k}:</dt>
-              <dd className="text-left font-medium text-neutral-800">{v}</dd>
+            <div key={typeof k === "string" ? k : k.en} className="contents">
+              <dt>
+                <Say t={k} lang={lang} />:
+              </dt>
+              <dd className="text-start font-medium text-neutral-800">
+                <Say t={v} lang={lang} />
+              </dd>
             </div>
           ))}
         </dl>
@@ -38,33 +87,40 @@ export function Head({ brand, title, number, meta }: { brand: QuoteBrand; title:
 }
 
 /** What a receipt or voucher paid when it is more than one document, or part of it is an advance. */
-function PaidTable({ first, rows, advance, c }: { first: string; rows: { label: string; total: number; amount: number; balanceAfter: number }[]; advance: number; c: CurrencyFormat }) {
+function PaidTable({ first, rows, advance, c, lang }: { first: Bi | string; rows: { label: string; total: number; amount: number; balanceAfter: number }[]; advance: number; c: CurrencyFormat; lang: PaperLang }) {
   const money = (n: number) => moneyIn(n, c);
+  const num = "py-1 pe-2 text-end tabular-nums";
   return (
     <table className="w-full border-collapse text-xs">
       <thead>
-        <tr className="border-b text-left text-neutral-500">
-          <th className="py-1 pr-2 font-medium">{first}</th>
-          <th className="py-1 pr-2 text-right font-medium">Total</th>
-          <th className="py-1 pr-2 text-right font-medium">Paid now</th>
-          <th className="py-1 text-right font-medium">Still open</th>
+        <tr className="border-b text-neutral-500">
+          <th className="py-1 pe-2 text-start font-medium">
+            <Say t={first} lang={lang} />
+          </th>
+          {[W.total, W.paidNow, W.stillOpen].map((t) => (
+            <th key={t.en} className="py-1 pe-2 text-end font-medium">
+              <Say t={t} lang={lang} />
+            </th>
+          ))}
         </tr>
       </thead>
       <tbody>
         {rows.map((r) => (
           <tr key={r.label} className="border-b border-neutral-200">
-            <td className="py-1 pr-2">{r.label}</td>
-            <td className="py-1 pr-2 text-right tabular-nums">{money(r.total)}</td>
-            <td className="py-1 pr-2 text-right tabular-nums">{money(r.amount)}</td>
-            <td className="py-1 text-right tabular-nums">{r.balanceAfter > 0 ? money(r.balanceAfter) : "Fully paid"}</td>
+            <td className="py-1 pe-2">
+              <bdi>{r.label}</bdi>
+            </td>
+            <td className={num}>{money(r.total)}</td>
+            <td className={num}>{money(r.amount)}</td>
+            <td className={num}>{r.balanceAfter > 0 ? money(r.balanceAfter) : <Say t={W.fullyPaid} lang={lang} />}</td>
           </tr>
         ))}
         {advance > 0 && (
           <tr>
-            <td className="py-1 pr-2" colSpan={2}>
-              Kept as an advance
+            <td className="py-1 pe-2" colSpan={2}>
+              <Say t={W.keptAdvance} lang={lang} />
             </td>
-            <td className="py-1 pr-2 text-right tabular-nums">{money(advance)}</td>
+            <td className={num}>{money(advance)}</td>
             <td />
           </tr>
         )}
@@ -81,6 +137,7 @@ export interface ReceiptData {
   reference: string;
   notes: string;
   customerName: string;
+  customerNameAr?: string;
   /** The invoices it paid, with what was still owed on each right after. */
   documents: { number: string; total: number; amount: number; balanceAfter: number }[];
   /** What is left of it, kept for a later invoice. */
@@ -89,71 +146,87 @@ export interface ReceiptData {
   voided: string | null;
 }
 
+const methodWords = (m: string): Bi | string => (m === "cash" ? W.cash : m === "bank" ? W.bankMethod : methodLabel(m));
+
 /** Receipt voucher for money received. */
 export function ReceiptDocument({ r, brand }: { r: ReceiptData; brand: QuoteBrand }) {
+  const lang = langOf(brand);
   const money = (n: number) => moneyIn(n, brand.book);
+  const name = nameWords(r.customerName, r.customerNameAr);
+  const line = (k: Bi, v: React.ReactNode, className = "") => (
+    <div key={k.en} className="contents">
+      <dt className="text-neutral-500">
+        <Say t={k} lang={lang} />
+      </dt>
+      <dd className={className}>{v}</dd>
+    </div>
+  );
+  const one = r.documents.length === 1 && r.advance <= 0 ? r.documents[0] : null;
   return (
-    <article className="relative bg-white p-6 text-[13px] leading-relaxed text-neutral-800 sm:p-10 print:p-0" aria-label={`Receipt ${r.number}`}>
-      {r.voided && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center" aria-hidden>
-          <span className="-rotate-30 rounded-xl border-8 border-red-600/30 px-8 py-2 text-7xl font-black tracking-widest text-red-600/25">VOID</span>
-        </div>
-      )}
-      <Head brand={brand} title="RECEIPT VOUCHER" number={r.number} meta={[["Date", longDay(r.paidOn)]]} />
-      <dl className="mt-6 grid grid-cols-[10rem_1fr] gap-x-4 gap-y-2.5">
-        <dt className="text-neutral-500">Received from</dt>
-        <dd className="font-semibold">{r.customerName}</dd>
-        <dt className="text-neutral-500">The sum of</dt>
-        <dd>
-          <span className="text-lg font-semibold tabular-nums">{money(r.amount)}</span>
-          <div className="text-xs text-neutral-600 italic">{amountInWords(r.amount, brand.book)}</div>
-        </dd>
-        <dt className="text-neutral-500">Paid by</dt>
-        <dd>
-          {methodLabel(r.method)}
-          {r.reference ? ` · Ref. ${r.reference}` : ""}
-        </dd>
-        {r.documents.length === 1 && r.advance <= 0 ? (
+    <Sheet lang={lang} label={`Receipt ${r.number}`} stamp={r.voided ? W.void : null}>
+      <Head brand={brand} title={W.receiptVoucher} number={r.number} meta={[[W.date, { day: r.paidOn }]]} />
+      <dl className={`mt-6 grid gap-x-4 gap-y-2.5 ${lang === "both" ? "grid-cols-[14rem_1fr]" : "grid-cols-[10rem_1fr]"}`}>
+        {line(W.receivedFrom, <Say t={name} lang={lang} />, "font-semibold")}
+        {line(
+          W.theSum,
           <>
-            <dt className="text-neutral-500">Against invoice</dt>
-            <dd>
-              {r.documents[0].number} ({money(r.documents[0].total)})
-            </dd>
-            <dt className="text-neutral-500">Balance on the invoice</dt>
-            <dd className="font-medium">{r.documents[0].balanceAfter > 0 ? money(r.documents[0].balanceAfter) : "Fully paid"}</dd>
+            <bdi className="text-lg font-semibold tabular-nums">{money(r.amount)}</bdi>
+            {lang !== "ar" && <div className="text-xs text-neutral-600 italic">{amountInWords(r.amount, brand.book)}</div>}
+            {lang !== "en" && (
+              <div className="text-xs text-neutral-600">
+                <Ar>{amountInWordsAr(r.amount, brand.book)}</Ar>
+              </div>
+            )}
+          </>,
+        )}
+        {line(
+          W.paidBy,
+          <>
+            <Say t={methodWords(r.method)} lang={lang} />
+            {r.reference ? (
+              <>
+                {" · "}
+                {lang === "ar" ? W.reference.ar : "Ref."} <bdi>{r.reference}</bdi>
+              </>
+            ) : null}
+          </>,
+        )}
+        {one ? (
+          <>
+            {line(
+              W.againstInvoice,
+              <>
+                <bdi>{one.number}</bdi> · <bdi>{money(one.total)}</bdi>
+              </>,
+            )}
+            {line(W.invoiceBalance, one.balanceAfter > 0 ? <bdi>{money(one.balanceAfter)}</bdi> : <Say t={W.fullyPaid} lang={lang} />, "font-medium")}
           </>
         ) : (
-          <>
-            <dt className="text-neutral-500">Against</dt>
-            <dd>
-              <PaidTable c={brand.book} first="Invoice" rows={r.documents.map((d) => ({ label: d.number, total: d.total, amount: d.amount, balanceAfter: d.balanceAfter }))} advance={r.advance} />
-            </dd>
-          </>
+          line(W.against, <PaidTable lang={lang} c={brand.book} first={W.anInvoice} rows={r.documents.map((d) => ({ label: d.number, total: d.total, amount: d.amount, balanceAfter: d.balanceAfter }))} advance={r.advance} />)
         )}
-        {r.notes && (
-          <>
-            <dt className="text-neutral-500">Note</dt>
-            <dd>{r.notes}</dd>
-          </>
-        )}
-        {r.voided && (
-          <>
-            <dt className="text-red-700">Voided</dt>
-            <dd className="text-red-700">{r.voided}</dd>
-          </>
-        )}
+        {r.notes && line(W.note, <bdi>{r.notes}</bdi>)}
+        {r.voided && line(W.voided, <bdi>{r.voided}</bdi>, "text-red-700")}
       </dl>
       <section className="mt-14 grid grid-cols-2 gap-10 text-xs text-neutral-600">
         <div>
           <div className="h-10 border-b border-neutral-400" />
-          <div className="mt-1">Received by{r.byName ? `: ${r.byName}` : ""}</div>
+          <div className="mt-1">
+            <Say t={W.receivedBySign} lang={lang} />
+            {r.byName ? (
+              <>
+                : <bdi>{r.byName}</bdi>
+              </>
+            ) : null}
+          </div>
         </div>
         <div>
           <div className="h-10 border-b border-neutral-400" />
-          <div className="mt-1">Company stamp</div>
+          <div className="mt-1">
+            <Say t={W.companyStamp} lang={lang} />
+          </div>
         </div>
       </section>
-    </article>
+    </Sheet>
   );
 }
 
@@ -174,7 +247,7 @@ export interface VoucherData {
   voided: string | null;
 }
 
-/** Payment voucher for money paid out (a supplier bill or an expense), signed by whoever received it. */
+/** Payment voucher for money paid out (a supplier bill or an expense), signed by whoever received it. Our own paper: always in English. */
 export function VoucherDocument({ v, brand }: { v: VoucherData; brand: QuoteBrand }) {
   const money = (n: number) => moneyIn(n, brand.book);
   return (
@@ -184,7 +257,7 @@ export function VoucherDocument({ v, brand }: { v: VoucherData; brand: QuoteBran
           <span className="-rotate-30 rounded-xl border-8 border-red-600/30 px-8 py-2 text-7xl font-black tracking-widest text-red-600/25">VOID</span>
         </div>
       )}
-      <Head brand={brand} title="PAYMENT VOUCHER" number={v.number} meta={[["Date", longDay(v.paidOn)]]} />
+      <Head lang="en" brand={brand} title="PAYMENT VOUCHER" number={v.number} meta={[["Date", longDay(v.paidOn)]]} />
       <dl className="mt-6 grid grid-cols-[10rem_1fr] gap-x-4 gap-y-2.5">
         <dt className="text-neutral-500">Paid to</dt>
         <dd className="font-semibold">
@@ -219,7 +292,7 @@ export function VoucherDocument({ v, brand }: { v: VoucherData; brand: QuoteBran
           <>
             <dt className="text-neutral-500">For</dt>
             <dd>
-              <PaidTable c={brand.book} first="Bill" rows={v.documents.map((d) => ({ label: d.supplierRef ? `${d.number} (their invoice ${d.supplierRef})` : d.number, total: d.total, amount: d.amount, balanceAfter: d.balanceAfter }))} advance={v.advance} />
+              <PaidTable lang="en" c={brand.book} first="Bill" rows={v.documents.map((d) => ({ label: d.supplierRef ? `${d.number} (their invoice ${d.supplierRef})` : d.number, total: d.total, amount: d.amount, balanceAfter: d.balanceAfter }))} advance={v.advance} />
             </dd>
           </>
         )}
@@ -255,8 +328,8 @@ export function VoucherDocument({ v, brand }: { v: VoucherData; brand: QuoteBran
 }
 
 export interface StatementData {
-  /** `taxId`: what the customer's own country calls the number. */
-  customer: { name: string; address: string; trn: string; taxId: string };
+  /** `country`: whose name the tax number goes by. */
+  customer: { name: string; nameAr?: string; address: string; trn: string; country: string };
   from: string;
   to: string;
   opening: number;
@@ -264,70 +337,102 @@ export interface StatementData {
   closing: number;
 }
 
+const KIND: Record<StatementLine["kind"], Bi> = { invoice: W.anInvoice, payment: W.aPayment, refund: W.aRefund, credit: W.aCreditNote };
+
 /** Statement of account: balance brought forward, every invoice, credit note and payment, running balance. */
 export function StatementDocument({ s, brand }: { s: StatementData; brand: QuoteBrand }) {
+  const lang = langOf(brand);
   const money = (n: number) => moneyIn(n, brand.book);
   const accent = safeColor(brand.color);
+  const cell = "px-2 py-1.5";
+  const num = `${cell} text-end whitespace-nowrap tabular-nums`;
   return (
-    <article className="bg-white p-6 text-[13px] leading-relaxed text-neutral-800 sm:p-10 print:p-0" aria-label={`Statement for ${s.customer.name}`}>
+    <Sheet lang={lang} label={`Statement for ${s.customer.name}`}>
       <Head
         brand={brand}
-        title="STATEMENT OF ACCOUNT"
+        title={W.statement}
         number=""
         meta={[
-          ["From", longDay(s.from)],
-          ["To", longDay(s.to)],
+          [W.from, { day: s.from }],
+          [W.to, { day: s.to }],
         ]}
       />
       <section className="mt-4">
-        <div className="text-[11px] font-semibold tracking-wider text-neutral-500 uppercase">Customer</div>
-        <div className="font-semibold">{s.customer.name}</div>
-        {s.customer.address && <div className="whitespace-pre-line">{s.customer.address}</div>}
+        <div className="text-[11px] font-semibold tracking-wider text-neutral-500 uppercase">
+          <Say t={W.customer} lang={lang} />
+        </div>
+        <div className="font-semibold">
+          <Say t={nameWords(s.customer.name, s.customer.nameAr)} lang={lang} />
+        </div>
+        {s.customer.address && (
+          <div className="whitespace-pre-line">
+            <bdi>{s.customer.address}</bdi>
+          </div>
+        )}
         {s.customer.trn && (
           <div>
-            {s.customer.taxId}: {s.customer.trn}
+            <Say t={taxIdWords(s.customer.country)} lang={lang} />: <bdi>{s.customer.trn}</bdi>
           </div>
         )}
       </section>
       <table className="mt-5 w-full border-collapse text-[13px]">
         <thead>
-          <tr className="border-b-2 bg-neutral-100 text-left text-[11px] tracking-wider text-neutral-700 uppercase" style={{ borderColor: accent }}>
-            <th className="px-2 py-1.5 font-medium">Date</th>
-            <th className="px-2 py-1.5 font-medium">Document</th>
-            <th className="px-2 py-1.5 font-medium">Details</th>
-            <th className="px-2 py-1.5 text-right font-medium">Invoiced</th>
-            <th className="px-2 py-1.5 text-right font-medium">Paid / credited</th>
-            <th className="px-2 py-1.5 text-right font-medium">Balance</th>
+          <tr className="border-b-2 bg-neutral-100 text-[11px] tracking-wider text-neutral-700 uppercase" style={{ borderColor: accent }}>
+            {[W.date, W.document, W.details, W.invoiced, W.paidCredited, W.balance].map((t, n) => (
+              <th key={t.en} className={`${cell} font-medium ${n > 2 ? "text-end" : "text-start"}`}>
+                <Say t={t} lang={lang} />
+              </th>
+            ))}
           </tr>
         </thead>
         <tbody>
           <tr className="border-b border-neutral-200">
-            <td className="px-2 py-1.5">{longDay(s.from)}</td>
-            <td className="px-2 py-1.5" colSpan={4}>
-              Balance brought forward
+            <td className={cell}>{oneOf({ day: s.from }, lang)}</td>
+            <td className={cell} colSpan={4}>
+              <Say t={W.brought} lang={lang} />
             </td>
-            <td className="px-2 py-1.5 text-right font-medium tabular-nums">{money(s.opening)}</td>
+            <td className={`${num} font-medium`}>{money(s.opening)}</td>
           </tr>
           {s.lines.map((l, i) => (
             <tr key={i} className="border-b border-neutral-200">
-              <td className="px-2 py-1.5 whitespace-nowrap">{longDay(l.date)}</td>
-              <td className="px-2 py-1.5 font-mono text-xs whitespace-nowrap">{l.number}</td>
-              <td className="px-2 py-1.5 text-xs text-neutral-600">
-                {l.kind === "invoice" ? "Invoice" : l.kind === "payment" ? "Payment" : l.kind === "refund" ? "Refund" : "Credit note"}
-                {l.note ? ` · ${l.note}` : ""}
+              <td className={`${cell} whitespace-nowrap`}>{oneOf({ day: l.date }, lang)}</td>
+              <td className={`${cell} font-mono text-xs whitespace-nowrap`}>
+                <bdi>{l.number}</bdi>
               </td>
-              <td className="px-2 py-1.5 text-right tabular-nums">{l.debit ? money(l.debit) : ""}</td>
-              <td className="px-2 py-1.5 text-right tabular-nums">{l.credit ? money(l.credit) : ""}</td>
-              <td className="px-2 py-1.5 text-right tabular-nums">{money(l.balance)}</td>
+              <td className={`${cell} text-xs text-neutral-600`}>
+                <Say t={KIND[l.kind]} lang={lang} />
+                {l.note ? (
+                  <>
+                    {" · "}
+                    <bdi>{oneOf(l.note, lang)}</bdi>
+                  </>
+                ) : null}
+              </td>
+              <td className={num}>{l.debit ? money(l.debit) : ""}</td>
+              <td className={num}>{l.credit ? money(l.credit) : ""}</td>
+              <td className={num}>{money(l.balance)}</td>
             </tr>
           ))}
         </tbody>
       </table>
-      <div className="mt-3 ml-auto flex w-full max-w-72 justify-between border-t-2 pt-1.5 text-base font-semibold" style={{ borderColor: accent }}>
-        <span>Balance due</span>
-        <span className="tabular-nums">{money(s.closing)}</span>
+      <div className="ms-auto mt-3 flex w-full max-w-80 items-baseline justify-between gap-3 border-t-2 pt-1.5 text-base font-semibold" style={{ borderColor: accent }}>
+        <span>
+          <Say t={W.balanceDue} lang={lang} />
+        </span>
+        <bdi className="whitespace-nowrap tabular-nums">{money(s.closing)}</bdi>
       </div>
-      <p className="mt-6 text-xs text-neutral-500">Please tell us within 7 days if anything on this statement does not match your records. This is a computer-generated document.</p>
-    </article>
+      <div className="mt-6 grid gap-1 text-xs text-neutral-500">
+        {lang !== "ar" && (
+          <p>
+            {W.statementEnd.en} {W.computerMade.en}
+          </p>
+        )}
+        {lang !== "en" && (
+          <p lang="ar" dir="rtl">
+            {W.statementEnd.ar} {W.computerMade.ar}
+          </p>
+        )}
+      </div>
+    </Sheet>
   );
 }

@@ -1,13 +1,12 @@
 import "server-only";
 import type { SalesDocData } from "@/components/sales-document";
 import { documentDetails, getInvoice } from "@/lib/accounts-data";
-import { termsLabel } from "@/lib/invoicing";
 import { getOrder } from "@/lib/orders-data";
 import { getBill } from "@/lib/purchases-data";
-import { longDay } from "@/lib/quotation";
 import type { Book } from "@/lib/book";
 import { dubaiToday } from "@/lib/dates";
 import { exact, money } from "@/lib/money";
+import { SAYS, termsWords, W } from "@/lib/paper-words";
 import { invoicePaper, paperLines } from "@/lib/papers";
 import { bankFor } from "@/lib/seller";
 import { addressText } from "@/lib/contacts/address";
@@ -33,15 +32,15 @@ export async function proformaDoc(o: Order): Promise<SalesDocData> {
   const noVat = o.vatPct === 0 && !registeredOn(book, dubaiToday(o.createdAt));
   return {
     noVat,
-    title: "PROFORMA INVOICE",
+    title: W.proforma,
     number: o.number,
     meta: [
-      ["Date", longDay(o.createdAt.toISOString().slice(0, 10))],
-      ...(o.customerRef ? ([["Your PO", o.customerRef]] as [string, string][]) : []),
-      ["Terms", termsLabel(o.termsDays)],
+      [W.date, { day: dubaiToday(o.createdAt) }],
+      ...(o.customerRef ? ([[W.yourPo, o.customerRef]] as SalesDocData["meta"]) : []),
+      [W.terms, termsWords(o.termsDays)],
     ],
-    to: { name: o.company.name, lines: customerLines(o), trn: o.company.taxNumber },
-    shipTo: o.deliveryAddress ? { label: "Deliver to", lines: [o.deliveryAddress] } : undefined,
+    to: { name: o.company.name, nameAr: o.company.nameAr, lines: customerLines(o), trn: o.company.taxNumber },
+    shipTo: o.deliveryAddress ? { label: W.deliverTo, lines: [o.deliveryAddress] } : undefined,
     items: items(o.items),
     showPrices: true,
     vatPct: o.vatPct,
@@ -49,9 +48,9 @@ export async function proformaDoc(o: Order): Promise<SalesDocData> {
     vatAmount: o.vatAmount,
     total: o.total,
     amountInWords: true,
-    notes: [noVat ? "This is a proforma invoice. The invoice follows on delivery." : "This is a proforma invoice, not a tax invoice. The tax invoice follows on delivery.", ...(o.notes ? [o.notes] : [])],
+    notes: [noVat ? SAYS.proformaPlain : SAYS.proformaTax, ...(o.notes ? [o.notes] : [])],
     bank: det.bank,
-    stamp: o.status === "cancelled" ? "CANCELLED" : undefined,
+    stamp: o.status === "cancelled" ? W.cancelled : undefined,
     preparedBy: o.author?.name,
   };
 }
@@ -61,25 +60,26 @@ export async function proformaDoc(o: Order): Promise<SalesDocData> {
 export function deliveryDoc(o: Order, plain = false, book?: Book): SalesDocData {
   return {
     noVat: !!book && o.vatPct === 0 && !registeredOn(book, dubaiToday(o.createdAt)),
-    title: "DELIVERY NOTE",
+    title: W.deliveryNote,
     number: o.dnNumber ?? "(not delivered yet)",
     meta: [
-      ["Date", o.deliveredOn ? longDay(o.deliveredOn) : "-"],
-      ["Order", o.number],
-      ...(o.customerRef ? ([["Your PO", o.customerRef]] as [string, string][]) : []),
+      [W.date, o.deliveredOn ? { day: o.deliveredOn } : "-"],
+      [W.order, o.number],
+      ...(o.customerRef ? ([[W.yourPo, o.customerRef]] as SalesDocData["meta"]) : []),
     ],
-    to: { name: o.company.name, lines: customerLines(o) },
-    shipTo: o.deliveryAddress ? { label: "Delivered to", lines: [o.deliveryAddress] } : undefined,
+    partyLabel: W.customer,
+    to: { name: o.company.name, nameAr: o.company.nameAr, lines: customerLines(o) },
+    shipTo: o.deliveryAddress ? { label: W.deliveredTo, lines: [o.deliveryAddress] } : undefined,
     items: items(o.items),
     showPrices: plain,
     vatPct: o.vatPct,
     subtotal: o.subtotal,
     vatAmount: o.vatAmount,
     total: o.total,
-    notes: ["Please check the goods on delivery. Report anything missing or damaged within 2 working days.", ...(o.receivedBy ? [`Received by: ${o.receivedBy}`] : [])],
+    notes: [SAYS.checkGoods, ...(o.receivedBy ? [SAYS.receivedBy(o.receivedBy)] : [])],
     // no company name in the signature box: every organisation prints its own delivery notes
-    signatures: plain ? ["Delivered by", "Received in good condition by"] : ["Delivered by", "Received in good condition by (customer)"],
-    stamp: o.status === "cancelled" ? "CANCELLED" : undefined,
+    signatures: plain ? [W.deliveredBy, W.receivedGood] : [W.deliveredBy, W.receivedGoodCustomer],
+    stamp: o.status === "cancelled" ? W.cancelled : undefined,
     preparedBy: plain ? undefined : o.author?.name,
   };
 }
@@ -91,7 +91,7 @@ export async function invoiceDoc(inv: Invoice): Promise<SalesDocData> {
     {
       ...inv,
       deliveryNote: inv.order?.dnNumber,
-      customer: { name: inv.customerName, address: inv.customerAddress, phone: inv.companyPhone, trn: inv.customerTrn },
+      customer: { name: inv.customerName, nameAr: inv.companyNameAr, address: inv.customerAddress, phone: inv.companyPhone, trn: inv.customerTrn },
       lines: inv.items,
       bank: bankFor(det.bank, inv.sellerSnapshot),
       cancelled: inv.status === "cancelled",
@@ -114,17 +114,17 @@ export function creditDoc(inv: Invoice, cur: Book, creditId?: number): SalesDocD
   const upToThis = inv.credits.filter((x) => x.id <= c.id);
   const after = exact(inv.total - upToThis.reduce((s, x) => s + x.total, 0));
   return {
-    title: registered ? "TAX CREDIT NOTE" : "CREDIT NOTE",
+    title: registered ? W.taxCreditNote : W.creditNote,
     noVat: !registered,
     number: c.number,
     meta: [
-      ["Date", longDay(c.issueDate)],
-      ["Invoice", inv.number],
-      ["Invoice date", longDay(inv.issueDate)],
-      ["Invoice value", money(inv.total, cur)],
-      ["Value after this note", money(after, cur)],
+      [W.date, { day: c.issueDate }],
+      [W.invoiceNo, inv.number],
+      [W.invoiceDate, { day: inv.issueDate }],
+      [W.invoiceValue, money(inv.total, cur)],
+      [W.valueAfter, money(after, cur)],
     ],
-    to: { name: inv.customerName, lines: [inv.customerAddress], trn: inv.customerTrn },
+    to: { name: inv.customerName, nameAr: inv.companyNameAr, lines: [inv.customerAddress], trn: inv.customerTrn },
     items: items(c.items),
     showPrices: true,
     vatPerLine: registered,
@@ -133,7 +133,7 @@ export function creditDoc(inv: Invoice, cur: Book, creditId?: number): SalesDocD
     vatAmount: c.vatAmount,
     total: c.total,
     amountInWords: true,
-    notes: [`Reason: ${c.reason}`, ...(c.eventDate ? [`Goods returned or price agreed on ${longDay(c.eventDate)}.`] : []), after <= 0 ? `This credit note cancels invoice ${inv.number} in full.` : `This credit note adjusts invoice ${inv.number}.`],
+    notes: [SAYS.reason(c.reason), ...(c.eventDate ? [SAYS.returnedOn(c.eventDate)] : []), after <= 0 ? SAYS.cancels(inv.number) : SAYS.adjusts(inv.number)],
   };
 }
 
@@ -144,18 +144,18 @@ export function debitDoc(b: NonNullable<Awaited<ReturnType<typeof getBill>>>, de
   if (!d) return null;
   const after = exact(b.total - b.debitNotes.filter((x) => x.id <= d.id).reduce((s, x) => s + x.total, 0));
   return {
-    title: "DEBIT NOTE",
+    title: W.debitNote,
     noVat: !registered,
-    partyLabel: "Supplier",
+    partyLabel: W.supplier,
     number: d.number,
     meta: [
-      ["Date", longDay(d.issueDate)],
-      ["Your invoice", b.supplierRef || b.number],
-      ["Invoice date", longDay(b.billDate)],
-      ...(d.supplierRef ? ([["Your credit note", d.supplierRef]] as [string, string][]) : []),
-      ["Value after this note", money(after, cur)],
+      [W.date, { day: d.issueDate }],
+      [W.yourInvoice, b.supplierRef || b.number],
+      [W.invoiceDate, { day: b.billDate }],
+      ...(d.supplierRef ? ([[W.yourCreditNote, d.supplierRef]] as SalesDocData["meta"]) : []),
+      [W.valueAfter, money(after, cur)],
     ],
-    to: { name: b.payee, lines: [b.supplier ? addressText(b.supplier) : ""], trn: b.supplier?.taxNumber ?? "" },
+    to: { name: b.payee, nameAr: b.supplier?.nameAr, lines: [b.supplier ? addressText(b.supplier) : ""], trn: b.supplier?.taxNumber ?? "" },
     items: d.items.map((i) => ({ id: i.id, description: i.description, qty: i.qty, unitPrice: i.unitCost, taxCode: i.taxCode })),
     showPrices: true,
     vatPerLine: registered,
@@ -164,6 +164,6 @@ export function debitDoc(b: NonNullable<Awaited<ReturnType<typeof getBill>>>, de
     vatAmount: d.vatAmount,
     total: d.total,
     amountInWords: true,
-    notes: [`Reason: ${d.reason}`],
+    notes: [SAYS.reason(d.reason)],
   };
 }

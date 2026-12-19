@@ -1,13 +1,15 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { PaperLangChoice } from "@/components/paper-lang-choice";
 import { PrintPage } from "@/components/print-page";
+import { langOf } from "@/components/doc-parts";
 import { SalesDocument } from "@/components/sales-document";
 import { Button } from "@/components/ui/button";
 import { requirePage } from "@/lib/access/guard";
 import { viewerOf } from "@/lib/auth/visibility";
 import { deliveryDoc, proformaDoc } from "@/lib/doc-views";
 import { getOrder } from "@/lib/orders-data";
-import { quoteBrand } from "@/lib/quote-view";
+import { inLang, quoteBrand } from "@/lib/quote-view";
 
 export async function generateMetadata({ params, searchParams }: PageProps<"/print/order/[id]">) {
   const o = await getOrder(Number((await params).id), viewerOf(await requirePage("orders.see"))).catch(() => null);
@@ -41,10 +43,15 @@ export default async function PrintOrder({ params, searchParams }: PageProps<"/p
   const dn = sp.doc === "delivery";
   if (dn && !o.dnNumber) notFound();
   const plain = dn && sp.plain === "1";
-  const brand = await quoteBrand();
+  const brand = inLang(await quoteBrand(), sp.lang, o.company.paperLang);
   const d = dn ? deliveryDoc(o, plain, brand.book) : await proformaDoc(o);
   return (
-    <PrintPage back={`/orders/${o.id}`} number={d.number} options={dn ? <DeliveryChoice id={o.id} plain={plain} /> : undefined}>
+    <PrintPage back={`/orders/${o.id}`} number={d.number} options={
+        <>
+          {dn && <DeliveryChoice id={o.id} plain={plain} />}
+          <PaperLangChoice lang={langOf(brand)} />
+        </>
+      }>
       <SalesDocument d={d} brand={plain ? { ...brand, plain: true } : brand} />
     </PrintPage>
   );

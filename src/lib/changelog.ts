@@ -73,6 +73,7 @@ export const RELEASES: Release[] = [
       { kind: "new", area: "sales", text: "One screen for quotes, invoices and bills: find an item by typing on the line, go from line to line with Enter, and see the paper as it will print beside what you type." },
       { kind: "new", area: "sales", text: "Drafts: a new quote, invoice or bill saves itself while you type. Open it again from Drafts on the list. It takes its number only when you issue it." },
       { kind: "new", area: "sales", text: "Paid now: tick it on a new invoice and the receipt is made with it, in cash or to your bank account." },
+      { kind: "new", area: "sales", text: "Papers in Arabic: quotes, invoices, credit notes, delivery notes, receipts and statements in English, in Arabic and English, or in Arabic, with the amount in Arabic words. Choose the usual language in Settings › Paper design; a customer can have their own. Enter your Arabic name in Settings › Company." },
       { kind: "improved", area: "sales", text: "Quotes and orders take part quantities, such as 12.5 m3 or 0.75 kg." },
       { kind: "improved", area: "accounts", text: "One rule for what goods cost: an item you keep in stock is an asset until you sell it, then a cost at its average price. Everything else you buy is a cost on the day of the bill. Credit notes no longer ask you to type a cost." },
       { kind: "new", area: "accounts", text: "How this was booked: bills, invoices and stock adjustments show the accounts they were booked to, each with one plain sentence." },

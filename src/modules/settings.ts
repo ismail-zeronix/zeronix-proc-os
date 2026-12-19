@@ -1,4 +1,5 @@
 import { BellRing, BookOpen, Building2, CalendarClock, ChartGantt, CreditCard, Hash, History, MessageSquareText, Package, Palette, Percent, ShoppingBag, Target, ToggleRight, Truck, UsersRound, type LucideIcon } from "lucide-react";
+import { PAPER_LANGS } from "@/lib/paper-words";
 import type { FeatureKey, Right } from "./index";
 import type { Holds } from "./menu";
 
@@ -34,6 +35,8 @@ export interface SettingDef {
   needs?: Right;
   /** Other words people search for. */
   words?: string;
+  /** Typed from the right: an answer in Arabic. */
+  rtl?: boolean;
 }
 
 /** Parts of the screen that are more than a row: each is a component of its own (app/(app)/settings/parts). */
@@ -87,9 +90,11 @@ export const SETTINGS: readonly SettingsPage[] = [
         title: "Company details",
         settings: [
           { key: "brand.company", label: "Legal name", hint: "As on your licence. Printed on every paper", type: "text", required: true, maxLength: 120, words: "company name" },
+          { key: "company_ar", label: "Legal name in Arabic", hint: "Printed on papers that carry Arabic", type: "text", maxLength: 160, rtl: true, words: "arabic company name" },
           { key: "org.name", label: "Short name", hint: "Shown in the menu here", type: "text", required: true, maxLength: 80 },
           { key: "brand.tradeLicense", label: "Trade licence or CR number", type: "text", maxLength: 60, words: "licence registration cr" },
           { key: "brand.address", label: "Address", type: "textarea", maxLength: 300 },
+          { key: "address_ar", label: "Address in Arabic", type: "textarea", maxLength: 300, rtl: true },
           { key: "brand.mainPhone", label: "Phone numbers", hint: "Several: separate them with commas", type: "text", maxLength: 120, words: "telephone mobile" },
           { key: "brand.docEmail", label: "Email", type: "text", maxLength: 200 },
           { key: "brand.website", label: "Website", type: "text", maxLength: 200 },
@@ -147,7 +152,7 @@ export const SETTINGS: readonly SettingsPage[] = [
       { key: "support", part: "support", size: 2, words: "support visit platform" },
     ],
   },
-  { key: "paper", group: "Documents", label: "Paper design", hint: "How your quotes, invoices and other papers look.", icon: Palette, see: ["settings.see"], edit: "settings.edit", wide: true, words: "template colour font header logo size table lines total amount in words bank details footer classic bold minimal", cards: [{ key: "paper", part: "paper" }] },
+  { key: "paper", group: "Documents", label: "Paper design", hint: "How your quotes, invoices and other papers look.", icon: Palette, see: ["settings.see"], edit: "settings.edit", wide: true, words: "template colour font header logo size table lines total amount in words bank details footer classic bold minimal", cards: [{ key: "language", settings: [{ key: "paper_lang", label: "Language of papers", hint: "A customer can have their own, on their contact", type: "choice", options: PAPER_LANGS, words: "arabic english bilingual language" }] }, { key: "paper", part: "paper" }] },
   { key: "numbers", group: "Documents", label: "Numbers", hint: "Changes apply from the next document. Papers already issued keep their number.", icon: Hash, see: ["settings.see"], edit: "settings.edit", wide: true, words: "prefix digits next number restart yearly invoice quote order receipt bill series", cards: [{ key: "numbers", part: "numbers" }] },
   {
     key: "texts",

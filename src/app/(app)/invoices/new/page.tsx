@@ -64,6 +64,8 @@ export default async function NewInvoicePage({ searchParams }: PageProps<"/invoi
         address: company ? addressText(company) : "",
         trn: company?.taxNumber ?? "",
         phone: company?.phone ?? "",
+        nameAr: company?.nameAr,
+        paperLang: company?.paperLang,
         credit: position ? { limit: company?.customer?.creditLimit ?? null, owes: position.theyOwe } : null,
         quote: q ? { id: q.id, number: q.number } : null,
         termsDays: q?.termsDays ?? company?.customer?.termsDays ?? Math.max(0, Math.floor(Number(termsSetting)) || 0),

@@ -50,7 +50,7 @@ function Control({ id, def, value, onChange, disabled }: { id: string; def: Sett
         ))}
       </NativeSelect>
     );
-  if (def.type === "textarea") return <Textarea id={id} value={String(value)} onChange={(e) => onChange(e.target.value)} disabled={disabled} rows={String(value).split("\n").length > 4 ? 9 : 3} className="min-h-0" />;
+  if (def.type === "textarea") return <Textarea id={id} dir={def.rtl ? "rtl" : undefined} value={String(value)} onChange={(e) => onChange(e.target.value)} disabled={disabled} rows={String(value).split("\n").length > 4 ? 9 : 3} className="min-h-0" />;
   if (def.type === "list") return <ListEditor id={id} value={value as string[]} onChange={onChange} disabled={disabled} />;
   if (def.type === "days") return <DayPicker value={value as string[]} onChange={onChange} disabled={disabled} label={def.label} />;
   if (def.type === "time") return <Input id={id} type="time" value={String(value)} onChange={(e) => onChange(e.target.value)} disabled={disabled} className="w-32" />;
@@ -64,7 +64,7 @@ function Control({ id, def, value, onChange, disabled }: { id: string; def: Sett
     );
   return (
     <div className="flex items-center gap-2">
-      <Input id={id} maxLength={def.maxLength} inputMode={def.type === "number" ? "decimal" : undefined} value={String(value)} placeholder={def.placeholder} onChange={(e) => onChange(e.target.value)} disabled={disabled} className={def.type === "number" ? "w-20 text-end" : ""} />
+      <Input id={id} dir={def.rtl ? "rtl" : undefined} maxLength={def.maxLength} inputMode={def.type === "number" ? "decimal" : undefined} value={String(value)} placeholder={def.placeholder} onChange={(e) => onChange(e.target.value)} disabled={disabled} className={def.type === "number" ? "w-20 text-end" : ""} />
       {def.unit && <span className="text-sm text-muted-foreground">{def.unit}</span>}
     </div>
   );

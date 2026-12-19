@@ -22,7 +22,6 @@ import { stageLabel } from "@/lib/sales";
 import { spendDraft } from "@/lib/drafts";
 import { lineItems } from "@/lib/items-check";
 import { addressText } from "@/lib/contacts/address";
-import { termsOf } from "@/lib/contacts/country";
 import { parseInput, UserError } from "@/lib/user-error";
 import { isAdmin } from "@/modules/role-keys";
 import { exact, money, roundMoney } from "@/lib/money";
@@ -550,5 +549,5 @@ export async function customerChoices(companyId: number, quoteId?: number) {
   ]);
   if (!customer) throw new UserError("That customer no longer exists.");
   const c = customer.contact;
-  return { company: { address: addressText(c), trn: c.taxNumber, phone: c.phone, taxId: termsOf(c.country).taxId }, contacts, termsDays: customer.termsDays, deals: deals.map((d) => ({ ...d, stageLabel: stageLabel(d.stage) })) };
+  return { company: { address: addressText(c), trn: c.taxNumber, phone: c.phone, country: c.country, nameAr: c.nameAr, paperLang: c.paperLang }, contacts, termsDays: customer.termsDays, deals: deals.map((d) => ({ ...d, stageLabel: stageLabel(d.stage) })) };
 }

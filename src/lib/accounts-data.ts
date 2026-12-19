@@ -8,6 +8,7 @@ import { peekNumber } from "@/lib/doc-numbers";
 import { ageBucket, AGE_BUCKETS, buildStatement, invoiceState, type AgeBucket, type InvoiceState } from "@/lib/invoicing";
 import { paidByInvoice } from "@/lib/orders-data";
 import { likeOf, type ListState } from "@/lib/list-params";
+import { arDay } from "@/lib/paper-words";
 import { lineTotal, longDay } from "@/lib/quotation";
 import { exact } from "@/lib/money";
 import { printedBank } from "@/lib/printed-bank";
@@ -157,7 +158,7 @@ async function getInvoiceUncached(id: number) {
           .from(schema.salesOrders)
           .where(eq(schema.salesOrders.id, inv.orderId))
       : Promise.resolve([]),
-    db.select({ phone: schema.contacts.phone }).from(schema.contacts).where(eq(schema.contacts.id, inv.companyId)),
+    db.select({ phone: schema.contacts.phone, nameAr: schema.contacts.nameAr, paperLang: schema.contacts.paperLang }).from(schema.contacts).where(eq(schema.contacts.id, inv.companyId)),
     inv.createdBy ? db.select({ name: schema.users.name }).from(schema.users).where(eq(schema.users.id, inv.createdBy)).then((r) => r[0] ?? null) : Promise.resolve(null),
   ]);
   const paid = exact(pays.filter((p) => !p.voidedAt).reduce((s, p) => s + p.amount, 0));
@@ -166,7 +167,7 @@ async function getInvoiceUncached(id: number) {
   const credits = creditRows.map((c) => ({ ...c, items: noteLines.filter((l) => l.creditNoteId === c.id) }));
   // what each line still has to give back
   const lines = items.map((i) => ({ ...i, left: exact(lineTotal(i, dp) - noteLines.filter((l) => l.invoiceItemId === i.id).reduce((s, l) => s + lineTotal(l, dp), 0)) }));
-  return { ...inv, items, lines, payments: pays, credits, order, companyPhone: company?.phone ?? "", author, state: invoiceState(inv, paid, dubaiToday()) };
+  return { ...inv, items, lines, payments: pays, credits, order, companyPhone: company?.phone ?? "", companyNameAr: company?.nameAr ?? "", paperLang: company?.paperLang ?? "", author, state: invoiceState(inv, paid, dubaiToday()) };
 }
 
 export interface Receivables {
@@ -276,6 +277,8 @@ export async function getPayment(id: number) {
       sellerSnapshot: schema.payments.sellerSnapshot,
       companyId: schema.payments.companyId,
       customerName: schema.contacts.name,
+      customerNameAr: schema.contacts.nameAr,
+      paperLang: schema.contacts.paperLang,
       customerTrn: schema.contacts.taxNumber,
       byName: schema.users.name,
     })
@@ -319,6 +322,12 @@ export async function openInvoices(companyId: number) {
  * Statement of account for one customer between two days: the balance brought forward, then invoices, credit notes and
  * payments in date order with the running balance.
  */
+/** "For INV-1, INV-2 · FT123", or that nothing was paid with it yet. */
+const paymentNote = (numbers: string[], ref: string) => {
+  const say = (word: string, none: string) => [numbers.length ? `${word} ${numbers.join(", ")}` : none, ref].filter(Boolean).join(" · ");
+  return { en: say("For", "Advance"), ar: say("عن", "دفعة مقدمة") };
+};
+
 export async function statement(companyId: number, from: string, to: string) {
   const [company] = await db.select().from(schema.contacts).where(eq(schema.contacts.id, companyId));
   if (!company) return null;
@@ -344,10 +353,10 @@ export async function statement(companyId: number, from: string, to: string) {
       .where(and(eq(schema.payments.companyId, companyId), isNull(schema.advanceRefunds.voidedAt))),
   ]);
   const entries = [
-    ...refunds.map((r) => ({ date: r.date, kind: "refund" as const, number: r.number, amount: r.amount, note: `Advance ${r.of} refunded` })),
-    ...invs.map((i) => ({ date: i.date, kind: "invoice" as const, number: i.number, amount: i.amount, note: `Due ${longDay(i.due)}${i.ref ? ` · PO ${i.ref}` : ""}` })),
-    ...credits.map((c) => ({ date: c.date, kind: "credit" as const, number: c.number, amount: c.amount, note: `For ${c.invoice}` })),
-    ...pays.map((p) => ({ date: p.date, kind: "payment" as const, number: p.number, amount: p.amount, note: [p.documents.length ? `For ${p.documents.map((d) => d.number).join(", ")}` : "Advance", p.ref].filter(Boolean).join(" · ") })),
+    ...refunds.map((r) => ({ date: r.date, kind: "refund" as const, number: r.number, amount: r.amount, note: { en: `Advance ${r.of} refunded`, ar: `رد الدفعة المقدمة ${r.of}` } })),
+    ...invs.map((i) => ({ date: i.date, kind: "invoice" as const, number: i.number, amount: i.amount, note: { en: `Due ${longDay(i.due)}${i.ref ? ` · PO ${i.ref}` : ""}`, ar: `تستحق ${arDay(i.due)}${i.ref ? ` · أمر الشراء ${i.ref}` : ""}` } })),
+    ...credits.map((c) => ({ date: c.date, kind: "credit" as const, number: c.number, amount: c.amount, note: { en: `For ${c.invoice}`, ar: `عن ${c.invoice}` } })),
+    ...pays.map((p) => ({ date: p.date, kind: "payment" as const, number: p.number, amount: p.amount, note: paymentNote(p.documents.map((d) => d.number), p.ref) })),
   ];
   const before = buildStatement(entries.filter((e) => e.date < from));
   const within = buildStatement(

@@ -3,6 +3,7 @@ import type { QuoteBrand } from "@/components/doc-parts";
 import type { BankDetails } from "@/components/sales-document";
 import { documentDetails } from "@/lib/accounts-data";
 import { getBrand } from "@/lib/brand";
+import { getSettings } from "@/lib/settings";
 import type { SellerSnapshot } from "@/lib/seller-types";
 
 export type { SellerSnapshot };
@@ -13,13 +14,15 @@ export type { SellerSnapshot };
  * The template, colours and logo still follow the current settings: they are looks, not facts of the document.
  */
 export async function sellerSnapshot(): Promise<SellerSnapshot> {
-  const [b, det] = await Promise.all([getBrand(), documentDetails()]);
+  const [b, det, set] = await Promise.all([getBrand(), documentDetails(), getSettings()]);
   return {
     company: b.company,
     tagline: b.tagline,
     address: b.address,
     website: b.website,
     mainPhone: b.mainPhone,
+    companyAr: set.company_ar,
+    addressAr: set.address_ar,
     trn: det.trn,
     bank: det.bank && (det.bank.iban || det.bank.accountNumber) ? det.bank : null,
     takenAt: new Date().toISOString(),
@@ -29,7 +32,7 @@ export async function sellerSnapshot(): Promise<SellerSnapshot> {
 /** The brand to print a document with: the saved snapshot's facts over the current look. Old documents (no snapshot) print as before. */
 export function brandFor(brand: QuoteBrand, snap: SellerSnapshot | null | undefined): QuoteBrand {
   if (!snap) return brand;
-  return { ...brand, company: snap.company, tagline: snap.tagline, address: snap.address, website: snap.website, mainPhone: snap.mainPhone, trn: snap.trn };
+  return { ...brand, company: snap.company, tagline: snap.tagline, address: snap.address, website: snap.website, mainPhone: snap.mainPhone, trn: snap.trn, companyAr: snap.companyAr ?? brand.companyAr, addressAr: snap.addressAr ?? brand.addressAr };
 }
 
 /** The bank account a document prints: the one it was issued with, or (older documents) the current one. */

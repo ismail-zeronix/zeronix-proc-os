@@ -1,12 +1,14 @@
 import { partyOf } from "@/lib/contacts/party";
 import { notFound } from "next/navigation";
+import { langOf } from "@/components/doc-parts";
 import { StatementDocument } from "@/components/money-documents";
+import { PaperLangChoice } from "@/components/paper-lang-choice";
 import { PrintPage } from "@/components/print-page";
 import { statement } from "@/lib/accounts-data";
 import { requirePage } from "@/lib/access/guard";
 import { canSeeCompany, viewerOf } from "@/lib/auth/visibility";
 import { dubaiToday } from "@/lib/dates";
-import { quoteBrand } from "@/lib/quote-view";
+import { inLang, quoteBrand } from "@/lib/quote-view";
 
 export const metadata = { title: "Statement of account" };
 
@@ -21,10 +23,11 @@ export default async function PrintStatement({ params, searchParams }: PageProps
   const today = dubaiToday();
   const to = isDay(sp.to) ? sp.to : today;
   const from = isDay(sp.from) && sp.from <= to ? sp.from : `${to.slice(0, 4)}-01-01`;
-  const [s, brand] = await Promise.all([statement(id, from, to), quoteBrand()]);
+  const [s, usual] = await Promise.all([statement(id, from, to), quoteBrand()]);
   if (!s) notFound();
+  const brand = inLang(usual, sp.lang, s.company.paperLang);
   return (
-    <PrintPage back={`/customers/${id}`} number={`Statement ${s.company.name}`} pdfHref={`/api/documents/statement/${id}/pdf?from=${from}&to=${to}`}>
+    <PrintPage back={`/customers/${id}`} number={`Statement ${s.company.name}`} pdfHref={`/api/documents/statement/${id}/pdf?from=${from}&to=${to}&lang=${langOf(brand)}`} options={<PaperLangChoice lang={langOf(brand)} />}>
       <StatementDocument brand={brand} s={{ customer: partyOf(s.company), from, to, opening: s.opening, lines: s.lines, closing: s.closing }} />
     </PrintPage>
   );

@@ -595,13 +595,15 @@ body {
  */
 .zx-doc .text-neutral-900 { color: var(--doc-text); }
 .zx-doc .zx-th { background: var(--doc-th-bg); color: var(--doc-th-fg); }
-.zx-doc .zx-th:first-child { border-top-left-radius: var(--doc-radius); border-bottom-left-radius: var(--doc-radius); }
-.zx-doc .zx-th:last-child { border-top-right-radius: var(--doc-radius); border-bottom-right-radius: var(--doc-radius); }
+.zx-doc .zx-th:first-child { border-start-start-radius: var(--doc-radius); border-end-start-radius: var(--doc-radius); }
+.zx-doc .zx-th:last-child { border-start-end-radius: var(--doc-radius); border-end-end-radius: var(--doc-radius); }
+/* Arabic letters join: space between them, or a slant, breaks the word */
+.zx-doc[dir="rtl"] *, .zx-doc [lang="ar"], .zx-paper[dir="rtl"] *, .zx-paper [lang="ar"] { letter-spacing: 0 !important; font-style: normal !important; }
 .zx-doc[data-head="none"] .zx-th { border-bottom: 1.5px solid var(--doc-text); border-radius: 0; }
 .zx-doc .zx-cell { padding: var(--doc-py) 0.625rem; border-bottom: var(--doc-lw) var(--doc-ls) var(--doc-line); }
 .zx-doc[data-lines="none"] .zx-cell { border-bottom-color: transparent; }
 .zx-doc[data-lines="grid"] .zx-cell + .zx-cell,
-.zx-doc[data-lines="grid"] .zx-th + .zx-th { border-left: var(--doc-lw) var(--doc-ls) var(--doc-line); }
+.zx-doc[data-lines="grid"] .zx-th + .zx-th { border-inline-start: var(--doc-lw) var(--doc-ls) var(--doc-line); }
 .zx-doc[data-border="true"] .zx-table { border: var(--doc-lw) solid var(--doc-line); border-radius: var(--doc-radius); }
 .zx-doc .zx-meta { border: var(--doc-lw) solid var(--doc-line); background: var(--doc-line); border-radius: calc(var(--doc-radius) + 2px); }
 .zx-doc .zx-outline { border: var(--doc-lw) solid var(--doc-line); }
@@ -615,7 +617,10 @@ body {
 @font-face { font-family: "ZX Doc Geist"; src: url("/fonts/Geist-latin-wght.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: "ZX Doc Inter"; src: url("/fonts/Inter-latin-wght.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: "ZX Doc Serif"; src: url("/fonts/SourceSerif4-latin-wght.woff2") format("woff2"); font-weight: 200 900; font-display: swap; }
-.zx-font-jakarta { font-family: "ZX Doc Jakarta", ui-sans-serif, system-ui, sans-serif; }
-.zx-font-geist { font-family: "ZX Doc Geist", ui-sans-serif, system-ui, sans-serif; }
-.zx-font-inter { font-family: "ZX Doc Inter", ui-sans-serif, system-ui, sans-serif; }
-.zx-font-serif { font-family: "ZX Doc Serif", ui-serif, Georgia, serif; }
+/* Arabic on papers: the letters the faces above do not have, whichever of them is chosen */
+@font-face { font-family: "ZX Doc Arabic"; src: url("/fonts/NotoSansArabic-arabic-wght.woff2") format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200E, U+FB50-FDFF, U+FE70-FEFC; }
+.zx-font-arabic { font-family: var(--font-sans), "ZX Doc Arabic", ui-sans-serif, system-ui, sans-serif; }
+.zx-font-jakarta { font-family: "ZX Doc Jakarta", "ZX Doc Arabic", ui-sans-serif, system-ui, sans-serif; }
+.zx-font-geist { font-family: "ZX Doc Geist", "ZX Doc Arabic", ui-sans-serif, system-ui, sans-serif; }
+.zx-font-inter { font-family: "ZX Doc Inter", "ZX Doc Arabic", ui-sans-serif, system-ui, sans-serif; }
+.zx-font-serif { font-family: "ZX Doc Serif", "ZX Doc Arabic", ui-serif, Georgia, serif; }

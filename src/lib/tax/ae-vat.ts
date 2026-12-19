@@ -15,12 +15,12 @@ import type { TaxByCode, TaxCodeDef, TaxLineInput, TaxRegime, TaxResult } from "
 const VAT = [{ key: "vat", label: "VAT", share: 1 }];
 
 const CODES: readonly TaxCodeDef[] = [
-  { code: "SR", label: "Standard 5%", hint: "Most sales and purchases in the UAE", ratePct: 5, selfAssessed: false, boxes: { sale: ["1"], purchase: ["9"] }, components: VAT },
-  { code: "ZR", label: "Zero-rated 0%", hint: "Exports outside the GCC, international transport, some education and health", ratePct: 0, selfAssessed: false, boxes: { sale: ["4"], purchase: [] }, components: VAT },
-  { code: "EX", label: "Exempt", hint: "Residential rent, bare land, some financial services", ratePct: 0, selfAssessed: false, boxes: { sale: ["5"], purchase: [] }, components: VAT },
-  { code: "RC", label: "Reverse charge 5%", hint: "Services bought from abroad (software, cloud, ads): we account for the VAT", ratePct: 5, selfAssessed: true, boxes: { sale: [], purchase: ["3", "10"] }, components: VAT },
-  { code: "IM", label: "Import via customs 5%", hint: "Goods imported through UAE customs under our TRN", ratePct: 5, selfAssessed: true, boxes: { sale: [], purchase: ["6", "10"] }, components: VAT },
-  { code: "OS", label: "Out of scope", hint: "No VAT and not on the return: government fees, fines, salaries", ratePct: 0, selfAssessed: false, boxes: { sale: [], purchase: [] }, components: VAT },
+  { code: "SR", label: "Standard 5%", labelAr: "النسبة الأساسية 5%", hint: "Most sales and purchases in the UAE", ratePct: 5, selfAssessed: false, boxes: { sale: ["1"], purchase: ["9"] }, components: VAT },
+  { code: "ZR", label: "Zero-rated 0%", labelAr: "نسبة الصفر 0%", hint: "Exports outside the GCC, international transport, some education and health", ratePct: 0, selfAssessed: false, boxes: { sale: ["4"], purchase: [] }, components: VAT },
+  { code: "EX", label: "Exempt", labelAr: "معفى من الضريبة", hint: "Residential rent, bare land, some financial services", ratePct: 0, selfAssessed: false, boxes: { sale: ["5"], purchase: [] }, components: VAT },
+  { code: "RC", label: "Reverse charge 5%", labelAr: "الاحتساب العكسي 5%", hint: "Services bought from abroad (software, cloud, ads): we account for the VAT", ratePct: 5, selfAssessed: true, boxes: { sale: [], purchase: ["3", "10"] }, components: VAT },
+  { code: "IM", label: "Import via customs 5%", labelAr: "استيراد عبر الجمارك 5%", hint: "Goods imported through UAE customs under our TRN", ratePct: 5, selfAssessed: true, boxes: { sale: [], purchase: ["6", "10"] }, components: VAT },
+  { code: "OS", label: "Out of scope", labelAr: "خارج نطاق الضريبة", hint: "No VAT and not on the return: government fees, fines, salaries", ratePct: 0, selfAssessed: false, boxes: { sale: [], purchase: [] }, components: VAT },
 ];
 
 const byCode = new Map(CODES.map((c) => [c.code, c]));

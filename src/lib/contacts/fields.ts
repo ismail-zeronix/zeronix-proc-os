@@ -9,6 +9,8 @@ const terms = z.number().int().min(0, "Days cannot be negative").max(365).nullab
 export const contactSchema = z.object({
   name: z.string().trim().min(2, "Enter the name").max(200),
   nameAr: text(200),
+  /** The language of their papers; empty = the company's usual one. */
+  paperLang: z.union([z.literal(""), z.enum(["en", "both", "ar"])]).optional(),
   industry: text(60),
   taxNumber: text(30),
   registrationNo: text(60),

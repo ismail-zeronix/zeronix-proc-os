@@ -625,7 +625,7 @@ export async function customerBilling(companyId: number) {
   await assertCompany(companyId);
   const [c, p] = await Promise.all([getContact(companyId), contactPosition(companyId)]);
   if (!c) throw new UserError("That customer no longer exists.");
-  return { address: addressText(c), trn: c.taxNumber, taxId: termsOf(c.country).taxId, phone: c.phone, termsDays: c.customer?.termsDays ?? null, creditLimit: c.customer?.creditLimit ?? null, owes: p.theyOwe };
+  return { address: addressText(c), trn: c.taxNumber, nameAr: c.nameAr, paperLang: c.paperLang, phone: c.phone, termsDays: c.customer?.termsDays ?? null, creditLimit: c.customer?.creditLimit ?? null, owes: p.theyOwe };
 }
 
 /** A customer's open invoices and unused advances, for the new receipt form. */

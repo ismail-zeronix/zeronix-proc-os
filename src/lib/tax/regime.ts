@@ -26,6 +26,8 @@ export interface TaxComponentDef {
 export interface TaxCodeDef {
   code: string;
   label: string;
+  /** The same on an Arabic paper. */
+  labelAr: string;
   /** Plain-words hint for people picking it. */
   hint: string;
   ratePct: number;

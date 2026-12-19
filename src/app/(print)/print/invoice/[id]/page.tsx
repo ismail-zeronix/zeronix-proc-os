@@ -1,13 +1,15 @@
 import { notFound } from "next/navigation";
 import { companyBook } from "@/lib/org";
+import { PaperLangChoice } from "@/components/paper-lang-choice";
 import { PrintPage } from "@/components/print-page";
+import { langOf } from "@/components/doc-parts";
 import { SalesDocument } from "@/components/sales-document";
 import { getInvoice } from "@/lib/accounts-data";
 import { requirePage } from "@/lib/access/guard";
 import { canSeeInvoice, viewerOf } from "@/lib/auth/visibility";
 import { creditDoc, invoiceDoc } from "@/lib/doc-views";
 import { brandFor } from "@/lib/seller";
-import { quoteBrand } from "@/lib/quote-view";
+import { inLang, quoteBrand } from "@/lib/quote-view";
 
 /** The invoice, only for someone who may see it (the title must not give away another team's invoice number). */
 async function visibleInvoice(id: number) {
@@ -38,9 +40,10 @@ export default async function PrintInvoice({ params, searchParams }: PageProps<"
   const d = wantCredit ? creditDoc(inv, await companyBook(), cn) : await invoiceDoc(inv);
   if (!d) notFound();
   // the name, address and TRN it was issued with (older ones: the current details)
-  const brand = brandFor(await quoteBrand(), inv.sellerSnapshot);
+  const brand = inLang(brandFor(await quoteBrand(), inv.sellerSnapshot), sp.lang, inv.paperLang);
+  const q = new URLSearchParams({ lang: langOf(brand), ...(wantCredit ? { doc: "credit", ...(cn ? { cn: String(cn) } : {}) } : {}) });
   return (
-    <PrintPage back={`/invoices/${inv.id}`} number={d.number} pdfHref={`/api/documents/invoice/${inv.id}/pdf${wantCredit ? `?doc=credit${cn ? `&cn=${cn}` : ""}` : ""}`}>
+    <PrintPage back={`/invoices/${inv.id}`} number={d.number} pdfHref={`/api/documents/invoice/${inv.id}/pdf?${q}`} options={<PaperLangChoice lang={langOf(brand)} />}>
       <SalesDocument d={d} brand={brand} />
     </PrintPage>
   );

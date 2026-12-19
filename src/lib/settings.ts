@@ -19,6 +19,10 @@ export const SETTING_DEFAULTS = {
   quote_vat_pct: String(DEFAULT_VAT_PCT),
   quote_terms: DEFAULT_TERMS,
   quote_trn: "",
+  /** Our name and address in Arabic, and the usual language of papers (lib/paper-words.ts): "en", "both", "ar". */
+  company_ar: "",
+  address_ar: "",
+  paper_lang: "en",
   /** Email that carries a quote (Email button on the quote page); {placeholders} are filled in, see lib/quote-email.ts. */
   quote_email_subject: DEFAULT_QUOTE_EMAIL_SUBJECT,
   quote_email_body: DEFAULT_QUOTE_EMAIL_BODY,

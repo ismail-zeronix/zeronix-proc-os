@@ -29,7 +29,7 @@ export default async function EditInvoicePage({ params }: PageProps<"/invoices/[
       ourTrn={ourTrn}
       stockStart={stockStart}
       paper={{ brand: brandFor(brand, inv.sellerSnapshot), bank: bankFor(details.bank, inv.sellerSnapshot), by: inv.author?.name }}
-      initial={{ company: { id: inv.companyId, name: inv.customerName }, address: inv.customerAddress, trn: inv.customerTrn, phone: inv.companyPhone, quote: null, termsDays: inv.termsDays, vatPct: inv.vatPct, lines, edit }}
+      initial={{ company: { id: inv.companyId, name: inv.customerName }, address: inv.customerAddress, trn: inv.customerTrn, phone: inv.companyPhone, nameAr: inv.companyNameAr, paperLang: inv.paperLang, quote: null, termsDays: inv.termsDays, vatPct: inv.vatPct, lines, edit }}
     />
   );
 }

@@ -1,7 +1,7 @@
 import type { BankDetails, SalesDocData } from "@/components/sales-document";
 import { registeredOn, type Book } from "@/lib/book";
-import { dueDateFor, termsLabel } from "@/lib/invoicing";
-import { longDay } from "@/lib/quotation";
+import { dueDateFor } from "@/lib/invoicing";
+import { SAYS, termsWords, W } from "@/lib/paper-words";
 
 /** Document lines; the serial numbers sold or delivered on a line are printed under its description. */
 export const paperLines = (rows: { id: number; description: string; qty: number; unitPrice: number; taxCode?: string; serials?: string[] }[]): SalesDocData["items"] =>
@@ -16,7 +16,7 @@ export interface InvoicePaper {
   termsDays: number;
   customerRef: string;
   deliveryNote?: string | null;
-  customer: { name: string; address: string; phone: string; trn: string };
+  customer: { name: string; nameAr?: string; address: string; phone: string; trn: string };
   lines: Parameters<typeof paperLines>[0];
   vatPct: number;
   subtotal: number;
@@ -38,18 +38,18 @@ export function invoicePaper(inv: InvoicePaper, book: Book): SalesDocData {
   const registered = registeredOn(book, inv.issueDate);
   const due = inv.dueDate ?? dueDateFor(inv.issueDate, inv.termsDays);
   return {
-    title: registered ? "TAX INVOICE" : "INVOICE",
+    title: registered ? W.taxInvoice : W.invoice,
     noVat: !registered,
     number: inv.number,
     meta: [
-      ["Invoice date", longDay(inv.issueDate)],
-      ["Date of supply", longDay(inv.supplyDate)],
-      ["Due date", longDay(due)],
-      ["Terms", termsLabel(inv.termsDays)],
-      ...(inv.customerRef ? ([["Your PO", inv.customerRef]] as [string, string][]) : []),
-      ...(inv.deliveryNote ? ([["Delivery note", inv.deliveryNote]] as [string, string][]) : []),
+      [W.invoiceDate, { day: inv.issueDate }],
+      [W.supplyDate, { day: inv.supplyDate }],
+      [W.dueDate, { day: due }],
+      [W.terms, termsWords(inv.termsDays)],
+      ...(inv.customerRef ? ([[W.yourPo, inv.customerRef]] as SalesDocData["meta"]) : []),
+      ...(inv.deliveryNote ? ([[W.deliveryNoteNo, inv.deliveryNote]] as SalesDocData["meta"]) : []),
     ],
-    to: { name: inv.customer.name, lines: [inv.customer.address, inv.customer.phone], trn: inv.customer.trn },
+    to: { name: inv.customer.name, nameAr: inv.customer.nameAr, lines: [inv.customer.address, inv.customer.phone], trn: inv.customer.trn },
     items: paperLines(inv.lines),
     showPrices: true,
     vatPerLine: registered,
@@ -58,9 +58,9 @@ export function invoicePaper(inv: InvoicePaper, book: Book): SalesDocData {
     vatAmount: inv.vatAmount,
     total: inv.total,
     amountInWords: true,
-    notes: [inv.paid ? "Paid in full. Thank you." : `Please pay by ${longDay(due)} and quote ${inv.number} with your payment.`],
+    notes: [inv.paid ? SAYS.paid : SAYS.payBy(due, inv.number)],
     bank: inv.bank,
-    stamp: inv.cancelled ? "CANCELLED" : undefined,
+    stamp: inv.cancelled ? W.cancelled : undefined,
     preparedBy: inv.preparedBy,
   };
 }

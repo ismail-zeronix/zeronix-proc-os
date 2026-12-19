@@ -20,6 +20,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea";
 import { dubaiToday } from "@/lib/dates";
 import { dueDateFor, PAYMENT_METHODS, termsLabel } from "@/lib/invoicing";
+import { paperLang } from "@/lib/paper-words";
 import { invoicePaper } from "@/lib/papers";
 import { lineTotal, longDay } from "@/lib/quotation";
 import { docTax, NO_VAT, salesCodes, taxCodeOptions } from "@/lib/tax/doc-tax";
@@ -41,6 +42,9 @@ export interface InvoiceDraft {
   address: string;
   trn: string;
   phone: string;
+  /** For the paper: their Arabic name, and the language they get. */
+  nameAr?: string;
+  paperLang?: string;
   quote: { id: number; number: string } | null;
   issueDate: string;
   termsDays: number;
@@ -54,6 +58,8 @@ export interface InvoiceFormValues {
   address: string;
   trn: string;
   phone?: string;
+  nameAr?: string;
+  paperLang?: string;
   quote: { id: number; number: string } | null;
   termsDays: number;
   vatPct: number;
@@ -107,6 +113,8 @@ export function InvoiceForm({ initial, draft = null, nextNumber, ourTrn, stockSt
         address: initial.address,
         trn: initial.trn,
         phone: initial.phone ?? "",
+        nameAr: initial.nameAr,
+        paperLang: initial.paperLang,
         quote: initial.quote,
         issueDate: edit?.issueDate ?? today,
         termsDays: initial.termsDays,
@@ -166,12 +174,12 @@ export function InvoiceForm({ initial, draft = null, nextNumber, ourTrn, stockSt
     focusLastLine();
   };
   const pick = (c: PickedContact | null) => {
-    patch(c ? { company: c } : { company: null, address: "", trn: "", phone: "" });
+    patch(c ? { company: c } : { company: null, address: "", trn: "", phone: "", nameAr: "", paperLang: "" });
     if (!c) return setCredit(null);
     start(async () => {
       try {
         const b = await customerBilling(c.id);
-        patch({ address: b.address, trn: b.trn, phone: b.phone, ...(b.termsDays !== null && !v.quote && !edit ? { termsDays: b.termsDays } : {}) });
+        patch({ address: b.address, trn: b.trn, phone: b.phone, nameAr: b.nameAr, paperLang: b.paperLang, ...(b.termsDays !== null && !v.quote && !edit ? { termsDays: b.termsDays } : {}) });
         setCredit({ limit: b.creditLimit, owes: b.owes });
       } catch (e) {
         toast.error(errorText(e));
@@ -236,7 +244,7 @@ export function InvoiceForm({ initial, draft = null, nextNumber, ourTrn, stockSt
       }
       paper={
         <SalesDocument
-          brand={paper.brand}
+          brand={{ ...paper.brand, lang: paperLang(v.paperLang, paper.brand.lang) }}
           d={invoicePaper(
             {
               number: edit?.number ?? nextNumber,
@@ -245,7 +253,7 @@ export function InvoiceForm({ initial, draft = null, nextNumber, ourTrn, stockSt
               termsDays,
               paid: paidHere,
               customerRef: v.customerRef,
-              customer: { name: v.company?.name ?? "The customer", address: v.address, phone: v.phone, trn: v.trn },
+              customer: { name: v.company?.name ?? "The customer", nameAr: v.nameAr, address: v.address, phone: v.phone, trn: v.trn },
               lines: parsed.map((l, i) => ({ ...l, id: i })),
               // nothing priced yet is not a zero-rated sale
               vatPct: t.total > 0 ? t.vatPct : initial.vatPct,

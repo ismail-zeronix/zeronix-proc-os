@@ -5,12 +5,12 @@ import { getBrand, getDocBrand } from "@/lib/brand";
 import { displayCompany } from "@/lib/proposal";
 import { parseDocStyles, styleFor, withAccent } from "@/lib/doc-style";
 import { printedBank } from "@/lib/printed-bank";
-import { getSetting } from "@/lib/settings";
+import { paperLang } from "@/lib/paper-words";
+import { getSettings } from "@/lib/settings";
 import { registeredOn, type Book } from "@/lib/book";
 import { dubaiToday } from "@/lib/dates";
 import { companyBook } from "@/lib/org";
 import { addressText } from "@/lib/contacts/address";
-import { termsOf } from "@/lib/contacts/country";
 import { getQuote, quoteDefaults } from "@/lib/quotes-data";
 
 type Loaded = NonNullable<Awaited<ReturnType<typeof getQuote>>>;
@@ -28,7 +28,7 @@ export function toDoc(q: Loaded, book: Book): QuoteDocData {
     total: q.total,
     terms: q.terms,
     items: q.items.map((i) => ({ id: i.id, description: i.description, qty: i.qty, unitPrice: i.unitPrice, section: i.section, unit: i.unit })),
-    company: { name: q.company.name, address: addressText(q.company), trn: q.company.taxNumber, taxId: termsOf(q.company.country).taxId, phone: q.company.phone },
+    company: { name: q.company.name, nameAr: q.company.nameAr, address: addressText(q.company), trn: q.company.taxNumber, country: q.company.country, phone: q.company.phone },
     contact: q.contact ? { name: q.contact.name, jobTitle: q.contact.jobTitle, email: q.contact.email, phone: q.contact.phone } : null,
     author: q.author,
   };
@@ -57,11 +57,12 @@ export async function bankDetails(): Promise<BankDetails | null> {
 
 /**
  * Our details and the document template for one kind of document: "quote" for the quotation, "invoice" for every
- * other customer document (proforma, delivery note, invoices, notes, receipts, statements, reports).
+ * other customer document (proforma, delivery note, invoices, notes, receipts, statements, reports). In the company's
+ * usual language; inLang() gives the customer's own.
  */
 export async function quoteBrand(kind: "quote" | "invoice" = "invoice"): Promise<QuoteBrand> {
-  const [b, d, doc, saved, book] = await Promise.all([getBrand(), quoteDefaults(), getDocBrand(), getSetting("doc_style"), companyBook()]);
-  const style = withAccent(styleFor(parseDocStyles(saved), kind), b.color);
+  const [b, d, doc, set, book] = await Promise.all([getBrand(), quoteDefaults(), getDocBrand(), getSettings(), companyBook()]);
+  const style = withAccent(styleFor(parseDocStyles(set.doc_style), kind), b.color);
   return {
     company: b.company,
     tagline: b.tagline,
@@ -77,5 +78,11 @@ export async function quoteBrand(kind: "quote" | "invoice" = "invoice"): Promise
     logoDarkSrc: doc.logoDarkSrc,
     signatureSrc: doc.signatureSrc,
     stampSrc: doc.stampSrc,
+    lang: paperLang(set.paper_lang),
+    companyAr: set.company_ar,
+    addressAr: set.address_ar,
   };
 }
+
+/** The same paper in another language: the first of these that names one (asked for on the page, then the customer's own). */
+export const inLang = (brand: QuoteBrand, ...from: unknown[]): QuoteBrand => ({ ...brand, lang: paperLang(...from, brand.lang) });

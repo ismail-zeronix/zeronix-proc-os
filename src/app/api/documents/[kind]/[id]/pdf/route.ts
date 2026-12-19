@@ -4,6 +4,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { db, schema } from "@/db";
 import { loadAccess } from "@/lib/auth/session";
 import { SESSION_COOKIE } from "@/lib/auth/token";
+import { isPaperLang } from "@/lib/paper-words";
 import { printPageToPdf } from "@/lib/pdf";
 
 const isDay = (s: string | null): s is string => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s);
@@ -50,6 +51,8 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/documents/[k
     if (isDay(from)) q.set("from", from);
     if (isDay(to)) q.set("to", to);
   }
+  const lang = sp.get("lang");
+  if (isPaperLang(lang)) q.set("lang", lang);
   const query = q.toString();
   let pdf: Buffer;
   try {

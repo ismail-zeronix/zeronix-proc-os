@@ -5,6 +5,9 @@ export interface SellerSnapshot {
   address: string;
   website: string;
   mainPhone: string;
+  /** Left out on papers issued before there were Arabic ones: those print today's. */
+  companyAr?: string;
+  addressAr?: string;
   trn: string;
   bank: { name: string; accountName: string; accountNumber: string; iban: string; swift: string } | null;
   takenAt: string;

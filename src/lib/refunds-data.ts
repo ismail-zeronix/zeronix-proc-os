@@ -42,5 +42,5 @@ export async function getRefund(id: number) {
   const [x] = await base().where(eq(r.id, id));
   if (!x) return null;
   const [who] = await db.select().from(schema.contacts).where(eq(schema.contacts.id, x.companyId ?? x.supplierId ?? 0));
-  return { ...x, paymentNumber: x.customerPayment ?? x.supplierPayment ?? "", who: who ? partyOf(who) : { name: "", address: "", trn: "", taxId: "" } };
+  return { ...x, paymentNumber: x.customerPayment ?? x.supplierPayment ?? "", who: who ? partyOf(who) : { name: "", nameAr: "", paperLang: "", address: "", trn: "", country: "" } };
 }

@@ -12,6 +12,7 @@ import { SalesDocument, type SalesDocData } from "@/components/sales-document";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { termsWords, W } from "@/lib/paper-words";
 import { NO_VAT } from "@/lib/tax/doc-tax";
 import { type DocStyle, type DocStyles, LIMITS, OPTIONS, type Preset, PRESET_LABELS, PRESETS, PRESETS_LIST, withAccent } from "@/lib/doc-style";
 
@@ -35,22 +36,22 @@ const SAMPLE_QUOTE: QuoteDocData = {
   total: SUBTOTAL + VAT,
   terms: "Prices exclude VAT and include delivery.\nPayment: 30 days from the invoice date.\nWarranty as per the manufacturer.",
   items: SAMPLE_ITEMS,
-  company: { name: "Sample Trading LLC", address: "Office 204, Sample Tower\nBusiness Bay, Dubai", trn: "100000000000003", taxId: "TRN", phone: "+971 4 000 0000" }, // country-ok: a sample customer
+  company: { name: "Sample Trading LLC", address: "Office 204, Sample Tower\nBusiness Bay, Dubai", trn: "100000000000003", nameAr: "شركة العينة للتجارة ذ.م.م", country: "AE", phone: "+971 4 000 0000" }, // country-ok: a sample customer
   contact: { name: "Sample Contact", jobTitle: "IT Manager", email: "it@sample.example", phone: "+971 50 000 0000" },
   author: { name: "Sales person", email: "sales@example.com", jobTitle: "Account Manager", phone: "", mobile: "+971 50 111 1111" },
 };
 const SAMPLE_INVOICE: SalesDocData = {
-  title: "TAX INVOICE",
+  title: W.taxInvoice,
   number: "INV-00124",
   meta: [
-    ["Invoice date", "8 November 2026"],
-    ["Due date", "8 December 2026"],
-    ["Terms", "Net 30"],
-    ["Your PO", "PO-7781"],
-    ["Order", "SO-2026-0042"],
+    [W.invoiceDate, { day: "2026-11-08" }],
+    [W.dueDate, { day: "2026-12-08" }],
+    [W.terms, termsWords(30)],
+    [W.yourPo, "PO-7781"],
+    [W.order, "SO-2026-0042"],
   ],
-  to: { name: "Sample Trading LLC", lines: ["Office 204, Sample Tower", "Business Bay"], trn: "100000000000003" },
-  shipTo: { label: "Deliver to", lines: ["Warehouse 7, Al Quoz 3"] },
+  to: { name: "Sample Trading LLC", nameAr: "شركة العينة للتجارة ذ.م.م", lines: ["Office 204, Sample Tower", "Business Bay"], trn: "100000000000003" },
+  shipTo: { label: W.deliverTo, lines: ["Warehouse 7, Al Quoz 3"] },
   items: SAMPLE_ITEMS.map((i) => ({ ...i, taxCode: "SR" })),
   showPrices: true,
   vatPerLine: true,
@@ -66,7 +67,7 @@ const SAMPLE_INVOICE: SalesDocData = {
 
 /** The same samples for a company that is not registered for VAT. */
 const PLAIN_QUOTE: QuoteDocData = { ...SAMPLE_QUOTE, vatPct: 0, vatAmount: 0, total: SUBTOTAL, noVat: true, terms: SAMPLE_QUOTE.terms.replace("Prices exclude VAT and include delivery.", "Prices include delivery.") };
-const PLAIN_INVOICE: SalesDocData = { ...SAMPLE_INVOICE, title: "INVOICE", items: SAMPLE_ITEMS.map((i) => ({ ...i, taxCode: NO_VAT })), vatPerLine: false, vatPct: 0, vatAmount: 0, total: SUBTOTAL, noVat: true };
+const PLAIN_INVOICE: SalesDocData = { ...SAMPLE_INVOICE, title: W.invoice, items: SAMPLE_ITEMS.map((i) => ({ ...i, taxCode: NO_VAT })), vatPerLine: false, vatPct: 0, vatAmount: 0, total: SUBTOTAL, noVat: true };
 
 function Group({ title, children, open: first }: { title: string; children: React.ReactNode; open?: boolean }) {
   const [open, setOpen] = useState(!!first);

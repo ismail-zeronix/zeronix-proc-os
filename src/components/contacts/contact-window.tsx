@@ -19,11 +19,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { countryChoices, termsOf } from "@/lib/contacts/country";
 import type { Similar } from "@/lib/contacts/fields";
 import { termsLabel } from "@/lib/invoicing";
+import { isPaperLang, PAPER_LANGS } from "@/lib/paper-words";
 import { errorText } from "@/lib/user-error";
 
 export type Role = "customer" | "supplier";
 
-const BLANK = { name: "", nameAr: "", taxNumber: "", registrationNo: "", country: "", street: "", area: "", city: "", region: "", postcode: "", phone: "", email: "", website: "", industry: "", source: "", notes: "" };
+const BLANK = { name: "", nameAr: "", paperLang: "", taxNumber: "", registrationNo: "", country: "", street: "", area: "", city: "", region: "", postcode: "", phone: "", email: "", website: "", industry: "", source: "", notes: "" };
 type Text = typeof BLANK;
 const TEXT_KEYS = Object.keys(BLANK) as (keyof Text)[];
 
@@ -171,7 +172,7 @@ function Body({ id, role, name, onClose, onSaved }: { id?: number; role?: Role; 
       try {
         const r = await saveContact({
           id,
-          contact: f.text,
+          contact: { ...f.text, paperLang: isPaperLang(f.text.paperLang) ? f.text.paperLang : "" },
           customer: mayCustomer ? (f.customer ? { termsDays: days(f.customerTerms), creditLimit: limit } : null) : undefined,
           supplier: maySupplier ? (f.supplier ? { termsDays: days(f.supplierTerms), bankName: f.bankName, iban: f.iban } : null) : undefined,
           anyway,
@@ -222,6 +223,7 @@ function Body({ id, role, name, onClose, onSaved }: { id?: number; role?: Role; 
           {field("registrationNo", w.registration, { className: "sm:col-span-2", max: 60 })}
           {field("phone", "Phone", { className: "sm:col-span-2", max: 60, type: "tel" })}
           {field("email", "Email for invoices and payments", { className: "sm:col-span-4", type: "email" })}
+          <div className="sm:col-span-2">{pick("paperLang", "Their papers in", PAPER_LANGS, "The usual language")}</div>
         </div>
 
         <fieldset className="grid gap-x-3 gap-y-2 sm:grid-cols-6">
