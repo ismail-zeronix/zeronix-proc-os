@@ -11,7 +11,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
 import { UserAvatar } from "@/components/user-avatar";
 
 /** The person at the right end of the top bar: who they are here, their own settings, the theme, and the way out. */
-export function UserMenu({ user, product, help }: { user: { name: string; email: string; role: string }; product: string; /** Where Help writes to. */ help: string }) {
+export function UserMenu({ user, product }: { user: { name: string; email: string; role: string }; product: string }) {
   const { resolvedTheme, setTheme } = useTheme();
   const install = useInstallMode();
   return (
@@ -46,8 +46,8 @@ export function UserMenu({ user, product, help }: { user: { name: string; email:
           <Sparkles /> What&apos;s new
           <ChangelogDot className="ms-auto" />
         </DropdownMenuItem>
-        <DropdownMenuItem render={<a href={help} />}>
-          <CircleHelp /> Help: write to us
+        <DropdownMenuItem render={<Link href="/help" />}>
+          <CircleHelp /> Help
         </DropdownMenuItem>
         {install && (
           <DropdownMenuItem

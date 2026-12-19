@@ -1,6 +1,6 @@
 "use client";
 
-import { MessageCircle, PanelLeft, Settings2 } from "lucide-react";
+import { CircleHelp, MessageCircle, PanelLeft, Settings2 } from "lucide-react";
 import Link from "next/link";
 import { BrandMark } from "@/components/brand/graphics";
 import type { PlanCard } from "@/lib/plan-card";
@@ -23,7 +23,7 @@ export interface ShellMenuData {
  * icons with their names on hover. The trial line at its foot is for the owner and the admins. On phones it also lists
  * the team chat, which a computer has in the top bar (`chat`: unread messages).
  */
-export function ShellMenu({ d, folded, chat = null, onFold, onGo }: { d: ShellMenuData; folded: boolean; chat?: number | null; onFold?: () => void; onGo?: () => void }) {
+export function ShellMenu({ d, folded, chat = null, onFold, onGo, onHelp }: { d: ShellMenuData; folded: boolean; chat?: number | null; onFold?: () => void; onGo?: () => void; /** Opens the help beside the page. */ onHelp: () => void }) {
   const chatRow = chat !== null && (
     <li key="chat">
       <AppLink app={{ key: "chat", label: "Team chat", icon: MessageCircle, tint: "chat", href: "/chat", badge: chat || undefined, tabs: [] }} on={false} folded={folded} onGo={onGo} />
@@ -70,6 +70,22 @@ export function ShellMenu({ d, folded, chat = null, onFold, onGo }: { d: ShellMe
         {/* a company without any team app still has its chat here */}
         {chatRow && !d.groups.some((g) => g.key === "team") && <ul className="mt-3">{chatRow}</ul>}
       </nav>
+      <button
+        type="button"
+        data-punch-allow
+        onClick={() => {
+          onGo?.();
+          onHelp();
+        }}
+        title={folded ? "Help" : "Help with this page (Shift + ?)"}
+        aria-label="Help"
+        className={`flex h-10 shrink-0 items-center gap-2.5 rounded-lg text-sm text-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 ${folded ? "justify-center" : "px-2"}`}
+      >
+        <span className="grid size-7 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground">
+          <CircleHelp className="size-4" aria-hidden />
+        </span>
+        {!folded && "Help"}
+      </button>
       {d.settings && (
         <Link
           href={d.settings}

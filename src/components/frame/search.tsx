@@ -1,11 +1,13 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Building2, ClipboardPen, FileText, Handshake, House, Package, Plus, ReceiptText, Search, Settings2, Truck, User, type LucideIcon } from "lucide-react";
+import { Building2, CircleHelp, ClipboardPen, FileText, Handshake, House, Package, Plus, ReceiptText, Search, Settings2, Truck, User, type LucideIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { useMoney } from "@/components/app/company-context";
+import { useHelp } from "@/components/help/help-panel";
+import { findHelp } from "@/lib/help";
 import { orderStatusLabel } from "@/lib/invoicing";
 import { quoteStatusLabel } from "@/lib/quotation";
 import { stageLabel } from "@/lib/sales";
@@ -77,17 +79,22 @@ export function FrameSearch({ holds, settings }: { holds: Holds; /** May open th
     staleTime: 30_000,
   });
 
+  const help = useHelp(open).data;
+
   const words = q.trim().toLowerCase();
   const hit = (...texts: (string | undefined)[]) => !words || words.split(/\s+/).every((w) => texts.some((t) => t?.toLowerCase().includes(w)));
   const all: Line[] = [
     { id: "home", icon: House, title: "Home", href: "/" },
     ...pagesFor(holds).map((p) => ({ id: p.href, icon: p.icon, title: p.label, hint: [p.groupLabel, p.words].join(" "), href: p.href })),
+    { id: "help", icon: CircleHelp, title: "Help", hint: "how to guide support", href: "/help" },
     ...(settings ? [{ id: "settings", icon: Settings2, title: "Settings", hint: "company logo numbers people roles features tax", href: "/settings" }] : []),
   ];
   const pages = all.filter((p) => hit(p.title, p.hint));
   const makes: Line[] = createsFor(holds)
     .filter((c) => words && hit(`new ${c.label}`, `create ${c.label}`, `add ${c.label}`))
     .map((c) => ({ id: `new-${c.key}`, icon: Plus, title: `New ${c.label.toLowerCase()}`, href: c.href }));
+
+  const answers: Line[] = words.length >= 3 && help ? findHelp(help, words).slice(0, 4).map((a) => ({ id: `help-${a.slug}`, icon: CircleHelp, title: a.title, href: `/help/${a.slug}` })) : [];
 
   const d = asked.length >= 2 && words ? find.data : undefined;
   const doc = (kind: string, icon: LucideIcon, status?: (s: string) => string) => (x: Doc): Line => ({ id: `${kind}${x.id}`, icon, title: x.number, hint: [x.companyName, status?.(x.status)].filter(Boolean).join(" · "), side: x.total == null ? undefined : money(x.total), href: `/${kind}/${x.id}` });
@@ -106,7 +113,7 @@ export function FrameSearch({ holds, settings }: { holds: Holds; /** May open th
         { heading: "Items", lines: d.items.map((i) => ({ id: `i${i.id}`, icon: Package, title: i.name, hint: i.sku, href: holds.rights.has("stock.see") ? `/items/${i.id}` : `/items?q=${encodeURIComponent(i.sku)}` })) },
       ]
     : [];
-  const groups = [...found, { heading: "Make new", lines: makes }, { heading: "Go to", lines: pages }].filter((g) => g.lines.length);
+  const groups = [...found, { heading: "Make new", lines: makes }, { heading: "Go to", lines: pages }, { heading: "How to", lines: answers }].filter((g) => g.lines.length);
   const busy = words.length >= 2 && (asked !== q.trim() || find.isFetching);
 
   const go = (href: string) => {

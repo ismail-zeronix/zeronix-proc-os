@@ -8,6 +8,8 @@ import { OPEN_PUNCH_EVENT } from "@/components/frame/clock-button";
 const ALLOWED = [
   "[data-punch-allow]",
   "[data-punch-dialog]",
+  // the help beside the page: reading changes nothing
+  "[data-browse-panel]",
   "[data-sonner-toaster]",
   "[data-slot=dialog-overlay]",
   "[data-slot=dropdown-menu-content]",

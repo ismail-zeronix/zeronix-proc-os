@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { PhoneTab, type PhonePage } from "@/components/app/app-frame";
 import { useChatStore } from "@/components/chat/chat-store";
+import { HelpPanel } from "@/components/help/help-panel";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
@@ -41,6 +42,7 @@ export function ShellFrame({
   chat,
   tabs,
   alerts,
+  help,
   children,
 }: {
   menu: ShellMenuData;
@@ -56,10 +58,23 @@ export function ShellFrame({
   chat: number | null;
   tabs: [PhonePage, PhonePage];
   alerts: React.ReactNode;
+  /** Where Help writes to. */
+  help: string;
   children: React.ReactNode;
 }) {
   const [folded, setFolded] = useState(startFolded);
   const [phoneMenu, setPhoneMenu] = useState(false);
+  const [helping, setHelping] = useState(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const at = e.target as HTMLElement | null;
+      if (e.key !== "?" || e.ctrlKey || e.metaKey || /^(input|textarea|select)$/i.test(at?.tagName ?? "") || at?.isContentEditable) return;
+      e.preventDefault();
+      setHelping((o) => !o);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const toggleChat = useChatStore((s) => s.toggle);
   const fold = () => {
     setFolded(!folded);
@@ -73,7 +88,7 @@ export function ShellFrame({
   return (
       <div className="flex min-h-[calc(100svh-var(--frame-top,0px))] w-full">
         <aside className={`sticky top-(--frame-top,0px) hidden h-[calc(100svh-var(--frame-top,0px))] shrink-0 border-e bg-card transition-[width] duration-200 md:block ${folded ? "w-[4.25rem]" : "w-60"}`}>
-          <ShellMenu d={menu} folded={folded} onFold={fold} />
+          <ShellMenu d={menu} folded={folded} onFold={fold} onHelp={() => setHelping(true)} />
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col">
@@ -129,9 +144,10 @@ export function ShellFrame({
         <Sheet open={phoneMenu} onOpenChange={setPhoneMenu}>
           <SheetContent side="left" showCloseButton={false} className="w-72! gap-0 border-0 bg-card p-0 pt-[env(safe-area-inset-top)]">
             <SheetTitle className="sr-only">Menu</SheetTitle>
-            <ShellMenu d={menu} folded={false} chat={chat} onGo={() => setPhoneMenu(false)} />
+            <ShellMenu d={menu} folded={false} chat={chat} onGo={() => setPhoneMenu(false)} onHelp={() => setHelping(true)} />
           </SheetContent>
         </Sheet>
+        <HelpPanel open={helping} onClose={() => setHelping(false)} path={path} email={help} />
       </div>
   );
 }

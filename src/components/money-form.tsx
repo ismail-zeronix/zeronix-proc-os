@@ -145,7 +145,7 @@ export function MoneyForm({ party, initial, preselect, accounts, bank }: { /** S
           <span className="truncate text-xs text-muted-foreground">{customer ? "Money received from a customer" : "Money paid to a supplier"}. Tick what it pays; the rest stays as an advance.</span>
         </div>
         <Button size="sm" pending={pending} disabled={!can} onClick={save}>
-          <Save /> Save {customer ? "receipt" : "voucher"}
+          <Save /> {customer ? "Save receipt" : "Save voucher"}
         </Button>
       </div>
 

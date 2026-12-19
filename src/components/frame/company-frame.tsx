@@ -77,7 +77,8 @@ function Framed({ company, user, badges: asked, bell: first, clock, folded, plan
       search={<FrameSearch holds={h} settings={settings.length > 0} />}
       bell={<NotificationBell initial={first} />}
       clock={clock ? <ClockButton {...clock} /> : undefined}
-      user={<UserMenu user={user} product={product} help={help} />}
+      user={<UserMenu user={user} product={product} />}
+      help={help}
       chat={chat ? unread : null}
       tabs={[{ label: "Home", href: "/", icon: House }, mainPageFor(h)]}
       alerts={<PhoneTab href="/notifications" icon={Bell} label="Alerts" on={path.startsWith("/notifications")} count={bell.data?.unread ?? 0} />}

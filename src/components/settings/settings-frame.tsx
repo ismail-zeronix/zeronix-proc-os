@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ChevronRight, Search } from "lucide-react";
+import { ArrowLeft, ChevronRight, CircleHelp, Search } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -126,6 +126,10 @@ export function SettingsFrame({ rights, features, hidden, children }: { rights: 
             ))
           )}
         </nav>
+        {/* a tab of its own: what is typed here and not saved stays */}
+        <Link href="/help" target="_blank" className="flex h-10 shrink-0 items-center gap-2 border-t px-3.5 text-[0.8125rem] outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50">
+          <CircleHelp className="size-4 shrink-0 text-muted-foreground" aria-hidden /> Help
+        </Link>
       </aside>
       <main className={`${open ? "flex" : "hidden md:flex"} min-w-0 flex-1 flex-col`}>
         {open && (
