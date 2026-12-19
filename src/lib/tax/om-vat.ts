@@ -43,7 +43,6 @@ export const omVat: TaxRegime = {
   returnName: "VAT return",
   returnDays: 30,
   // the boxes come from published guides, not the authority's own text: a person checks them before the first filing
-  confirmed: false,
 
   code(code) {
     const c = byCode.get(code);

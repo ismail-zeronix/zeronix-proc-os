@@ -89,6 +89,12 @@ const orgIdNullable = () =>
     .default(ORG_SETTING)
     .references(() => organizations.id);
 
+/**
+ * The currency a document is in. The database fills it in with the company's own (trigger doc_currency, migration 0006),
+ * so nothing that makes a document has to remember it. Every company has one currency today.
+ */
+const docCurrency = () => text("currency").notNull().default("");
+
 /** Row-level security for a tenant table: rows of the organisation set by withOrg() (app.org_id) only. */
 const orgPolicy = () =>
   pgPolicy("org_isolation", {
@@ -686,6 +692,7 @@ export const quotes = pgTable(
   {
     id: serial("id").primaryKey(),
     organizationId: orgId(),
+    currency: docCurrency(),
     /** QT-2026-0001: the year and a running number that restarts every year. */
     number: text("number").notNull(),
     /** The CRM deal it was made for; empty for an instant quote to a customer (Sales › Quotes › New quote). */
@@ -813,6 +820,7 @@ export const salesOrders = pgTable(
   {
     id: serial("id").primaryKey(),
     organizationId: orgId(),
+    currency: docCurrency(),
     /** SO-2026-0001 */
     number: text("number").notNull(),
     /** One live order per quote; a cancelled order frees the quote (sales_orders_live_quote_idx). */
@@ -891,6 +899,7 @@ export const invoices = pgTable(
   {
     id: serial("id").primaryKey(),
     organizationId: orgId(),
+    currency: docCurrency(),
     number: text("number").notNull(),
     /**
      * "sale": issued here, from an order, from a quote or typed directly. "opening": a customer invoice still unpaid when
@@ -960,6 +969,7 @@ export const creditNotes = pgTable(
   {
     id: serial("id").primaryKey(),
     organizationId: orgId(),
+    currency: docCurrency(),
     number: text("number").notNull(),
     invoiceId: integer("invoice_id")
       .notNull()
@@ -1016,6 +1026,7 @@ export const payments = pgTable(
   {
     id: serial("id").primaryKey(),
     organizationId: orgId(),
+    currency: docCurrency(),
     /** Our name, address, TRN and bank as they were when it was issued (lib/seller.ts); null on older documents. */
     sellerSnapshot: jsonb("seller_snapshot").$type<SellerSnapshot>(),
     number: text("number").notNull(),
@@ -1073,6 +1084,7 @@ export const bills = pgTable(
   {
     id: serial("id").primaryKey(),
     organizationId: orgId(),
+    currency: docCurrency(),
     number: text("number").notNull(),
     kind: text("kind", { enum: ["bill", "expense", "opening"] }).notNull().default("bill"),
     supplierId: integer("supplier_id").references(() => suppliers.id),
@@ -1173,6 +1185,7 @@ export const debitNotes = pgTable(
   {
     id: serial("id").primaryKey(),
     organizationId: orgId(),
+    currency: docCurrency(),
     number: text("number").notNull(),
     billId: integer("bill_id")
       .notNull()
@@ -1222,6 +1235,7 @@ export const advanceRefunds = pgTable(
   {
     id: serial("id").primaryKey(),
     organizationId: orgId(),
+    currency: docCurrency(),
     number: text("number").notNull(),
     party: text("party", { enum: ["customer", "supplier"] }).notNull(),
     paymentId: integer("payment_id").references(() => payments.id),
@@ -1250,6 +1264,7 @@ export const supplierPayments = pgTable(
   {
     id: serial("id").primaryKey(),
     organizationId: orgId(),
+    currency: docCurrency(),
     /** Our name, address, TRN and bank as they were when it was issued (lib/seller.ts); null on older documents. */
     sellerSnapshot: jsonb("seller_snapshot").$type<SellerSnapshot>(),
     number: text("number").notNull(),
@@ -2033,6 +2048,20 @@ export const platformPackages = pgTable("platform_packages", {
   isActive: boolean("is_active").notNull().default(true),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * What the platform decided about a country (console › Countries): offered to new companies or not, and which accountant
+ * checked its tax rules. The facts themselves are in lib/countries; a country with no row is offered and not checked.
+ * The app only reads it (the VAT return says so while nobody checked).
+ */
+export const platformCountries = pgTable("platform_countries", {
+  code: text("code").primaryKey(),
+  isOffered: boolean("is_offered").notNull().default(true),
+  /** The accountant who checked the tax codes, the return boxes and the papers, and when; empty = nobody yet. */
+  checkedBy: text("checked_by").notNull().default(""),
+  checkedOn: date("checked_on"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, () => [pgPolicy("countries_read", { for: "select", using: sql`true` })]);
 
 /** The platform's own settings (console › Platform settings), as text by key; what is not here has its usual value. */
 export const platformSettings = pgTable("platform_settings", {

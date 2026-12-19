@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { FileVatDialog, PayVatDialog, UndoVatButton, VatPeriodPicker } from "@/components/vat-ui";
 import { schema } from "@/db";
 import { requirePage } from "@/lib/access/guard";
+import { countryChecked } from "@/lib/countries/checked";
 import { dubaiToday } from "@/lib/dates";
 import { bankAccountOptions } from "@/lib/ledger/data";
 import { ensureLedger } from "@/lib/ledger/setup";
@@ -55,7 +56,7 @@ export default async function VatPage({ searchParams }: PageProps<"/vat">) {
   const thisFiled = filed.find((f) => f.periodEnd === period.to);
   const live = thisFiled ? null : await withOrg(orgId, (tx) => vatReturnFor(tx, orgId, period.from, period.to));
   const boxes = (thisFiled ? thisFiled.boxes : live?.boxes) as VatReturn;
-  const problems = await vatProblems(period.from, period.to);
+  const [problems, checked] = await Promise.all([vatProblems(period.from, period.to), countryChecked(org.country)]);
   const over = period.to < today;
   const payable = boxes.payable;
   const q = `period=custom&from=${period.from}&to=${period.to}`;
@@ -92,7 +93,7 @@ export default async function VatPage({ searchParams }: PageProps<"/vat">) {
         ]}
       />
 
-      {!regime.confirmed && (
+      {!checked && (
         <Notice>
           The boxes of this {regime.returnName} follow published guides of the {regime.authority}. Have your accountant check them before the first filing.
         </Notice>

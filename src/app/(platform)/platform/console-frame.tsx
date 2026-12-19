@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, History, LogOut, Package, TriangleAlert } from "lucide-react";
+import { Building2, Globe, History, LogOut, Package, TriangleAlert } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { AppFrame } from "@/components/app/app-frame";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import type { MenuEntry } from "@/modules/menu";
 const ENTRIES: MenuEntry[] = [
   { key: "companies", label: "Companies", icon: Building2, href: "/platform", exact: true },
   { key: "packages", label: "Packages", icon: Package, href: "/platform/packages" },
+  { key: "countries", label: "Countries", icon: Globe, href: "/platform/countries" },
   { key: "errors", label: "Errors", icon: TriangleAlert, href: "/platform/errors" },
   { key: "history", label: "History", icon: History, href: "/platform/history" },
 ];

@@ -10,7 +10,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { createTenantAction } from "../actions";
 import { InviteLink } from "../invite-link";
 import { useRun } from "../use-run";
-import { COUNTRIES, countryPack } from "@/lib/countries";
+import { countryPack, type CountryCode } from "@/lib/countries";
 
 /** A trial request the form is filled from (approved when the company is made). */
 export interface FromRequest {
@@ -23,8 +23,10 @@ export interface FromRequest {
 
 const blank = { name: "", legalName: "", country: "", trn: "", region: "", adminName: "", adminEmail: "" };
 
-export function NewTenantForm({ from = null, packs, first }: { from?: FromRequest | null; packs: { key: string; name: string; price: number; userLimit: number | null }[]; first: string }) {
-  const [f, setF] = useState(from ? { ...blank, name: from.name, adminName: from.adminName, adminEmail: from.adminEmail } : blank);
+export function NewTenantForm({ from = null, countries, packs, first }: { /** Where a company can be made now (console › Countries). */ countries: CountryCode[]; from?: FromRequest | null; packs: { key: string; name: string; price: number; userLimit: number | null }[]; first: string }) {
+  // only one country offered: it is chosen already
+  const start = { ...blank, country: countries.length === 1 ? countries[0] : "" };
+  const [f, setF] = useState(from ? { ...start, name: from.name, adminName: from.adminName, adminEmail: from.adminEmail } : start);
   const [registered, setRegistered] = useState(true);
   const [pack, setPack] = useState(first);
   const [requestId, setRequestId] = useState(from?.requestId ?? null);
@@ -46,7 +48,7 @@ export function NewTenantForm({ from = null, packs, first }: { from?: FromReques
             <Button nativeButton={false} render={<Link href={`/platform/tenants/${made.id}`} />}>
               Open the company
             </Button>
-            <Button variant="outline" onClick={() => (setMade(null), setF(blank), setRegistered(true), setRequestId(null))}>
+            <Button variant="outline" onClick={() => (setMade(null), setF(start), setRegistered(true), setRequestId(null))}>
               Make another
             </Button>
           </div>
@@ -72,7 +74,7 @@ export function NewTenantForm({ from = null, packs, first }: { from?: FromReques
           <Label htmlFor="nt-country">Country</Label>
           <NativeSelect id="nt-country" required value={f.country} onChange={(e) => setF({ ...f, country: e.target.value, region: "" })} className="w-full">
             <NativeSelectOption value="">Pick the country</NativeSelectOption>
-            {COUNTRIES.map((c) => (
+            {countries.map(countryPack).map((c) => (
               <NativeSelectOption key={c.code} value={c.code}>
                 {c.name} ({c.currency})
               </NativeSelectOption>

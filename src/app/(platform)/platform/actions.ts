@@ -7,6 +7,7 @@ import { UserError } from "@/lib/user-error";
 import { ROLE_KEYS, type RoleKey } from "@/modules/role-keys";
 import { copyAccess, setAccess, whatItHides, type AccessInput } from "@/platform/access";
 import { deletePackage, movePackage, savePackage, type PackageInput } from "@/platform/packages";
+import { saveCountry, type CountryInput } from "@/platform/countries";
 import { assertPlatform } from "@/platform/session";
 import { createTenant, enterTenant, newInvite, recordPayment, setTenantBilling, setTenantStatus } from "@/platform/tenants";
 import { declineTrialRequest, markTrialApproved } from "@/platform/trials";
@@ -170,6 +171,22 @@ export async function savePackageAction(input: PackageInput) {
     const r = await savePackage(admin, parsed(packageSchema, input));
     revalidatePath("/platform", "layout");
     return r;
+  });
+}
+
+const countrySchema = z.object({
+  code: z.enum(["AE", "OM"]),
+  isOffered: z.boolean(),
+  checkedBy: z.string().max(120),
+  checkedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick the day").nullable(),
+});
+
+export async function saveCountryAction(input: CountryInput) {
+  return run(async () => {
+    const admin = await assertPlatform();
+    await saveCountry(admin, parsed(countrySchema, input));
+    revalidatePath("/platform", "layout");
+    return {};
   });
 }
 

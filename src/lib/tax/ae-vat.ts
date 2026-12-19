@@ -37,7 +37,6 @@ export const aeVat: TaxRegime = {
   returnName: "VAT 201",
   returnDays: 28,
   // boxes checked against published guides; still to be confirmed by an accountant
-  confirmed: false,
 
   code(code) {
     const c = byCode.get(code);

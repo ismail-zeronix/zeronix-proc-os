@@ -2,7 +2,7 @@
  * The Oman VAT return, worked out from what the ledger holds per tax code. Pure, so every box is easy to test.
  *
  * Box numbers and wording as published guides show the Oman Tax Authority's form (1a to 7). They are not taken from the
- * authority's own text, so the page asks for an accountant's check before the first real filing (omVat.confirmed).
+ * authority's own text, so the page asks for an accountant's check before the first real filing (console › Countries).
  */
 import { fromMilli, toMilli } from "@/lib/money";
 import { omVat } from "./om-vat";

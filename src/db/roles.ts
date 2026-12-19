@@ -40,6 +40,7 @@ export function appRoleSql(role: string, password: string, database: string): st
     // what the platform gave a company, and the packages, are the console's to change: the app only reads them
     `REVOKE INSERT, UPDATE, DELETE ON org_access FROM ${r}`,
     `REVOKE INSERT, UPDATE, DELETE ON platform_packages FROM ${r}`,
+    `REVOKE INSERT, UPDATE, DELETE ON platform_countries FROM ${r}`,
     `REVOKE ALL ON platform_settings FROM ${r}`,
     // closing an organisation for good is the platform console's alone
     `REVOKE EXECUTE ON FUNCTION platform_delete_org(integer) FROM ${r}`,

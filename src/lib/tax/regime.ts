@@ -83,8 +83,6 @@ export interface TaxRegime {
   returnName: string;
   /** The return and the payment are due this many days after the period ends. */
   returnDays: number;
-  /** An accountant has confirmed the return boxes; until then the page says to check before filing. */
-  confirmed: boolean;
   code(code: string): TaxCodeDef;
   /** The code a document-level rate means (UAE: 5 → SR, 0 → ZR), for documents saved before line tax codes. */
   codeForRate(ratePct: number): string;

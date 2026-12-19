@@ -13,6 +13,7 @@ import { UserError } from "@/lib/user-error";
 import { DEFAULT_PACKAGE } from "@/modules/packages";
 import { roleLabel, type RoleKey } from "@/modules/roles";
 import { platformDb, schema } from "./db";
+import { assertOffered } from "./countries";
 import { cleanLimit, getPackage } from "./packages";
 import { platformAudit } from "./session";
 
@@ -107,6 +108,7 @@ export async function createTenant(admin: PlatformSession, input: NewTenant): Pr
   const name = input.name.trim();
   if (name.length < 2) throw new UserError("Enter the company name.");
   const pack = countryPack(input.country);
+  await assertOffered(pack.code);
   const registered = input.vatRegistered ?? true;
   const trn = registered ? (input.trn ?? "").replace(/[\s-]/g, "").toUpperCase() : "";
   const badTrn = regimeFor(pack.tax).validateTaxId(trn);
