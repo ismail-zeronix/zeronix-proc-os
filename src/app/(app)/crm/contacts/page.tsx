@@ -9,7 +9,7 @@ import { viewerOf } from "@/lib/auth/visibility";
 import { listContacts } from "@/lib/sales-data";
 import { ContactBulkActions } from "../bulk-actions";
 
-export const metadata = { title: "Contacts" };
+export const metadata = { title: "People" };
 
 export default async function ContactsPage({ searchParams }: PageProps<"/crm/contacts">) {
   const access = await requirePage("leads.see");
@@ -22,7 +22,7 @@ export default async function ContactsPage({ searchParams }: PageProps<"/crm/con
   return (
     <div className={LIST_PAGE}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <h1 className="text-sm font-semibold">Contacts</h1>
+        <h1 className="text-sm font-semibold">People</h1>
         <span className="text-xs text-muted-foreground">
           {total.toLocaleString("en-US")} {q ? "match" : "people"} · add people from a company page
         </span>

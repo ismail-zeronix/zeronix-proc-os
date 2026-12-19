@@ -1,5 +1,4 @@
 import { cookies } from "next/headers";
-import { Suspense } from "react";
 import { Page, PageHead } from "@/components/app/page";
 import { ViewSwitch, type HomeView } from "@/components/home/view-switch";
 import { requireAccess, type Access } from "@/lib/auth/session";
@@ -10,11 +9,10 @@ import { MoneyHome } from "./homes/money";
 import { SalesHome } from "./homes/sales";
 import { StoreHome } from "./homes/store";
 import { homeKind, sells } from "./homes/kind";
-import { StripBlock, Wait } from "./homes/shared";
 
 export const metadata = { title: "Home" };
 
-/** The first page after signing in: a home made for this person's job, under a row of their apps. */
+/** The first page after signing in: a home made for this person's job. */
 export default async function HomePage({ searchParams }: PageProps<"/">) {
   const [access, currency, jar, sp] = await Promise.all([requireAccess(), companyCurrency(), cookies(), searchParams]);
   const asked = typeof sp.view === "string" ? sp.view : jar.get("home_view")?.value;
@@ -29,9 +27,6 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
       <PageHead title={`${dubaiGreeting()}, ${access.user.name.split(" ")[0]}`} hint={dubaiDateLabel()}>
         {choose && <ViewSwitch value={kind === "sales" ? "mine" : "company"} />}
       </PageHead>
-      <Suspense fallback={<Wait h="h-[4.75rem]" />}>
-        <StripBlock access={access} />
-      </Suspense>
       {kind === "company" && <CompanyHome {...props} />}
       {kind === "sales" && <SalesHome {...props} />}
       {kind === "money" && <MoneyHome {...props} />}

@@ -166,7 +166,7 @@ async function Latest({ access, currency }: { access: Access; currency: HomeProp
   if (payments)
     lists.push({
       key: "payments",
-      label: "Payments in",
+      label: "Payments received",
       all: "/payments-in",
       rows: payments.map((x) => ({ id: x.id, number: x.number, name: x.company, date: longDay(x.day), state: x.voided ? { label: "Cancelled", tone: "neutral" } : { label: METHOD[x.method] ?? x.method, tone: "success" }, amount: amount(x.amount), href: "/payments-in" })),
     });

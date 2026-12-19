@@ -121,7 +121,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
         )}
         {may.takeMoney && (
           <Button size="sm" nativeButton={false} render={<Link href={`/payments-in/new?company=${company.id}`} />}>
-            <Wallet /> Payment in
+            <Wallet /> Payment received
           </Button>
         )}
         {can(access, "customers.edit") && <CompanyDialog

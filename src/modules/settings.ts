@@ -248,7 +248,7 @@ export const SETTINGS: readonly SettingsPage[] = [
   {
     key: "crm",
     group: "How you work",
-    label: "Leads and deals",
+    label: "CRM",
     hint: "How you follow up.",
     icon: Target,
     see: ["settings.see"],

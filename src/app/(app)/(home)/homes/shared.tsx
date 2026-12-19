@@ -2,18 +2,13 @@ import { Banknote, ClipboardCheck, FileClock, PackageMinus, PhoneCall, ReceiptTe
 import Link from "next/link";
 import { Block } from "@/components/app/page";
 import { TrendPanel } from "@/components/charts/trend-panel";
-import { AppStrip, type StripTile } from "@/components/home/app-strip";
 import { AmountList, NeedsList, type NeedLine } from "@/components/home/home-lists";
 import { Skeleton } from "@/components/ui/skeleton";
-import { punchState } from "@/lib/attendance-data";
 import { can, type Access } from "@/lib/auth/session";
 import { viewerOf } from "@/lib/auth/visibility";
 import type { CurrencyFormat } from "@/lib/currency";
 import { homeNeeds, homeTrend, owesMost, type NeedKey } from "@/lib/home";
-import { menuBadges } from "@/lib/menu-badges";
 import { printersOf } from "@/lib/money";
-import { homeAppsFor, type AppBadge } from "@/modules/home-apps";
-import { setupSteps } from "../getting-started";
 
 export interface HomeProps {
   /** The person, as far as this home looks: on the owner's "Mine" view, limited to their own records. */
@@ -93,32 +88,3 @@ export const AllLink = ({ href, children }: { href: string; children: React.Reac
   </Link>
 );
 
-/**
- * The app icons of this person, each with its one number: the same numbers as the menu (late invoices, unread
- * messages…), plus follow-ups, low stock, a VAT return, tasks due, in or out, and setup steps left.
- */
-export async function StripBlock({ access }: { access: Access }) {
-  const apps = homeAppsFor({ rights: access.rights, features: access.features });
-  const wants = new Set(apps.map((a) => a.badge));
-  const [badges, needs, punch, steps] = await Promise.all([
-    menuBadges(access),
-    homeNeeds(access),
-    wants.has("punch") && !access.support ? punchState(access.user.id) : null,
-    wants.has("setup") && can(access, "settings.edit") ? setupSteps() : null,
-  ]);
-  const need = (k: NeedKey) => needs.find((n) => n.key === k)?.count ?? 0;
-  const left = steps?.filter((s) => !s.done).length ?? 0;
-  const of: Record<AppBadge, Pick<StripTile, "count" | "text" | "tone" | "hint">> = {
-    overdue: { count: badges.overdue, tone: "alert", hint: `${badges.overdue} late invoices` },
-    follow: { count: need("deals"), tone: "alert", hint: `${need("deals")} deals wait for a follow-up` },
-    billsDue: { count: badges.billsDue, hint: `${badges.billsDue} bills late or due this week` },
-    low: { count: need("low"), tone: "alert", hint: `${need("low")} items running low` },
-    vat: need("vat") ? { text: "VAT", tone: "alert", hint: "A VAT return is waiting" } : {},
-    projOverdue: { count: badges.projOverdue, tone: "alert", hint: `${badges.projOverdue} projects with a late task` },
-    tasks: { count: need("tasks"), hint: `${need("tasks")} tasks due` },
-    chatUnread: { count: badges.chatUnread, hint: `${badges.chatUnread} unread messages` },
-    punch: punch ? (punch.punchedIn ? { text: "In", tone: "good", hint: "You are punched in" } : { text: "Out", hint: "You are not punched in" }) : {},
-    setup: left ? { text: `${left} left`, hint: `${left} setup steps left` } : {},
-  };
-  return <AppStrip tiles={apps.map((a) => ({ key: a.key, label: a.label, href: a.href, icon: a.icon, tint: a.tint, ...(a.badge ? of[a.badge] : {}) }))} />;
-}

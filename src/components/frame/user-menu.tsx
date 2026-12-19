@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, Download, LogOut, Moon, Sparkles, Sun, UserCog } from "lucide-react";
+import { ChevronDown, CircleHelp, Download, LogOut, Moon, Sparkles, Sun, UserCog } from "lucide-react";
 import { useTheme } from "next-themes";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -11,7 +11,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
 import { UserAvatar } from "@/components/user-avatar";
 
 /** The person at the right end of the top bar: who they are here, their own settings, the theme, and the way out. */
-export function UserMenu({ user, product }: { user: { name: string; email: string; role: string }; product: string }) {
+export function UserMenu({ user, product, help }: { user: { name: string; email: string; role: string }; product: string; /** Where Help writes to. */ help: string }) {
   const { resolvedTheme, setTheme } = useTheme();
   const install = useInstallMode();
   return (
@@ -45,6 +45,9 @@ export function UserMenu({ user, product }: { user: { name: string; email: strin
         <DropdownMenuItem render={<Link href="/changelog" />}>
           <Sparkles /> What&apos;s new
           <ChangelogDot className="ms-auto" />
+        </DropdownMenuItem>
+        <DropdownMenuItem render={<a href={help} />}>
+          <CircleHelp /> Help: write to us
         </DropdownMenuItem>
         {install && (
           <DropdownMenuItem

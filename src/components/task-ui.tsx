@@ -1,6 +1,6 @@
 "use client";
 
-import { FolderKanban, Handshake, Pencil, Plus, Trash2 } from "lucide-react";
+import { FolderKanban, Handshake, Pencil, Trash2 } from "lucide-react";
 import { AppLink } from "@/components/app-link";
 import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -142,20 +142,6 @@ export function TaskDialog({
         </form>
       </DialogContent>
     </Dialog>
-  );
-}
-
-/** Header shortcut: add a task for yourself from any page. */
-export function QuickAddTask() {
-  return (
-    <TaskDialog
-      trigger={
-        <Button variant="ghost" size="sm" aria-label="Add task">
-          <Plus />
-          <span className="hidden @4xl/header:inline">Task</span>
-        </Button>
-      }
-    />
   );
 }
 

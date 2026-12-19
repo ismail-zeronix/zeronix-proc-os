@@ -19,7 +19,7 @@ import { CompanyProvider, type CompanyInfo } from "@/components/app/company-cont
 
 /**
  * Every signed-in page: the one menu, the bar on top, and on phones the bar at the bottom. Where the company asks for it,
- * nothing can be changed until the person has punched in. The team chat stands bottom right where the company has it.
+ * nothing can be changed until the person has punched in. The team chat opens from the top bar where the company has it.
  */
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const access = await requireAccess();
@@ -77,6 +77,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         folded={jar.get("menu_folded")?.value === "1"}
         plan={plan}
         help={`mailto:${supportEmail()}`}
+        sub={book.code}
       >
         {children}
       </CompanyFrame>

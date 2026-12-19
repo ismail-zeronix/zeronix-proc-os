@@ -55,13 +55,9 @@ export function FrameSearch({ holds, settings }: { holds: Holds; /** May open th
         setOpen((o) => !o);
       }
     };
-    // the search box of the side menu
-    const onAsk = () => setOpen(true);
     window.addEventListener("keydown", onKey);
-    window.addEventListener("zx:search", onAsk);
     return () => {
       window.removeEventListener("keydown", onKey);
-      window.removeEventListener("zx:search", onAsk);
     };
   }, []);
   useEffect(() => {

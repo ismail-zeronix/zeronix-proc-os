@@ -15,10 +15,10 @@ export const items = defineModule({
     { key: "adjustments", label: "Stock counts and adjustments", verbs: ["make", "cancel"], feature: "stock" },
   ],
   pages: [
-    { href: "/items", label: "All items", icon: Package, section: "Catalogue", group: "items", pos: 10, right: "items.see", words: "products services price list categories" },
-    { href: "/stock", label: "Stock", icon: Boxes, section: "Stock", group: "items", pos: 20, right: "stock.see", feature: "stock", words: "inventory quantity on hand" },
-    { href: "/adjustments", label: "Adjustments", icon: SlidersHorizontal, section: "Stock", group: "items", pos: 30, right: "stock.see", feature: "stock", words: "stock count write off" },
-    { href: "/serials", label: "Serial numbers", icon: ScanBarcode, section: "Stock", group: "items", pos: 40, right: "stock.see", feature: "serials", words: "warranty" },
+    { href: "/items", label: "Items", icon: Package, group: "items", pos: 10, right: "items.see", words: "products services price list categories" },
+    { href: "/stock", label: "Stock", icon: Boxes, group: "items", pos: 20, right: "stock.see", feature: "stock", words: "inventory quantity on hand" },
+    { href: "/adjustments", label: "Adjustments", icon: SlidersHorizontal, group: "items", pos: 30, right: "stock.see", feature: "stock", words: "stock count write off" },
+    { href: "/serials", label: "Serial numbers", icon: ScanBarcode, group: "items", pos: 40, right: "stock.see", feature: "serials", words: "warranty" },
   ],
   create: [
     { key: "item", label: "Item", href: "/items?new=1", right: "items.make", pos: 70 },

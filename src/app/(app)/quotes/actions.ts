@@ -446,8 +446,8 @@ export async function saveQuote(quoteId: number | null, input: SaveQuoteInput) {
     if (c?.companyId !== d.companyId) throw new UserError("That contact is not at this customer.");
   }
   const dealId = d.dealId ?? null;
-  // a quote keeps the deal it had; a new link needs Leads and deals switched on
-  if (dealId && dealId !== current?.dealId && !access.features.has("crm")) throw new UserError("Leads and deals are off, so a quote cannot be linked to a deal.");
+  // a quote keeps the deal it had; a new link needs CRM switched on
+  if (dealId && dealId !== current?.dealId && !access.features.has("crm")) throw new UserError("CRM is off, so a quote cannot be linked to a deal.");
   if (dealId) {
     await assertDeal(dealId);
     const [deal] = await db.select({ companyId: schema.deals.companyId, kind: schema.deals.kind }).from(schema.deals).where(eq(schema.deals.id, dealId));

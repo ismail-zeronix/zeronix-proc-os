@@ -9,13 +9,13 @@ export const purchases = defineModule({
     { key: "suppliers", label: "Suppliers", verbs: ["see", "make", "edit", "export"] },
     { key: "bills", label: "Bills and debit notes", verbs: ["see", "make", "cancel", "export"] },
     { key: "expenses", label: "Expenses", verbs: ["see", "make", "cancel", "export"] },
-    { key: "payouts", label: "Payments out", verbs: ["see", "make", "cancel", "export"] },
+    { key: "payouts", label: "Payments made", verbs: ["see", "make", "cancel", "export"] },
   ],
   pages: [
-    { href: "/suppliers", label: "Suppliers", icon: Building2, section: "Suppliers", group: "purchases", pos: 10, right: "suppliers.see", words: "vendors" },
-    { href: "/bills", label: "Bills", icon: Receipt, section: "Buying", group: "purchases", pos: 30, right: "bills.see", badge: "billsDue", also: ["/debit-notes"], words: "purchases supplier invoices debit notes" },
-    { href: "/expenses", label: "Expenses", icon: Wallet, section: "Buying", group: "purchases", pos: 40, right: "expenses.see", words: "rent salaries costs" },
-    { href: "/payments-out", label: "Payments out", icon: Banknote, section: "Money", group: "purchases", pos: 50, right: "payouts.see", words: "payments made vouchers money paid" },
+    { href: "/suppliers", label: "Suppliers", icon: Building2, group: "purchases", pos: 10, right: "suppliers.see", words: "vendors" },
+    { href: "/bills", label: "Bills", icon: Receipt, group: "purchases", pos: 30, right: "bills.see", badge: "billsDue", also: ["/debit-notes"], words: "purchases supplier invoices debit notes" },
+    { href: "/expenses", label: "Expenses", icon: Wallet, group: "purchases", pos: 40, right: "expenses.see", words: "rent salaries costs" },
+    { href: "/payments-out", label: "Payments made", icon: Banknote, group: "purchases", pos: 50, right: "payouts.see", words: "payments made vouchers money paid" },
   ],
   create: [
     { key: "bill", label: "Bill", href: "/bills/new", right: "bills.make", pos: 40 },

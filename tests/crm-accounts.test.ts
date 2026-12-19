@@ -45,7 +45,7 @@ describe("old addresses", () => {
     expect(redirected("/inventory/items/5")).toBe("/items/5");
     expect(redirected("/admin/users/2")).toBe("/settings/people");
     expect(redirected("/admin/settings/numbering")).toBe("/settings/numbers");
-    expect(redirected("/accounts")).toBe("/");
+    expect(redirected("/accounts")).toBe("/accounting");
   });
 
   it("lists what a customer lacks, and which gaps block the invoice", () => {

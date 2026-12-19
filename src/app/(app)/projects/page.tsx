@@ -1,8 +1,10 @@
-import { AlertTriangle, CalendarClock, CheckCircle2, FileText, FolderKanban, HardHat, Trophy } from "lucide-react";
+import { CalendarClock } from "lucide-react";
 import Link from "next/link";
+import { Figure, Figures } from "@/components/app/figures";
+import { Block, Page, PageHead } from "@/components/app/page";
 import { HBarPanel } from "@/components/charts/hbar-panel";
 import { TrendPanel } from "@/components/charts/trend-panel";
-import { Delta, KpiTile } from "@/components/kpi-tile";
+import { Delta } from "@/components/kpi-tile";
 import { Segmented } from "@/components/segmented";
 import { requirePage } from "@/lib/access/guard";
 import { viewerOf } from "@/lib/auth/visibility";
@@ -11,7 +13,7 @@ import { phaseLabel } from "@/lib/projects";
 import { projectsOverview } from "@/lib/projects-data";
 import { companyMoney } from "@/lib/org";
 
-export const metadata = { title: "Overview" };
+export const metadata = { title: "Projects overview" };
 
 const monthLabel = (iso: string) => new Date(iso + "T00:00:00Z").toLocaleDateString("en-GB", { month: "short", year: "2-digit", timeZone: "UTC" });
 
@@ -24,11 +26,12 @@ export default async function ProjectsOverviewPage({ searchParams }: PageProps<"
   const o = await projectsOverview(viewerOf(access), mine ? access.user.id : undefined);
   const k = o.kpi;
   const n = (x: number, one: string) => `${x} ${one}${x === 1 ? "" : "s"}`;
+  // open the list on the same people this overview shows
+  const list = mine ? "/projects/list" : "/projects/list?who=all";
 
   return (
-    <div className="grid gap-3">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <h1 className="mr-1 text-sm font-semibold">Projects overview</h1>
+    <Page>
+      <PageHead title="Projects overview" hint="this month, compared with last month">
         {access.seesAll && (
           <Segmented
             items={[
@@ -37,21 +40,25 @@ export default async function ProjectsOverviewPage({ searchParams }: PageProps<"
             ]}
           />
         )}
-        <span className="ml-auto text-xs text-muted-foreground">This month, compared with last month</span>
-      </div>
+      </PageHead>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
-        <KpiTile hero label="In progress" icon={<HardHat />} value={String(k.active)} hint={`${aedShort(k.activeValue)} of won work not yet completed`} />
-        <KpiTile label="Project leads" icon={<FolderKanban />} value={String(k.leads)} hint={aedShort(k.leadsValue)} />
-        <KpiTile label="Quoted" icon={<FileText />} value={String(k.quoted)} hint={aedShort(k.quotedValue)} />
-        <KpiTile label="Won this month" icon={<Trophy />} value={aedShort(k.wonValue)} hint={n(k.wonCount, "project")} delta={<Delta cur={k.wonValue} prev={k.wonPrevValue} label="vs last month" />} />
-        <KpiTile
-          label="Completed this month"
-          icon={<CheckCircle2 />}
-          value={String(k.completedCount)}
-          delta={<Delta cur={k.completedCount} prev={k.completedPrev} label="vs last month" />}
-        />
-      </div>
+      <Figures>
+        <Figure label="In progress" hint={`${aedShort(k.activeValue)} of won work`} href={list}>
+          {k.active}
+        </Figure>
+        <Figure label="Project leads" hint={aedShort(k.leadsValue)} href={list}>
+          {k.leads}
+        </Figure>
+        <Figure label="Quoted" hint={aedShort(k.quotedValue)} href={list}>
+          {k.quoted}
+        </Figure>
+        <Figure label="Won this month" hint={<Delta cur={k.wonValue} prev={k.wonPrevValue} label="vs last month" />}>
+          {aedShort(k.wonValue)} <span className="text-sm font-normal text-muted-foreground">· {n(k.wonCount, "project")}</span>
+        </Figure>
+        <Figure label="Completed this month" hint={<Delta cur={k.completedCount} prev={k.completedPrev} label="vs last month" />}>
+          {k.completedCount}
+        </Figure>
+      </Figures>
 
       <div className="grid gap-3 lg:grid-cols-3">
         <div className="lg:col-span-2 [&>section]:h-full">
@@ -86,13 +93,7 @@ export default async function ProjectsOverviewPage({ searchParams }: PageProps<"
             ]}
           />
         </div>
-        <section className="min-w-0 rounded-xl border bg-card p-4">
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <h2 className="flex items-center gap-1.5 text-sm font-medium">
-              <AlertTriangle className="size-4 text-muted-foreground" /> Needs attention
-            </h2>
-            <span className="text-xs text-muted-foreground">{o.attention.length}</span>
-          </div>
+        <Block title="Needs attention" hint={String(o.attention.length)}>
           <ul className="grid gap-0.5">
             {o.attention.slice(0, 10).map((a) => (
               <li key={a.id}>
@@ -110,8 +111,8 @@ export default async function ProjectsOverviewPage({ searchParams }: PageProps<"
             ))}
             {!o.attention.length && <li className="px-2 py-3 text-sm text-muted-foreground">Nothing overdue. Every won project has a start date.</li>}
           </ul>
-        </section>
+        </Block>
       </div>
-    </div>
+    </Page>
   );
 }

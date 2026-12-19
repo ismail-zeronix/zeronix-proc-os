@@ -42,9 +42,7 @@ export const OLD_ADDRESSES: { source: string; destination: string }[] = [
   { source: "/accounts/chart", destination: "/chart-of-accounts" },
   ...["accounts", "sales"].flatMap((app) => FLAT.flatMap((p) => [{ source: `/${app}/${p}/:path*`, destination: `/${p}/:path*` }, { source: `/${app}/${p}`, destination: `/${p}` }])),
   ...["items", "adjustments", "serials", "stock"].flatMap((p) => [{ source: `/inventory/${p}/:path*`, destination: `/${p}/:path*` }, { source: `/inventory/${p}`, destination: `/${p}` }]),
-  { source: "/accounts", destination: "/" },
-  { source: "/sales", destination: "/" },
-  { source: "/inventory", destination: "/stock" },
+  { source: "/accounts", destination: "/accounting" },
   // October 2026: deals, companies and contacts went from Sales to CRM
   { source: "/sales/pipeline", destination: "/crm/deals" },
   { source: "/sales/deals/:path*", destination: "/crm/deals/:path*" },

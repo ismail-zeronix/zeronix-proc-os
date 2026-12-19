@@ -55,6 +55,24 @@ export const CHANGE_KINDS: readonly { key: ChangeKind; label: string; color: str
 
 export const RELEASES: Release[] = [
   {
+    version: "2026.51",
+    from: "2026-12-14",
+    to: "2026-12-20",
+    title: "A new menu, a home for each job, and Oman",
+    summary: "Zidran has a new name and look, one simple menu with the pages of each app on top, an overview in every main app, and everything a company in Oman needs.",
+    items: [
+      { kind: "new", area: "portal", text: "A simpler menu: it lists your apps only, and the pages of the app you are in are tabs at the top. Search, New, chat and alerts each have one place, in the top bar." },
+      { kind: "new", area: "portal", text: "Sales, Purchases, Inventory and Accounting open on an overview: the month's figures, what is waiting, and what needs you, each with a link to the list behind it." },
+      { kind: "new", area: "portal", text: "A home made for your job: the owner sees the whole company, sales people their day and their target, the accountant the money, the store keeper deliveries and stock." },
+      { kind: "new", area: "sales", text: "A monthly sales target for each person, set in Settings › People. Their home shows how far they are.", admins: true },
+      { kind: "new", area: "accounts", text: "Companies in Oman: rials with three decimals, Omani VAT codes and the VAT return in the boxes of the Omani form. Check the return with your accountant before you file it." },
+      { kind: "improved", area: "admin", text: "One Settings screen for the whole company, with a list of every page at the side.", admins: true },
+      { kind: "improved", area: "crm", text: "The CRM and Projects overviews use the same slim row of figures as the other apps, and each figure opens its list where there is one." },
+      { kind: "improved", area: "chat", text: "Chat opens from the top bar (or Alt+C) instead of a round button over the page. On a phone it is in the menu." },
+    ],
+    commits: ["bd47810", "f4a1928", "13b6783", "14ba166"],
+  },
+  {
     version: "2026.48",
     from: "2026-11-23",
     to: "2026-11-29",

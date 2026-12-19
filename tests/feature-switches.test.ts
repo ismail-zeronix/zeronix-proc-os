@@ -80,14 +80,14 @@ describe.skipIf(!live)("switched-off features in the other apps (throwaway organ
     await without();
   });
 
-  it("offers no deals on a quote and refuses a new deal link while Leads and deals is off; a quote keeps the deal it had", async () => {
+  it("offers no deals on a quote and refuses a new deal link while CRM is off; a quote keeps the deal it had", async () => {
     await without();
     const { id: dealId } = await S.createDeal({ companyId, companyName: "", contactName: "Salim", requirement: "tiles" });
     const q = await Q.saveQuote(null, quote(dealId));
     expect((await Q.customerChoices(companyId)).deals.map((d) => d.id)).toContain(dealId);
     await without("crm");
     expect((await Q.customerChoices(companyId)).deals).toEqual([]);
-    await expect(Q.saveQuote(null, quote(dealId))).rejects.toThrow(/Leads and deals are off/);
+    await expect(Q.saveQuote(null, quote(dealId))).rejects.toThrow(/CRM is off/);
     await expect(Q.saveQuote(q.id, { ...quote(dealId), notes: "still fine" })).resolves.toMatchObject({ id: q.id });
     await expect(Q.saveQuote(null, quote(null))).resolves.toMatchObject({ number: expect.stringMatching(/^QT-/) });
     await without();

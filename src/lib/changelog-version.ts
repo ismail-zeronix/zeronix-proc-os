@@ -3,7 +3,7 @@
  * can show the "What's new" dot without the whole changelog in the browser bundle. tests/changelog.test.ts checks it
  * matches the first release.
  */
-export const LATEST_RELEASE = "2026.48";
+export const LATEST_RELEASE = "2026.51";
 
 /** Where the browser remembers the last release a person opened /changelog for. */
 export const CHANGELOG_SEEN_KEY = "zx-changelog-seen";

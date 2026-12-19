@@ -3,8 +3,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { rightsOf } from "@/lib/access/resolve";
 import type { Access } from "@/lib/auth/session";
 import { FEATURES, type FeatureKey } from "@/modules";
-import { homeAppsFor } from "@/modules/home-apps";
-import { appOf, createsIn, menuFor, pagesFor, settingsEntry } from "@/modules/menu";
+import { pagesFor, settingsEntry } from "@/modules/menu";
+import { navAppOf, navFor, tabOn } from "@/modules/nav";
 import { ROLES } from "@/modules/roles";
 import type { RoleKey } from "@/modules/roles";
 import { homeKind } from "@/app/(app)/(home)/homes/kind";
@@ -72,95 +72,87 @@ describe("which home each person gets (homes/kind.ts)", () => {
   }
 });
 
-describe("the app strip (modules/home-apps.ts)", () => {
-  const keys = (role: RoleKey, f?: ReadonlySet<FeatureKey>) => homeAppsFor(holds(role, f)).map((a) => a.key);
-
-  it("hides an app whose feature is switched off", () => {
-    expect(keys("owner")).toEqual(expect.arrayContaining(["deals", "items", "attendance", "chat", "tasks"]));
-    expect(keys("owner", without("crm"))).not.toContain("deals");
-    // with stock off the item list stays (it is core): Items then opens the list in place of the stock
-    const items = (f?: ReadonlySet<FeatureKey>) => homeAppsFor(holds("owner", f)).find((a) => a.key === "items");
-    expect(items()).toMatchObject({ label: "Items", href: "/stock" });
-    expect(items(without("stock"))).toMatchObject({ label: "Items", href: "/items" });
-    expect(keys("owner", without("projects"))).not.toContain("projects");
-    expect(keys("owner", without("files"))).not.toContain("files");
-    expect(keys("owner", without("attendance"))).not.toContain("attendance");
-    expect(keys("owner", without("chat"))).not.toContain("chat");
-    expect(keys("owner", without("tasks"))).not.toContain("tasks");
-  });
-
-  it("shows each person only the apps they may open, Settings last and for those who change settings", () => {
-    const owner = keys("owner");
-    expect(owner.at(-1)).toBe("settings");
-    expect(keys("sales")).not.toContain("purchases");
-    expect(keys("sales")).not.toContain("settings");
-    expect(keys("store")).not.toContain("accounting");
-    const store = homeAppsFor(holds("store"));
-    // the store sees orders, not invoices: the Sales icon is named for what opens
-    expect(store.find((a) => a.key === "sales")?.label).toBe("Orders");
-  });
-
-  it("links every icon to a page of the menu", () => {
-    for (const role of ["owner", "admin", "sales", "accountant", "store"] as RoleKey[]) for (const a of homeAppsFor(holds(role))) expect(a.href.startsWith("/"), `${role} ${a.key}`).toBe(true);
-  });
-});
-
-describe("the menu's rail and panel (modules/menu.ts)", () => {
+describe("the menu of apps and its tabs (modules/nav.ts)", () => {
   const featureSets: [string, ReadonlySet<FeatureKey>][] = [
     ["every feature", ALL],
     ["no features (Basic)", new Set()],
     ["no crm, stock or chat", without("crm", "stock", "chat")],
   ];
+  const appsOf = (role: RoleKey, f?: ReadonlySet<FeatureKey>) => navFor(holds(role, f)).flatMap((g) => g.apps);
+  const app = (role: RoleKey, key: string, f?: ReadonlySet<FeatureKey>) => appsOf(role, f).find((a) => a.key === key);
 
-  it("puts every page a person may open in exactly one app, for every role and feature set", () => {
+  it("gives every page a person may open one app and one lit tab, for every role and feature set", () => {
     for (const r of ROLES)
       for (const [name, f] of featureSets) {
         const h = holds(r.key, f);
-        const shown = menuFor(h).flatMap((e) => (e.key === "home" ? [] : (e.pages ?? [e]).map((p) => p.href!)));
-        const open = pagesFor(h).map((p) => p.href);
-        expect(shown.sort(), `${r.key}, ${name}`).toEqual([...open].sort());
-        expect(new Set(shown).size, `${r.key}, ${name}: a page twice`).toBe(shown.length);
+        const groups = navFor(h);
+        for (const p of pagesFor(h)) {
+          if (p.href === "/chat") continue; // in the top bar, not in the menu
+          const a = navAppOf(groups, p.href);
+          expect(a, `${r.key}, ${name}: ${p.href}`).toBeTruthy();
+          if (a!.tabs.length) expect(a!.tabs.filter((t) => tabOn(t, p.href)), `${r.key}, ${name}: ${p.href}`).toHaveLength(1);
+        }
       }
   });
 
-  it("opens each app on a page of its own, and lists pages only when there is more than one", () => {
+  it("shows no app twice, and opens each one on one of its own pages", () => {
     for (const r of ROLES)
-      for (const e of menuFor(holds(r.key))) {
-        if (e.pages) {
-          expect(e.pages.length, `${r.key} ${e.key}`).toBeGreaterThan(1);
-          expect(e.pages.map((p) => p.href)).toContain(e.href);
-        } else expect(e.href, `${r.key} ${e.key}`).toBeTruthy();
+      for (const [name, f] of featureSets) {
+        const list = appsOf(r.key, f);
+        expect(new Set(list.map((a) => a.key)).size, `${r.key}, ${name}`).toBe(list.length);
+        for (const a of list) if (a.tabs.length) expect(a.tabs.map((t) => t.href), `${r.key}, ${name}: ${a.key}`).toContain(a.href);
       }
   });
 
-  it("gives Deals its own icon, apart from Sales", () => {
-    const m = menuFor(holds("owner"));
-    expect(m.find((e) => e.key === "deals")?.href).toBe("/crm");
-    expect(m.find((e) => e.key === "sales")?.pages?.some((p) => p.href === "/crm")).toBe(false);
-    expect(menuFor(holds("owner", without("crm"))).some((e) => e.key === "deals")).toBe(false);
+  it("hides an app whose feature is off, and an app the person may not open", () => {
+    for (const [key, feature] of [["deals", "crm"], ["projects", "projects"], ["tasks", "tasks"], ["files", "files"], ["attendance", "attendance"]]) {
+      expect(app("owner", key), key).toBeTruthy();
+      expect(app("owner", key, without(feature)), key).toBeUndefined();
+    }
+    expect(app("sales", "purchases")).toBeUndefined();
+    expect(app("store", "accounting")).toBeUndefined();
+  });
+
+  it("opens an app on its Overview, and on a page the person may open when its figures are closed to them", () => {
+    expect(app("owner", "sales")).toMatchObject({ label: "Sales", href: "/sales" });
+    expect(app("owner", "sales")!.tabs[0].label).toBe("Overview");
+    expect(app("owner", "purchases")?.href).toBe("/purchases");
+    expect(app("owner", "accounting")?.href).toBe("/accounting");
+    for (const r of ROLES) {
+      const h = holds(r.key);
+      const tabs = navFor(h).flatMap((g) => g.apps.flatMap((a) => a.tabs.map((t) => t.href)));
+      if (!h.rights.has("invoices.see")) expect(tabs, r.key).not.toContain("/sales");
+      if (!h.rights.has("bills.see")) expect(tabs, r.key).not.toContain("/purchases");
+      if (!h.rights.has("stock.see")) expect(tabs, r.key).not.toContain("/inventory");
+      if (!h.rights.has("reports.see")) expect(tabs, r.key).not.toContain("/accounting");
+    }
+  });
+
+  it("names an app for what it holds: Inventory or Items, and Orders for the store keeper", () => {
+    expect(app("owner", "items")).toMatchObject({ label: "Inventory", href: "/inventory" });
+    expect(app("owner", "items", without("stock"))).toMatchObject({ label: "Items", href: "/items", tabs: [] });
+    expect(app("store", "sales")).toMatchObject({ label: "Orders", href: "/orders" });
+    expect(app("store", "sales")!.tabs.map((t) => t.label)).toEqual(["Orders", "Customers"]);
   });
 
   it("finds the app of a record's address, and nothing for pages outside the menu", () => {
-    const m = menuFor(holds("owner"));
-    expect(appOf(m, "/invoices/12")?.key).toBe("sales");
-    expect(appOf(m, "/credit-notes/3")?.key).toBe("sales");
-    expect(appOf(m, "/crm/deals/4")?.key).toBe("deals");
-    expect(appOf(m, "/bills")?.key).toBe("purchases");
-    expect(appOf(m, "/")).toBeUndefined();
-    expect(appOf(m, "/settings/people")).toBeUndefined();
+    const g = navFor(holds("owner"));
+    expect(navAppOf(g, "/")?.key).toBe("home");
+    expect(navAppOf(g, "/invoices/12")?.key).toBe("sales");
+    expect(navAppOf(g, "/credit-notes/3")?.key).toBe("sales");
+    expect(navAppOf(g, "/crm/deals/4")?.key).toBe("deals");
+    expect(navAppOf(g, "/debit-notes/2")?.key).toBe("purchases");
+    expect(navAppOf(g, "/settings/people")).toBeUndefined();
+    expect(navAppOf(g, "/notifications")).toBeUndefined();
     // a page this person may not open has no app in their menu
-    expect(appOf(menuFor(holds("store")), "/invoices/12")).toBeUndefined();
+    expect(navAppOf(navFor(holds("store")), "/invoices/12")).toBeUndefined();
   });
 
-  it("offers inside an app only what this person may make there", () => {
-    expect(createsIn(holds("owner"), "sales").map((c) => c.key)).toEqual(expect.arrayContaining(["quote", "invoice"]));
-    expect(createsIn(holds("owner"), "sales").some((c) => c.key === "bill")).toBe(false);
-    expect(createsIn(holds("owner"), "deals").map((c) => c.key)).toEqual(["lead"]);
-    expect(createsIn(holds("store"), "sales").some((c) => c.key === "invoice")).toBe(false);
-    expect(createsIn(holds("owner"), "reports")).toEqual([]);
-    expect(createsIn(holds("owner"), "accounting").map((c) => c.key)).toEqual(["journal"]);
-    expect(createsIn(holds("owner"), "projects").map((c) => c.key)).toEqual(["project"]);
-    expect(createsIn(holds("owner"), "tasks").map((c) => c.key)).toEqual(["task"]);
+  it("adds an app's counts up on the app", () => {
+    const of = navFor(holds("owner"), { overdue: 2, toInvoice: 1, billsDue: 3 }).flatMap((x) => x.apps);
+    expect(of.find((a) => a.key === "sales")).toMatchObject({ badge: 3, hint: "1 orders waiting for an invoice, 2 late invoices" });
+    expect(of.find((a) => a.key === "purchases")?.badge).toBe(3);
+    expect(of.find((a) => a.key === "deals")?.badge).toBeUndefined();
   });
 
   it("keeps Settings for those who may see it", () => {

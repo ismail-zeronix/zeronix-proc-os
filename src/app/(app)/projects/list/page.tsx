@@ -127,7 +127,7 @@ async function ProjectTable({ rows, grouped, canSales }: { rows: ProjectRow[]; g
   if (!rows.length) {
     return (
       <div className="rounded-lg border bg-card">
-        <Empty>No projects here. Use + to add a project deal, or mark a deal as a project in Leads and deals.</Empty>
+        <Empty>No projects here. Use + to add a project deal, or mark a deal as a project in CRM.</Empty>
       </div>
     );
   }

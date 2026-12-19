@@ -1,6 +1,6 @@
 "use client";
 
-import { AtSign, Handshake, Info, Maximize2, MessageCircle, SquareArrowOutUpRight, SquarePen, X } from "lucide-react";
+import { AtSign, Handshake, Info, Maximize2, MessageCircle, SquareArrowOutUpRight, SquarePen } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useContext, useEffect, useSyncExternalStore } from "react";
@@ -20,9 +20,8 @@ import { MuteMenu, StatusMenu } from "./chat-menus";
 const noop = () => () => {};
 
 /**
- * The team chat on every signed-in page: a round button bottom-right with the unread count, which opens a panel
- * upwards. On a phone the bottom bar's Chat tab opens it instead, filling the screen above the bar. Alt+C opens and
- * closes it, Esc closes it.
+ * The team chat on every signed-in page: a panel opened by the chat button of the top bar (components/shell). Alt+C opens
+ * and closes it, Esc closes it. Phones reach the chat from the menu, on its own page (/chat).
  */
 export function ChatWidget({ me }: { me: Me }) {
   const pathname = usePathname();
@@ -47,8 +46,6 @@ export function ChatWidget({ me }: { me: Me }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [toggle]);
 
-  const unread = (channels.data ?? []).reduce((n, c) => n + (c.muted ? 0 : c.unread), 0);
-
   // the full chat page shows the same conversations
   if (!ready || pathname.startsWith("/chat")) return null;
 
@@ -61,25 +58,11 @@ export function ChatWidget({ me }: { me: Me }) {
           onKeyDown={(e) => {
             if (e.key === "Escape" && !e.defaultPrevented) setOpen(false);
           }}
-          className="fixed right-4 bottom-20 z-40 flex h-140 max-h-[calc(100dvh-6rem)] w-95 flex-col overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-2xl animate-in fade-in slide-in-from-bottom-4 max-md:inset-x-0 max-md:top-0 max-md:bottom-(--mobile-nav-h) max-md:h-auto max-md:max-h-none max-md:w-auto max-md:rounded-none max-md:border-0 max-md:pt-[env(safe-area-inset-top)]"
+          className="fixed right-4 top-[calc(var(--frame-top,0px)+var(--header-h)+0.5rem)] z-40 flex h-140 max-h-[calc(100dvh-6rem)] w-95 flex-col overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-2xl animate-in fade-in slide-in-from-top-2 max-md:inset-x-0 max-md:top-0 max-md:bottom-(--mobile-nav-h) max-md:h-auto max-md:max-h-none max-md:w-auto max-md:rounded-none max-md:border-0 max-md:pt-[env(safe-area-inset-top)]"
         >
           <Panel me={me} channels={channels.data ?? []} loading={channels.isPending} fetching={channels.isFetching} error={channels.error as Error | null} />
         </div>
       )}
-      <button
-        type="button"
-        onClick={toggle}
-        aria-label={open ? "Close chat" : unread ? `Open chat, ${unread} unread` : "Open chat"}
-        title="Chat (Alt+C)"
-        className={`fixed right-4 bottom-4 z-40 flex size-12 items-center justify-center rounded-full bg-primary-solid text-primary-solid-foreground shadow-lg transition-transform hover:scale-105 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none max-md:hidden`}
-      >
-        {open ? <X className="size-5" /> : <MessageCircle className="size-5" />}
-        {!open && unread > 0 && (
-          <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1 text-[11px] font-semibold text-white ring-2 ring-background">
-            {unread > 99 ? "99+" : unread}
-          </span>
-        )}
-      </button>
     </>
   );
 }

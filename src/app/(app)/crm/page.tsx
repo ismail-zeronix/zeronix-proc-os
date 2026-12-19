@@ -1,10 +1,10 @@
-import { AlertTriangle, CalendarClock, Flame, Handshake, Percent, Plus, Sparkles, Trophy } from "lucide-react";
 import Link from "next/link";
+import { Figure, Figures } from "@/components/app/figures";
+import { Block, Page, PageHead } from "@/components/app/page";
 import { type BarView, HBarPanel } from "@/components/charts/hbar-panel";
 import { TrendPanel } from "@/components/charts/trend-panel";
-import { Delta, KpiTile } from "@/components/kpi-tile";
+import { Delta } from "@/components/kpi-tile";
 import { Segmented } from "@/components/segmented";
-import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { UserAvatar } from "@/components/user-avatar";
 import { requirePage } from "@/lib/access/guard";
@@ -13,7 +13,7 @@ import { OPEN_STAGES, stageLabel } from "@/lib/sales";
 import { type Overview, RANGES, type RangeDays, salesOverview } from "@/lib/sales-overview";
 import { companyMoney } from "@/lib/org";
 
-export const metadata = { title: "Overview" };
+export const metadata = { title: "CRM overview" };
 
 const label = (iso: string, monthly: boolean) =>
   new Date(iso + "T00:00:00Z").toLocaleDateString("en-GB", monthly ? { month: "short", year: "2-digit", timeZone: "UTC" } : { day: "numeric", month: "short", timeZone: "UTC" });
@@ -36,9 +36,8 @@ export default async function SalesOverviewPage({ searchParams }: PageProps<"/cr
   const monthly = range > 90;
 
   return (
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <h1 className="mr-1 text-sm font-semibold">CRM overview</h1>
+    <Page>
+      <PageHead title="CRM overview" hint={`${rangeLabel.title}, compared with the ${range === 365 ? "year" : `${range} days`} before`}>
         <Segmented
           items={RANGES.map((r) => ({ href: href({ range: r.days === 30 ? "" : String(r.days) }), label: r.label, title: r.title, active: r.days === range }))}
         />
@@ -50,13 +49,9 @@ export default async function SalesOverviewPage({ searchParams }: PageProps<"/cr
             ]}
           />
         )}
-        <span className="ml-auto text-xs text-muted-foreground">{rangeLabel.title}, compared with the {range === 365 ? "year" : `${range} days`} before</span>
-        <Button size="sm" nativeButton={false} render={<Link href="/crm/new" />}>
-          <Plus /> New deal
-        </Button>
-      </div>
+      </PageHead>
 
-      <Kpis o={o} range={range} rangeLabel={rangeLabel.label} />
+      <Kpis o={o} team={!mine} rangeLabel={rangeLabel.label} />
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-3">
         <div className="lg:col-span-2 [&>section]:h-full">
@@ -105,44 +100,35 @@ export default async function SalesOverviewPage({ searchParams }: PageProps<"/cr
       </div>
 
       <Attention o={o} team={!mine} />
-    </div>
+    </Page>
   );
 }
 
-async function Kpis({ o, range, rangeLabel }: { o: Overview; range: RangeDays; rangeLabel: string }) {
+async function Kpis({ o, team, rangeLabel }: { o: Overview; team: boolean; rangeLabel: string }) {
   const { short: aedShort } = await companyMoney();
   const k = o.kpi;
   const closed = k.wonCur + k.lostCur;
   const winRate = closed ? Math.round((k.wonCur / closed) * 100) : null;
-  const spark = (pick: (t: Overview["trend"][number]) => number) => o.trend.slice(-12).map(pick);
   const prev = `vs previous ${rangeLabel}`;
-  void range;
+  const deals = team ? "/crm/deals?who=all" : "/crm/deals";
   return (
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
-      <KpiTile hero label="Open pipeline" icon={<Handshake />} value={aedShort(k.openValue)} hint={`${k.openCount} open deal${k.openCount === 1 ? "" : "s"}`} />
-      <KpiTile label="New deals" icon={<Sparkles />} value={String(k.newCur)} delta={<Delta cur={k.newCur} prev={k.newPrev} label={prev} />} spark={spark((t) => t.created)} />
-      <KpiTile
-        label="Won"
-        icon={<Trophy />}
-        value={aedShort(k.wonValueCur)}
-        hint={`${k.wonCur} deal${k.wonCur === 1 ? "" : "s"}`}
-        delta={<Delta cur={k.wonValueCur} prev={k.wonValuePrev} label={prev} />}
-        spark={spark((t) => t.wonValue)}
-      />
-      <KpiTile
-        label="Win rate"
-        icon={<Percent />}
-        value={winRate == null ? "-" : `${winRate}%`}
-        hint={closed ? `${k.wonCur} won · ${k.lostCur} lost${k.avgDaysToClose != null ? ` · ${k.avgDaysToClose}d to close` : ""}` : "No deals closed yet"}
-      />
-      <KpiTile
-        label="Overdue follow-ups"
-        icon={<CalendarClock />}
-        value={String(k.overdueFollowUps)}
-        tone={k.overdueFollowUps ? "bad" : undefined}
-        hint={k.overdueFollowUps ? "Past due, see below" : "All up to date"}
-      />
-    </div>
+    <Figures>
+      <Figure label="Open pipeline" hint={`${k.openCount} open deal${k.openCount === 1 ? "" : "s"}`} href={deals}>
+        {aedShort(k.openValue)}
+      </Figure>
+      <Figure label="New deals" hint={<Delta cur={k.newCur} prev={k.newPrev} label={prev} />}>
+        {k.newCur}
+      </Figure>
+      <Figure label="Won" hint={<Delta cur={k.wonValueCur} prev={k.wonValuePrev} label={prev} />}>
+        {aedShort(k.wonValueCur)} <span className="text-sm font-normal text-muted-foreground">· {k.wonCur}</span>
+      </Figure>
+      <Figure label="Win rate" hint={closed ? `${k.wonCur} won, ${k.lostCur} lost${k.avgDaysToClose != null ? `, ${k.avgDaysToClose} days to close` : ""}` : "no deals closed yet"}>
+        {winRate == null ? "-" : `${winRate}%`}
+      </Figure>
+      <Figure label="Late follow-ups" hint={k.overdueFollowUps ? "see Needs attention below" : "all up to date"}>
+        <span className={k.overdueFollowUps ? "text-danger-fg" : ""}>{k.overdueFollowUps}</span>
+      </Figure>
+    </Figures>
   );
 }
 
@@ -165,13 +151,7 @@ function LeadMix({ o }: { o: Overview }) {
     { key: "cold", label: "Cold", n: t.cold, color: "var(--muted-foreground)" },
   ];
   return (
-    <section className="rounded-xl border bg-card p-4">
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <h2 className="flex items-center gap-1.5 text-sm font-medium">
-          <Flame className="size-4 text-muted-foreground" /> Lead quality
-        </h2>
-        <span className="text-xs text-muted-foreground">{total} open</span>
-      </div>
+    <Block title="Lead quality" hint={`${total} open`}>
       {total ? (
         <div className="flex h-3 gap-0.5 overflow-hidden rounded-full" role="img" aria-label={segs.map((s) => `${s.label} ${s.n}`).join(", ")}>
           {segs
@@ -193,7 +173,7 @@ function LeadMix({ o }: { o: Overview }) {
         ))}
       </ul>
       <p className="mt-2 text-xs text-muted-foreground">From the genuine-lead checklist on each deal.</p>
-    </section>
+    </Block>
   );
 }
 
@@ -202,11 +182,7 @@ async function Leaderboard({ o }: { o: Overview }) {
   const { short: aedShort } = await companyMoney();
   const max = Math.max(1, ...o.team_.map((p) => p.openValue));
   return (
-    <section className="rounded-xl border bg-card p-4">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <h2 className="text-sm font-medium">Pipeline by owner</h2>
-        <span className="text-xs text-muted-foreground">open deals</span>
-      </div>
+    <Block title="Pipeline by owner" hint="open deals">
       <ul className="grid gap-2">
         {o.team_.map((p) => (
           <li key={p.id} className="grid grid-cols-[auto_1fr_auto] items-center gap-2.5">
@@ -227,7 +203,7 @@ async function Leaderboard({ o }: { o: Overview }) {
         ))}
         {!o.team_.length && <li className="text-sm text-muted-foreground">No deals have an owner yet.</li>}
       </ul>
-    </section>
+    </Block>
   );
 }
 
@@ -237,12 +213,10 @@ async function Attention({ o, team }: { o: Overview; team: boolean }) {
   const more = (n: number, shown: number) => (n > shown ? <p className="px-2 pt-1 text-xs text-muted-foreground">+ {n - shown} more. <Link href={team ? "/crm/deals?who=all" : "/crm/deals"} className="underline">Open the pipeline</Link></p> : null);
   const row = "flex flex-wrap items-center justify-between gap-x-3 rounded-md px-2 py-1.5 hover:bg-muted";
   return (
-    <section className="rounded-xl border bg-card p-4">
+    <section className="min-w-0 rounded-lg border bg-card px-3 py-2">
       <Tabs defaultValue={o.overdue.length ? "overdue" : o.quiet.length ? "quiet" : "soon"}>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="flex items-center gap-1.5 text-sm font-medium">
-            <AlertTriangle className="size-4 text-muted-foreground" /> Needs attention
-          </h2>
+          <h2 className="text-sm font-semibold text-heading">Needs attention</h2>
           <TabsList className="max-w-full justify-start overflow-x-auto">
             <TabsTrigger value="overdue">Overdue follow-ups ({o.overdue.length})</TabsTrigger>
             <TabsTrigger value="quiet">Going quiet ({o.quiet.length})</TabsTrigger>

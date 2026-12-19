@@ -56,8 +56,6 @@ export interface PageDef {
   words?: string;
   /** Its icon in the menu; the app's own icon when left out. */
   icon?: LucideIcon;
-  /** The heading it stands under in the app's menu ("Selling", "Money"); pages without one come first, with no heading. */
-  section?: string;
 }
 
 /** An entry of "+ New". */
