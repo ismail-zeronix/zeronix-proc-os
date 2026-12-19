@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requirePage } from "@/lib/access/guard";
 import { ledgerInUse, ledgerStart } from "@/lib/ledger/documents";
-import { ledgerChecks, openingEntry } from "@/lib/ledger/opening-data";
+import { booksChecks, booksOff } from "@/lib/ledger/checks";
+import { openingEntry } from "@/lib/ledger/opening-data";
 import { ensureLedger } from "@/lib/ledger/setup";
 import { withOrg } from "@/lib/org";
 import { addDays, longDay } from "@/lib/quotation";
@@ -40,7 +41,7 @@ export default async function OpeningPage() {
     await ensureLedger(tx, orgId);
     return { start: await ledgerStart(tx, orgId), opening: await openingEntry(tx, orgId), posted: await ledgerInUse(tx, orgId) };
   });
-  const { checks } = await ledgerChecks(orgId);
+  const { checks } = await booksChecks(orgId);
 
   return (
     <Page narrow>
@@ -94,7 +95,7 @@ export default async function OpeningPage() {
       </Step>
 
       {checks.length > 0 && (
-        <Step n={4} title="Do the books agree with the papers?" done={checks.every((c) => c.difference === 0)}>
+        <Step n={4} title="Do the books agree with the papers?" done={!booksOff(checks).length}>
           <div className="overflow-x-auto rounded-lg border">
             <Table>
               <TableHeader>

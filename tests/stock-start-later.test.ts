@@ -78,4 +78,8 @@ describe.skipIf(!live)("starting stock after the books (throwaway organisation)"
     const rows = [{ name: "Stock on hand", debit: 700, credit: 0, accountId: await acc("inventory") }];
     await expect(db.transaction((tx) => postOpeningTx(tx, orgId, meId, rows, { accept: true, stocked: true }))).rejects.toThrow(/Stock on hand.*stock was counted/);
   });
+
+  it("leaves books the nightly checks agree with", async () => {
+    await (await import("./helpers/books")).booksAgree(orgId);
+  });
 });

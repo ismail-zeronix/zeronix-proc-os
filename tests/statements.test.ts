@@ -336,4 +336,8 @@ describe.skipIf(!live)("bank statements against the books (throwaway organisatio
     expect(await withOrg(other, (tx) => SD.statementSheet(tx, id))).toBeNull();
     expect(await withOrg(other, (tx) => SD.statementAccount(tx, bank))).toBeNull();
   });
+
+  it("leaves books the nightly checks agree with", async () => {
+    await (await import("./helpers/books")).booksAgree(orgId);
+  });
 });

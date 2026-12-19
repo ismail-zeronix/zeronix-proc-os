@@ -252,4 +252,8 @@ describe.skipIf(!live)("a company that is not registered for VAT (needs the dev 
     expect((await row(no.id)).trn || "").toBe("");
     expect(await row(yes.id)).toEqual({ vat: "2021-04-16", trn: "OM1100012345" });
   });
+
+  it("leaves books the nightly checks agree with", async () => {
+    await (await import("./helpers/books")).booksAgree(org);
+  });
 });

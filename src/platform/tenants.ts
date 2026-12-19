@@ -35,14 +35,18 @@ export async function listTenants(only?: number) {
     quotes: number;
     invoices: number;
     storage: number;
+    /** Checks of the nightly look at its books that do not agree (lib/books-check.ts); null before the first night. */
+    books_off: number | null;
+    books_since: string | null;
   }>(sql`
     SELECT o.id, o.name, o.status, o.created_at, coalesce(p.name, a.package, '') AS package, a.user_limit, o.plan, o.trial_ends_on::text, o.paid_until::text, o.paused_reason,
       (SELECT count(*)::int FROM users u WHERE u.organization_id = o.id AND u.is_active) AS users,
       (SELECT max(a.at) FROM audit_log a WHERE a.organization_id = o.id AND a.action IN ('auth.login', 'user.join')) AS last_login,
       (SELECT count(*)::int FROM quotes q WHERE q.organization_id = o.id) AS quotes,
       (SELECT count(*)::int FROM invoices i WHERE i.organization_id = o.id) AS invoices,
-      (SELECT coalesce(sum(f.size), 0)::float FROM files f WHERE f.organization_id = o.id) AS storage
-    FROM organizations o LEFT JOIN org_access a ON a.organization_id = o.id LEFT JOIN platform_packages p ON p.key = a.package
+      (SELECT coalesce(sum(f.size), 0)::float FROM files f WHERE f.organization_id = o.id) AS storage,
+      b.off AS books_off, b.off_since::text AS books_since
+    FROM organizations o LEFT JOIN books_checks b ON b.organization_id = o.id LEFT JOIN org_access a ON a.organization_id = o.id LEFT JOIN platform_packages p ON p.key = a.package
     ${only ? sql`WHERE o.id = ${only}` : sql``}
     ORDER BY o.id`);
   return r.rows;
@@ -51,7 +55,7 @@ export async function listTenants(only?: number) {
 export async function getTenant(id: number) {
   const [org] = await platformDb.select().from(schema.organizations).where(eq(schema.organizations.id, id));
   if (!org) return null;
-  const [people, visits, invites] = await Promise.all([
+  const [people, visits, invites, [books]] = await Promise.all([
     platformDb
       .select({ id: schema.users.id, name: schema.users.name, email: schema.users.email, role: schema.users.role, ownRole: schema.roles.name, isActive: schema.users.isActive, createdAt: schema.users.createdAt })
       .from(schema.users)
@@ -65,8 +69,9 @@ export async function getTenant(id: number) {
       .where(eq(schema.invites.organizationId, id))
       .orderBy(sql`${schema.invites.createdAt} DESC`)
       .limit(10),
+    platformDb.select().from(schema.booksChecks).where(eq(schema.booksChecks.organizationId, id)),
   ]);
-  return { org, people, visits, invites };
+  return { org, people, visits, invites, books: books ?? null };
 }
 
 /** What the console's health box shows: errors of the last day, background downloads waiting, organisations. */

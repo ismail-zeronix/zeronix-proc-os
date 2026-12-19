@@ -264,10 +264,10 @@ describe.skipIf(!live)("bank, cash and cheques (throwaway organisation)", () => 
   });
 
   it("the books still balance, and customers and suppliers still agree", async () => {
-    const h = await (await import("@/lib/overview-data")).booksHealth();
-    expect(h.debit).toBeCloseTo(h.credit, 3);
-    expect(h.arLedger).toBeCloseTo(h.arDocs, 3);
-    expect(h.apLedger).toBeCloseTo(h.apDocs, 3);
+    const C = await import("@/lib/ledger/checks");
+    const { checks } = await C.booksChecks(orgId);
+    expect(C.booksOff(checks)).toEqual([]);
+    expect(checks.map((c) => c.key)).toEqual(expect.arrayContaining(["balance", "ar", "ap", "chequesIn", "vat"]));
   });
 
   it("posts nothing on a closed day", async () => {

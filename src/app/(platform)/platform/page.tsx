@@ -72,6 +72,7 @@ export default async function Companies() {
               <TableHead>Billing</TableHead>
               <TableHead className="text-end">People</TableHead>
               <TableHead>Last sign-in</TableHead>
+              <TableHead>Books</TableHead>
               <TableHead className="text-end">Invoices</TableHead>
               <TableHead className="text-end">Files</TableHead>
               <TableHead>Since</TableHead>
@@ -95,6 +96,9 @@ export default async function Companies() {
                     {t.user_limit ? <span className="text-muted-foreground"> / {t.user_limit}</span> : ""}
                   </TableCell>
                   <TableCell>{day(t.last_login)}</TableCell>
+                  <TableCell title={t.books_since ? `Since ${day(t.books_since)}` : undefined}>
+                    {t.books_off === null ? <span className="text-muted-foreground">Not checked</span> : t.books_off ? <StatusPill tone="danger">{t.books_off} off</StatusPill> : <span className="text-muted-foreground">Agree</span>}
+                  </TableCell>
                   <TableCell className="text-end tabular-nums">{t.invoices}</TableCell>
                   <TableCell className="text-end tabular-nums">{size(t.storage)}</TableCell>
                   <TableCell className="text-muted-foreground">{day(t.created_at)}</TableCell>
@@ -103,7 +107,7 @@ export default async function Companies() {
             })}
             {!tenants.length && (
               <TableRow>
-                <TableCell colSpan={9} className="text-muted-foreground">
+                <TableCell colSpan={10} className="text-muted-foreground">
                   No company yet.
                 </TableCell>
               </TableRow>

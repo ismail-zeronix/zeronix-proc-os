@@ -300,4 +300,8 @@ describe.skipIf(!live)("filing a VAT return through the real actions (throwaway 
     const after = await L.vatProblems(period.from, period.to);
     expect(after.some((x) => x.check === "VAT reclaimed with no supplier TRN")).toBe(true);
   });
+
+  it("leaves books the nightly checks agree with", async () => {
+    await (await import("./helpers/books")).booksAgree(orgId);
+  });
 });

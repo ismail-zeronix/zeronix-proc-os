@@ -134,6 +134,13 @@
       "when": 1797695944289,
       "tag": "0018_bank_statements",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797696571414,
+      "tag": "0019_books_checks",
+      "breakpoints": true
     }
   ]
 }

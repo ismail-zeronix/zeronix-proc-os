@@ -332,6 +332,7 @@ describe.skipIf(!live)("bringing files in (throwaway companies)", () => {
     o = await state();
     expect(o.agreements.every((a) => a.difference === 0)).toBe(true);
     const posted = await A.postOpeningEntry(false);
+    await (await import("./helpers/books")).booksAgree(mockOrg.id);
     o = await state();
     expect(o.posted?.number).toBe(posted.number);
     expect(o.equity).toBe(0);

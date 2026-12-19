@@ -1,4 +1,4 @@
-import { Archive, BookOpen, Landmark, ListTree, Percent, ScrollText, Wallet } from "lucide-react";
+import { Archive, BookOpen, CalendarCheck, Landmark, ListTree, Percent, ScrollText, Wallet } from "lucide-react";
 import { defineModule } from "./types";
 
 export const accounting = defineModule({
@@ -16,7 +16,8 @@ export const accounting = defineModule({
   pages: [
     { href: "/bank", label: "Bank and cash", icon: Wallet, group: "accounting", pos: 2, right: "bank.see", words: "transfer balance owner money drawings bank charges interest petty cash" },
     { href: "/cheques", label: "Cheques", icon: ScrollText, group: "accounting", pos: 4, right: "bank.see", badge: "chequesDue", words: "pdc post dated check deposit returned bounced" },
-    { href: "/vat", label: "VAT return", icon: Percent, group: "accounting", pos: 10, right: "vat.see", words: "tax return filing" },
+    { href: "/vat", label: "VAT", icon: Percent, group: "accounting", pos: 10, right: "vat.see", words: "tax return filing" },
+    { href: "/month-end", label: "Month end", icon: CalendarCheck, group: "accounting", pos: 12, right: "books.edit", words: "close month lock period checklist books health reconcile" },
     { href: "/journals", label: "Journals", icon: BookOpen, group: "accounting", pos: 20, right: "journals.see", words: "journal entries manual" },
     { href: "/chart-of-accounts", label: "Chart of accounts", icon: ListTree, group: "accounting", pos: 30, right: "chart.see", words: "ledger accounts" },
     { href: "/closing-stock", label: "Closing stock", icon: Archive, group: "accounting", pos: 40, right: "books.edit", unless: "stock", words: "month end stock value" },

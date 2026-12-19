@@ -355,4 +355,8 @@ describe.skipIf(!live)("correcting saved documents (throwaway organisation)", ()
     await expect(CI.editReceipt(pay.id, { paidOn: today, amount: 5, method: "cash" }, why())).rejects.toThrow();
     await as("accountant");
   });
+
+  it("leaves books the nightly checks agree with", async () => {
+    await (await import("./helpers/books")).booksAgree(orgId);
+  });
 });

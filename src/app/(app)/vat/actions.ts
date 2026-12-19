@@ -11,6 +11,7 @@ import { dubaiToday } from "@/lib/dates";
 import { paymentAccount, pickPaymentAccount, reverseDocument } from "@/lib/ledger/documents";
 import { postEntry } from "@/lib/ledger/post";
 import { vatPaymentLines, vatSettlementLines } from "@/lib/ledger/rules";
+import { firstOpenDay } from "@/lib/ledger/period";
 import { ensureLedger } from "@/lib/ledger/setup";
 import { vatReturnFor } from "@/lib/ledger/vat";
 import { currentOrgId, orgProfile, withOrg, companyBook } from "@/lib/org";
@@ -53,7 +54,8 @@ export async function fileVatReturn(input: z.input<typeof fileSchema>) {
     if (difference !== 0) throw new UserError(`The VAT accounts and this return differ by ${money(difference, await companyBook())}: a journal touched a VAT account without a tax code. Correct it first.`);
     const [row] = await tx.insert(v).values({ organizationId: orgId, periodStart: d.from, periodEnd: d.to, boxes, payable: boxes.payable, reference: d.reference, previousLockDate: s.lockDate, filedBy: me.id }).returning({ id: v.id });
     const lines = vatSettlementLines(boxes, `VAT return ${period.label}`);
-    if (lines) await postEntry(tx, { orgId, date: d.to, sourceType: "vat_settlement", sourceId: row.id, memo: `VAT return ${period.label}: ${boxes.payable >= 0 ? "payable" : "refundable"} ${money(Math.abs(boxes.payable), await companyBook())}`, createdBy: me.id, lines });
+    // a month that was closed before its return was filed stays closed: the move to "VAT payable" goes on the first open day
+    if (lines) await postEntry(tx, { orgId, date: await firstOpenDay(tx, orgId, d.to), sourceType: "vat_settlement", sourceId: row.id, memo: `VAT return ${period.label}: ${boxes.payable >= 0 ? "payable" : "refundable"} ${money(Math.abs(boxes.payable), await companyBook())}`, createdBy: me.id, lines });
     if (!s.lockDate || s.lockDate < d.to) await tx.update(schema.accountingSettings).set({ lockDate: d.to, updatedAt: new Date(), updatedBy: me.id }).where(eq(schema.accountingSettings.organizationId, orgId));
     await audit(tx, { userId: me.id, action: "vat.file", entity: "vat_return", entityId: row.id, summary: `VAT return ${period.label} filed: ${boxes.payable >= 0 ? "payable" : "refundable"} ${money(Math.abs(boxes.payable), await companyBook())}`, after: { from: d.from, to: d.to, payable: boxes.payable, reference: d.reference, lockDate: d.to } });
     return row.id;

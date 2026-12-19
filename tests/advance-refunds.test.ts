@@ -203,4 +203,8 @@ describe.skipIf(!live)("sales returns and refunds through the real actions (thro
     const after = (await AD.getInvoice(inv.id))!;
     expect(after.credits[0].eventDate).toBe(today);
   });
+
+  it("leaves books the nightly checks agree with", async () => {
+    await (await import("./helpers/books")).booksAgree(orgId);
+  });
 });

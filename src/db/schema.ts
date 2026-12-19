@@ -2183,6 +2183,23 @@ export const exportJobs = pgTable(
   (t) => [index("export_jobs_queue_idx").on(t.status, t.priority, t.id), index("export_jobs_user_idx").on(t.userId, t.status), orgPolicy()],
 );
 
+/** One row per organisation: what the last nightly look at its books found (lib/books-check.ts). */
+export const booksChecks = pgTable(
+  "books_checks",
+  {
+    organizationId: orgId().primaryKey(),
+    /** The company day it was done for: once a night. */
+    day: date("day").notNull(),
+    checkedAt: timestamp("checked_at", { withTimezone: true }).notNull(),
+    /** How many checks do not agree, and since which day. */
+    off: integer("off").notNull(),
+    offSince: date("off_since"),
+    /** Every check with its figures (lib/ledger/checks.ts BookCheck). */
+    checks: jsonb("checks").$type<import("@/lib/ledger/checks").BookCheck[]>().notNull(),
+  },
+  () => [orgPolicy()],
+);
+
 /** One row per organisation: the settings of its books. */
 export const accountingSettings = pgTable(
   "accounting_settings",

@@ -4,7 +4,9 @@ import { Figure, Figures } from "@/components/app/figures";
 import { Block, Columns, DENSE, LinkTabs, Page, PageHead } from "@/components/app/page";
 import { StatusPill } from "@/components/app/status-pill";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { BooksHealth } from "@/components/books-health";
 import { billingState } from "@/lib/billing";
+import { currencyFormat } from "@/lib/currency";
 import { dubaiToday } from "@/lib/dates";
 import { FEATURES, featureDef } from "@/modules";
 import { isRoleKey, roleLabel } from "@/modules/roles";
@@ -72,6 +74,7 @@ export default async function CompanyPage({ params, searchParams }: PageProps<"/
         </Figures>
         <Columns
           blocks={[
+            ...(t.books ? [{ key: "books", size: t.books.checks.length + 1, node: <BooksHealth checks={t.books.checks} currency={currencyFormat(org.baseCurrency)} hint={`checked ${when(t.books.checkedAt)}`} /> }] : []),
             { key: "support", size: 4, node: <SupportBox orgId={id} active={org.status === "active"} /> },
             { key: "status", size: 2, node: <StatusBox orgId={id} status={org.status} /> },
             { key: "close", size: 5, node: <CloseBox orgId={id} name={org.name} paused={org.status !== "active"} deleteAfter={org.deleteAfter} due={!!org.deleteAfter && org.deleteAfter <= today} nobodyJoined={t.people.length === 0} /> },

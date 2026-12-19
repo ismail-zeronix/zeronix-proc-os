@@ -260,4 +260,8 @@ describe.skipIf(!live)("units and barcodes (throwaway organisation)", () => {
     expect(r[0]).toMatchObject({ state: "ok", out: { barcode: "222", bigger: { name: "carton", per: 12, salePrice: 9.5, barcode: "333" } } });
     expect(r.slice(1).map((x) => x.problems[0]?.text)).toEqual([expect.stringMatching(/already on Old/), expect.stringMatching(/row 2 too/), expect.stringMatching(/how many/), expect.stringMatching(/Excel has shortened/), expect.stringMatching(/Name the bigger unit/)]);
   });
+
+  it("leaves books the nightly checks agree with", async () => {
+    await (await import("./helpers/books")).booksAgree(orgId);
+  });
 });

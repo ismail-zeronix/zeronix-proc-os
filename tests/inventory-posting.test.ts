@@ -285,4 +285,8 @@ describe.skipIf(!live)("item stock moves with bills, invoices and notes (throwaw
     for (const d of dns) await db.transaction((tx) => Docs.postDebitNoteDoc(tx, orgId, d.id, accountant));
     expect(await counts(db)).toEqual(before);
   });
+
+  it("leaves books the nightly checks agree with", async () => {
+    await (await import("./helpers/books")).booksAgree(orgId);
+  });
 });

@@ -159,7 +159,7 @@ function AppTabs({ app, path, className }: { app: NavApp; path: string; classNam
     if (row.current && on) row.current.scrollLeft = on.offsetLeft - (row.current.clientWidth - on.clientWidth) / 2;
   }, [path]);
   return (
-    <nav ref={row} aria-label={`${app.label} pages`} className={`relative flex gap-5 overflow-x-auto [scrollbar-width:none] ${className}`}>
+    <nav ref={row} aria-label={`${app.label} pages`} className={`relative flex gap-3.5 overflow-x-auto 2xl:gap-5 [scrollbar-width:none] ${className}`}>
       {app.tabs.map((t) => {
         const on = tabOn(t, path);
         return (

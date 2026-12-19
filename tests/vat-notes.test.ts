@@ -276,4 +276,8 @@ describe.skipIf(!live)("line tax codes, credit notes and debit notes through the
     expect((await PD.getBill(r.id))!.state.paid).toBe(945);
     await ledgerBalanced();
   });
+
+  it("leaves books the nightly checks agree with", async () => {
+    await (await import("./helpers/books")).booksAgree(orgId);
+  });
 });

@@ -117,16 +117,3 @@ export async function moneyByAccount(): Promise<{ id: number; name: string; bala
     WHERE b.is_active GROUP BY 1, 2 ORDER BY 3 DESC`);
   return r.map((x) => ({ ...x, id: Number(x.id), balance: num(x.balance) }));
 }
-
-/** The checks behind "Books health": the ledger balances, and receivables and payables agree with the open documents. */
-export async function booksHealth(): Promise<{ debit: number; credit: number; arLedger: number; arDocs: number; apLedger: number; apDocs: number }> {
-  const [r] = await rows<Record<string, number>>(sql`
-    SELECT
-      (SELECT coalesce(sum(debit), 0) FROM journal_lines)::float AS debit,
-      (SELECT coalesce(sum(credit), 0) FROM journal_lines)::float AS credit,
-      (SELECT coalesce(sum(l.debit - l.credit), 0) FROM journal_lines l JOIN accounts a ON a.id = l.account_id WHERE a.system_key = 'ar')::float AS "arLedger",
-      (SELECT coalesce(sum(owed), 0) FROM (SELECT ${OWED_IN} AS owed FROM invoices i WHERE i.status <> 'cancelled') x WHERE owed > 0)::float AS "arDocs",
-      (SELECT coalesce(sum(l.credit - l.debit), 0) FROM journal_lines l JOIN accounts a ON a.id = l.account_id WHERE a.system_key = 'ap')::float AS "apLedger",
-      (SELECT coalesce(sum(owed), 0) FROM (SELECT ${OWED_OUT} AS owed FROM bills b WHERE b.kind IN ('bill', 'opening') AND b.status <> 'void') x WHERE owed > 0)::float AS "apDocs"`);
-  return { debit: num(r.debit), credit: num(r.credit), arLedger: num(r.arLedger), arDocs: num(r.arDocs), apLedger: num(r.apLedger), apDocs: num(r.apDocs) };
-}

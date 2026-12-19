@@ -335,12 +335,8 @@ describe.skipIf(!live)("working directly in Accounts, as a user with only the Ac
   });
 
   it("agrees between documents and ledger after all of it", async () => {
-    const { ledgerChecks } = await import("@/lib/ledger/opening-data");
-    // the throwaway organisation's books hold only this test's documents, but the document side reads every organisation until Phase T
-    const { checks } = await ledgerChecks(orgId);
-    const of = (label: string) => checks.find((c) => c.label === label);
-    expect(of("Advances from customers")).toBeTruthy();
-    expect(of("Advances to suppliers")).toBeTruthy();
+    const C = await import("@/lib/ledger/checks");
+    expect(C.booksOff((await C.booksChecks(orgId)).checks)).toEqual([]);
     expect(await balance("customer_advances")).toBe(-Number((await AD.customerAdvances(companyId)).reduce((s, a) => s + a.left, 0).toFixed(2)));
     expect(await balance("ar")).toBeCloseTo((await AD.listInvoices({ companyId })).reduce((s, i) => s + i.state.balance, 0), 2);
     expect(await balance("ap")).toBeCloseTo(-(await PD.listBills({ supplierId, withVoid: false })).reduce((s, b) => s + b.state.balance, 0), 2);

@@ -1,8 +1,10 @@
-import { CircleAlert, CircleCheck } from "lucide-react";
+import Link from "next/link";
 import { Suspense } from "react";
 import { Figure, Figures } from "@/components/app/figures";
 import { MoneyWhole } from "@/components/app/money";
-import { Block, Page, PageHead } from "@/components/app/page";
+import { BooksHealth } from "@/components/books-health";
+import { Page, PageHead } from "@/components/app/page";
+import { Button } from "@/components/ui/button";
 import { HBarPanel } from "@/components/charts/hbar-panel";
 import { HomeColumns } from "@/components/home/home-lists";
 import { requirePage } from "@/lib/access/guard";
@@ -10,7 +12,8 @@ import { can } from "@/lib/auth/session";
 import { homeFigures, homeNeeds } from "@/lib/home";
 import { printersOf } from "@/lib/money";
 import { companyCurrency } from "@/lib/org";
-import { booksHealth, moneyByAccount, owedOut } from "@/lib/overview-data";
+import { booksChecks } from "@/lib/ledger/checks";
+import { moneyByAccount, owedOut } from "@/lib/overview-data";
 import { NeedsBlock, TrendBlock, Wait, type HomeProps } from "../(home)/homes/shared";
 
 export const metadata = { title: "Accounting overview" };
@@ -87,28 +90,20 @@ async function ByAccount({ currency }: HomeProps) {
   return <HBarPanel title="Money by account" hint={`${currency.code}, today`} views={[{ key: "now", label: "Today", format: "aed", unit: currency.code, empty: "No bank or cash accounts yet", data: list.map((a) => ({ label: a.name, value: a.balance })) }]} />;
 }
 
-async function Health({ currency }: HomeProps) {
-  const h = await booksHealth();
-  const p = printersOf(currency);
-  const same = (a: number, b: number) => Math.abs(a - b) < 0.01;
-  const checks = [
-    { key: "tb", ok: same(h.debit, h.credit), text: "Debits equal credits", hint: same(h.debit, h.credit) ? "the trial balance balances" : `off by ${p.amount(Math.abs(h.debit - h.credit))}` },
-    { key: "ar", ok: same(h.arLedger, h.arDocs), text: "Customers owe = open invoices", hint: same(h.arLedger, h.arDocs) ? p.whole(h.arDocs) : `books ${p.whole(h.arLedger)} · invoices ${p.whole(h.arDocs)}` },
-    { key: "ap", ok: same(h.apLedger, h.apDocs), text: "You owe = open bills", hint: same(h.apLedger, h.apDocs) ? p.whole(h.apDocs) : `books ${p.whole(h.apLedger)} · bills ${p.whole(h.apDocs)}` },
-  ];
+async function Health({ access, currency }: HomeProps) {
+  const { checks } = await booksChecks(access.orgId);
   return (
-    <Block title="Books health" hint="checked now" flush>
-      <ul className="divide-y">
-        {checks.map((c) => (
-          <li key={c.key} className="flex items-center gap-2.5 px-3 py-[0.4375rem]">
-            {c.ok ? <CircleCheck className="size-4 shrink-0 text-success-fg" aria-label="OK" /> : <CircleAlert className="size-4 shrink-0 text-danger-fg" aria-label="Look at this" />}
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm font-medium text-heading">{c.text}</span>
-              <span className="block truncate text-xs text-muted-foreground">{c.hint}</span>
-            </span>
-          </li>
-        ))}
-      </ul>
-    </Block>
+    <BooksHealth
+      checks={checks}
+      currency={currency}
+      hint="checked now"
+      action={
+        can(access, "books.edit") && (
+          <Button size="sm" variant="outline" nativeButton={false} render={<Link href="/month-end" />}>
+            Month end
+          </Button>
+        )
+      }
+    />
   );
 }
