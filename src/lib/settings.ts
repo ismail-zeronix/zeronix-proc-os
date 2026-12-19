@@ -8,6 +8,7 @@ import { TERMS_OPTIONS } from "@/lib/invoicing";
 import { GOODS_UNITS, SERVICE_UNITS } from "@/lib/items";
 import { INDUSTRIES, LOST_REASONS, SOURCES } from "@/lib/sales";
 import { UserError } from "@/lib/user-error";
+import { DEFAULT_MESSAGES } from "@/lib/paper-message";
 import { DEFAULT_QUOTE_EMAIL_BODY, DEFAULT_QUOTE_EMAIL_SUBJECT } from "@/lib/quote-email";
 import { FEATURES, type FeatureKey } from "@/modules";
 import { PRODUCT } from "@/lib/product";
@@ -26,6 +27,11 @@ export const SETTING_DEFAULTS = {
   /** Email that carries a quote (Email button on the quote page); {placeholders} are filled in, see lib/quote-email.ts. */
   quote_email_subject: DEFAULT_QUOTE_EMAIL_SUBJECT,
   quote_email_body: DEFAULT_QUOTE_EMAIL_BODY,
+  /** The messages around every other paper, and the WhatsApp text (lib/paper-message.ts). */
+  ...DEFAULT_MESSAGES,
+  /** Where answers to our emails go (empty = the person who sent it), and who always gets a blind copy. */
+  mail_reply_to: "",
+  mail_copy_to: "",
   /** Punch in / out: working window and fixed break (UAE time, HH:MM 24h), and weekly off days (0 = Sunday, comma separated). */
   work_start: DEFAULT_HOURS.start,
   work_end: DEFAULT_HOURS.end,

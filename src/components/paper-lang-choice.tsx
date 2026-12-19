@@ -12,6 +12,7 @@ export function PaperLangChoice({ lang }: { lang: PaperLang }) {
   return (
     <NativeSelect
       size="sm"
+      className="max-sm:min-w-28 max-sm:flex-1"
       aria-label="Language of this paper"
       value={lang}
       onChange={(e) => {

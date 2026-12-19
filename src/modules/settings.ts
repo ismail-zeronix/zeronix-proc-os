@@ -73,6 +73,8 @@ export interface SettingsPage {
 }
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"].map((label, i) => ({ value: String(i + 1), label }));
+/** What can be filled in in the messages that carry papers (lib/paper-message.ts). */
+const PAPER_WORDS = "Words in { } are filled in: {contact} {first_name} {customer} {number} {total} {balance} {due_date} {date} {my_name} {our_company}";
 const list = (key: string, label: string, extra: Partial<SettingDef> = {}): SettingDef => ({ key, label, type: "list", ...extra });
 
 export const SETTINGS: readonly SettingsPage[] = [
@@ -170,6 +172,55 @@ export const SETTINGS: readonly SettingsPage[] = [
           { key: "quote_terms", label: "Terms on a new quote", hint: "One on each line", type: "textarea", maxLength: 2000 },
           { key: "quote_email_subject", label: "Subject of the email", type: "text", required: true, maxLength: 300 },
           { key: "quote_email_body", label: "The email that carries a quote", hint: "Words in { } are filled in: {first_name} {customer} {quote_number} {total} {valid_until} {items} {my_name} {our_company}", type: "textarea", required: true, maxLength: 5000, words: "template message" },
+        ],
+      },
+      {
+        key: "mail_invoice",
+        title: "Invoices",
+        settings: [
+          { key: "email_invoice_subject", label: "Subject of the email", type: "text", required: true, maxLength: 300 },
+          { key: "email_invoice_body", label: "The email that carries an invoice", hint: PAPER_WORDS, type: "textarea", required: true, maxLength: 5000, words: "template message email" },
+        ],
+      },
+      {
+        key: "mail_reminder",
+        title: "Reminders to pay",
+        settings: [
+          { key: "email_reminder_subject", label: "Subject of the email", type: "text", required: true, maxLength: 300 },
+          { key: "email_reminder_body", label: "Offered first when an invoice is late", hint: PAPER_WORDS, type: "textarea", required: true, maxLength: 5000, words: "template message email" },
+        ],
+      },
+      {
+        key: "mail_receipt",
+        title: "Receipts",
+        settings: [
+          { key: "email_receipt_subject", label: "Subject of the email", type: "text", required: true, maxLength: 300 },
+          { key: "email_receipt_body", label: "The email that carries a receipt", hint: PAPER_WORDS, type: "textarea", required: true, maxLength: 5000, words: "template message email" },
+        ],
+      },
+      {
+        key: "mail_statement",
+        title: "Statements of account",
+        settings: [
+          { key: "email_statement_subject", label: "Subject of the email", type: "text", required: true, maxLength: 300 },
+          { key: "email_statement_body", label: "The email that carries a statement", hint: PAPER_WORDS, type: "textarea", required: true, maxLength: 5000, words: "template message email" },
+        ],
+      },
+      {
+        key: "mail_other",
+        title: "Other papers",
+        settings: [
+          { key: "email_other_subject", label: "Subject of the email", type: "text", required: true, maxLength: 300 },
+          { key: "email_other_body", label: "Credit and debit notes, orders, delivery notes, refunds", hint: PAPER_WORDS.replace("{contact}", "{contact} {paper}"), type: "textarea", required: true, maxLength: 5000, words: "template message email" },
+        ],
+      },
+      { key: "whatsapp", title: "WhatsApp", settings: [{ key: "whatsapp_text", label: "The text that goes with any paper", hint: PAPER_WORDS.replace("{contact}", "{contact} {paper}"), type: "textarea", required: true, maxLength: 2000, words: "share message" }] },
+      {
+        key: "replies",
+        title: "Where answers go",
+        settings: [
+          { key: "mail_reply_to", label: "Answers to your emails go to", hint: "Empty: to the person who sent it", type: "text", maxLength: 254, placeholder: "accounts@example.com", words: "reply address" },
+          { key: "mail_copy_to", label: "A copy of every email goes to", hint: "The customer does not see it", type: "text", maxLength: 254, placeholder: "records@example.com", words: "bcc blind copy" },
         ],
       },
       { key: "signature", title: "Email signature", hint: "Added under every email you send from here. Each person's name and phone come from their own page.", part: "signature", size: 10, words: "signature footer confidential notice" },

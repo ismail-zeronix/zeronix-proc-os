@@ -254,19 +254,22 @@ export function DocHeader({ brand, title: words, number }: { brand: QuoteBrand; 
 export function MetaStrip({ items, lang }: { items: [Bi, Val][]; lang: PaperLang }) {
   const cols = items.length <= 6 ? items.length : Math.ceil(items.length / 2);
   return (
-    <section
-      className="zx-meta mt-4 grid grid-cols-2 gap-px overflow-hidden break-inside-avoid break-after-avoid sm:[grid-template-columns:repeat(var(--zx-cols),minmax(0,1fr))]"
-      style={{ "--zx-cols": cols } as React.CSSProperties}
-    >
-      {items.map(([k, v]) => (
-        <div key={k.en} className="bg-white px-3 py-2 max-sm:last:odd:col-span-2">
-          <Label t={k} lang={lang} />
-          <div className={`mt-0.5 text-[12px] font-semibold text-neutral-900 ${lang === "both" && typeof v !== "string" ? "" : "truncate"}`}>
-            <Say t={v} lang={lang} />
+    // two beside each other where the sheet itself is narrow (the print page on a phone), one row on an A4
+    <div className="@container mt-4 break-inside-avoid break-after-avoid">
+      <section
+        className="zx-meta grid grid-cols-2 gap-px overflow-hidden @lg:[grid-template-columns:repeat(var(--zx-cols),minmax(0,1fr))]"
+        style={{ "--zx-cols": cols } as React.CSSProperties}
+      >
+        {items.map(([k, v]) => (
+          <div key={k.en} className="bg-white px-3 py-2 last:odd:col-span-2 @lg:last:odd:col-span-1">
+            <Label t={k} lang={lang} />
+            <div className={`mt-0.5 text-[12px] font-semibold text-neutral-900 ${lang === "both" && typeof v !== "string" ? "" : "truncate"}`}>
+              <Say t={v} lang={lang} />
+            </div>
           </div>
-        </div>
-      ))}
-    </section>
+        ))}
+      </section>
+    </div>
   );
 }
 

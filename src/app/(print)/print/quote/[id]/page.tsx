@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
 import { ProposalDocument } from "@/components/proposal/proposal-document";
 import { ProposalPrintFrame } from "@/components/proposal/proposal-print";
+import { SendPaper } from "@/components/send-paper";
+import { maySend } from "@/lib/paper-send";
 import { PaperLangChoice } from "@/components/paper-lang-choice";
 import { PrintPage } from "@/components/print-page";
 import { langOf } from "@/components/doc-parts";
@@ -39,7 +41,12 @@ export default async function PrintQuote({ params, searchParams }: PageProps<"/p
     );
   }
   return (
-    <PrintPage back={back} number={q.number} options={<PaperLangChoice lang={langOf(brand)} />}>
+    <PrintPage back={back} number={q.number} options={
+        <>
+          <PaperLangChoice lang={langOf(brand)} />
+          {maySend(access, "quote") && <SendPaper iconOnly paper={{ kind: "quote", id, lang: langOf(brand) }} />}
+        </>
+      }>
       <QuoteDocument q={toDoc(q, brand.book)} brand={brand} />
     </PrintPage>
   );

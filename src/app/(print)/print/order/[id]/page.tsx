@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { SendPaper } from "@/components/send-paper";
+import { maySend } from "@/lib/paper-send";
 import { PaperLangChoice } from "@/components/paper-lang-choice";
 import { PrintPage } from "@/components/print-page";
 import { langOf } from "@/components/doc-parts";
@@ -50,6 +52,7 @@ export default async function PrintOrder({ params, searchParams }: PageProps<"/p
         <>
           {dn && <DeliveryChoice id={o.id} plain={plain} />}
           <PaperLangChoice lang={langOf(brand)} />
+          {maySend(access, dn ? "delivery" : "proforma") && <SendPaper iconOnly paper={{ kind: dn ? "delivery" : "proforma", id, plain, lang: langOf(brand) }} />}
         </>
       }>
       <SalesDocument d={d} brand={plain ? { ...brand, plain: true } : brand} />

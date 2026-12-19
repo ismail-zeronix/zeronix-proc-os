@@ -1,4 +1,6 @@
 import { notFound } from "next/navigation";
+import { SendPaper } from "@/components/send-paper";
+import { maySend } from "@/lib/paper-send";
 import { PaperLangChoice } from "@/components/paper-lang-choice";
 import { PrintPage } from "@/components/print-page";
 import { langOf } from "@/components/doc-parts";
@@ -25,7 +27,12 @@ export default async function PrintRefund({ params, searchParams }: PageProps<"/
   const customer = r.party === "customer";
   const back = customer ? `/customers/${r.companyId}` : `/suppliers/${r.supplierId}`;
   return (
-    <PrintPage back={back} number={r.number} pdfHref={`/api/documents/refund/${r.id}/pdf?lang=${langOf(brand)}`} options={<PaperLangChoice lang={langOf(brand)} />}>
+    <PrintPage back={back} number={r.number} pdfHref={`/api/documents/refund/${r.id}/pdf?lang=${langOf(brand)}`} options={
+        <>
+          <PaperLangChoice lang={langOf(brand)} />
+          {!r.voidedAt && maySend(access, "refund") && <SendPaper iconOnly paper={{ kind: "refund", id, lang: langOf(brand) }} />}
+        </>
+      }>
       <SalesDocument
         brand={brand}
         d={{

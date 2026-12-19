@@ -74,7 +74,7 @@ type Address = string | { name: string; address: string };
  * `replyTo` is who an answer goes to. Returns false when the mailbox is not set up or the send failed (logged, never
  * thrown): the caller always has a fallback, such as showing the link to copy.
  */
-export async function sendMail(m: { to: Address | Address[]; cc?: Address[]; subject: string; html: string; text?: string; fromName?: string; replyTo?: Address; attachments?: SendMailOptions["attachments"] }): Promise<boolean> {
+export async function sendMail(m: { to: Address | Address[]; cc?: Address[]; bcc?: Address[]; subject: string; html: string; text?: string; fromName?: string; replyTo?: Address; attachments?: SendMailOptions["attachments"] }): Promise<boolean> {
   const c = config();
   if (!c) return false;
   const transport = nodemailer.createTransport({

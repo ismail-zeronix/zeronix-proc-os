@@ -1,5 +1,7 @@
 import { notFound } from "next/navigation";
 import { companyBook } from "@/lib/org";
+import { SendPaper } from "@/components/send-paper";
+import { maySend } from "@/lib/paper-send";
 import { PaperLangChoice } from "@/components/paper-lang-choice";
 import { PrintPage } from "@/components/print-page";
 import { langOf } from "@/components/doc-parts";
@@ -34,6 +36,7 @@ export default async function PrintInvoice({ params, searchParams }: PageProps<"
   const inv = await visibleInvoice(id);
   // an opening invoice (carried from Zoho) has no lines to print here: Zoho holds the tax invoice
   if (!inv || inv.kind === "opening") notFound();
+  const access = await requirePage("invoices.see");
   const sp = await searchParams;
   const wantCredit = sp.doc === "credit";
   const cn = Number(sp.cn) || undefined;
@@ -43,7 +46,12 @@ export default async function PrintInvoice({ params, searchParams }: PageProps<"
   const brand = inLang(brandFor(await quoteBrand(), inv.sellerSnapshot), sp.lang, inv.paperLang);
   const q = new URLSearchParams({ lang: langOf(brand), ...(wantCredit ? { doc: "credit", ...(cn ? { cn: String(cn) } : {}) } : {}) });
   return (
-    <PrintPage back={`/invoices/${inv.id}`} number={d.number} pdfHref={`/api/documents/invoice/${inv.id}/pdf?${q}`} options={<PaperLangChoice lang={langOf(brand)} />}>
+    <PrintPage back={`/invoices/${inv.id}`} number={d.number} pdfHref={`/api/documents/invoice/${inv.id}/pdf?${q}`} options={
+        <>
+          <PaperLangChoice lang={langOf(brand)} />
+          {maySend(access, "invoice") && (wantCredit || inv.status !== "cancelled") && <SendPaper iconOnly paper={{ kind: wantCredit ? "credit" : "invoice", id, cn, lang: langOf(brand) }} />}
+        </>
+      }>
       <SalesDocument d={d} brand={brand} />
     </PrintPage>
   );

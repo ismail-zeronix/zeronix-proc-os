@@ -6,7 +6,7 @@ const ALLOWED: readonly RegExp[] = [
   /^\/api\/lists(\?[\w=&%.,+~-]*)?$/,
   /^\/api\/vat\/faf(\?[\w=&%.+~-]*)?$/,
   /^\/api\/documents\/[a-z-]+\/\d+\/pdf(\?[\w=&%.+~-]*)?$/,
-  /^\/api\/quotes\/\d+\/pdf$/,
+  /^\/api\/quotes\/\d+\/pdf(\?lang=[a-z]+)?$/,
   /^\/api\/projects\/proposals\/\d+\/pdf(\?[\w=&%.+~-]*)?$/,
   // "Download all our data" (Settings › Plan and data)
   /^\/api\/data-export$/,

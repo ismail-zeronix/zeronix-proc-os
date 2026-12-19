@@ -1,4 +1,3 @@
-import { platformMailReady } from "@/lib/platform-mail";
 import { ClipboardList, Download, ListPlus, Printer, ReceiptText } from "lucide-react";
 import Link from "next/link";
 import { BackButton } from "@/components/back-button";
@@ -9,6 +8,7 @@ import { ExportButton } from "@/components/export-button";
 import { ProposalDocument } from "@/components/proposal/proposal-document";
 import { QuoteStatusBadge } from "@/components/quote-bits";
 import { ConvertToOrderDialog } from "@/components/order-ui";
+import { SendPaper } from "@/components/send-paper";
 import { QuoteDocument } from "@/components/quote-document";
 import { Button } from "@/components/ui/button";
 import { requirePage } from "@/lib/access/guard";
@@ -21,9 +21,7 @@ import { invoiceOfQuote, orderOfQuote } from "@/lib/orders-data";
 import { projectOfDeal } from "@/lib/projects-data";
 import { snapshotOfQuote } from "@/lib/proposals-data";
 import { getQuote } from "@/lib/quotes-data";
-import { fillTemplate, quoteEmailValues, quotePdfName } from "@/lib/quote-email";
 import { getSettings } from "@/lib/settings";
-import { EmailQuote } from "./email-quote";
 import { DeleteQuote, QuoteEdit, StatusSelect } from "./quote-controls";
 import { FitWidth } from "@/components/fit-width";
 import { companyMoney, companyBook } from "@/lib/org";
@@ -37,7 +35,6 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
   const access = await requirePage("quotes.see");
   const [{ money }, book] = await Promise.all([companyMoney(), companyBook()]);
   const id = Number((await params).id);
-  const { user } = access;
   const edit = can(access, "quotes.edit");
   const margin = can(access, "margin.see");
   if (!Number.isInteger(id) || id < 1) notFound();
@@ -62,14 +59,6 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
     preparedBy: q.author?.name ?? "",
     brand: brand.company,
   }, book);
-  const canMail = platformMailReady();
-  const mailValues = quoteEmailValues({
-    currency: book,
-    quote: { number: q.number, company: q.company.name, contact: q.contact?.name ?? "", validUntil: q.validUntil, total: q.total, noVat: doc.noVat, items: doc.items },
-    deal: q.dealTitle,
-    myName: user.name,
-    ourCompany: brand.company,
-  });
   const locked = q.status === "accepted" || q.status === "rejected";
   const pr = profitOf(q, book.decimals);
   const canDelete = !order && !invoice && can(access, "quotes.cancel") && (q.status === "draft" || access.admin);
@@ -129,18 +118,7 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
           </>
         )}
         <CopyButton text={text} label="Copy as WhatsApp text" iconOnly variant="outline" />
-        {canMail && edit && (
-          <EmailQuote
-            quoteId={q.id}
-            number={q.number}
-            pdfName={quotePdfName(q.number, q.company.name, snapshot ? "Proposal" : "Quotation")}
-            initial={{
-              to: q.contact?.email ?? "",
-              subject: fillTemplate(settings.quote_email_subject, mailValues),
-              body: fillTemplate(settings.quote_email_body, mailValues),
-            }}
-          />
-        )}
+        {edit && <SendPaper paper={{ kind: "quote", id: q.id }} />}
         {snapshot ? (
           <>
             <Button variant="outline" size="icon-sm" nativeButton={false} render={<Link href={`/print/quote/${q.id}`} target="_blank" />} aria-label="Print preview" title="Print preview">

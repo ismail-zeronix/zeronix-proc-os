@@ -10,7 +10,7 @@ import { printPageToPdf } from "@/lib/pdf";
 const isDay = (s: string | null): s is string => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s);
 
 /** The name on the downloaded file. */
-async function fileName(kind: string, id: number, credit: boolean, creditId: number | null): Promise<string> {
+async function fileName(kind: string, id: number, credit: boolean, creditId: number | null, delivery: boolean): Promise<string> {
   if (kind === "invoice") {
     const [i] = await db.select({ number: schema.invoices.number }).from(schema.invoices).where(eq(schema.invoices.id, id));
     if (credit) {
@@ -19,6 +19,10 @@ async function fileName(kind: string, id: number, credit: boolean, creditId: num
     }
     return i?.number ?? `Invoice ${id}`;
   }
+  if (kind === "order") {
+    const [o] = await db.select({ number: schema.salesOrders.number, dn: schema.salesOrders.dnNumber }).from(schema.salesOrders).where(eq(schema.salesOrders.id, id));
+    return (delivery ? o?.dn : o?.number) ?? `Order ${id}`;
+  }
   if (kind === "refund") return (await db.select({ number: schema.advanceRefunds.number }).from(schema.advanceRefunds).where(eq(schema.advanceRefunds.id, id)))[0]?.number ?? `Refund ${id}`;
   if (kind === "debit-note") return (await db.select({ number: schema.debitNotes.number }).from(schema.debitNotes).where(eq(schema.debitNotes.id, id)))[0]?.number ?? `Debit note ${id}`;
   if (kind === "receipt") return (await db.select({ number: schema.payments.number }).from(schema.payments).where(eq(schema.payments.id, id)))[0]?.number ?? `Receipt ${id}`;
@@ -26,7 +30,7 @@ async function fileName(kind: string, id: number, credit: boolean, creditId: num
   return `Statement ${(await db.select({ name: schema.contacts.name }).from(schema.contacts).where(eq(schema.contacts.id, id)))[0]?.name ?? id}`;
 }
 
-const KINDS = new Set(["invoice", "receipt", "payment-voucher", "statement", "debit-note", "refund"]);
+const KINDS = new Set(["invoice", "receipt", "payment-voucher", "statement", "debit-note", "refund", "order"]);
 
 /**
  * A money document as a PDF, the file the print page gives. The print page opens with the user's own session, so who may
@@ -51,6 +55,9 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/documents/[k
     if (isDay(from)) q.set("from", from);
     if (isDay(to)) q.set("to", to);
   }
+  const delivery = kind === "order" && sp.get("doc") === "delivery";
+  if (delivery) q.set("doc", "delivery");
+  if (delivery && sp.get("plain") === "1") q.set("plain", "1");
   const lang = sp.get("lang");
   if (isPaperLang(lang)) q.set("lang", lang);
   const query = q.toString();
@@ -60,7 +67,7 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/documents/[k
   } catch {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
-  const name = `${await fileName(kind, id, credit, creditId)}.pdf`;
+  const name = `${await fileName(kind, id, credit, creditId, delivery)}.pdf`;
   const ascii = name.replace(/[^\x20-\x7e]/g, "_").replace(/"/g, "'");
   return new NextResponse(new Uint8Array(pdf), {
     headers: {

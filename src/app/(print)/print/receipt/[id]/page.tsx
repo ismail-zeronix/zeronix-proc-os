@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
 import { langOf } from "@/components/doc-parts";
 import { ReceiptDocument } from "@/components/money-documents";
+import { SendPaper } from "@/components/send-paper";
+import { maySend } from "@/lib/paper-send";
 import { PaperLangChoice } from "@/components/paper-lang-choice";
 import { PrintPage } from "@/components/print-page";
 import { getPayment } from "@/lib/accounts-data";
@@ -21,7 +23,12 @@ export default async function PrintReceipt({ params, searchParams }: PageProps<"
   // the name, address and TRN it was issued with (older ones: the current details)
   const brand = inLang(brandFor(await quoteBrand(), p.sellerSnapshot), (await searchParams).lang, p.paperLang);
   return (
-    <PrintPage back={p.documents.length === 1 ? `/invoices/${p.documents[0].id}` : "/payments-in"} number={p.number} pdfHref={`/api/documents/receipt/${p.id}/pdf?lang=${langOf(brand)}`} options={<PaperLangChoice lang={langOf(brand)} />}>
+    <PrintPage back={p.documents.length === 1 ? `/invoices/${p.documents[0].id}` : "/payments-in"} number={p.number} pdfHref={`/api/documents/receipt/${p.id}/pdf?lang=${langOf(brand)}`} options={
+        <>
+          <PaperLangChoice lang={langOf(brand)} />
+          {!p.voidedAt && maySend(access, "receipt") && <SendPaper iconOnly paper={{ kind: "receipt", id, lang: langOf(brand) }} />}
+        </>
+      }>
       <ReceiptDocument brand={brand} r={{ ...p, voided: p.voidedAt ? p.voidReason || "Voided" : null }} />
     </PrintPage>
   );

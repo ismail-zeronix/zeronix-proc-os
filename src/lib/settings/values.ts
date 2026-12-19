@@ -12,6 +12,7 @@ import { configChanged } from "@/lib/org-config";
 import { bookOf, orgProfile, withOrg } from "@/lib/org";
 import { PRODUCT } from "@/lib/product";
 import { longDay } from "@/lib/quotation";
+import { isEmail } from "@/lib/recipients";
 import { trnProblem } from "@/lib/sales";
 import { countryPack } from "@/lib/countries";
 import { ALL_DEFAULTS, getSettings, setSettings, type SettingKey } from "@/lib/settings";
@@ -122,6 +123,7 @@ async function rules(tx: Tx, orgId: number, next: Texts, all: Texts): Promise<vo
   }
   if ("org.vatFrom" in next) await vatFromRules(tx, orgId, next["org.vatFrom"]);
   if (next["brand.docEmail"] && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(next["brand.docEmail"])) throw new UserError("That email address does not look right.");
+  for (const k of ["mail_reply_to", "mail_copy_to"]) if (next[k] && !isEmail(next[k])) throw new UserError("That email address does not look right. One address only.");
   if (changed("work_start", "work_end", "work_break_start", "work_break_end")) {
     if (all.work_start >= all.work_end) throw new UserError("Work must end after it starts.");
     if (all.work_break_start >= all.work_break_end) throw new UserError("The break must end after it starts.");

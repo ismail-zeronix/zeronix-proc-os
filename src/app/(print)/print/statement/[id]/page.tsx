@@ -2,6 +2,8 @@ import { partyOf } from "@/lib/contacts/party";
 import { notFound } from "next/navigation";
 import { langOf } from "@/components/doc-parts";
 import { StatementDocument } from "@/components/money-documents";
+import { SendPaper } from "@/components/send-paper";
+import { maySend } from "@/lib/paper-send";
 import { PaperLangChoice } from "@/components/paper-lang-choice";
 import { PrintPage } from "@/components/print-page";
 import { statement } from "@/lib/accounts-data";
@@ -27,7 +29,12 @@ export default async function PrintStatement({ params, searchParams }: PageProps
   if (!s) notFound();
   const brand = inLang(usual, sp.lang, s.company.paperLang);
   return (
-    <PrintPage back={`/customers/${id}`} number={`Statement ${s.company.name}`} pdfHref={`/api/documents/statement/${id}/pdf?from=${from}&to=${to}&lang=${langOf(brand)}`} options={<PaperLangChoice lang={langOf(brand)} />}>
+    <PrintPage back={`/customers/${id}`} number={`Statement ${s.company.name}`} pdfHref={`/api/documents/statement/${id}/pdf?from=${from}&to=${to}&lang=${langOf(brand)}`} options={
+        <>
+          <PaperLangChoice lang={langOf(brand)} />
+          {maySend(access, "statement") && <SendPaper iconOnly paper={{ kind: "statement", id, from, to, lang: langOf(brand) }} />}
+        </>
+      }>
       <StatementDocument brand={brand} s={{ customer: partyOf(s.company), from, to, opening: s.opening, lines: s.lines, closing: s.closing }} />
     </PrintPage>
   );

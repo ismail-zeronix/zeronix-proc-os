@@ -1,3 +1,5 @@
+import { SendPaper } from "@/components/send-paper";
+import { maySend } from "@/lib/paper-send";
 import { Globe, Landmark, Mail, MapPin, MessageCircle, Pencil, Phone, Printer, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -245,6 +247,7 @@ export async function ContactView({ access, id, from, sp }: { access: Access; id
             <Button type="submit" variant="outline" size="sm">
               Show
             </Button>
+            {maySend(access, "statement") && <SendPaper paper={{ kind: "statement", id, from: start, to }} />}
             <Button size="sm" nativeButton={false} render={<Link href={`/print/statement/${id}?from=${start}&to=${to}`} target="_blank" />}>
               <Printer /> Print / PDF
             </Button>

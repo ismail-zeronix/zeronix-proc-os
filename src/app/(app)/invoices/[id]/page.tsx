@@ -8,6 +8,7 @@ import { ApplyAdvanceDialog, RefundAdvanceDialog, RemoveAllocationButton } from 
 import { NoteDialog } from "@/components/note-ui";
 import { CancelInvoiceButton, RecordPaymentDialog, VoidPaymentButton } from "@/components/order-ui";
 import { SalesDocument } from "@/components/sales-document";
+import { SendPaper } from "@/components/send-paper";
 import { StatStrip } from "@/components/stat-strip";
 import { Button } from "@/components/ui/button";
 import { customerAdvances, getInvoice } from "@/lib/accounts-data";
@@ -25,6 +26,7 @@ import { listFiles } from "@/lib/files-data";
 import { methodLabel, termsLabel } from "@/lib/invoicing";
 import { invoiceCosts, orderCosts } from "@/lib/purchases-data";
 import { longDay } from "@/lib/quotation";
+import { lastSent, maySend } from "@/lib/paper-send";
 import { brandFor } from "@/lib/seller";
 import { inLang, quoteBrand } from "@/lib/quote-view";
 import { FitWidth } from "@/components/fit-width";
@@ -66,7 +68,7 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
   const canFiles = can(access, "files.see");
   const opening = inv.kind === "opening";
   const orgId = await currentOrgId();
-  const [brand, doc, files, advances, costs, accounts, noteStock, toEdit] = await Promise.all([
+  const [brand, doc, files, advances, costs, accounts, noteStock, toEdit, sent] = await Promise.all([
     quoteBrand().then((b) => inLang(brandFor(b, inv.sellerSnapshot), inv.paperLang)),
     invoiceDoc(inv),
     canFiles ? listFiles(v, { relatedType: "invoice", relatedId: inv.id }) : Promise.resolve([]),
@@ -75,6 +77,7 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
     bankAccountOptions(orgId),
     opening || !access.features.has("stock") ? Promise.resolve({}) : noteStockLines(orgId, "invoice", inv.id),
     paymentsToEdit("customer", may.editMoney ? inv.payments.filter((p) => !p.voidedAt).map((p) => p.id) : []),
+    lastSent("invoice", inv.id),
   ]);
   const s = inv.state;
   // with a credit note (or cancelled) it has been answered already, so it stays as it is
@@ -96,6 +99,7 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
             <Pencil /> Edit
           </Button>
         )}
+        {!opening && inv.status !== "cancelled" && maySend(access, "invoice") && <SendPaper paper={{ kind: "invoice", id: inv.id }} />}
         {!opening && (
           <Button variant="outline" size="sm" nativeButton={false} render={<Link href={`/print/invoice/${inv.id}`} target="_blank" />}>
             <Printer /> Print / PDF
@@ -271,7 +275,7 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
             />
           )}
           <p className="px-1 text-xs text-muted-foreground">
-            Issued by {inv.author?.name ?? "-"}.{editable ? " Edit corrects a mistake on it. To give money or goods back, use a credit note." : ""}
+            Issued by {inv.author?.name ?? "-"}.{sent ? ` Emailed to ${sent.to} on ${longDay(sent.at.slice(0, 10))}${sent.by ? ` by ${sent.by}` : ""}.` : ""}{editable ? " Edit corrects a mistake on it. To give money or goods back, use a credit note." : ""}
           </p>
         </aside>
       </div>

@@ -481,9 +481,12 @@ export const mailSentLog = pgTable(
     subject: text("subject").notNull().default(""),
     messageId: text("message_id").notNull().default(""),
     recipients: integer("recipients").notNull().default(1),
+    /** The paper it carried ("invoice", 12), so the paper can say when it was last sent. */
+    docType: text("doc_type").notNull().default(""),
+    docId: integer("doc_id"),
     sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("mail_sent_user_idx").on(t.userId, t.sentAt), orgPolicy()],
+  (t) => [index("mail_sent_user_idx").on(t.userId, t.sentAt), index("mail_sent_doc_idx").on(t.organizationId, t.docType, t.docId), orgPolicy()],
 );
 
 // ---------- Sales ----------
