@@ -1,5 +1,6 @@
 import { ReceiptText, Wallet } from "lucide-react";
 import Link from "next/link";
+import { EditPaymentDialog } from "@/components/corrections-ui";
 import { DataTable } from "@/components/data-table";
 import { ExportActions } from "@/components/list-actions";
 import { ListPager, SortHead } from "@/components/list-controls";
@@ -12,9 +13,11 @@ import { requirePage } from "@/lib/access/guard";
 import { can } from "@/lib/auth/session";
 import { viewerOf } from "@/lib/auth/visibility";
 import { methodLabel } from "@/lib/invoicing";
+import { paymentsToEdit } from "@/lib/corrections-data";
+import { bankAccountOptions } from "@/lib/ledger/data";
 import { readList } from "@/lib/list-params";
 import { longDay } from "@/lib/quotation";
-import { companyMoney } from "@/lib/org";
+import { companyMoney, currentOrgId } from "@/lib/org";
 
 export const metadata = { title: "Payments received" };
 
@@ -29,6 +32,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
   const sp = await searchParams;
   const list = readList(sp, ["date", "amount", "number", "customer"], { sort: "date", dir: "desc" });
   const [rows, t] = await Promise.all([listPayments({ limit: list.size, offset: list.offset, q: list.q, sort: list.sort as "date", dir: list.dir, v }), paymentTotals(list.q, v)]);
+  const [accounts, toEdit] = can(access, "receipts.edit") ? await Promise.all([currentOrgId().then(bankAccountOptions), paymentsToEdit("customer", rows.filter((p) => !p.voidedAt).map((p) => p.id))]) : [[], null];
   const head = (label: string, col: string, align?: "right") => <SortHead label={label} col={col} path={PATH} sp={sp} list={list} align={align} />;
   return (
     <div className={LIST_PAGE}>
@@ -54,7 +58,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
           { label: "Invoice", className: "hidden sm:table-cell" },
           { label: "Paid by", className: "hidden md:table-cell" },
           { label: head("Amount", "amount", "right"), className: "text-right" },
-          { label: <span className="sr-only">Receipt</span>, className: "w-10" },
+          { label: <span className="sr-only">Actions</span>, className: "w-20 text-right" },
         ]}
         rows={rows.map((p) => ({
           id: p.id,
@@ -87,9 +91,12 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
             <span key="a" className={`tabular-nums ${p.voidedAt ? "text-muted-foreground line-through" : "font-medium"}`}>
               {money(p.amount)}
             </span>,
-            <Button key="r" variant="ghost" size="icon-sm" nativeButton={false} render={<Link href={`/print/receipt/${p.id}`} target="_blank" />} aria-label={`Receipt ${p.number}`} title="Receipt voucher">
-              <ReceiptText />
-            </Button>,
+            <span key="r" className="whitespace-nowrap">
+              {toEdit?.has(p.id) && <EditPaymentDialog party="customer" payment={toEdit.get(p.id)!} accounts={accounts} />}
+              <Button variant="ghost" size="icon-sm" nativeButton={false} render={<Link href={`/print/receipt/${p.id}`} target="_blank" />} aria-label={`Receipt ${p.number}`} title="Receipt voucher">
+                <ReceiptText />
+              </Button>
+            </span>,
           ],
         }))}
       />

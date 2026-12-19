@@ -65,7 +65,7 @@ describe.skipIf(!live)("purchases (needs the dev database)", () => {
       .setExpirationTime("1h")
       .sign(new TextEncoder().encode(process.env.AUTH_SECRET));
   };
-  const bill = (ref: string, unitCost = 1000, extra: Partial<import("@/app/(app)/bills/actions").BillInput> = {}) =>
+  const bill = (ref: string, unitCost = 1000, extra: Partial<import("@/lib/bill-input").BillInput> = {}) =>
     P.createBill({ supplierId, supplierRef: ref, billDate: today, termsDays: 30, category: "cogs", lines: [{ description: "Laptops", qty: 2, unitCost }], vatPct: 5, ...extra });
 
   beforeAll(async () => {

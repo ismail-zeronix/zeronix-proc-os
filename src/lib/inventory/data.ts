@@ -300,7 +300,7 @@ export async function noteStockLines(orgId: number, doc: "invoice" | "bill", id:
     .select({ lineId: M.sourceLineId, trackSerials: I.trackSerials })
     .from(M)
     .innerJoin(I, eq(I.id, M.itemId))
-    .where(and(eq(M.organizationId, orgId), inArray(M.sourceType, doc === "invoice" ? ["invoice"] : ["bill", "expense"]), eq(M.sourceId, id), eq(M.kind, doc === "invoice" ? "sale" : "purchase")));
+    .where(and(eq(M.organizationId, orgId), inArray(M.sourceType, doc === "invoice" ? ["invoice"] : ["bill", "expense"]), eq(M.sourceId, id), eq(M.kind, doc === "invoice" ? "sale" : "purchase"), eq(M.voided, false)));
   const ids = moves.map((m) => m.lineId).filter((x): x is number => x != null);
   if (!ids.length) return {};
   const [lines, back] =

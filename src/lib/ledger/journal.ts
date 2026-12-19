@@ -63,7 +63,8 @@ export const SOURCE_LABELS: Record<string, string> = {
 export const sourceLabel = (t: string) => SOURCE_LABELS[t] ?? t;
 
 /** What an entry says, in one plain sentence (document pages). */
-export function bookedAs(sourceType: string, purpose: string): string {
+export function bookedAs(sourceType: string, posted: string): string {
+  const purpose = posted.split("~")[0]; // "post~2": posted again after a correction
   if (purpose.startsWith("settle:")) return "The cost of items sold before they came into stock.";
   if (purpose === "stock") {
     if (sourceType === "invoice") return "The items sold leave stock, at average cost.";

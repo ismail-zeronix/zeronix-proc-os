@@ -25,14 +25,18 @@ export async function firstOpenDay(tx: Tx, orgId: number, day: string): Promise<
   return s?.lockDate && day <= s.lockDate ? addDays(s.lockDate, 1) : day;
 }
 
+/** SQL: the entry was posted for this purpose, the first time or again after a correction ("post", "post~2"...). */
+export const purposeOf = (purpose: string) => sql`split_part(${schema.journalEntries.purpose}, '~', 1) = ${purpose}`;
+
+/** A document's entry for a purpose that still stands (not reversed). */
 export async function liveEntry(tx: Tx, orgId: number, sourceType: string, sourceId: number, purpose = "post") {
   const e = schema.journalEntries;
   const rev = alias(schema.journalEntries, "rev");
   const [row] = await tx
-    .select({ id: e.id, reversedBy: rev.id })
+    .select({ id: e.id })
     .from(e)
     .leftJoin(rev, eq(rev.reversalOfId, e.id))
-    .where(and(eq(e.organizationId, orgId), eq(e.sourceType, sourceType), eq(e.sourceId, sourceId), eq(e.purpose, purpose)));
+    .where(and(eq(e.organizationId, orgId), eq(e.sourceType, sourceType), eq(e.sourceId, sourceId), isNull(e.reversalOfId), isNull(rev.id), purposeOf(purpose)));
   return row ?? null;
 }
 

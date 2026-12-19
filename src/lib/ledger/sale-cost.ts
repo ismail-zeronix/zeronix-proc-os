@@ -25,7 +25,7 @@ export const stockCostSql = (invoiceId: SQL): SQL =>
 export const boughtFor = sql`(b.invoice_id = i.id OR (i.order_id IS NOT NULL AND b.order_id = i.order_id)) AND b.status <> 'void'`;
 
 /** SQL: the invoice with alias \`i\` has a cost: items from stock, or a bill for goods or work bought in. */
-export const hasCost = sql`(EXISTS (SELECT 1 FROM stock_moves m WHERE m.source_type = 'invoice' AND m.source_id = i.id)
+export const hasCost = sql`(EXISTS (SELECT 1 FROM stock_moves m WHERE m.source_type = 'invoice' AND m.source_id = i.id AND m.kind = 'sale' AND NOT m.voided)
   OR EXISTS (SELECT 1 FROM bills b WHERE ${boughtFor} AND b.category IN ('cogs', 'services')))`;
 
 /** The cost of each of these bills, by id. */

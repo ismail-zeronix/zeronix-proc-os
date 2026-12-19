@@ -2,7 +2,7 @@
 
 import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { sellerSnapshot } from "@/lib/seller";
-import { dayString, toAmount, toQty } from "@/lib/validation";
+import { dayString, toAmount } from "@/lib/validation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db, schema } from "@/db";
@@ -16,11 +16,11 @@ import { lineStockOf, stockStartOf } from "@/lib/inventory/data";
 import { dubaiToday } from "@/lib/dates";
 import { takeNumber } from "@/lib/doc-numbers";
 import { checkPaymentAmount, dueDateFor, invoiceState, methodLabel, termsLabel } from "@/lib/invoicing";
-import { lineTotal } from "@/lib/quotation";
 import { collectTitle, writeCreditNote } from "@/lib/ledger/notes";
 import { taxCodeForRate } from "@/lib/ledger/rules";
 import { registeredOn } from "@/lib/book";
-import { docTax, NO_VAT, rateOnDay, salesCodes } from "@/lib/tax/doc-tax";
+import { directInvoiceSchema, priceInvoice, type DirectInvoiceInput } from "@/lib/invoice-input";
+import { NO_VAT, rateOnDay } from "@/lib/tax/doc-tax";
 import { fromMilli, sumMinor, toMilli, exact, money, roundMoney } from "@/lib/money";
 import { quoteDecided } from "@/lib/notifications/events";
 
@@ -497,34 +497,6 @@ export async function voidPayment(paymentId: number, reason: string) {
   for (const x of touched.live) refresh({ dealId: x.dealId, orderId: x.orderId, invoiceId: x.invoiceId });
 }
 
-const invoiceLineSchema = z.object({
-  description: z.string().trim().min(1, "Describe each line").max(500),
-  qty: z.number().positive("Quantity must be above zero").max(1e7).transform(toQty),
-  unitPrice: z.number().min(0, "Price cannot be below zero").max(1e10).transform(toAmount),
-  lineKind: z.enum(["product", "service"]).default("product"),
-  /** VAT code of the line; left out, what the invoice's rate means. */
-  /** VAT code of the line, from the country's sales codes; left out, what the invoice's rate means. */
-  taxCode: z.string().trim().max(4).optional(),
-  /** The item it was picked from (Items), if any. */
-  itemId: z.number().int().positive().nullable().optional(),
-  /** Serial numbers sold on this line (items with serials). */
-  serials: z.array(z.string().trim().min(1).max(80)).max(1000).default([]),
-});
-
-const directInvoiceSchema = z.object({
-  companyId: z.number().int().positive("Pick the customer"),
-  issueDate: day,
-  supplyDate: day.nullable().optional(),
-  termsDays: z.number().int().min(0).max(365),
-  customerAddress: z.string().trim().max(500).default(""),
-  customerRef: z.string().trim().max(60).default(""),
-  vatPct: z.number().min(0).max(100),
-  /** The quote it is made from, if any. */
-  quoteId: z.number().int().positive().nullable().optional(),
-  lines: z.array(invoiceLineSchema).min(1, "Add at least one line").max(300),
-});
-export type DirectInvoiceInput = z.input<typeof directInvoiceSchema>;
-
 /**
  * A tax invoice with no sales order: typed directly, or made from a quote. The same rules and number series as an invoice
  * made from an order, and it posts to the ledger the same way.
@@ -535,20 +507,11 @@ export async function createInvoice(input: DirectInvoiceInput) {
   const parsed = directInvoiceSchema.safeParse(input);
   if (!parsed.success) throw new UserError(parsed.error.issues[0]?.message ?? "Check the invoice.");
   const d = parsed.data;
-  const dp = (await companyBook()).decimals;
-  // prices in the company's decimals, so what a line prints is what it adds up to
-  d.lines = d.lines.map((l) => ({ ...l, unitPrice: roundMoney(l.unitPrice, dp) }));
   if (d.quoteId) await assertDealOf("quotes", d.quoteId);
   else await assertCompany(d.companyId);
   if (d.issueDate > dubaiToday()) throw new UserError("The invoice date cannot be in the future.");
   const book = await companyBook();
-  const registered = registeredOn(book, d.issueDate);
-  if (registered && !(await getSetting("quote_trn")).trim()) throw new UserError("Add our tax number in Settings › Tax first: a tax invoice must show it.");
-  // not registered on the invoice's day: no VAT, whatever the form sent
-  const coded = d.lines.map((l) => ({ ...l, taxCode: registered ? (l.taxCode ?? taxCodeForRate(d.vatPct)) : NO_VAT }));
-  for (const l of coded) if (!salesCodes(book).includes(l.taxCode)) throw new UserError(`${l.taxCode} is not a VAT code for sales here.`);
-  const t = docTax(coded.map((l) => ({ net: lineTotal(l, book.decimals), code: l.taxCode })), book);
-  if (t.total <= 0) throw new UserError("The invoice total must be above zero.");
+  const { registered, lines: coded, t } = await priceInvoice(d, book);
   const orgId = await currentOrgId();
 
   const result = await db.transaction(async (tx) => {

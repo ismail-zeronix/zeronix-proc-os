@@ -1,4 +1,4 @@
-import { FileMinus, Plus, Printer, ReceiptText } from "lucide-react";
+import { FileMinus, Pencil, Plus, Printer, ReceiptText } from "lucide-react";
 import Link from "next/link";
 import { BackButton } from "@/components/back-button";
 import { notFound } from "next/navigation";
@@ -13,6 +13,9 @@ import { Button } from "@/components/ui/button";
 import { customerAdvances, getInvoice } from "@/lib/accounts-data";
 import { requirePage } from "@/lib/access/guard";
 import { LedgerEntries } from "@/components/ledger-entries";
+import { CorrectionsPanel } from "@/components/corrections-panel";
+import { EditPaymentDialog } from "@/components/corrections-ui";
+import { paymentsToEdit } from "@/lib/corrections-data";
 import { canSeeInvoice, viewerOf } from "@/lib/auth/visibility";
 import { invoiceDoc } from "@/lib/doc-views";
 import { bankAccountOptions } from "@/lib/ledger/data";
@@ -52,6 +55,8 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
   const vat = registeredOn(await companyBook(), inv.issueDate);
   const may = {
     cancel: can(access, "invoices.cancel"),
+    edit: can(access, "invoices.edit"),
+    editMoney: can(access, "receipts.edit"),
     payments: can(access, "receipts.see"),
     takeMoney: can(access, "receipts.make"),
     undo: can(access, "receipts.cancel"),
@@ -61,7 +66,7 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
   const canFiles = can(access, "files.see");
   const opening = inv.kind === "opening";
   const orgId = await currentOrgId();
-  const [brand, doc, files, advances, costs, accounts, noteStock] = await Promise.all([
+  const [brand, doc, files, advances, costs, accounts, noteStock, toEdit] = await Promise.all([
     quoteBrand().then((b) => brandFor(b, inv.sellerSnapshot)),
     invoiceDoc(inv),
     canFiles ? listFiles(v, { relatedType: "invoice", relatedId: inv.id }) : Promise.resolve([]),
@@ -69,8 +74,11 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
     opening || !may.bills ? Promise.resolve(null) : inv.orderId ? orderCosts(inv.orderId) : invoiceCosts(inv.id),
     bankAccountOptions(orgId),
     opening || !access.features.has("stock") ? Promise.resolve({}) : noteStockLines(orgId, "invoice", inv.id),
+    paymentsToEdit("customer", may.editMoney ? inv.payments.filter((p) => !p.voidedAt).map((p) => p.id) : []),
   ]);
   const s = inv.state;
+  // with a credit note (or cancelled) it has been answered already, so it stays as it is
+  const editable = may.edit && !opening && inv.status !== "cancelled" && !inv.credits.length;
   const live = inv.payments.filter((p) => !p.voidedAt);
 
   return (
@@ -83,6 +91,11 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
           {inv.customerName}
           {inv.order ? ` · order ${inv.order.number}` : ""}
         </AppLink>
+        {editable && (
+          <Button variant="outline" size="sm" nativeButton={false} render={<Link href={`/invoices/${inv.id}/edit`} />} title="Correct this invoice, with a reason">
+            <Pencil /> Edit
+          </Button>
+        )}
         {!opening && (
           <Button variant="outline" size="sm" nativeButton={false} render={<Link href={`/print/invoice/${inv.id}`} target="_blank" />}>
             <Printer /> Print / PDF
@@ -167,6 +180,7 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
                     <Button variant="ghost" size="icon-sm" nativeButton={false} render={<Link href={`/print/receipt/${p.id}`} target="_blank" />} aria-label={`Receipt ${p.number}`} title="Receipt voucher">
                       <ReceiptText />
                     </Button>
+                    {toEdit.has(p.id) && !p.voidedAt && <EditPaymentDialog party="customer" payment={toEdit.get(p.id)!} accounts={accounts} />}
                     {may.undo && !p.voidedAt && <RemoveAllocationButton party="customer" allocationId={p.allocationId} number={p.number} documentNumber={inv.number} />}
                     {may.undo && !p.paymentVoided && !p.voidedAt && <VoidPaymentButton paymentId={p.id} number={p.number} />}
                   </li>
@@ -245,6 +259,7 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
               <FileTable rows={files.map((f) => ({ ...f, createdAt: f.createdAt.toISOString() }))} meId={user.id} isAdmin={access.admin} showFolder={false} empty="No files." />
             </section>
           )}
+          <CorrectionsPanel docs={[{ docType: "invoice", docId: inv.id }, ...(may.payments ? [...new Map(inv.payments.map((p) => [p.id, p.number]))].map(([docId, number]) => ({ docType: "payment" as const, docId, number })) : [])]} />
           {can(access, "journals.see") && (
             <LedgerEntries
               refs={[
@@ -256,7 +271,7 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
             />
           )}
           <p className="px-1 text-xs text-muted-foreground">
-            Issued by {inv.author?.name ?? "-"}. An issued invoice cannot be edited: a credit note gives back part of it, or cancel it and issue a corrected one.
+            Issued by {inv.author?.name ?? "-"}.{editable ? " Edit corrects a mistake on it. To give money or goods back, use a credit note." : ""}
           </p>
         </aside>
       </div>

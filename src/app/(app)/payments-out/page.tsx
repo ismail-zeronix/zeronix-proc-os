@@ -1,5 +1,6 @@
 import { Printer, Wallet } from "lucide-react";
 import Link from "next/link";
+import { EditPaymentDialog } from "@/components/corrections-ui";
 import { DataTable } from "@/components/data-table";
 import { ExportActions } from "@/components/list-actions";
 import { ListPager, SortHead } from "@/components/list-controls";
@@ -9,12 +10,15 @@ import { PageToolbar } from "@/components/page-toolbar";
 import { VoidSupplierPaymentButton } from "@/components/purchases-ui";
 import { Button } from "@/components/ui/button";
 import { requirePage } from "@/lib/access/guard";
+import { can } from "@/lib/auth/session";
+import { paymentsToEdit } from "@/lib/corrections-data";
 import { methodLabel } from "@/lib/invoicing";
+import { bankAccountOptions } from "@/lib/ledger/data";
 import { readList } from "@/lib/list-params";
 import { categoryLabel } from "@/lib/purchases";
 import { listSupplierPayments, voucherTotals } from "@/lib/purchases-data";
 import { longDay } from "@/lib/quotation";
-import { companyMoney } from "@/lib/org";
+import { companyMoney, currentOrgId } from "@/lib/org";
 
 export const metadata = { title: "Payments made" };
 
@@ -22,11 +26,12 @@ const PATH = "/payments-out";
 
 /** Every payment voucher: supplier bills and expenses paid, newest first. */
 export default async function PaymentsMadePage({ searchParams }: PageProps<"/payments-out">) {
-  await requirePage("payouts.see");
+  const access = await requirePage("payouts.see");
   const { money } = await companyMoney();
   const sp = await searchParams;
   const list = readList(sp, ["date", "amount", "number"], { sort: "date", dir: "desc" });
   const [rows, t] = await Promise.all([listSupplierPayments({ limit: list.size, offset: list.offset, q: list.q, sort: list.sort as "date", dir: list.dir }), voucherTotals(list.q)]);
+  const [accounts, toEdit] = can(access, "payouts.edit") ? await Promise.all([currentOrgId().then(bankAccountOptions), paymentsToEdit("supplier", rows.filter((p) => !p.voidedAt && !p.isExpense).map((p) => p.id))]) : [[], null];
   const head = (label: string, col: string, align?: "right") => <SortHead label={label} col={col} path={PATH} sp={sp} list={list} align={align} />;
 
   return (
@@ -50,7 +55,7 @@ export default async function PaymentsMadePage({ searchParams }: PageProps<"/pay
           { label: "For", className: "hidden md:table-cell" },
           { label: "Method", className: "hidden sm:table-cell" },
           { label: head("Amount", "amount", "right"), className: "text-right" },
-          { label: <span className="sr-only">Actions</span>, className: "w-20 text-right" },
+          { label: <span className="sr-only">Actions</span>, className: "w-28 text-right" },
         ]}
         rows={rows.map((p) => ({
           id: p.id,
@@ -85,6 +90,7 @@ export default async function PaymentsMadePage({ searchParams }: PageProps<"/pay
               {money(p.amount)}
             </span>,
             <span key="b" className="whitespace-nowrap">
+              {toEdit?.has(p.id) && <EditPaymentDialog party="supplier" payment={toEdit.get(p.id)!} accounts={accounts} />}
               <Button variant="ghost" size="icon-sm" nativeButton={false} render={<Link href={`/print/payment-voucher/${p.id}`} target="_blank" />} aria-label="Print the payment voucher" title="Payment voucher">
                 <Printer />
               </Button>

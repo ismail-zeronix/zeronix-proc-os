@@ -2,22 +2,19 @@
 
 import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { sellerSnapshot } from "@/lib/seller";
-import { dayString, toAmount, toQty } from "@/lib/validation";
+import { dayString, toAmount } from "@/lib/validation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db, schema } from "@/db";
 import { audit } from "@/lib/audit";
 import { assertCan, assertSees } from "@/lib/access/guard";
-import { assertFeature } from "@/lib/access/plan";
 import { dubaiToday } from "@/lib/dates";
 import { takeNumber } from "@/lib/doc-numbers";
 import { checkPaymentAmount, dueDateFor } from "@/lib/invoicing";
-import { billState, billTax, categoryLabel, costsWithVat, isCategory, roundUnitCost } from "@/lib/purchases";
-import { purchaseTaxCode } from "@/lib/ledger/rules";
-import { registeredOn } from "@/lib/book";
-import { NO_VAT, purchaseCodes } from "@/lib/tax/doc-tax";
+import { billState, categoryLabel, roundUnitCost } from "@/lib/purchases";
+import { billSchema, expenseSchema, priceBill, priceExpense, saleLink, type BillInput, type ExpenseInput } from "@/lib/bill-input";
 import { openBills, supplierAdvances } from "@/lib/purchases-data";
-import { fromMilli, sumMinor, toMilli, exact, money, roundMoney } from "@/lib/money";
+import { fromMilli, sumMinor, toMilli, exact, money } from "@/lib/money";
 
 import { assertInLedgerPeriod, assertOpeningDate, assertOpeningOpen, pickPaymentAccount, postBillDoc, postSupplierAllocationDoc, postSupplierAllocationRemoved, postSupplierPaymentDoc, reverseDocument, reverseSupplierPayment } from "@/lib/ledger/documents";
 import { currentOrgId, setTxOrg, companyBook } from "@/lib/org";
@@ -37,68 +34,17 @@ function refresh(ids: { billId?: number | null; supplierId?: number | null; orde
   if (ids.dealId) revalidatePath(`/crm/deals/${ids.dealId}`);
 }
 
-const lineSchema = z.object({
-  description: z.string().trim().min(1, "Describe each line").max(500),
-  qty: z.number().positive("Quantity must be above zero").max(1e7).transform(toQty),
-  unitCost: z.number().min(0, "Cost cannot be below zero").max(1e10).transform(toAmount),
-  /** VAT code of the line; left out, what the bill's rate means. */
-  taxCode: z.string().trim().max(4).optional(),
-  /** The item it was picked from (Items), if any. */
-  itemId: z.number().int().positive().nullable().optional(),
-  /** Serial numbers received on this line (items with serials). */
-  serials: z.array(z.string().trim().min(1).max(80)).max(1000).default([]),
-});
-
-const billSchema = z.object({
-  kind: z.enum(["bill", "opening"]).default("bill"),
-  supplierId: id,
-  supplierRef: z.string().trim().max(60).default(""),
-  billDate: day,
-  termsDays: z.number().int().min(0).max(365),
-  category: z.string().refine(isCategory, "Pick a category"),
-  orderId: id.nullable().optional(),
-  /** Bought for a direct invoice (one with no order). */
-  invoiceId: id.nullable().optional(),
-  lines: z.array(lineSchema).min(1, "Add at least one line").max(200),
-  vatPct: z.number().min(0).max(100).default(5),
-  /** Only when the supplier's invoice shows a different VAT amount (rounding). */
-  vatAmount: z.number().min(0).max(1e10).nullable().optional(),
-  /** Not registered for VAT: the costs are before VAT, so the supplier's VAT is added to them (it cannot be claimed back). */
-  addVat: z.boolean().default(false),
-  notes: z.string().trim().max(1000).default(""),
-});
-export type BillInput = z.input<typeof billSchema>;
-
 /** Next bill number and the bill row in one go, inside the transaction that saves it (no gaps, safe at the same moment). */
 async function insertBill(
   tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
   v: Omit<typeof schema.bills.$inferInsert, "number">,
-  lines: (Omit<z.infer<typeof lineSchema>, "itemId" | "serials"> & { taxCode: string; itemId?: number | null; serials?: string[] })[],
+  lines: { description: string; qty: number; unitCost: number; taxCode: string; itemId?: number | null; serials?: string[] }[],
 ) {
   const number = await takeNumber(tx, "bill", v.billDate);
   const [b] = await tx.insert(schema.bills).values({ ...v, number }).returning({ id: schema.bills.id });
   await lineItems(tx, lines.map((l) => l.itemId), v.organizationId ?? undefined);
   await tx.insert(schema.billItems).values(lines.map((l, i) => ({ billId: b.id, position: i, description: l.description, qty: l.qty, unitCost: roundUnitCost(l.unitCost), taxCode: l.taxCode, itemId: l.itemId ?? null, serials: l.itemId ? (l.serials ?? []) : [] })));
   return { id: b.id, number };
-}
-
-/** The sale a cost was bought for: a customer order, or a direct invoice with no order. */
-async function saleLink(orderId: number | null | undefined, invoiceId: number | null | undefined) {
-  if (orderId && invoiceId) throw new UserError("Pick the order or the invoice, not both.");
-  if (orderId) {
-    await assertFeature("orders");
-    const [o] = await db.select({ id: schema.salesOrders.id, number: schema.salesOrders.number, dealId: schema.salesOrders.dealId, companyId: schema.salesOrders.companyId }).from(schema.salesOrders).where(eq(schema.salesOrders.id, orderId));
-    if (!o) throw new UserError("That customer order no longer exists.");
-    return { orderId: o.id, invoiceId: null, number: o.number, dealId: o.dealId, companyId: o.companyId, label: `order ${o.number}` };
-  }
-  if (invoiceId) {
-    const [i] = await db.select({ id: schema.invoices.id, number: schema.invoices.number, dealId: schema.invoices.dealId, companyId: schema.invoices.companyId, orderId: schema.invoices.orderId, status: schema.invoices.status }).from(schema.invoices).where(eq(schema.invoices.id, invoiceId));
-    if (!i) throw new UserError("That invoice no longer exists.");
-    if (i.status === "cancelled") throw new UserError(`Invoice ${i.number} was cancelled.`);
-    // an invoice made from an order keeps its costs on the order, as before
-    return { orderId: i.orderId, invoiceId: i.orderId ? null : i.id, number: i.number, dealId: i.dealId, companyId: i.companyId, label: `invoice ${i.number}` };
-  }
-  return null;
 }
 
 /**
@@ -108,10 +54,6 @@ async function saleLink(orderId: number | null | undefined, invoiceId: number | 
 export async function createBill(input: BillInput) {
   const me = await assertCan("bills.make");
   const d = parseInput(billSchema, input);
-  const dp = (await companyBook()).decimals;
-  // costs in the company's decimals, as the supplier's invoice prints them
-  d.lines = d.lines.map((l) => ({ ...l, unitCost: roundMoney(l.unitCost, dp) }));
-  if (d.vatAmount != null) d.vatAmount = roundMoney(d.vatAmount, dp);
   if (d.billDate > dubaiToday()) throw new UserError("The bill date cannot be in the future.");
   if (d.kind === "bill" && !d.supplierRef) throw new UserError("Enter the supplier's invoice number, so the same bill is never entered twice.");
   const [supplier] = await db.select({ id: schema.contacts.id, name: schema.contacts.name }).from(schema.contacts).where(eq(schema.contacts.id, d.supplierId));
@@ -124,14 +66,8 @@ export async function createBill(input: BillInput) {
     if (dup) throw new UserError(`${supplier.name} invoice ${d.supplierRef} is already entered as ${dup.number}.`);
   }
   const sale = await saleLink(d.orderId, d.invoiceId);
-  // an opening balance was reported in Zoho's VAT returns already
   const book = await companyBook();
-  const registered = registeredOn(book, d.billDate);
-  const costs = !registered && d.addVat && d.kind === "bill" ? costsWithVat(d.lines, book, d.vatAmount) : d.lines;
-  const coded = costs.map((l) => ({ ...l, taxCode: d.kind === "opening" || !registered ? NO_VAT : (l.taxCode ?? purchaseTaxCode(d.vatPct)) }));
-  for (const l of coded) if (!purchaseCodes(book).includes(l.taxCode)) throw new UserError(`${l.taxCode} is not a VAT code for purchases here.`);
-  const t = billTax(coded, book, d.kind === "opening" || !registered ? null : d.vatAmount);
-  if (t.total <= 0) throw new UserError("The bill total must be above zero.");
+  const { registered, lines: coded, t, notes } = priceBill(d, book);
   const orgId = await currentOrgId();
 
   const r = await db.transaction(async (tx) => {
@@ -157,7 +93,7 @@ export async function createBill(input: BillInput) {
         subtotal: t.subtotal,
         vatAmount: t.vat,
         total: t.total,
-        notes: costs === d.lines ? d.notes : [d.notes, `The supplier's VAT of ${money(exact(t.subtotal - billTax(d.lines.map((l) => ({ ...l, taxCode: NO_VAT })), book).subtotal), book)} is part of the cost: we are not registered for VAT.`].filter(Boolean).join("\n"),
+        notes,
         createdBy: me.id,
       },
       coded,
@@ -186,44 +122,18 @@ export async function createBill(input: BillInput) {
   return r;
 }
 
-const expenseSchema = z.object({
-  paidOn: day,
-  category: z.string().refine(isCategory, "Pick a category"),
-  supplierId: id.nullable().optional(),
-  paidTo: z.string().trim().max(120).default(""),
-  description: z.string().trim().min(2, "Say what it was for").max(300),
-  amount: z.number().positive("Enter the amount").max(1e10).transform(toAmount),
-  vatPct: z.number().min(0).max(100).default(0),
-  /** VAT code; left out, what the rate means. */
-  taxCode: z.string().trim().max(4).optional(),
-  method: z.enum(["cash", "bank"]),
-  reference: z.string().trim().max(120).default(""),
-  bankAccountId: id.nullable().optional(),
-  orderId: id.nullable().optional(),
-  invoiceId: id.nullable().optional(),
-  notes: z.string().trim().max(1000).default(""),
-});
-export type ExpenseInput = z.input<typeof expenseSchema>;
-
 /** Money spent on the spot (rent, fuel, a visa fee...): the expense and its payment voucher are saved together. */
 export async function createExpense(input: ExpenseInput) {
   const me = await assertCan("expenses.make");
   const d = parseInput(expenseSchema, input);
-  d.amount = roundMoney(d.amount, (await companyBook()).decimals);
   if (d.paidOn > dubaiToday()) throw new UserError("The date cannot be in the future.");
-  if (!d.supplierId && !d.paidTo) throw new UserError("Say who was paid: pick a supplier or type a name.");
-  if (d.method === "bank" && !d.reference) throw new UserError("Add the bank reference (transfer number) so the payment can be found on the statement.");
+  const book = await companyBook();
+  const { lines, t } = priceExpense(d, book);
   const supplier = d.supplierId
     ? (await db.select({ id: schema.contacts.id, name: schema.contacts.name }).from(schema.contacts).where(eq(schema.contacts.id, d.supplierId)))[0]
     : null;
   if (d.supplierId && !supplier) throw new UserError("That supplier no longer exists.");
   const sale = await saleLink(d.orderId, d.invoiceId);
-  const book = await companyBook();
-  // not registered: the amount is what was paid, and any VAT in it is part of the cost
-  const registered = registeredOn(book, d.paidOn);
-  const lines = [{ description: d.description, qty: 1, unitCost: d.amount, taxCode: registered ? (d.taxCode ?? purchaseTaxCode(d.vatPct)) : NO_VAT }];
-  if (!purchaseCodes(book).includes(lines[0].taxCode)) throw new UserError(`${lines[0].taxCode} is not a VAT code for purchases here.`);
-  const t = billTax(lines, book);
   const orgId = await currentOrgId();
 
   const r = await db.transaction(async (tx) => {

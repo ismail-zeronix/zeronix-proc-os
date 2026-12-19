@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, gte, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { schema } from "@/db";
 import type { Book } from "@/lib/book";
@@ -14,7 +14,7 @@ import { advanceAppliedLines, advanceReturnedLines, billLines, creditNoteLines, 
 import { paymentMethodOf } from "./settings-rules";
 import { ensureLedger } from "./setup";
 import { UserError } from "@/lib/user-error";
-import { postBillStock, postCreditNoteStock, postDebitNoteStock, postInvoiceStock, stockLinesOf } from "./stock-docs";
+import { postBillStock, postCreditNoteStock, postDebitNoteStock, postInvoiceStock, stockBillLineIds, stockLinesOf, linkBillStock, voidBillStock, voidInvoiceStock } from "./stock-docs";
 
 /**
  * Posting documents to the ledger. Every money action calls one of these in the transaction that saves the document,
@@ -24,7 +24,7 @@ import { postBillStock, postCreditNoteStock, postDebitNoteStock, postInvoiceStoc
  */
 
 // the period helpers live in ./period (stock-docs uses them too); re-exported here for the many callers
-import { firstOpenDay, ledgerStart, liveEntry, posts } from "./period";
+import { firstOpenDay, ledgerStart, liveEntry, posts, purposeOf } from "./period";
 export { firstOpenDay, ledgerStart, liveEntry, posts } from "./period";
 
 /** The live opening entry (posted from Zoho and not reversed), if any. */
@@ -129,14 +129,19 @@ async function invoiceFacts(tx: Tx, invoiceId: number, book: Book) {
   return { inv: i, facts };
 }
 
+/** `stock: false` leaves the stock as it is (a corrected document whose stock lines did not change). */
+export interface PostOptions {
+  stock?: boolean;
+}
+
 /** A tax invoice: what the customer owes, our sale and the VAT; then its stock items leave the shelf at average cost. */
-export async function postInvoiceDoc(tx: Tx, orgId: number, invoiceId: number, userId: number | null): Promise<void> {
+export async function postInvoiceDoc(tx: Tx, orgId: number, invoiceId: number, userId: number | null, opts: PostOptions = {}): Promise<void> {
   const { inv, facts } = await invoiceFacts(tx, invoiceId, await orgBook(orgId));
   if (inv.kind !== "sale" || !posts(await ledgerStart(tx, orgId), inv.issueDate)) return;
   if (!(await liveEntry(tx, orgId, "invoice", inv.id))) {
     await postEntry(tx, { orgId, date: inv.issueDate, sourceType: "invoice", sourceId: inv.id, memo: `Invoice ${inv.number} to ${inv.customerName}`, createdBy: userId, lines: invoiceLines(facts) });
   }
-  await postInvoiceStock(tx, orgId, inv.id, userId);
+  if (opts.stock !== false) await postInvoiceStock(tx, orgId, inv.id, userId);
 }
 
 /** A credit note (cancelled invoice): the sale and VAT given back on its own date; stock items coming back are stock again at what they cost. */
@@ -168,7 +173,7 @@ export async function postCreditNoteDoc(tx: Tx, orgId: number, creditNoteId: num
 export async function postReceiptDoc(tx: Tx, orgId: number, paymentId: number, userId: number | null): Promise<void> {
   const [p] = await tx.select().from(schema.payments).where(eq(schema.payments.id, paymentId));
   if (!p) throw new UserError("That payment no longer exists.");
-  if (!posts(await ledgerStart(tx, orgId), p.paidOn) || (await liveEntry(tx, orgId, "receipt", p.id))) return;
+  if (p.voidedAt || !posts(await ledgerStart(tx, orgId), p.paidOn) || (await liveEntry(tx, orgId, "receipt", p.id))) return;
   const a = schema.paymentAllocations;
   const allocations = await tx
     .select({ amount: a.amount, invoiceNumber: schema.invoices.number, orderId: schema.invoices.orderId, dealId: schema.invoices.dealId })
@@ -198,7 +203,7 @@ export async function postAllocationDoc(tx: Tx, orgId: number, allocationId: num
     .innerJoin(schema.invoices, eq(schema.invoices.id, a.invoiceId))
     .where(eq(a.id, allocationId));
   if (!row) throw new UserError("That payment no longer exists.");
-  if (!posts(await ledgerStart(tx, orgId), row.a.appliedOn) || (await liveEntry(tx, orgId, "payment_allocation", allocationId))) return;
+  if (row.a.voidedAt || !posts(await ledgerStart(tx, orgId), row.a.appliedOn) || (await liveEntry(tx, orgId, "payment_allocation", allocationId))) return;
   await postEntry(tx, {
     orgId,
     date: row.a.appliedOn,
@@ -224,7 +229,7 @@ export async function postAllocationRemoved(tx: Tx, orgId: number, allocationId:
     .where(eq(a.id, allocationId));
   if (!row) throw new UserError("That payment no longer exists.");
   const own = await liveEntry(tx, orgId, "payment_allocation", allocationId);
-  if (own && !own.reversedBy) return reverseDocument(tx, orgId, "payment_allocation", allocationId, reason, userId);
+  if (own) return reverseDocument(tx, orgId, "payment_allocation", allocationId, reason, userId);
   if (!(await liveEntry(tx, orgId, "receipt", row.paymentId))) return;
   await postEntry(tx, {
     orgId,
@@ -242,7 +247,7 @@ export async function postAllocationRemoved(tx: Tx, orgId: number, allocationId:
 export async function postRefundDoc(tx: Tx, orgId: number, refundId: number, userId: number | null): Promise<void> {
   const [r] = await tx.select().from(schema.advanceRefunds).where(eq(schema.advanceRefunds.id, refundId));
   if (!r) throw new UserError("That refund no longer exists.");
-  if (!posts(await ledgerStart(tx, orgId), r.refundedOn) || (await liveEntry(tx, orgId, "advance_refund", r.id))) return;
+  if (r.voidedAt || !posts(await ledgerStart(tx, orgId), r.refundedOn) || (await liveEntry(tx, orgId, "advance_refund", r.id))) return;
   const acc = await paymentAccount(tx, orgId, r.bankAccountId, r.method);
   const base = { orgId, date: r.refundedOn, sourceType: "advance_refund", sourceId: r.id, createdBy: userId };
   if (r.party === "customer") {
@@ -302,10 +307,10 @@ export async function postDebitNoteDoc(tx: Tx, orgId: number, debitNoteId: numbe
 }
 
 /** A supplier bill (or an expense paid on the spot). Opening bills came in with the Zoho balances. */
-export async function postBillDoc(tx: Tx, orgId: number, billId: number, userId: number | null): Promise<void> {
+export async function postBillDoc(tx: Tx, orgId: number, billId: number, userId: number | null, opts: PostOptions = {}): Promise<void> {
   const [b] = await tx.select().from(schema.bills).where(eq(schema.bills.id, billId));
   if (!b) throw new UserError("That bill no longer exists.");
-  if (b.kind === "opening" || !posts(await ledgerStart(tx, orgId), b.billDate)) return;
+  if (b.kind === "opening" || b.status === "void" || !posts(await ledgerStart(tx, orgId), b.billDate)) return;
   const sourceType = b.kind === "expense" ? "expense" : "bill";
   if (await liveEntry(tx, orgId, sourceType, b.id)) {
     // posted before: only what may still be missing (stock items linked later, backfill)
@@ -313,13 +318,15 @@ export async function postBillDoc(tx: Tx, orgId: number, billId: number, userId:
     return;
   }
   const items = await tx.select().from(schema.billItems).where(eq(schema.billItems.billId, b.id));
+  // units already on the shelf keep their lines in Inventory (a corrected bill whose stock did not change)
+  const onShelf = await stockBillLineIds(tx, orgId, sourceType, b.id);
   const facts = {
     number: b.number,
     supplierId: b.supplierId,
     category: b.category,
     orderId: b.orderId,
     dealId: b.dealId,
-    parts: billParts(items, b.subtotal, await orgBook(orgId), await stockLinesOf(tx, orgId, b.billDate, items)),
+    parts: billParts(items, b.subtotal, await orgBook(orgId), onShelf.size || opts.stock === false ? onShelf : await stockLinesOf(tx, orgId, b.billDate, items)),
     vatAmount: b.vatAmount,
     total: b.total,
   };
@@ -336,7 +343,8 @@ export async function postBillDoc(tx: Tx, orgId: number, billId: number, userId:
   } else {
     await postEntry(tx, { orgId, date: b.billDate, sourceType, sourceId: b.id, memo: `Bill ${b.number} from ${who}${b.supplierRef ? ` (${b.supplierRef})` : ""}`, createdBy: userId, lines: billLines(facts) });
   }
-  await postBillStock(tx, orgId, b.id, userId);
+  if (opts.stock !== false) await postBillStock(tx, orgId, b.id, userId);
+  else await linkBillStock(tx, orgId, sourceType, b.id);
 }
 
 /**
@@ -346,7 +354,7 @@ export async function postBillDoc(tx: Tx, orgId: number, billId: number, userId:
 export async function postSupplierPaymentDoc(tx: Tx, orgId: number, paymentId: number, userId: number | null): Promise<void> {
   const [p] = await tx.select().from(schema.supplierPayments).where(eq(schema.supplierPayments.id, paymentId));
   if (!p) throw new UserError("That payment no longer exists.");
-  if (!posts(await ledgerStart(tx, orgId), p.paidOn) || (await liveEntry(tx, orgId, "supplier_payment", p.id))) return;
+  if (p.voidedAt || !posts(await ledgerStart(tx, orgId), p.paidOn) || (await liveEntry(tx, orgId, "supplier_payment", p.id))) return;
   const a = schema.supplierPaymentAllocations;
   const all = await tx
     .select({ amount: a.amount, billNumber: schema.bills.number, billKind: schema.bills.kind, appliedOn: a.appliedOn, voidedAt: a.voidedAt })
@@ -378,7 +386,7 @@ export async function postSupplierAllocationDoc(tx: Tx, orgId: number, allocatio
     .innerJoin(schema.bills, eq(schema.bills.id, a.billId))
     .where(eq(a.id, allocationId));
   if (!row) throw new UserError("That payment no longer exists.");
-  if (!posts(await ledgerStart(tx, orgId), row.a.appliedOn) || (await liveEntry(tx, orgId, "supplier_allocation", allocationId))) return;
+  if (row.a.voidedAt || !posts(await ledgerStart(tx, orgId), row.a.appliedOn) || (await liveEntry(tx, orgId, "supplier_allocation", allocationId))) return;
   await postEntry(tx, {
     orgId,
     date: row.a.appliedOn,
@@ -401,7 +409,7 @@ export async function postSupplierAllocationRemoved(tx: Tx, orgId: number, alloc
     .where(eq(a.id, allocationId));
   if (!row) throw new UserError("That payment no longer exists.");
   const own = await liveEntry(tx, orgId, "supplier_allocation", allocationId);
-  if (own && !own.reversedBy) return reverseDocument(tx, orgId, "supplier_allocation", allocationId, reason, userId);
+  if (own) return reverseDocument(tx, orgId, "supplier_allocation", allocationId, reason, userId);
   if (!(await liveEntry(tx, orgId, "supplier_payment", row.paymentId))) return;
   await postEntry(tx, {
     orgId,
@@ -432,9 +440,24 @@ export async function reverseDocument(tx: Tx, orgId: number, sourceType: string,
     .select({ id: e.id })
     .from(e)
     .leftJoin(rev, eq(rev.reversalOfId, e.id))
-    .where(and(eq(e.organizationId, orgId), eq(e.sourceType, sourceType), eq(e.sourceId, sourceId), isNull(e.reversalOfId), isNull(rev.id), inArray(e.purpose, ["post", "remove"])))
-    .orderBy(sql`${e.purpose} = 'post'`, asc(e.id)); // what was taken off first, then the document itself
+    .where(and(eq(e.organizationId, orgId), eq(e.sourceType, sourceType), eq(e.sourceId, sourceId), isNull(e.reversalOfId), isNull(rev.id), or(purposeOf("post"), purposeOf("remove"))))
+    .orderBy(sql`${e.purpose} LIKE 'post%'`, asc(e.id)); // what was taken off first, then the document itself
   for (const r of live) await reverseEntry(tx, { orgId, entryId: r.id, reason, createdBy: userId });
+}
+
+/** Before a corrected invoice is saved: its entry is reversed, and its stock taken back when the stock lines change too. */
+export async function undoInvoiceDoc(tx: Tx, orgId: number, inv: { id: number; number: string }, reason: string, userId: number | null, stock: boolean): Promise<void> {
+  if (stock) await voidInvoiceStock(tx, orgId, inv, reason, userId, `The items on ${inv.number} have moved since (bought, sold, returned or counted), so their quantity, serial numbers and date cannot change any more. Prices and the other details can. To take goods back, give a credit note.`);
+  await reverseDocument(tx, orgId, "invoice", inv.id, reason, userId);
+}
+
+/** The same for a bill or expense. Its new entry puts all its stock lines in Inventory, so an entry that moved them there later goes too. */
+export async function undoBillDoc(tx: Tx, orgId: number, b: { id: number; kind: string; number: string }, reason: string, userId: number | null, stock: boolean): Promise<void> {
+  const sourceType = b.kind === "expense" ? "expense" : "bill";
+  if (stock) await voidBillStock(tx, orgId, b, reason, userId, `The items on ${b.number} have moved since (sold, returned or counted), so their quantity, cost, serial numbers and date cannot change any more. The other details can. If the supplier charged less or took goods back, enter a debit note.`);
+  const late = await liveEntry(tx, orgId, sourceType, b.id, "stock");
+  if (late) await reverseEntry(tx, { orgId, entryId: late.id, reason, createdBy: userId });
+  await reverseDocument(tx, orgId, sourceType, b.id, reason, userId);
 }
 
 export interface BackfillResult {

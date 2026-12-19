@@ -369,6 +369,9 @@ describe.skipIf(!live)("documents post to the ledger (throwaway organisation, do
   });
 
   it("posts only what is missing when posting existing documents, and is safe to run twice", async () => {
+    // what was undone above was voided, as the app does in the same step: a document that stands is always posted
+    await db.update(schema.bills).set({ status: "void" }).where(D.inArray(schema.bills.id, [ids.b2, ids.exp]));
+    await db.update(schema.payments).set({ voidedAt: new Date() }).where(D.eq(schema.payments.id, ids.pay));
     ids.b3 = await bill({ date: "2099-01-25", subtotal: 100, vat: 5, category: "office", order: null });
     const dry = await inOrg((tx) => Doc.postExistingDocuments(tx, orgId, null, true));
     expect(dry.byType).toEqual({ bill: 1 });

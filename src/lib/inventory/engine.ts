@@ -213,14 +213,15 @@ export async function moveSerials(tx: Tx, orgId: number, item: StockItem, moveId
         .returning({ id: S.id });
     } else {
       const ok =
-        op === "receive" ? row.status !== "in_stock" : op === "sell" ? row.status === "in_stock" : op === "customer_return" ? row.status === "sold" : op === "void_in" || op === "void_out" ? true : row.status === "in_stock";
+        op === "receive" ? row.status !== "in_stock" : op === "sell" ? row.status === "in_stock" || (row.status === "returned" && row.receivedMoveId == null) : op === "customer_return" ? row.status === "sold" : op === "void_in" || op === "void_out" ? true : row.status === "in_stock";
       // bought after it was already sold (back-to-back): it stays sold, now with where it came from
       const soldBefore = op === "receive" && row.status === "sold" && row.receivedMoveId == null;
       if (!ok && !soldBefore) throw new UserError(`Serial ${raw} of ${item.name} is ${row.status.replace("_", " ")}, so it cannot be ${op === "receive" ? "received" : op === "sell" ? "sold" : "moved"} here.`);
       id = row.id;
       await tx
         .update(S)
-        .set({ status: soldBefore ? "sold" : STATUS_AFTER[op], ...(op === "receive" ? { receivedMoveId: moveId } : {}), lastMoveId: moveId, updatedAt: now })
+        // a sale taken back of a serial that never came in: it is not in stock either
+        .set({ status: soldBefore ? "sold" : op === "void_out" && row.receivedMoveId == null ? "returned" : STATUS_AFTER[op], ...(op === "receive" ? { receivedMoveId: moveId } : {}), lastMoveId: moveId, updatedAt: now })
         .where(eq(S.id, row.id));
     }
     await tx.insert(schema.stockMoveSerials).values({ organizationId: orgId, moveId, serialId: id });
@@ -237,19 +238,21 @@ export async function serialsOfMove(tx: Tx, moveId: number): Promise<string[]> {
 
 export type MoveRow = typeof schema.stockMoves.$inferSelect;
 
+/** A document's moves that stand (what a void row took back is left out). */
 export async function movesOf(tx: Tx, orgId: number, sourceType: string, sourceId: number, kinds?: readonly string[]): Promise<MoveRow[]> {
   return tx
     .select()
     .from(M)
-    .where(and(eq(M.organizationId, orgId), eq(M.sourceType, sourceType), eq(M.sourceId, sourceId), kinds ? inArray(M.kind, [...kinds]) : sql`true`))
+    .where(and(eq(M.organizationId, orgId), eq(M.sourceType, sourceType), eq(M.sourceId, sourceId), eq(M.voided, false), kinds ? inArray(M.kind, [...kinds]) : sql`true`))
     .orderBy(asc(M.id));
 }
 
 /**
  * Undoes a document's moves exactly (void rows at their own values), which is only safe while nothing has moved those
  * items since: otherwise average costs and later sales were worked out with them. Serials it brought in leave stock.
+ * `advice`: what to say when they have.
  */
-export async function voidMoves(tx: Tx, orgId: number, moves: readonly MoveRow[], what: string, userId: number | null): Promise<number[]> {
+export async function voidMoves(tx: Tx, orgId: number, moves: readonly MoveRow[], what: string, userId: number | null, advice?: string): Promise<number[]> {
   if (!moves.length) return [];
   const items = await lockItems(tx, orgId, moves.map((m) => m.itemId));
   const first = Math.min(...moves.map((m) => m.id));
@@ -258,13 +261,15 @@ export async function voidMoves(tx: Tx, orgId: number, moves: readonly MoveRow[]
     .select({ n: sql<number>`count(*)::int` })
     .from(M)
     .where(and(eq(M.organizationId, orgId), inArray(M.itemId, [...items.keys()]), gt(M.id, first), sql`${M.id} NOT IN (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})`));
-  if (later.n > 0) throw new UserError(`The items on ${what} have moved since (sold, returned or counted), so it cannot be undone. Use a debit note or a stock adjustment instead.`);
+  if (later.n > 0) throw new UserError(advice ?? `The items on ${what} have moved since (sold, returned or counted), so it cannot be undone. Use a debit note or a stock adjustment instead.`);
   const out: number[] = [];
   for (const m of [...moves].reverse()) {
     const item = items.get(m.itemId)!;
     const id = await writeMove(tx, { orgId, item, date: m.date, kind: "void", qty: -m.qty, value: -m.value, unitCost: m.unitCost, sourceType: m.sourceType, sourceId: m.sourceId, returnOfMoveId: m.id, userId });
     const serials = await serialsOfMove(tx, m.id);
     if (serials.length) await moveSerials(tx, orgId, item, id, serials, serials.length, m.qty > 0 ? "void_in" : "void_out");
+    // no longer stands, and its units no longer wait for a cost
+    await tx.update(M).set({ voided: true, uncostedQty: 0 }).where(eq(M.id, m.id));
     out.push(id);
   }
   return out;

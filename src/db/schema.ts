@@ -256,7 +256,8 @@ export const items = pgTable(
 /**
  * The stock ledger: every unit in or out of a tracked item, written in the transaction that saves its document (bill,
  * invoice, credit or debit note, adjustment) together with its journal entry. Rows are never changed, except a sale's
- * uncosted_qty going down as later stock gives those units a cost; a voided document writes "void" rows. Average cost is
+ * uncosted_qty going down as later stock gives those units a cost; a voided or corrected document writes "void" rows that
+ * take its own back (those are then marked voided). Average cost is
  * worked out in saving order (id), and each row keeps the value it moved, so the sum of values on any date is the
  * Inventory account on that date.
  */
@@ -287,6 +288,8 @@ export const stockMoves = pgTable(
     settlesMoveId: integer("settles_move_id").references((): AnyPgColumn => stockMoves.id),
     /** A return or void: the row it takes back. */
     returnOfMoveId: integer("return_of_move_id").references((): AnyPgColumn => stockMoves.id),
+    /** Taken back by a void row: its document was voided, or corrected and moved again. */
+    voided: boolean("voided").notNull().default(false),
     /** The item's stock after this row, in saving order. */
     qtyAfter: numeric("qty_after", { precision: 13, scale: 3, mode: "number" }).notNull(),
     valueAfter: numeric("value_after", { precision: 15, scale: 3, mode: "number" }).notNull(),
@@ -298,7 +301,7 @@ export const stockMoves = pgTable(
     index("stock_moves_source_idx").on(t.organizationId, t.sourceType, t.sourceId),
     index("stock_moves_date_idx").on(t.organizationId, t.date),
     index("stock_moves_uncosted_idx").on(t.organizationId, t.itemId).where(sql`${t.uncostedQty} > 0`),
-    uniqueIndex("stock_moves_line_uq").on(t.organizationId, t.sourceType, t.sourceId, t.sourceLineId, t.kind).where(sql`${t.sourceLineId} IS NOT NULL AND ${t.kind} NOT IN ('settle', 'void')`),
+    uniqueIndex("stock_moves_line_uq").on(t.organizationId, t.sourceType, t.sourceId, t.sourceLineId, t.kind).where(sql`${t.sourceLineId} IS NOT NULL AND ${t.kind} NOT IN ('settle', 'void') AND NOT ${t.voided}`),
     orgPolicy(),
   ],
 );
@@ -1720,6 +1723,31 @@ export const auditLog = pgTable(
 );
 
 /**
+ * A saved document as it was before each correction (lib/corrections.ts): its old entry is reversed and a new one posted,
+ * and here is who changed it, why, and what it said before. Never changed or removed.
+ */
+export const documentVersions = pgTable(
+  "document_versions",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: orgId(),
+    /** invoice, bill (also an expense), payment, supplier_payment. */
+    docType: text("doc_type").notNull(),
+    docId: integer("doc_id").notNull(),
+    /** 1 = as first saved. */
+    version: integer("version").notNull(),
+    reason: text("reason").notNull(),
+    /** What changed, one plain line each: "Total: 1,050.00 → 945.00". */
+    changes: text("changes").array().notNull().default(sql`'{}'::text[]`),
+    /** The document and its lines before the change. */
+    before: jsonb("before").notNull(),
+    changedBy: integer("changed_by").references(() => users.id, { onDelete: "set null" }),
+    changedAt: timestamp("changed_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("document_versions_doc_uq").on(t.organizationId, t.docType, t.docId, t.version), orgPolicy()],
+);
+
+/**
  * How a company writes the number of each kind of document (Settings › Numbers). No row = the usual format of that
  * document (the module files in src/modules). Numbers are only taken through takeNumber() in lib/doc-numbers.ts.
  */
@@ -1928,7 +1956,7 @@ export const journalEntries = pgTable(
     /** manual, opening, invoice, credit_note, receipt, bill, expense, supplier_payment, bank_transfer, vat_settlement ... */
     sourceType: text("source_type").notNull(),
     sourceId: integer("source_id"),
-    /** What the document posted ("post", "cogs"...); a reversal adds ":rev". */
+    /** What the document posted ("post", "stock"...); a reversal adds ":rev", posting again after a correction "~2", "~3"... */
     purpose: text("purpose").notNull().default("post"),
     memo: text("memo").notNull().default(""),
     reversalOfId: integer("reversal_of_id").references((): AnyPgColumn => journalEntries.id),

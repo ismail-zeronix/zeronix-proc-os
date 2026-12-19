@@ -1,15 +1,19 @@
-import { FileMinus, Printer } from "lucide-react";
+import { FileMinus, Pencil, Printer } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BackButton } from "@/components/back-button";
 import { ApplyAdvanceDialog, RefundAdvanceDialog, RemoveAllocationButton } from "@/components/allocation-ui";
 import { NoteDialog } from "@/components/note-ui";
 import { InvoiceStateBadge } from "@/components/order-bits";
-import { PayBillDialog, VoidBillButton, VoidSupplierPaymentButton } from "@/components/purchases-ui";
+import { ExpenseDialog, PayBillDialog, VoidBillButton, VoidSupplierPaymentButton } from "@/components/purchases-ui";
 import { StatStrip } from "@/components/stat-strip";
 import { Button } from "@/components/ui/button";
 import { requirePage } from "@/lib/access/guard";
 import { LedgerEntries } from "@/components/ledger-entries";
+import { CorrectionsPanel } from "@/components/corrections-panel";
+import { EditPaymentDialog } from "@/components/corrections-ui";
+import { versionOf } from "@/lib/corrections";
+import { paymentsToEdit, salesFor } from "@/lib/corrections-data";
 import { methodLabel, termsLabel } from "@/lib/invoicing";
 import { noteStockLines, type NoteStock } from "@/lib/inventory/data";
 import { bankAccountOptions } from "@/lib/ledger/data";
@@ -45,11 +49,17 @@ export default async function BillPage({ params, searchParams }: PageProps<"/bil
     pay: can(access, "payouts.make"),
     undo: can(access, "payouts.cancel"),
     cancel: can(access, expense ? "expenses.cancel" : "bills.cancel"),
+    edit: can(access, expense ? "expenses.edit" : "bills.edit"),
     payments: can(access, "payouts.see"),
   };
   const live = b.payments.filter((p) => !p.voidedAt);
   const orgId = await currentOrgId();
   const [accounts, noteStock] = await Promise.all([bankAccountOptions(orgId), access.features.has("stock") && b.kind === "bill" ? noteStockLines(orgId, "bill", b.id) : Promise.resolve({} as Record<number, NoteStock>)]);
+  // what corrects it: a bill on its own page, an expense in the window it was entered in, a payment in its own window
+  const editable = may.edit && b.status !== "void" && b.kind !== "opening" && !b.debitNotes.length;
+  const toEdit = await paymentsToEdit("supplier", (expense ? may.edit : can(access, "payouts.edit")) ? live.map((p) => p.id) : []);
+  const voucher = expense && editable && b.items.length === 1 && !b.items[0].itemId && live.length === 1 ? toEdit.get(live[0].id) : undefined;
+  const fix = voucher && (await Promise.all([salesFor(b, access.features.has("orders")), versionOf("bill", b.id)]));
   // by the bill's own day: what was bought before registering has its VAT in the cost
   const vat = b.vatAmount > 0 || registeredOn(book, b.billDate);
   const selfAssessed = docTax(b.items.map((l) => ({ net: lineCost(l, book.decimals), code: l.taxCode })), book).selfAssessed;
@@ -72,6 +82,18 @@ export default async function BillPage({ params, searchParams }: PageProps<"/bil
           )}
           {b.supplierRef ? ` · their no. ${b.supplierRef}` : ""}
         </span>
+        {editable && !expense && (
+          <Button variant="outline" size="sm" nativeButton={false} render={<Link href={`/bills/${b.id}/edit`} />} title="Correct this bill, with a reason">
+            <Pencil /> Edit
+          </Button>
+        )}
+        {voucher && fix && (
+          <ExpenseDialog
+            {...fix[0]}
+            accounts={accounts}
+            edit={{ id: b.id, number: b.number, version: fix[1], paidOn: b.billDate, category: b.category, supplier: b.supplier ? { id: b.supplier.id, name: b.supplier.name } : null, paidTo: b.paidTo, description: b.items[0].description, amount: lineCost(b.items[0], book.decimals), taxCode: b.items[0].taxCode, method: voucher.method === "cash" ? "cash" : "bank", reference: voucher.reference, bankAccountId: voucher.bankAccountId, orderId: b.orderId, invoiceId: b.invoiceId, notes: b.notes }}
+          />
+        )}
         {may.undo && b.debitNotes.length > 0 && advances.length > 0 && <RefundAdvanceDialog party="supplier" advances={advances} accounts={accounts} />}
         {may.pay && advances.length > 0 && b.state.balance > 0 && <ApplyAdvanceDialog party="supplier" advances={advances} documents={[{ id: b.id, number: b.number, issueDate: b.billDate, balance: b.state.balance }]} />}
         {may.pay && b.status !== "void" && b.state.balance > 0 && !expense && <PayBillDialog billId={b.id} number={b.number} balance={b.state.balance} billDate={b.billDate} accounts={accounts} />}
@@ -181,6 +203,7 @@ export default async function BillPage({ params, searchParams }: PageProps<"/bil
                       <Printer />
                     </Button>
                   )}
+                  {!expense && !p.voidedAt && toEdit.has(p.id) && <EditPaymentDialog party="supplier" payment={toEdit.get(p.id)!} accounts={accounts} />}
                   {may.undo && !p.voidedAt && !expense && <RemoveAllocationButton party="supplier" allocationId={p.allocationId} number={p.number} documentNumber={b.number} />}
                   {may.undo && !p.voidedAt && !expense && <VoidSupplierPaymentButton paymentId={p.id} number={p.number} />}
                 </li>
@@ -245,6 +268,7 @@ export default async function BillPage({ params, searchParams }: PageProps<"/bil
             )}
             {b.notes && <p className="border-t pt-1.5 whitespace-pre-line">{b.notes}</p>}
           </section>
+          <CorrectionsPanel docs={[{ docType: "bill", docId: b.id }, ...(may.payments ? [...new Map(b.payments.map((p) => [p.id, p.number]))].map(([docId, number]) => ({ docType: "supplier_payment" as const, docId, number })) : [])]} />
           {can(access, "journals.see") && (
             <LedgerEntries
               refs={[{ sourceType: expense ? "expense" : "bill", sourceId: b.id }, ...b.debitNotes.map((d) => ({ sourceType: "debit_note", sourceId: d.id })), ...b.payments.map((p) => ({ sourceType: "supplier_payment", sourceId: p.id })), ...b.payments.map((p) => ({ sourceType: "supplier_allocation", sourceId: p.allocationId }))]}

@@ -7,9 +7,9 @@ export const purchases = defineModule({
   icon: Truck,
   areas: [
     { key: "suppliers", label: "Suppliers", verbs: ["see", "make", "edit", "export"] },
-    { key: "bills", label: "Bills and debit notes", verbs: ["see", "make", "cancel", "export"] },
-    { key: "expenses", label: "Expenses", verbs: ["see", "make", "cancel", "export"] },
-    { key: "payouts", label: "Payments made", verbs: ["see", "make", "cancel", "export"] },
+    { key: "bills", label: "Bills and debit notes", verbs: ["see", "make", "edit", "cancel", "export"] },
+    { key: "expenses", label: "Expenses", verbs: ["see", "make", "edit", "cancel", "export"] },
+    { key: "payouts", label: "Payments made", verbs: ["see", "make", "edit", "cancel", "export"] },
   ],
   pages: [
     { href: "/suppliers", label: "Suppliers", icon: Building2, group: "purchases", pos: 10, right: "suppliers.see", words: "vendors" },

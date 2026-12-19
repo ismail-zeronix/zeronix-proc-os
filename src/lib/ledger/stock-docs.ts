@@ -92,17 +92,47 @@ export async function postBillStock(tx: Tx, orgId: number, billId: number, userI
   return null;
 }
 
+/** The units a bill brought in belong to the entry that stands for it now (it was corrected, its stock was not). */
+export async function linkBillStock(tx: Tx, orgId: number, sourceType: string, billId: number): Promise<void> {
+  const own = await liveEntry(tx, orgId, sourceType, billId);
+  if (own) await linkEntry(tx, (await movesOf(tx, orgId, sourceType, billId, ["purchase"])).map((m) => m.id), own.id);
+}
+
+/** A line as stock sees it: what decides the units it moves and, for a bill, what they cost. */
+export interface StockLine {
+  id: number | null;
+  itemId: number | null;
+  qty: number;
+  serials: readonly string[];
+  cost?: number;
+}
+
+/**
+ * Does correcting a document change its stock? Only lines of items that track stock count (or that moved stock before),
+ * and its date once it moves stock.
+ */
+export async function stockDiffers(tx: Tx, orgId: number, sourceType: "invoice" | "bill" | "expense", id: number, before: { date: string; lines: readonly StockLine[] }, after: { date: string; lines: readonly StockLine[] }): Promise<boolean> {
+  const moved = new Set((await movesOf(tx, orgId, sourceType, id, [sourceType === "invoice" ? "sale" : "purchase"])).map((m) => m.sourceLineId));
+  const items = await lockItems(tx, orgId, [...before.lines, ...after.lines].flatMap((l) => (l.itemId ? [l.itemId] : [])));
+  const settings = await stockSettings(tx, orgId);
+  const key = (d: { date: string; lines: readonly StockLine[] }) => {
+    const lines = d.lines.filter((l) => l.itemId && l.qty > 0 && (moved.has(l.id) || items.get(l.itemId)?.trackStock)).map((l) => JSON.stringify([l.id, l.itemId, l.qty, l.cost ?? 0, [...l.serials].sort()]));
+    return lines.length ? [moved.size ? d.date : stockMovesOn(settings, d.date), ...lines.sort()].join("|") : "";
+  };
+  return key(before) !== key(after);
+}
+
 /**
  * Voiding a bill takes its stock back out: only while nothing has moved those items since (otherwise use a debit note).
  * Called before the bill's own entry is reversed.
  */
-export async function voidBillStock(tx: Tx, orgId: number, b: { id: number; kind: string; number: string }, reason: string, userId: number | null): Promise<void> {
+export async function voidBillStock(tx: Tx, orgId: number, b: { id: number; kind: string; number: string }, reason: string, userId: number | null, advice?: string): Promise<void> {
   const sourceType = b.kind === "expense" ? "expense" : "bill";
   const moves = await movesOf(tx, orgId, sourceType, b.id, ["purchase"]);
   if (!moves.length) return;
-  await voidMoves(tx, orgId, moves, `bill ${b.number}`, userId);
+  await voidMoves(tx, orgId, moves, `bill ${b.number}`, userId, advice);
   const live = await liveEntry(tx, orgId, sourceType, b.id, "stock");
-  if (live && !live.reversedBy) await reverseEntry(tx, { orgId, entryId: live.id, reason, createdBy: userId });
+  if (live) await reverseEntry(tx, { orgId, entryId: live.id, reason, createdBy: userId });
 }
 
 /* ---------- invoices: stock out ---------- */
@@ -144,6 +174,15 @@ export async function postInvoiceStock(tx: Tx, orgId: number, invoiceId: number,
     const e = await postEntry(tx, { orgId, date: inv.issueDate, sourceType: "invoice", sourceId: inv.id, purpose: "stock", memo: `Cost of stock items sold on ${inv.number}`, createdBy: userId, lines: posting });
     await linkEntry(tx, moveIds, e.id);
   }
+}
+
+/** Takes a sale's items back as if it never sold them (an invoice being corrected): only while nothing has moved them since. */
+export async function voidInvoiceStock(tx: Tx, orgId: number, inv: { id: number; number: string }, reason: string, userId: number | null, advice?: string): Promise<void> {
+  const moves = await movesOf(tx, orgId, "invoice", inv.id, ["sale"]);
+  if (!moves.length) return;
+  await voidMoves(tx, orgId, moves, inv.number, userId, advice);
+  const live = await liveEntry(tx, orgId, "invoice", inv.id, "stock");
+  if (live) await reverseEntry(tx, { orgId, entryId: live.id, reason, createdBy: userId });
 }
 
 /* ---------- credit notes: stock back from the customer ---------- */
@@ -310,7 +349,7 @@ export async function voidAdjustmentDoc(tx: Tx, orgId: number, adjustmentId: num
   const moves = await movesOf(tx, orgId, "stock_adjustment", adj.id, ["opening", "adjust_in", "adjust_out"]);
   await voidMoves(tx, orgId, moves, `adjustment ${adj.number}`, userId);
   const live = await liveEntry(tx, orgId, "stock_adjustment", adj.id);
-  if (live && !live.reversedBy) await reverseEntry(tx, { orgId, entryId: live.id, reason, createdBy: userId });
+  if (live) await reverseEntry(tx, { orgId, entryId: live.id, reason, createdBy: userId });
   await tx.update(A).set({ status: "void", voidReason: reason, voidedAt: new Date() }).where(eq(A.id, adj.id));
 }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, HandCoins, Plus, Receipt, Save, Trash2, Undo2, Wallet } from "lucide-react";
+import { Ban, HandCoins, Pencil, Plus, Receipt, Save, Trash2, Undo2, Wallet } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -11,7 +11,9 @@ import {
   voidBill,
   voidSupplierPayment,
 } from "@/app/(app)/bills/actions";
+import { editBill, editExpense } from "@/app/(app)/bills/correct-actions";
 import { AccountPicker, pickedAccount, type BankOption } from "@/components/account-picker";
+import { LockedNotice, ReasonField } from "@/components/corrections-ui";
 import { ItemChip, ItemPickButton, SerialsField, serialList, type PickedItem } from "@/components/item-picker";
 import { ContactPicker, type PickedContact } from "@/components/contacts/contact-picker";
 import { Button } from "@/components/ui/button";
@@ -23,7 +25,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea";
 import { dubaiToday } from "@/lib/dates";
 import { dueDateFor, PAYMENT_METHODS } from "@/lib/invoicing";
-import { exact } from "@/lib/money";
+import { exact, roundMoney } from "@/lib/money";
 import { billTax, CATEGORIES, costsWithVat, lineCost } from "@/lib/purchases";
 import { NO_VAT, purchaseCodes, taxCodeOptions } from "@/lib/tax/doc-tax";
 import { longDay } from "@/lib/quotation";
@@ -123,7 +125,7 @@ function SaleSelect({ id, value, onChange, orders, invoices }: { id: string; val
   );
 }
 
-type Line = { description: string; qty: string; unitCost: string; taxCode: string; itemId?: number | null; itemSku?: string | null; trackSerials?: boolean; serials?: string };
+type Line = { id?: number; description: string; qty: string; unitCost: string; taxCode: string; itemId?: number | null; itemSku?: string | null; trackSerials?: boolean; serials?: string };
 type PurchaseCode = string;
 
 function TaxCodeSelect({ value, onChange, id }: { value: string; onChange: (v: string) => void; id?: string }) {
@@ -140,29 +142,51 @@ function TaxCodeSelect({ value, onChange, id }: { value: string; onChange: (v: s
   );
 }
 
-/** The new-bill page: who, their invoice number, dates, the lines, VAT, and the sale it was bought for. */
-export function BillForm({ orders, invoices, preset }: { orders: OrderOption[]; invoices: OrderOption[]; preset: { orderId?: number; invoiceId?: number; supplier?: PickedContact | null; kind?: "bill" | "opening"; /** What a new bill starts as: goods for a trader, services for a service provider. */ category?: string } }) {
+/** A saved bill being corrected, as the form starts with it. */
+export interface BillEdit {
+  id: number;
+  number: string;
+  version: number;
+  supplierRef: string;
+  billDate: string;
+  termsDays: number;
+  category: string;
+  orderId: number | null;
+  invoiceId: number | null;
+  notes: string;
+  /** The VAT on their invoice, when it is not what the lines come to. */
+  vatTyped: number | null;
+  lines: { id: number; description: string; qty: number; unitCost: number; taxCode: string; itemId: number | null; itemSku: string | null; trackSerials: boolean; serials: string[] }[];
+  /** Why the supplier stays: the bill has payments. */
+  supplierLocked: boolean;
+  /** The books are locked up to this day, and the bill is inside: only what is not booked can change. */
+  lockedUntil: string | null;
+}
+
+/** The new-bill page, and the page to correct a saved one: who, their invoice number, dates, the lines, VAT, and the sale it was bought for. */
+export function BillForm({ orders, invoices, preset, edit }: { orders: OrderOption[]; invoices: OrderOption[]; edit?: BillEdit; preset: { orderId?: number; invoiceId?: number; supplier?: PickedContact | null; kind?: "bill" | "opening"; /** What a new bill starts as: goods for a trader, services for a service provider. */ category?: string } }) {
   const { money } = useMoney();
   const book = useBook();
   const [pending, run, router] = useRun();
   const today = dubaiToday();
   const [kind, setKind] = useState<"bill" | "opening">(preset.kind ?? "bill");
   const [supplier, setSupplier] = useState<PickedContact | null>(preset.supplier ?? null);
-  const [supplierRef, setSupplierRef] = useState("");
-  const [billDate, setBillDate] = useState(today);
+  const [reason, setReason] = useState("");
+  const [supplierRef, setSupplierRef] = useState(edit?.supplierRef ?? "");
+  const [billDate, setBillDate] = useState(edit?.billDate ?? today);
   // the bill's own day decides: registered, the VAT is claimed back; not registered, it is part of the cost
   const vat = useVat(billDate);
   const [addVat, setAddVat] = useState(false);
   const { supplierTerms } = useCompany();
-  const [termsDays, setTermsDays] = useState(preset.supplier?.supplierTerms ?? supplierTerms);
+  const [termsDays, setTermsDays] = useState(edit?.termsDays ?? preset.supplier?.supplierTerms ?? supplierTerms);
   const [sale, setSale] = useState(preset.orderId ? `o${preset.orderId}` : preset.invoiceId ? `i${preset.invoiceId}` : "");
-  const [category, setCategory] = useState(preset.orderId || preset.invoiceId ? "cogs" : (preset.category ?? "cogs"));
-  const [vatOverride, setVatOverride] = useState("");
-  const [notes, setNotes] = useState("");
-  const [lines, setLines] = useState<Line[]>([{ description: "", qty: "1", unitCost: "", taxCode: "SR" }]);
+  const [category, setCategory] = useState(edit?.category ?? (preset.orderId || preset.invoiceId ? "cogs" : (preset.category ?? "cogs")));
+  const [vatOverride, setVatOverride] = useState(edit?.vatTyped != null ? String(edit.vatTyped) : "");
+  const [notes, setNotes] = useState(edit?.notes ?? "");
+  const [lines, setLines] = useState<Line[]>(edit?.lines.map((l) => ({ ...l, qty: String(l.qty), unitCost: String(roundMoney(l.unitCost, book.decimals)), taxCode: l.taxCode === NO_VAT ? "SR" : l.taxCode, serials: l.serials.join("\n") })) ?? [{ description: "", qty: "1", unitCost: "", taxCode: "SR" }]);
   const opening = kind === "opening";
   const parsed = lines
-    .map((l) => ({ description: l.description.trim(), qty: num(l.qty), unitCost: num(l.unitCost), taxCode: (opening || !vat ? NO_VAT : l.taxCode) as PurchaseCode, itemId: opening ? null : (l.itemId ?? null), serials: !opening && l.itemId && l.trackSerials ? serialList(l.serials ?? "") : [] }))
+    .map((l) => ({ id: l.id, description: l.description.trim(), qty: num(l.qty), unitCost: num(l.unitCost), taxCode: (opening || !vat ? NO_VAT : l.taxCode) as PurchaseCode, itemId: opening ? null : (l.itemId ?? null), serials: !opening && l.itemId && l.trackSerials ? serialList(l.serials ?? "") : [] }))
     .filter((l) => l.description && l.qty > 0);
   const typedVat = !opening && vatOverride.trim() ? num(vatOverride) : null;
   const costly = !vat && addVat && !opening;
@@ -175,7 +199,7 @@ export function BillForm({ orders, invoices, preset }: { orders: OrderOption[]; 
     setLines(lines.map((l, j) => (j === i ? { ...l, description: it.name, unitCost: it.purchasePrice != null ? String(it.purchasePrice) : l.unitCost, taxCode: it.taxCode, itemId: it.id, itemSku: it.sku, trackSerials: it.trackSerials, serials: "" } : l)));
     if (it.kind === "goods") setCategory("cogs");
   };
-  const can = !!supplier && parsed.length > 0 && t.total > 0 && (opening || !!supplierRef.trim());
+  const can = !!supplier && parsed.length > 0 && t.total > 0 && (opening || !!supplierRef.trim()) && (!edit || reason.trim().length >= 3);
 
   return (
     <form
@@ -183,8 +207,8 @@ export function BillForm({ orders, invoices, preset }: { orders: OrderOption[]; 
       onSubmit={(e) => {
         e.preventDefault();
         run(
-          () =>
-            createBill({
+          () => {
+            const values = {
               kind,
               supplierId: supplier!.id,
               supplierRef: supplierRef.trim(),
@@ -197,13 +221,16 @@ export function BillForm({ orders, invoices, preset }: { orders: OrderOption[]; 
               vatAmount: charged || costly ? typedVat : null,
               addVat: costly,
               notes,
-            }),
-          "Bill saved",
+            };
+            return edit ? editBill(edit.id, values, { reason, version: edit.version }) : createBill(values);
+          },
+          edit ? `${edit.number} corrected` : "Bill saved",
           (r) => router.replace(`/bills/${(r as { id: number }).id}`),
         );
       }}
     >
-      <div className="inline-flex w-fit rounded-lg border bg-muted/50 p-0.5" role="radiogroup" aria-label="What is it">
+      {edit?.lockedUntil && <LockedNotice until={edit.lockedUntil} party="supplier" />}
+      {!edit && <div className="inline-flex w-fit rounded-lg border bg-muted/50 p-0.5" role="radiogroup" aria-label="What is it">
         {(
           [
             ["bill", "Supplier bill"],
@@ -214,7 +241,7 @@ export function BillForm({ orders, invoices, preset }: { orders: OrderOption[]; 
             {label}
           </button>
         ))}
-      </div>
+      </div>}
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="grid gap-1.5 sm:col-span-2">
@@ -223,6 +250,7 @@ export function BillForm({ orders, invoices, preset }: { orders: OrderOption[]; 
             id="b-sup"
             role="supplier"
             value={supplier}
+            locked={!!edit?.supplierLocked}
             onChange={(s) => {
               setSupplier(s);
               if (s && typeof s.supplierTerms === "number") setTermsDays(s.supplierTerms);
@@ -339,8 +367,9 @@ export function BillForm({ orders, invoices, preset }: { orders: OrderOption[]; 
             <span>Total</span>
             <span className="tabular-nums">{money(t.total)}</span>
           </div>
+          {edit && <ReasonField value={reason} onChange={setReason} className="mt-2 w-full" />}
           <Button type="submit" className="mt-2" pending={pending} disabled={!can}>
-            <Save /> Save bill
+            <Save /> {edit ? "Save correction" : "Save bill"}
           </Button>
         </div>
       </div>
@@ -348,37 +377,69 @@ export function BillForm({ orders, invoices, preset }: { orders: OrderOption[]; 
   );
 }
 
-/** Money spent on the spot: the expense and its payment in one step. */
-export function ExpenseDialog({ orders, invoices, defaultOpen = false, accounts = [] }: { orders: OrderOption[]; invoices: OrderOption[]; defaultOpen?: boolean; accounts?: BankOption[] }) {
+export interface ExpenseEdit {
+  id: number;
+  number: string;
+  version: number;
+  paidOn: string;
+  category: string;
+  supplier: PickedContact | null;
+  paidTo: string;
+  description: string;
+  amount: number;
+  taxCode: string;
+  method: "cash" | "bank";
+  reference: string;
+  bankAccountId: number | null;
+  orderId: number | null;
+  invoiceId: number | null;
+  notes: string;
+}
+
+/** Money spent on the spot: the expense and its payment in one step. With `edit`, a saved one is corrected. */
+export function ExpenseDialog({ orders, invoices, defaultOpen = false, accounts = [], edit }: { orders: OrderOption[]; invoices: OrderOption[]; defaultOpen?: boolean; accounts?: BankOption[]; edit?: ExpenseEdit }) {
   const { money } = useMoney();
   const book = useBook();
   const [open, setOpen] = useState(defaultOpen);
   const [pending, run] = useRun();
-  const blank = { paidOn: dubaiToday(), category: "transport", supplier: null as PickedContact | null, paidTo: "", description: "", amount: "", taxCode: "OS", method: "cash" as "cash" | "bank", reference: "", orderId: "", notes: "" };
+  const [reason, setReason] = useState("");
+  const blank = edit
+    ? { ...edit, amount: String(edit.amount), taxCode: edit.taxCode === NO_VAT ? "OS" : edit.taxCode, orderId: edit.orderId ? `o${edit.orderId}` : edit.invoiceId ? `i${edit.invoiceId}` : "" }
+    : { paidOn: dubaiToday(), category: "transport", supplier: null as PickedContact | null, paidTo: "", description: "", amount: "", taxCode: "OS", method: "cash" as "cash" | "bank", reference: "", orderId: "", notes: "" };
   const [f, setF] = useState(blank);
-  const [bankAccountId, setBankAccountId] = useState<number | null>(null);
+  const [bankAccountId, setBankAccountId] = useState<number | null>(edit?.bankAccountId ?? null);
   const vat = useVat(f.paidOn);
   const t = billTax([{ qty: 1, unitCost: num(f.amount), taxCode: vat ? f.taxCode : NO_VAT }], book);
-  const can = num(f.amount) > 0 && f.description.trim().length >= 2 && (!!f.supplier || !!f.paidTo.trim()) && (f.method === "cash" || !!f.reference.trim());
+  const can = num(f.amount) > 0 && f.description.trim().length >= 2 && (!!f.supplier || !!f.paidTo.trim()) && (f.method === "cash" || !!f.reference.trim()) && (!edit || reason.trim().length >= 3);
   return (
     <Dialog
       open={open}
       onOpenChange={(o) => {
         setOpen(o);
-        if (o) setF(blank);
+        if (o) {
+          setF(blank);
+          setReason("");
+          setBankAccountId(edit?.bankAccountId ?? null);
+        }
       }}
     >
       <DialogTrigger
         render={
-          <Button size="sm">
-            <HandCoins /> New expense
-          </Button>
+          edit ? (
+            <Button size="sm" variant="outline">
+              <Pencil /> Edit
+            </Button>
+          ) : (
+            <Button size="sm">
+              <HandCoins /> New expense
+            </Button>
+          )
         }
       />
       <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>New expense</DialogTitle>
-          <DialogDescription>Paid on the spot. For a supplier invoice paid later, use Bills.</DialogDescription>
+          <DialogTitle>{edit ? `Correct ${edit.number}` : "New expense"}</DialogTitle>
+          <DialogDescription>{edit ? "Its payment changes with it. The expense as it was is kept." : "Paid on the spot. For a supplier invoice paid later, use Bills."}</DialogDescription>
         </DialogHeader>
         <div className="grid grid-cols-2 gap-3">
           <div className="grid gap-1.5">
@@ -426,14 +487,15 @@ export function ExpenseDialog({ orders, invoices, defaultOpen = false, accounts 
           <Label htmlFor="ex-order">For this sale (optional)</Label>
           <SaleSelect id="ex-order" value={f.orderId} orders={orders} invoices={invoices} onChange={(v) => setF({ ...f, orderId: v })} />
         </div>
+        {edit && <ReasonField value={reason} onChange={setReason} className="w-full" />}
         <DialogFooter>
           <Button
             pending={pending}
             disabled={!can}
             onClick={() =>
               run(
-                () =>
-                  createExpense({
+                () => {
+                  const values = {
                     paidOn: f.paidOn,
                     category: f.category,
                     supplierId: f.supplier?.id ?? null,
@@ -446,13 +508,15 @@ export function ExpenseDialog({ orders, invoices, defaultOpen = false, accounts 
                     bankAccountId: pickedAccount(accounts, f.method, bankAccountId),
                     ...saleOf(f.orderId),
                     notes: f.notes,
-                  }),
-                "Expense saved",
+                  };
+                  return edit ? editExpense(edit.id, values, { reason, version: edit.version }) : createExpense(values);
+                },
+                edit ? `${edit.number} corrected` : "Expense saved",
                 () => setOpen(false),
               )
             }
           >
-            <Save /> Save expense
+            <Save /> {edit ? "Save correction" : "Save expense"}
           </Button>
         </DialogFooter>
       </DialogContent>

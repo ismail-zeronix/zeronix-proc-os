@@ -1,5 +1,6 @@
 import "server-only";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { schema } from "@/db";
 import { takeNumber } from "@/lib/doc-numbers";
 import { currencyFormat } from "@/lib/currency";
@@ -7,6 +8,7 @@ import { fitsCurrency, fromMinor, sumMinor, toMinor } from "@/lib/money";
 import { addDays, longDay } from "@/lib/quotation";
 import type { Tx } from "@/lib/tx";
 import { journalProblem } from "./journal";
+import { purposeOf } from "./period";
 import { ensureLedger } from "./setup";
 import { UserError } from "@/lib/user-error";
 
@@ -42,6 +44,22 @@ export interface PostInput {
 export interface Posted {
   id: number;
   number: string;
+}
+
+/**
+ * The purpose an entry is saved under. A corrected document posts again after its entry was reversed: that one is "post~2",
+ * the next "post~3". While an entry stands, its own purpose comes back, and the unique index refuses a second one.
+ */
+async function freePurpose(tx: Tx, input: PostInput, purpose: string): Promise<string> {
+  if (input.sourceId == null || input.reversalOfId) return purpose;
+  const e = schema.journalEntries;
+  const rev = alias(schema.journalEntries, "rev");
+  const rows = await tx
+    .select({ reversedBy: rev.id })
+    .from(e)
+    .leftJoin(rev, eq(rev.reversalOfId, e.id))
+    .where(and(eq(e.organizationId, input.orgId), eq(e.sourceType, input.sourceType), eq(e.sourceId, input.sourceId), isNull(e.reversalOfId), purposeOf(purpose)));
+  return !rows.length || rows.some((r) => !r.reversedBy) ? purpose : `${purpose}~${rows.length + 1}`;
 }
 
 /**
@@ -91,6 +109,7 @@ export async function postEntry(tx: Tx, input: PostInput): Promise<Posted> {
   for (const c of codes) if (!taxIds.has(c)) throw new UserError(`Unknown tax code ${c}.`);
 
   const [o] = await tx.select({ currency: schema.organizations.baseCurrency }).from(schema.organizations).where(eq(schema.organizations.id, orgId));
+  const purpose = await freePurpose(tx, input, input.purpose ?? "post");
   const number = await takeNumber(tx, "journal", input.date);
   // every amount in the company's currency, to its own decimals: a fraction of a fil or baisa never reaches the books
   const dp = currencyFormat(o.currency).decimals;
@@ -107,7 +126,7 @@ export async function postEntry(tx: Tx, input: PostInput): Promise<Posted> {
       date: input.date,
       sourceType: input.sourceType,
       sourceId: input.sourceId ?? null,
-      purpose: input.purpose ?? "post",
+      purpose,
       memo: input.memo ?? "",
       reversalOfId: input.reversalOfId ?? null,
       total,

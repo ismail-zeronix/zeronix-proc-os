@@ -88,6 +88,12 @@ export async function takeNumber(tx: Tx, key: NumberKey, date: string): Promise<
   return formatNumber(s.format, s.fiscalYear, n);
 }
 
+/** Would a number of this series look the same on both days? Not when it carries the financial year, or starts again each year, and the days are in different years. */
+export async function sameNumberYear(tx: Tx, key: NumberKey, a: string, b: string): Promise<boolean> {
+  const [x, y] = [await seriesOn(tx, key, a), await seriesOn(tx, key, b)];
+  return x.fiscalYear === y.fiscalYear || (!x.format.yearly && stemOf(x.format, x.fiscalYear) === stemOf(y.format, y.fiscalYear));
+}
+
 async function nextOf(tx: Tx | typeof db, s: Series): Promise<number> {
   const C = schema.docCounters;
   const [c] = await tx.select({ n: C.nextNumber }).from(C).where(sql`${C.key} = ${s.def.key} AND ${C.period} = ${s.period}`);

@@ -16,7 +16,7 @@ export const sales = defineModule({
     { key: "orders", label: "Orders", verbs: ["see", "make", "edit", "cancel", "export"], feature: "orders" },
     { key: "deliveries", label: "Delivery notes", verbs: ["make"], feature: "delivery" },
     { key: "invoices", label: "Invoices and credit notes", verbs: ["see", "make", "edit", "cancel", "export"] },
-    { key: "receipts", label: "Payments received", verbs: ["see", "make", "cancel", "export"] },
+    { key: "receipts", label: "Payments received", verbs: ["see", "make", "edit", "cancel", "export"] },
   ],
   rights: [
     { key: "prices.see", label: "See selling prices" },
