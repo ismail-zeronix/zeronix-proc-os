@@ -2,7 +2,7 @@ import { type NextRequest } from "next/server";
 import { and, desc, eq, ilike, ne, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { allowed } from "@/lib/access/guard";
-import { can, canAny } from "@/lib/auth/session";
+import { can, canAny, seesCosts } from "@/lib/auth/session";
 import { dealVisible, invoiceVisible, orderVisible, quoteVisible, viewerOf } from "@/lib/auth/visibility";
 import { pickContacts, salesSide } from "@/lib/contacts/data";
 
@@ -10,17 +10,17 @@ const like = (q: string) => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
 /**
  * Search for the contact picker (`kind=customer` or `supplier`) and for the bar at the top (`kind=all`: customers, people, deals, quotes,
- * orders, invoices, suppliers, bills and items). Only finds what the person's role covers and, for someone who sees only
+ * orders, invoices, suppliers, purchase orders, bills and items). Only finds what the person's role covers and, for someone who sees only
  * their own records, only those (lib/auth/visibility.ts).
  */
 export async function GET(req: NextRequest) {
-  const access = await allowed("customers.see", "leads.see", "quotes.see", "orders.see", "invoices.see", "suppliers.see", "bills.see", "items.see");
+  const access = await allowed("customers.see", "leads.see", "quotes.see", "orders.see", "invoices.see", "suppliers.see", "purchaseOrders.see", "bills.see", "items.see");
   if (!access) return Response.json({ error: "Unauthorized" }, { status: 401 });
   const v = viewerOf(access);
   const people = canAny(access, "customers.see", "leads.see", "quotes.see");
   const q = (req.nextUrl.searchParams.get("q") ?? "").trim();
   const kind = req.nextUrl.searchParams.get("kind") ?? "customer";
-  const nothing = { companies: [], contacts: [], deals: [], quotes: [], orders: [], invoices: [], suppliers: [], bills: [], items: [] };
+  const nothing = { companies: [], contacts: [], deals: [], quotes: [], orders: [], invoices: [], suppliers: [], purchaseOrders: [], bills: [], items: [] };
   const may = { sales: people, suppliers: can(access, "suppliers.see") };
   // the picker also opens on an empty box: the first few of them
   if (kind === "customer" || kind === "supplier") return Response.json({ ...nothing, companies: await pickContacts(v, may, kind, q) });
@@ -28,7 +28,7 @@ export async function GET(req: NextRequest) {
 
   const prices = can(access, "prices.see");
   const none = Promise.resolve([]);
-  const [companies, contacts, deals, quotes, orders, invoices, suppliers, bills, items] = await Promise.all([
+  const [companies, contacts, deals, quotes, orders, invoices, suppliers, purchaseOrders, bills, items] = await Promise.all([
     people ? pickContacts(v, may, "customer", q, 5) : none,
     !people ? none : db
       .select({ id: schema.contactPeople.id, name: schema.contactPeople.name, email: schema.contactPeople.email, companyId: schema.contactPeople.companyId, companyName: schema.contacts.name })
@@ -84,6 +84,13 @@ export async function GET(req: NextRequest) {
       .where(ilike(schema.contacts.name, like(q)))
       .orderBy(schema.contacts.name)
       .limit(5),
+    !can(access, "purchaseOrders.see") ? none : db
+      .select({ id: schema.purchaseOrders.id, number: schema.purchaseOrders.number, payee: schema.contacts.name, total: schema.purchaseOrders.total })
+      .from(schema.purchaseOrders)
+      .innerJoin(schema.contacts, eq(schema.contacts.id, schema.purchaseOrders.supplierId))
+      .where(or(ilike(schema.purchaseOrders.number, like(q)), ilike(schema.purchaseOrders.supplierRef, like(q)), ilike(schema.contacts.name, like(q))))
+      .orderBy(desc(schema.purchaseOrders.id))
+      .limit(5),
     !can(access, "bills.see") ? none : db
       .select({ id: schema.bills.id, number: schema.bills.number, payee: sql<string>`coalesce(${schema.contacts.name}, ${schema.bills.paidTo})`, total: schema.bills.total })
       .from(schema.bills)
@@ -106,6 +113,7 @@ export async function GET(req: NextRequest) {
     orders: orders.map((x) => ({ ...x, total: prices ? x.total : null })),
     invoices,
     suppliers,
+    purchaseOrders: purchaseOrders.map((x) => ({ ...x, total: seesCosts(access) ? x.total : null })),
     bills,
     items,
   });

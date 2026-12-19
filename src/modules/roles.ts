@@ -30,7 +30,7 @@ export const ROLES: readonly RoleDef[] = [
     label: "Accountant",
     about: "Invoices, bills, the books and VAT",
     rights: only(
-      ...full("customers", "quotes", "orders", "deliveries", "invoices", "receipts", "suppliers", "bills", "expenses", "payouts", "items", "stock", "adjustments", "journals", "chart", "vat", "reports", "projects"),
+      ...full("customers", "quotes", "orders", "deliveries", "invoices", "receipts", "suppliers", "purchaseOrders", "bills", "expenses", "payouts", "items", "stock", "adjustments", "journals", "chart", "vat", "reports", "projects"),
       "leads.see",
       "prices.see",
       "margin.see",
@@ -66,7 +66,8 @@ export const ROLES: readonly RoleDef[] = [
     key: "store",
     label: "Store",
     about: "Deliveries, stock and counts",
-    rights: only("customers.see", "orders.see", "deliveries.make", "items.see", "stock.see", "stock.export", "adjustments.make", "adjustments.cancel", ...EVERYONE),
+    // the store sees what is coming, without prices (lib/auth/session.ts seesCosts)
+    rights: only("customers.see", "orders.see", "deliveries.make", "purchaseOrders.see", "items.see", "stock.see", "stock.export", "adjustments.make", "adjustments.cancel", ...EVERYONE),
   },
 ];
 

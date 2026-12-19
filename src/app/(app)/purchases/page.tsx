@@ -13,6 +13,7 @@ import { lastMonths } from "@/lib/home";
 import { printersOf } from "@/lib/money";
 import { companyCurrency } from "@/lib/org";
 import { owedOut, paidOut, spendByCategory, topSuppliers } from "@/lib/overview-data";
+import { purchaseOrderPage } from "@/lib/purchase-orders-data";
 import { categoryLabel, isCostOfSales } from "@/lib/purchases";
 import { addDays } from "@/lib/quotation";
 import { AllLink, NeedsBlock, Wait, type HomeProps } from "../(home)/homes/shared";
@@ -58,7 +59,8 @@ export default async function PurchasesOverview() {
 
 async function BuyFigures({ access, currency }: HomeProps) {
   const { from, today } = thisMonth();
-  const [spend, owed, paid] = await Promise.all([spendByCategory(from, today), owedOut(), can(access, "payouts.see") ? paidOut(from, today) : null]);
+  const pos = can(access, "purchaseOrders.see");
+  const [spend, owed, paid, ordered] = await Promise.all([spendByCategory(from, today), owedOut(), can(access, "payouts.see") ? paidOut(from, today) : null, pos ? purchaseOrderPage("open", { page: 1, size: 1, offset: 0, sort: "date", dir: "desc", q: "" }) : null]);
   const W = (n: number) => <MoneyWhole value={n} currency={currency} />;
   const p = printersOf(currency);
   const goods = spend.filter((s) => isCostOfSales(s.category)).reduce((t, s) => t + s.net, 0);
@@ -74,6 +76,11 @@ async function BuyFigures({ access, currency }: HomeProps) {
       <Figure label="You owe suppliers" hint={owed.late ? <span className="text-danger-fg">{p.whole(owed.late)} late</span> : "nothing late"} href="/bills">
         {W(owed.total)}
       </Figure>
+      {ordered && (
+        <Figure label="On order" hint={ordered.counts.late ? <span className="text-danger-fg">{ordered.counts.late} late</span> : ordered.counts.open ? `${ordered.counts.open} purchase order${ordered.counts.open === 1 ? "" : "s"}` : "nothing is coming"} href="/purchase-orders">
+          {W(ordered.coming.open)}
+        </Figure>
+      )}
       {paid !== null && (
         <Figure label="Paid this month" hint="to suppliers" href="/payments-out">
           {W(paid)}

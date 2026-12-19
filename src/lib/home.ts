@@ -10,6 +10,7 @@ import { dubaiToday, TZ } from "@/lib/dates";
 import { invoicePage, type InvoiceRow } from "@/lib/accounts-data";
 import { stockOnHand } from "@/lib/inventory/data";
 import { filedReturns } from "@/lib/ledger/vat";
+import { lateOrders } from "@/lib/purchase-orders-sql";
 import { addDays } from "@/lib/quotation";
 import { exact } from "@/lib/money";
 import { vatPeriods } from "@/lib/tax/vat201";
@@ -34,7 +35,7 @@ export function lastMonths(today: string, n: number): string[] {
   return Array.from({ length: n }, (_, i) => new Date(Date.UTC(y, m - 1 - (n - 1 - i), 1)).toISOString().slice(0, 7));
 }
 
-export type NeedKey = "late" | "billsDue" | "quotes" | "deliver" | "toInvoice" | "low" | "vat" | "tasks" | "deals";
+export type NeedKey = "late" | "billsDue" | "poLate" | "quotes" | "deliver" | "toInvoice" | "low" | "vat" | "tasks" | "deals";
 export interface Need {
   key: NeedKey;
   count: number;
@@ -76,6 +77,10 @@ export const homeNeeds = cache(async (access: Access): Promise<Need[]> => {
   add("billsDue", has("payouts.make"), async () => {
     const f = await counted(sql`SELECT coalesce(s.name, b.paid_to) AS name, b.due_date AS pos FROM bills b LEFT JOIN contacts s ON s.id = b.supplier_id WHERE b.kind IN ('bill', 'opening') AND b.status <> 'void' AND b.due_date <= ${today}::date + 7 AND ${OWED_OUT} > 0`);
     return { key: "billsDue", count: f.n, hint: few(f) };
+  });
+  add("poLate", has("purchaseOrders.see"), async () => {
+    const f = await counted(sql`SELECT s.name, x.expected_on AS pos FROM (${lateOrders(today)}) x JOIN contacts s ON s.id = x.supplier_id`);
+    return { key: "poLate", count: f.n, hint: few(f) };
   });
   add("quotes", has("quotes.make"), async () => {
     const f = await counted(sql`SELECT c.name, q.valid_until AS pos FROM quotes q JOIN contacts c ON c.id = q.company_id WHERE q.status = 'sent' AND ${quoteVisible(v, { dealId: sql`q.deal_id`, ownerId: sql`q.owner_id`, createdBy: sql`q.created_by` })}`);

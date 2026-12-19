@@ -24,6 +24,7 @@ const WHERE: Record<NumberKey, { table: PgTable; number: PgColumn; id: PgColumn;
   credit_note: { table: schema.creditNotes, number: schema.creditNotes.number, id: schema.creditNotes.id },
   receipt: { table: schema.payments, number: schema.payments.number, id: schema.payments.id },
   refund: { table: schema.advanceRefunds, number: schema.advanceRefunds.number, id: schema.advanceRefunds.id },
+  purchase_order: { table: schema.purchaseOrders, number: schema.purchaseOrders.number, id: schema.purchaseOrders.id },
   bill: { table: schema.bills, number: schema.bills.number, id: schema.bills.id },
   debit_note: { table: schema.debitNotes, number: schema.debitNotes.number, id: schema.debitNotes.id },
   payout: { table: schema.supplierPayments, number: schema.supplierPayments.number, id: schema.supplierPayments.id },

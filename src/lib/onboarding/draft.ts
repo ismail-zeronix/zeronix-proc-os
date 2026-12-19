@@ -32,6 +32,7 @@ export const QUESTIONS: readonly { key: FeatureKey; ask: string; hint: string }[
   { key: "stock", ask: "Do you keep goods in stock?", hint: "Counts what you have and what it cost" },
   { key: "serials", ask: "Do your goods have serial numbers?", hint: "One for each piece, with its history" },
   { key: "delivery", ask: "Do you send delivery notes?", hint: "Confirm an order, deliver it, then invoice it" },
+  { key: "po", ask: "Do you send purchase orders to suppliers?", hint: "Order first, see what is still to come, then enter the bill" },
   { key: "projects", ask: "Do you work on projects or jobs?", hint: "Stages, costs and invoices for each job" },
 ];
 

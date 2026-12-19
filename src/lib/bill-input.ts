@@ -28,6 +28,8 @@ const lineSchema = z.object({
   itemId: id.nullable().optional(),
   /** Serial numbers received on this line (items with serials). */
   serials: z.array(z.string().trim().min(1).max(80)).max(1000).default([]),
+  /** The line of the purchase order it delivers. */
+  poItemId: id.nullable().optional(),
 });
 
 export const billSchema = z.object({
@@ -40,6 +42,8 @@ export const billSchema = z.object({
   orderId: id.nullable().optional(),
   /** Bought for a direct invoice (one with no order). */
   invoiceId: id.nullable().optional(),
+  /** The purchase order it is made from. */
+  purchaseOrderId: id.nullable().optional(),
   lines: z.array(lineSchema).min(1, "Add at least one line").max(200),
   vatPct: z.number().min(0).max(100).default(5),
   /** Only when the supplier's invoice shows a different VAT amount (rounding). */

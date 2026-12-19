@@ -1,4 +1,4 @@
-import { Banknote, ClipboardCheck, FileClock, PackageMinus, PhoneCall, ReceiptText, SquareCheckBig, Truck } from "lucide-react";
+import { Banknote, ClipboardCheck, ClipboardPen, FileClock, PackageMinus, PhoneCall, ReceiptText, SquareCheckBig, Truck } from "lucide-react";
 import Link from "next/link";
 import { Block } from "@/components/app/page";
 import { TrendPanel } from "@/components/charts/trend-panel";
@@ -22,6 +22,7 @@ export const Wait = ({ h }: { h: string }) => <Skeleton className={`${h} w-full 
 const NEEDS: Record<NeedKey, Omit<NeedLine, "key" | "text" | "hint"> & { one: string; many: string }> = {
   late: { icon: ReceiptText, tone: "text-danger-fg", href: "/invoices?view=overdue", one: "1 invoice is late", many: "n invoices are late" },
   billsDue: { icon: Banknote, tone: "text-warning-fg", href: "/bills", one: "1 bill is due this week", many: "n bills are due this week" },
+  poLate: { icon: ClipboardPen, tone: "text-warning-fg", href: "/purchase-orders?view=late", one: "1 purchase order is late", many: "n purchase orders are late" },
   vat: { icon: ClipboardCheck, tone: "text-warning-fg", href: "/vat", one: "A VAT return is waiting", many: "n VAT returns are waiting" },
   deliver: { icon: Truck, tone: "text-info-fg", href: "/orders", one: "1 order is ready to deliver", many: "n orders are ready to deliver" },
   toInvoice: { icon: ReceiptText, tone: "text-info-fg", href: "/orders?view=delivered", one: "1 delivered order has no invoice", many: "n delivered orders have no invoice" },

@@ -2,7 +2,7 @@ import "server-only";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { getInvoice, getPayment, statement } from "@/lib/accounts-data";
-import { can, type Access } from "@/lib/auth/session";
+import { can, seesCosts, type Access } from "@/lib/auth/session";
 import { canSeeCompany, canSeeInvoice, viewerOf } from "@/lib/auth/visibility";
 import { countryPack } from "@/lib/countries";
 import { companyBook, companyMoney } from "@/lib/org";
@@ -12,6 +12,7 @@ import { platformMailReady } from "@/lib/platform-mail";
 import { printPageToPdf } from "@/lib/pdf";
 import { proposalPdf } from "@/lib/proposal-pdf";
 import { snapshotOfQuote } from "@/lib/proposals-data";
+import { getPurchaseOrder } from "@/lib/purchase-orders-data";
 import { getBill } from "@/lib/purchases-data";
 import { longDay } from "@/lib/quotation";
 import { quoteBrand, toDoc } from "@/lib/quote-view";
@@ -37,12 +38,13 @@ const SENDERS: Record<SendKind, readonly Right[]> = {
   refund: ["receipts.make", "payouts.make"],
   statement: ["invoices.make", "invoices.edit", "receipts.make"],
   "debit-note": ["bills.make", "bills.edit"],
+  "purchase-order": ["purchaseOrders.make", "purchaseOrders.edit"],
 };
 export const sendersOf = (kind: SendKind): readonly Right[] => SENDERS[kind];
 export const maySend = (access: Access, kind: SendKind): boolean => SENDERS[kind].some((r) => can(access, r));
 
 /** What each paper is kept under in mail_sent_log, so "last sent" is found again. */
-const LOG_TYPE: Record<SendKind, string> = { quote: "quote", proforma: "order", delivery: "delivery", invoice: "invoice", credit: "credit_note", receipt: "payment", refund: "refund", statement: "statement", "debit-note": "debit_note" };
+const LOG_TYPE: Record<SendKind, string> = { quote: "quote", proforma: "order", delivery: "delivery", invoice: "invoice", credit: "credit_note", receipt: "payment", refund: "refund", statement: "statement", "debit-note": "debit_note", "purchase-order": "purchase_order" };
 
 interface Found {
   number: string;
@@ -102,6 +104,11 @@ async function find(access: Access, ref: PaperRef): Promise<Found | null> {
     if (!bill?.supplier || !d) return null;
     return { number: d.number, partyId: bill.supplier.id, partyName: bill.supplier.name, date: d.issueDate, total: d.total, path: `/print/debit-note/${id}` };
   }
+  if (kind === "purchase-order") {
+    const p = can(access, "purchaseOrders.see") && seesCosts(access) ? await getPurchaseOrder(id) : null;
+    if (!p || p.status === "cancelled") return null;
+    return { number: p.number, partyId: p.supplierId, partyName: p.supplier.name, date: p.orderDate, total: p.total, path: `/print/purchase-order/${id}`, toPerson: true };
+  }
   if (kind === "quote") {
     const q = can(access, "quotes.see") ? await getQuote(id, v) : null;
     return q ? { number: q.number, partyId: q.companyId, partyName: q.company.name, personId: q.personId, date: q.createdAt.toISOString().slice(0, 10), total: q.total, path: `/print/quote/${id}`, toPerson: true } : null;
@@ -147,7 +154,7 @@ export async function paperToSend(access: Access, ref: PaperRef) {
     dealId = q.dealId;
   }
   const query = new URLSearchParams({ ...f.query, ...(ref.lang ? { lang: ref.lang } : {}) }).toString();
-  const api = { quote: `/api/quotes/${ref.id}/pdf`, invoice: "invoice", credit: "invoice", proforma: "order", delivery: "order", receipt: "receipt", refund: "refund", statement: "statement", "debit-note": "debit-note" }[ref.kind];
+  const api = { quote: `/api/quotes/${ref.id}/pdf`, invoice: "invoice", credit: "invoice", proforma: "order", delivery: "order", receipt: "receipt", refund: "refund", statement: "statement", "debit-note": "debit-note", "purchase-order": "purchase-order" }[ref.kind];
   return {
     ref,
     name,

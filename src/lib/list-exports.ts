@@ -6,9 +6,13 @@ import { db } from "@/db";
 import { methodLabel, orderStatusLabel, termsLabel } from "@/lib/invoicing";
 import { billKindLabel, categoryLabel } from "@/lib/purchases";
 import { quoteStatusLabel } from "@/lib/quotation";
-import { canAny, type Access } from "@/lib/auth/session";
+import { canAny, seesCosts, type Access } from "@/lib/auth/session";
 import { companyVisible, invoiceVisible, orderVisible, quoteVisible, type Viewer } from "@/lib/auth/visibility";
-import { companyVat, currentOrgId } from "@/lib/org";
+import { dubaiToday } from "@/lib/dates";
+import { roundMoney } from "@/lib/money";
+import { companyBook, companyVat, currentOrgId } from "@/lib/org";
+import { poState } from "@/lib/purchase-orders";
+import { purchaseOrdersById } from "@/lib/purchase-orders-data";
 import { withoutVat, type Cell, type Column, type Report } from "@/lib/reports";
 import type { Right } from "@/modules";
 
@@ -84,6 +88,14 @@ const BUILDERS: Record<string, (ids: number[]) => Promise<Report>> = {
       FROM contacts s LEFT JOIN contact_suppliers r ON r.contact_id = s.id WHERE s.id IN ${IN(ids)} ORDER BY s.name`);
     return table("Suppliers", [text("Supplier"), text("Tax number"), text("Terms"), text("IBAN"), money("We owe")], list.map((r) => [r.name, r.trn, r.terms === null ? "" : termsLabel(r.terms), r.iban, r.owed]));
   },
+  "purchase-orders": async (ids) => {
+    const [orders, book] = await Promise.all([purchaseOrdersById(ids), companyBook()]);
+    return table(
+      "Purchase orders",
+      [text("Purchase order"), date("Date"), text("Supplier"), text("Their quotation"), date("Expected"), text("Status"), money("Before VAT"), money("VAT"), money("Total"), money("Still to come, before VAT")],
+      orders.map((o) => [o.number, o.orderDate, o.supplierName, o.supplierRef, o.expectedOn, poState(o, dubaiToday()).label, o.subtotal, o.vatAmount, o.total, roundMoney(o.coming, book.decimals)]),
+    );
+  },
   bills: async (ids) => {
     const list = await rows<{ number: string; date: string; due: string; name: string; ref: string; category: string; kind: string; net: number; vat: number; gross: number; paid: number; status: string }>(sql`
       SELECT b.number, b.bill_date::text AS date, b.due_date::text AS due, coalesce(s.name, b.paid_to) AS name, b.supplier_ref AS ref, b.category, b.kind, b.subtotal::float AS net, b.vat_amount::float AS vat, b.total::float AS gross, b.status,
@@ -125,6 +137,7 @@ const NEEDS: Record<string, Right[]> = {
   "debit-notes": ["bills.export"],
   receipts: ["receipts.export"],
   suppliers: ["suppliers.export"],
+  "purchase-orders": ["purchaseOrders.export"],
   bills: ["bills.export", "expenses.export"],
   vouchers: ["payouts.export"],
   journals: ["reports.export"],
@@ -155,7 +168,7 @@ async function visibleIds(v: Viewer, key: string, ids: number[]): Promise<number
 }
 
 export const isExportList = (key: string) => key in BUILDERS;
-export const canExportList = (key: string, access: Access) => canAny(access, ...(NEEDS[key] ?? []));
+export const canExportList = (key: string, access: Access) => canAny(access, ...(NEEDS[key] ?? [])) && (key !== "purchase-orders" || seesCosts(access));
 
 /** "1,2,3" as ids. A page holds 100 rows at most, so a longer list than that is not a page of a list. */
 export function parseIds(s: string | null | undefined): number[] {

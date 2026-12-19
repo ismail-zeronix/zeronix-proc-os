@@ -28,12 +28,14 @@ import { Choice, newKey, num, TaxCodeSelect } from "./fields";
 import { ItemField } from "./item-field";
 import { useDraft } from "./use-draft";
 
-type Line = { key: number; id?: number; description: string; qty: string; unitCost: string; taxCode: string; itemId: number | null; itemSku: string | null; trackSerials: boolean; serials: string };
+type Line = { key: number; id?: number; description: string; qty: string; unitCost: string; taxCode: string; itemId: number | null; itemSku: string | null; trackSerials: boolean; serials: string; /** The line of the purchase order, and how many of it are still to come. */ poItemId?: number; toCome?: number };
 
 /** Everything typed on the form: what a draft keeps. */
 export interface BillDraft {
   kind: "bill" | "opening";
   supplier: PickedContact | null;
+  /** The purchase order it is made from. */
+  po?: { id: number; number: string } | null;
   supplierRef: string;
   billDate: string;
   termsDays: number;
@@ -44,6 +46,13 @@ export interface BillDraft {
   addVat: boolean;
   notes: string;
   lines: Line[];
+}
+
+/** What a purchase order starts a bill with (lib/purchase-orders-bill.ts). */
+interface FromOrder {
+  po: { id: number; number: string };
+  termsDays: number;
+  lines: { poItemId: number; toCome: number; description: string; unitCost: number; taxCode: string; itemId: number | null; itemSku: string | null; trackSerials: boolean }[];
 }
 
 /** A saved bill being corrected, as the form starts with it. */
@@ -71,7 +80,7 @@ export interface BillEdit {
 export function BillForm({ orders, invoices, preset, draft = null, edit }: {
   orders: OrderOption[];
   invoices: OrderOption[];
-  preset: { orderId?: number; invoiceId?: number; supplier?: PickedContact | null; kind?: "bill" | "opening"; /** What a new bill starts as: goods for a trader, services for a service provider. */ category?: string };
+  preset: { orderId?: number; invoiceId?: number; supplier?: PickedContact | null; kind?: "bill" | "opening"; /** What a new bill starts as: goods for a trader, services for a service provider. */ category?: string; /** Made from a purchase order. */ from?: FromOrder };
   /** A draft carried on with. */
   draft?: { id: number; data: BillDraft } | null;
   edit?: BillEdit;
@@ -88,15 +97,17 @@ export function BillForm({ orders, invoices, preset, draft = null, edit }: {
       (draft && { ...draft.data, lines: draft.data.lines.map((l) => ({ ...l, key: newKey() })) }) || {
         kind: preset.kind ?? "bill",
         supplier: preset.supplier ?? null,
+        po: preset.from?.po ?? null,
         supplierRef: edit?.supplierRef ?? "",
         billDate: edit?.billDate ?? today,
-        termsDays: edit?.termsDays ?? preset.supplier?.supplierTerms ?? supplierTerms,
+        termsDays: edit?.termsDays ?? preset.from?.termsDays ?? preset.supplier?.supplierTerms ?? supplierTerms,
         sale: preset.orderId ? `o${preset.orderId}` : preset.invoiceId ? `i${preset.invoiceId}` : "",
         category: edit?.category ?? (preset.orderId || preset.invoiceId ? "cogs" : (preset.category ?? "cogs")),
         vatTyped: edit?.vatTyped != null ? String(edit.vatTyped) : "",
         addVat: false,
         notes: edit?.notes ?? "",
-        lines: edit?.lines.map((l) => ({ ...l, key: newKey(), qty: String(l.qty), unitCost: String(roundMoney(l.unitCost, book.decimals)), taxCode: l.taxCode === NO_VAT ? "SR" : l.taxCode, serials: l.serials.join("\n") })) ?? [blank()],
+        lines: edit?.lines.map((l) => ({ ...l, key: newKey(), qty: String(l.qty), unitCost: String(roundMoney(l.unitCost, book.decimals)), taxCode: l.taxCode === NO_VAT ? "SR" : l.taxCode, serials: l.serials.join("\n") })) ??
+          preset.from?.lines.map((l) => ({ ...l, key: newKey(), qty: String(l.toCome), unitCost: String(roundMoney(l.unitCost, book.decimals)), taxCode: l.taxCode === NO_VAT ? "SR" : l.taxCode, serials: "" })) ?? [blank()],
       },
   );
   const patch = (p: Partial<BillDraft>) => setV((cur) => ({ ...cur, ...p }));
@@ -107,7 +118,7 @@ export function BillForm({ orders, invoices, preset, draft = null, edit }: {
   const vat = useVat(v.billDate);
   const opening = v.kind === "opening";
   const parsed = v.lines
-    .map((l) => ({ id: l.id, description: l.description.trim(), qty: num(l.qty), unitCost: num(l.unitCost), taxCode: opening || !vat ? NO_VAT : l.taxCode, itemId: opening ? null : l.itemId, serials: !opening && l.itemId && l.trackSerials ? serialList(l.serials) : [] }))
+    .map((l) => ({ id: l.id, description: l.description.trim(), qty: num(l.qty), unitCost: num(l.unitCost), taxCode: opening || !vat ? NO_VAT : l.taxCode, itemId: opening ? null : l.itemId, serials: !opening && l.itemId && l.trackSerials ? serialList(l.serials) : [], poItemId: l.poItemId }))
     .filter((l) => l.description && l.qty > 0);
   const typedVat = !opening && v.vatTyped.trim() ? num(v.vatTyped) : null;
   const costly = !vat && v.addVat && !opening;
@@ -139,7 +150,7 @@ export function BillForm({ orders, invoices, preset, draft = null, edit }: {
   const save = () =>
     start(async () => {
       try {
-        const values = { kind: v.kind, supplierId: v.supplier!.id, supplierRef: v.supplierRef.trim(), billDate: v.billDate, termsDays: v.termsDays, category: v.category, ...saleOf(v.sale), lines: parsed, vatPct: t.vatPct, vatAmount: charged || costly ? typedVat : null, addVat: costly, notes: v.notes };
+        const values = { kind: v.kind, supplierId: v.supplier!.id, supplierRef: v.supplierRef.trim(), billDate: v.billDate, termsDays: v.termsDays, category: v.category, ...saleOf(v.sale), purchaseOrderId: v.po?.id ?? null, lines: parsed, vatPct: t.vatPct, vatAmount: charged || costly ? typedVat : null, addVat: costly, notes: v.notes };
         const r = edit ? await editBill(edit.id, values, { reason, version: edit.version }) : await createBill(values, await keep.finish());
         toast.success(edit ? `${edit.number} corrected` : "Bill saved");
         router.replace(`/bills/${r.id}`);
@@ -162,7 +173,7 @@ export function BillForm({ orders, invoices, preset, draft = null, edit }: {
     <DocScreen
       back={edit ? `/bills/${edit.id}` : "/bills"}
       title={edit ? `Correct ${edit.number}` : opening ? "Unpaid bill from before" : "New bill"}
-      subtitle={edit ? "The number stays, the books follow, and the bill as it was is kept." : opening ? "What you still owe a supplier from before you started here" : "A supplier's invoice, to pay now or later"}
+      subtitle={edit ? "The number stays, the books follow, and the bill as it was is kept." : opening ? "What you still owe a supplier from before you started here" : v.po ? `What came of ${v.po.number}. Change the quantities if only a part came.` : "A supplier's invoice, to pay now or later"}
       total={money(t.total)}
       draft={edit ? undefined : keep.state}
       actions={
@@ -175,7 +186,7 @@ export function BillForm({ orders, invoices, preset, draft = null, edit }: {
       }
       notices={edit?.lockedUntil ? <LockedNotice until={edit.lockedUntil} party="supplier" /> : undefined}
     >
-      {!edit && rights.includes("books.edit") && (
+      {!edit && !v.po && rights.includes("books.edit") && (
         <Choice
           big
           label="What is it"
@@ -189,7 +200,7 @@ export function BillForm({ orders, invoices, preset, draft = null, edit }: {
       )}
       <DocHead>
         <DocField id="b-sup" label="Supplier" wide>
-          <ContactPicker id="b-sup" role="supplier" value={v.supplier} locked={!!edit?.supplierLocked} autoFocus={!v.supplier} onChange={(s) => patch({ supplier: s, ...(s && typeof s.supplierTerms === "number" ? { termsDays: s.supplierTerms } : {}) })} />
+          <ContactPicker id="b-sup" role="supplier" value={v.supplier} locked={!!edit?.supplierLocked || !!v.po} autoFocus={!v.supplier} onChange={(s) => patch({ supplier: s, ...(s && typeof s.supplierTerms === "number" ? { termsDays: s.supplierTerms } : {}) })} />
         </DocField>
         <DocField id="b-ref" label={`Their invoice no.${opening ? "" : " (required)"}`}>
           <Input id="b-ref" value={v.supplierRef} onChange={(e) => patch({ supplierRef: e.target.value })} maxLength={60} placeholder="As printed on it" />
@@ -224,7 +235,9 @@ export function BillForm({ orders, invoices, preset, draft = null, edit }: {
             onText={(s) => set(l.key, { description: s })}
             onPick={(it) => pickItem(l, it)}
             onUnlink={() => set(l.key, { itemId: null, itemSku: null, trackSerials: false, serials: "" })}
-          />
+          >
+            {l.poItemId && l.toCome != null && <span>{l.toCome} still to come</span>}
+          </ItemField>
         )}
         below={(l) => (!opening && l.itemId && l.trackSerials ? <SerialsField qty={num(l.qty)} value={l.serials} onChange={(serials) => set(l.key, { serials })} label="Serial numbers received" /> : null)}
       />

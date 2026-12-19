@@ -116,7 +116,7 @@ export async function searchItems(q: string, opts: { costs: boolean; /** Selling
 
 /** How many document lines use an item (an item in use can be switched off, never deleted). */
 export async function itemUsage(itemId: number): Promise<number> {
-  const tables = [schema.dealItems, schema.quoteItems, schema.salesOrderItems, schema.invoiceItems, schema.creditNoteItems, schema.billItems, schema.debitNoteItems];
+  const tables = [schema.dealItems, schema.quoteItems, schema.salesOrderItems, schema.invoiceItems, schema.creditNoteItems, schema.purchaseOrderItems, schema.billItems, schema.debitNoteItems];
   const counts = await Promise.all(tables.map((t) => db.select({ n: count() }).from(t).where(eq(t.itemId, itemId))));
   return counts.reduce((s, [r]) => s + Number(r?.n ?? 0), 0);
 }

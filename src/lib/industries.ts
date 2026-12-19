@@ -20,7 +20,7 @@ export interface IndustryTemplate {
   projects?: ProjectSet;
 }
 
-const TRADE: FeatureKey[] = ["orders", "delivery", "margin", "stock"];
+const TRADE: FeatureKey[] = ["orders", "delivery", "margin", "po", "stock"];
 const TEAM: FeatureKey[] = ["crm", "tasks", "files", "chat"];
 
 export const INDUSTRIES = [

@@ -244,6 +244,14 @@ export default async function BillPage({ params, searchParams }: PageProps<"/bil
               <span className="text-muted-foreground">Bill date</span>
               <span>{longDay(b.billDate)}</span>
             </div>
+            {b.purchaseOrder && (
+              <div className="flex justify-between gap-2">
+                <span className="text-muted-foreground">From purchase order</span>
+                <AppLink can={can(access, "purchaseOrders.see")} href={`/purchase-orders/${b.purchaseOrder.id}`} className="truncate font-mono hover:underline">
+                  {b.purchaseOrder.number}
+                </AppLink>
+              </div>
+            )}
             {b.order && (
               <div className="flex justify-between gap-2">
                 <span className="text-muted-foreground">For order</span>

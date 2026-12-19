@@ -24,7 +24,9 @@ import { Label } from "@/components/ui/label";
 import { UrlTabs, type UrlTab } from "@/components/url-tabs";
 import { AvatarStack } from "@/components/user-avatar";
 import { customerAdvances, listInvoices, listPayments, openInvoices, statement } from "@/lib/accounts-data";
-import { can, canAny, type Access } from "@/lib/auth/session";
+import { can, canAny, seesCosts, type Access } from "@/lib/auth/session";
+import { PurchaseOrderLines } from "@/components/purchase-order-bits";
+import { purchaseOrdersOf } from "@/lib/purchase-orders-data";
 import { viewerOf } from "@/lib/auth/visibility";
 import { companyOwners } from "@/lib/company-owners";
 import { addressLine } from "@/lib/contacts/address";
@@ -78,6 +80,7 @@ export async function ContactView({ access, id, from, sp }: { access: Access; id
     takeMoney: sides.sales && can(access, "receipts.make"),
     refundIn: sides.sales && can(access, "receipts.cancel"),
     deals: sides.sales && can(access, "leads.see"),
+    purchaseOrders: sides.purchases && can(access, "purchaseOrders.see"),
     bills: sides.purchases && can(access, "bills.see"),
     payouts: sides.purchases && can(access, "payouts.see"),
     pay: sides.purchases && can(access, "payouts.make"),
@@ -260,6 +263,10 @@ export async function ContactView({ access, id, from, sp }: { access: Access; id
     });
 
   const purchaseTabs: UrlTab[] = [];
+  if (may.purchaseOrders) {
+    const list = await purchaseOrdersOf({ supplierId: id });
+    purchaseTabs.push({ key: "purchase-orders", label: `Purchase orders (${list.length})`, content: <PurchaseOrderLines rows={list} costs={seesCosts(access)} /> });
+  }
   if (may.bills)
     purchaseTabs.push({
       key: "bills",

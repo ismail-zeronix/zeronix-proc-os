@@ -13,6 +13,7 @@ import { takeNumber } from "@/lib/doc-numbers";
 import { checkPaymentAmount, dueDateFor } from "@/lib/invoicing";
 import { billState, categoryLabel, roundUnitCost } from "@/lib/purchases";
 import { billSchema, expenseSchema, priceBill, priceExpense, saleLink, type BillInput, type ExpenseInput } from "@/lib/bill-input";
+import { assertBillsOrder } from "@/lib/purchase-orders-data";
 import { openBills, supplierAdvances } from "@/lib/purchases-data";
 import { fromMilli, sumMinor, toMilli, exact, money } from "@/lib/money";
 
@@ -39,12 +40,12 @@ function refresh(ids: { billId?: number | null; supplierId?: number | null; orde
 async function insertBill(
   tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
   v: Omit<typeof schema.bills.$inferInsert, "number">,
-  lines: { description: string; qty: number; unitCost: number; taxCode: string; itemId?: number | null; serials?: string[] }[],
+  lines: { description: string; qty: number; unitCost: number; taxCode: string; itemId?: number | null; serials?: string[]; poItemId?: number | null }[],
 ) {
   const number = await takeNumber(tx, "bill", v.billDate);
   const [b] = await tx.insert(schema.bills).values({ ...v, number }).returning({ id: schema.bills.id });
   await lineItems(tx, lines.map((l) => l.itemId), v.organizationId ?? undefined);
-  await tx.insert(schema.billItems).values(lines.map((l, i) => ({ billId: b.id, position: i, description: l.description, qty: l.qty, unitCost: roundUnitCost(l.unitCost), taxCode: l.taxCode, itemId: l.itemId ?? null, serials: l.itemId ? (l.serials ?? []) : [] })));
+  await tx.insert(schema.billItems).values(lines.map((l, i) => ({ billId: b.id, position: i, description: l.description, qty: l.qty, unitCost: roundUnitCost(l.unitCost), taxCode: l.taxCode, itemId: l.itemId ?? null, serials: l.itemId ? (l.serials ?? []) : [], poItemId: l.poItemId ?? null })));
   return { id: b.id, number };
 }
 
@@ -78,6 +79,7 @@ export async function createBill(input: BillInput, draftId?: number | null) {
       await assertOpeningDate(tx, orgId, d.billDate);
       await assertOpeningOpen(tx, orgId);
     } else await assertInLedgerPeriod(tx, orgId, d.billDate);
+    const po = d.purchaseOrderId && d.kind === "bill" ? { id: d.purchaseOrderId, ...(await assertBillsOrder(tx, d.purchaseOrderId, d.supplierId, d.lines)) } : null;
     const b = await insertBill(
       tx,
       {
@@ -91,6 +93,7 @@ export async function createBill(input: BillInput, draftId?: number | null) {
         orderId: sale?.orderId ?? null,
         invoiceId: sale?.invoiceId ?? null,
         dealId: sale?.dealId ?? null,
+        purchaseOrderId: po?.id ?? null,
         vatPct: t.vatPct,
         subtotal: t.subtotal,
         vatAmount: t.vat,
@@ -98,7 +101,7 @@ export async function createBill(input: BillInput, draftId?: number | null) {
         notes,
         createdBy: me.id,
       },
-      coded,
+      po ? coded : coded.map((l) => ({ ...l, poItemId: null })),
     );
     if (sale) {
       await tx.insert(schema.activities).values({
@@ -115,7 +118,7 @@ export async function createBill(input: BillInput, draftId?: number | null) {
       action: d.kind === "opening" ? "bill.opening" : "bill.create",
       entity: "bill",
       entityId: b.id,
-      summary: `${b.number} from ${supplier.name}${d.supplierRef ? ` (${d.supplierRef})` : ""}: ${money(t.total, await companyBook())}`,
+      summary: `${b.number} from ${supplier.name}${d.supplierRef ? ` (${d.supplierRef})` : ""}${po ? `, from ${po.number}` : ""}: ${money(t.total, await companyBook())}`,
       after: { number: b.number, kind: d.kind, supplierRef: d.supplierRef, billDate: d.billDate, category: d.category, orderId: sale?.orderId ?? null, invoiceId: sale?.invoiceId ?? null, subtotal: t.subtotal, vatAmount: t.vat, selfAssessed: t.selfAssessed, total: t.total },
     });
     return b;

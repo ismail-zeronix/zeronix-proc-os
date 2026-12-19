@@ -6,13 +6,13 @@ import { fillTemplate } from "@/lib/quote-email";
 import type { PaperLang } from "@/lib/paper-words";
 
 /** Every paper that can be sent. A reminder is not a paper: it is another message around the invoice. */
-export const SEND_KINDS = ["quote", "proforma", "delivery", "invoice", "credit", "receipt", "refund", "statement", "debit-note"] as const;
+export const SEND_KINDS = ["quote", "proforma", "delivery", "invoice", "credit", "receipt", "refund", "statement", "debit-note", "purchase-order"] as const;
 export type SendKind = (typeof SEND_KINDS)[number];
 
 /** Which paper, the way the print pages name it. */
 export interface PaperRef {
   kind: SendKind;
-  /** The quote, order, invoice, payment, refund or debit note; the contact for a statement. */
+  /** The quote, order, invoice, payment, refund, debit note or purchase order; the contact for a statement. */
   id: number;
   /** One credit note of the invoice (the last one when left out). */
   cn?: number;
@@ -36,6 +36,7 @@ export const PAPER_NAMES: Record<SendKind, string> = {
   refund: "refund voucher",
   statement: "statement of account",
   "debit-note": "debit note",
+  "purchase-order": "purchase order",
 };
 
 const END = "\n\nBest regards,";

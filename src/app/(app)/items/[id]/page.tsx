@@ -7,7 +7,9 @@ import { requirePage } from "@/lib/access/guard";
 import { itemStockCard } from "@/lib/inventory/data";
 import { currentOrgId } from "@/lib/org";
 import { longDay } from "@/lib/quotation";
-import { seesCosts } from "@/lib/auth/session";
+import { can, seesCosts } from "@/lib/auth/session";
+import { roundQty } from "@/lib/money";
+import { comingOfItem } from "@/lib/purchase-orders-data";
 import { companyMoney } from "@/lib/org";
 
 export const metadata = { title: "Stock card" };
@@ -33,6 +35,7 @@ export default async function StockCardPage({ params }: PageProps<"/items/[id]">
   const it = await itemStockCard(await currentOrgId(), id);
   if (!it) notFound();
   const costs = seesCosts(access);
+  const coming = can(access, "purchaseOrders.see") ? await comingOfItem(id) : null;
   const inStock = it.serials.filter((s) => s.status === "in_stock");
   return (
     <div className="grid gap-3">
@@ -48,11 +51,30 @@ export default async function StockCardPage({ params }: PageProps<"/items/[id]">
       <StatStrip
         items={[
           { label: "On hand", value: `${it.onHand} ${it.unit}` },
+          ...(coming ? [{ label: "On order", value: `${roundQty(coming.reduce((s, c) => s + c.left, 0))} ${it.unit}`, hint: coming.length ? `${coming.length} purchase order${coming.length === 1 ? "" : "s"}` : "nothing is coming" }] : []),
           { label: "Average cost", value: costs ? money(it.avgCost) : "-", hint: costs ? undefined : "Not shown to your role" },
           { label: "Stock value", value: costs ? money(it.stockValue) : "-" },
           { label: "Reorder at", value: it.reorderLevel ?? "-" },
         ]}
       />
+      {coming && coming.length > 0 && (
+        <section className="grid gap-1 rounded-xl border bg-card p-3 text-sm">
+          <h2 className="text-xs font-semibold text-muted-foreground">Still to come</h2>
+          <ul className="divide-y">
+            {coming.map((c) => (
+              <li key={c.id} className="flex flex-wrap items-center gap-x-3 py-1">
+                <Link href={`/purchase-orders/${c.id}`} className="font-mono text-xs font-medium hover:underline">
+                  {c.number}
+                </Link>
+                <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{[c.supplierName, c.expectedOn ? `by ${longDay(c.expectedOn)}` : ""].filter(Boolean).join(" · ")}</span>
+                <span className="tabular-nums">
+                  {c.left} {it.unit}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {it.trackSerials && (
         <section className="grid gap-1.5 rounded-xl border bg-card p-3 text-sm">
           <h2 className="text-xs font-semibold text-muted-foreground">

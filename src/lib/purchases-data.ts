@@ -136,7 +136,7 @@ export const getBill = cache(getBillUncached);
 async function getBillUncached(id: number) {
   const [b] = await db.select().from(schema.bills).where(eq(schema.bills.id, id));
   if (!b) return null;
-  const [items, pays, supplier, order, invoice, author] = await Promise.all([
+  const [items, pays, supplier, order, invoice, author, purchaseOrder] = await Promise.all([
     db.select().from(schema.billItems).where(eq(schema.billItems.billId, id)).orderBy(asc(schema.billItems.position), asc(schema.billItems.id)),
     db
       .select({
@@ -174,6 +174,7 @@ async function getBillUncached(id: number) {
           .then((r) => r[0] ?? null)
       : Promise.resolve(null),
     b.createdBy ? db.select({ name: schema.users.name }).from(schema.users).where(eq(schema.users.id, b.createdBy)).then((r) => r[0]?.name ?? "") : Promise.resolve(""),
+    b.purchaseOrderId ? db.select({ id: schema.purchaseOrders.id, number: schema.purchaseOrders.number }).from(schema.purchaseOrders).where(eq(schema.purchaseOrders.id, b.purchaseOrderId)).then((r) => r[0] ?? null) : Promise.resolve(null),
   ]);
   const paid = exact(pays.filter((p) => !p.voidedAt).reduce((s, p) => s + p.amount, 0));
   const [noteRows, noteItems] = await Promise.all([
@@ -189,7 +190,7 @@ async function getBillUncached(id: number) {
   const debitNotes = noteRows.map((n) => ({ ...n, items: noteLines.filter((l) => l.debitNoteId === n.id) }));
   const dp = (await companyBook()).decimals;
   const lines = items.map((i) => ({ ...i, left: exact(lineCost(i, dp) - noteLines.filter((l) => l.billItemId === i.id).reduce((s, l) => s + lineCost(l, dp), 0)) }));
-  return { ...b, items, lines, payments: pays, debitNotes, supplier, order, invoice, author, payee: supplier?.name ?? b.paidTo, state: billState(b, paid, dubaiToday()) };
+  return { ...b, items, lines, payments: pays, debitNotes, supplier, order, invoice, author, purchaseOrder, payee: supplier?.name ?? b.paidTo, state: billState(b, paid, dubaiToday()) };
 }
 
 /** The bills and expenses a voucher paid. A voided voucher keeps showing what it had paid when it was voided. */

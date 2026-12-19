@@ -92,6 +92,7 @@ export async function editBill(billId: number, input: BillInput, correction: Cor
 
     const payments = await tx.select({ on: A.appliedOn }).from(A).where(and(eq(A.billId, b.id), isNull(A.voidedAt))).orderBy(asc(A.appliedOn));
     const paid = await paidOnBill(tx, b.id);
+    if (d.supplierId !== b.supplierId && b.purchaseOrderId) throw new UserError("This bill was made from a purchase order to this supplier, so the supplier stays. Void it and enter it again for the other one.");
     if (d.supplierId !== b.supplierId && payments.length) throw new UserError("This bill has payments, and they went to this supplier. Take them off before you change the supplier.");
     if (payments.length && d.billDate > payments[0].on) throw new UserError(`It was paid on ${longDay(payments[0].on)}: the bill date cannot be after that.`);
     if (t.total < paid) throw new UserError(`${money(paid, book)} of this bill is paid, more than the new total of ${money(t.total, book)}. Take the payment off first, or enter a debit note.`);

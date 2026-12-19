@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Building2, FileText, Handshake, House, Package, Plus, ReceiptText, Search, Settings2, Truck, User, type LucideIcon } from "lucide-react";
+import { Building2, ClipboardPen, FileText, Handshake, House, Package, Plus, ReceiptText, Search, Settings2, Truck, User, type LucideIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
@@ -26,6 +26,7 @@ interface Hits {
   orders: Doc[];
   invoices: Doc[];
   suppliers: { id: number; name: string }[];
+  purchaseOrders: { id: number; number: string; payee: string; total: number | null }[];
   bills: { id: number; number: string; payee: string; total: number }[];
   items: { id: number; sku: string; name: string }[];
 }
@@ -100,6 +101,7 @@ export function FrameSearch({ holds, settings }: { holds: Holds; /** May open th
         { heading: "Orders", lines: d.orders.map(doc("orders", FileText, orderStatusLabel)) },
         { heading: "Deals", lines: d.deals.map((x) => ({ id: `d${x.id}`, icon: Handshake, title: x.title, hint: `${x.companyName} · ${stageLabel(x.stage)}`, href: `/crm/deals/${x.id}` })) },
         { heading: "Suppliers", lines: d.suppliers.map((s) => ({ id: `s${s.id}`, icon: Truck, title: s.name, href: `/suppliers/${s.id}` })) },
+        { heading: "Purchase orders", lines: d.purchaseOrders.map((p) => ({ id: `po${p.id}`, icon: ClipboardPen, title: p.number, hint: p.payee, side: p.total == null ? undefined : money(p.total), href: `/purchase-orders/${p.id}` })) },
         { heading: "Bills", lines: d.bills.map((b) => ({ id: `b${b.id}`, icon: ReceiptText, title: b.number, hint: b.payee, side: money(b.total), href: `/bills/${b.id}` })) },
         { heading: "Items", lines: d.items.map((i) => ({ id: `i${i.id}`, icon: Package, title: i.name, hint: i.sku, href: holds.rights.has("stock.see") ? `/items/${i.id}` : `/items?q=${encodeURIComponent(i.sku)}` })) },
       ]

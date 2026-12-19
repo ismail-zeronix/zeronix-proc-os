@@ -71,7 +71,7 @@ export async function billToEdit(b: Saved<typeof getBill>, orgId: number, withSt
     notes: b.notes,
     vatTyped: usual === b.vatAmount ? null : b.vatAmount,
     lines: b.items.map((l) => ({ id: l.id, description: l.description, qty: l.qty, unitCost: l.unitCost, taxCode: l.taxCode, itemId: l.itemId, itemSku: l.itemId ? (sku.get(l.itemId) ?? null) : null, trackSerials: !!(l.itemId && stock?.get(l.itemId)?.trackSerials), serials: l.serials })),
-    supplierLocked: b.payments.some((p) => !p.voidedAt),
+    supplierLocked: !!b.purchaseOrderId || b.payments.some((p) => !p.voidedAt),
     lockedUntil: lock,
   };
 }

@@ -1112,6 +1112,73 @@ export const paymentAllocations = pgTable(
 );
 
 /**
+ * What we order from a supplier, our number PO-2026-0001. It never touches the books or the stock: the supplier's bill
+ * does, and takes its lines from here (bills.purchase_order_id, bill_items.po_item_id). What is still to come is always
+ * worked out from those bills, so a bill that is voided or corrected counts by itself (lib/purchase-orders.ts).
+ */
+export const purchaseOrders = pgTable(
+  "purchase_orders",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: orgId(),
+    currency: docCurrency(),
+    number: text("number").notNull(),
+    supplierId: integer("supplier_id")
+      .notNull()
+      .references(() => contacts.id),
+    /** The number of the supplier's quotation. */
+    supplierRef: text("supplier_ref").notNull().default(""),
+    orderDate: date("order_date").notNull(),
+    /** The day the goods should be here; empty = not agreed. */
+    expectedOn: date("expected_on"),
+    termsDays: integer("terms_days").notNull().default(0),
+    /** Another place than our own address, e.g. the customer's site. */
+    deliverTo: text("deliver_to").notNull().default(""),
+    /** Bought for this customer order. */
+    orderId: integer("order_id").references(() => salesOrders.id, { onDelete: "set null" }),
+    vatPct: numeric("vat_pct", { precision: 5, scale: 2, mode: "number" }).notNull().default(0),
+    subtotal: numeric("subtotal", { precision: 15, scale: 3, mode: "number" }).notNull(),
+    vatAmount: numeric("vat_amount", { precision: 15, scale: 3, mode: "number" }).notNull().default(0),
+    total: numeric("total", { precision: 15, scale: 3, mode: "number" }).notNull(),
+    /** open, closed (nothing more is coming), cancelled */
+    status: text("status", { enum: ["open", "closed", "cancelled"] }).notNull().default("open"),
+    /** Why it was closed or cancelled. */
+    endReason: text("end_reason").notNull().default(""),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+    /** Printed on the paper. */
+    notes: text("notes").notNull().default(""),
+    createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("purchase_orders_supplier_idx").on(t.supplierId),
+    index("purchase_orders_order_idx").on(t.orderId),
+    index("purchase_orders_status_idx").on(t.organizationId, t.status, t.expectedOn),
+    uniqueIndex("purchase_orders_org_number_uq").on(t.organizationId, t.number),
+    orgPolicy(),
+  ],
+);
+
+export const purchaseOrderItems = pgTable(
+  "purchase_order_items",
+  {
+    id: serial("id").primaryKey(),
+    organizationId: orgId(),
+    purchaseOrderId: integer("purchase_order_id")
+      .notNull()
+      .references(() => purchaseOrders.id, { onDelete: "cascade" }),
+    position: integer("position").notNull().default(0),
+    description: text("description").notNull(),
+    qty: numeric("qty", { precision: 13, scale: 3, mode: "number" }).notNull(),
+    unitCost: numeric("unit_cost", { precision: 18, scale: 6, mode: "number" }).notNull(),
+    taxCode: text("tax_code").notNull().default("SR"),
+    itemId: integer("item_id").references(() => items.id, { onDelete: "restrict" }),
+  },
+  (t) => [index("purchase_order_items_po_idx").on(t.purchaseOrderId, t.position), index("purchase_order_items_item_idx").on(t.itemId), orgPolicy()],
+);
+
+/**
  * Money we owe or spent (Accounts › Purchases), our number BL-2026-0001:
  * - `bill`: a supplier's invoice, paid later (part or full);
  * - `expense`: paid on the spot (rent, fuel, salaries...), saved together with its payment;
@@ -1140,6 +1207,8 @@ export const bills = pgTable(
     /** Bought for a direct invoice, which has no order. */
     invoiceId: integer("invoice_id").references(() => invoices.id),
     dealId: integer("deal_id").references(() => deals.id),
+    /** The order to the supplier it was made from. */
+    purchaseOrderId: integer("purchase_order_id").references(() => purchaseOrders.id),
     vatPct: numeric("vat_pct", { precision: 5, scale: 2, mode: "number" }).notNull().default(0),
     subtotal: numeric("subtotal", { precision: 15, scale: 3, mode: "number" }).notNull(),
     vatAmount: numeric("vat_amount", { precision: 15, scale: 3, mode: "number" }).notNull().default(0),
@@ -1162,6 +1231,7 @@ export const bills = pgTable(
     index("bills_due_idx").on(t.status, t.dueDate),
     index("bills_order_idx").on(t.orderId),
     index("bills_invoice_idx").on(t.invoiceId),
+    index("bills_purchase_order_idx").on(t.purchaseOrderId),
     index("bills_date_idx").on(t.billDate),
     uniqueIndex("bills_org_number_uq").on(t.organizationId, t.number),
     orgPolicy(),
@@ -1185,8 +1255,10 @@ export const billItems = pgTable(
     itemId: integer("item_id").references(() => items.id, { onDelete: "restrict" }),
     /** Serial numbers received on this line (items with serials). */
     serials: text("serials").array().notNull().default(sql`'{}'::text[]`),
+    /** The line of the purchase order it delivers. */
+    poItemId: integer("po_item_id").references(() => purchaseOrderItems.id, { onDelete: "set null" }),
   },
-  (t) => [index("bill_items_bill_idx").on(t.billId, t.position), index("bill_items_item_idx").on(t.itemId), orgPolicy()],
+  (t) => [index("bill_items_bill_idx").on(t.billId, t.position), index("bill_items_item_idx").on(t.itemId), index("bill_items_po_item_idx").on(t.poItemId), orgPolicy()],
 );
 
 /**

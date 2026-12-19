@@ -1,4 +1,4 @@
-import { FileText, Files, ListOrdered, Printer, Receipt, Truck } from "lucide-react";
+import { ClipboardPen, FileText, Files, ListOrdered, Printer, Receipt, Truck } from "lucide-react";
 import Link from "next/link";
 import { AppLink } from "@/components/app-link";
 import { BackButton } from "@/components/back-button";
@@ -12,12 +12,14 @@ import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, Table
 import { UrlTabs } from "@/components/url-tabs";
 import { nextInvoiceNumber } from "@/lib/accounts-data";
 import { requirePage } from "@/lib/access/guard";
-import { can } from "@/lib/auth/session";
+import { can, seesCosts } from "@/lib/auth/session";
 import { viewerOf } from "@/lib/auth/visibility";
 import { listFiles } from "@/lib/files-data";
 import { termsLabel } from "@/lib/invoicing";
 import { getOrder } from "@/lib/orders-data";
 import { orderCosts } from "@/lib/purchases-data";
+import { PurchaseOrderLines } from "@/components/purchase-order-bits";
+import { purchaseOrdersOf } from "@/lib/purchase-orders-data";
 import { getSetting } from "@/lib/settings";
 import { lineTotal, longDay, profitOf } from "@/lib/quotation";
 import { param } from "@/lib/list-params";
@@ -49,12 +51,13 @@ export default async function OrderPage({ params, searchParams: asked }: PagePro
   const canFiles = can(access, "files.see");
   // the delivery note is optional: an order is ready to invoice as soon as it is confirmed
   const toInvoice = o.status === "open" || o.status === "delivered";
-  const [files, nextNumber, ourTrn, costs] = await Promise.all([
+  const [files, nextNumber, ourTrn, costs, ordered] = await Promise.all([
     canFiles ? listFiles(viewerOf(access), { relatedType: "order", relatedId: o.id }) : Promise.resolve([]),
     makeInvoice && toInvoice ? nextInvoiceNumber() : Promise.resolve(""),
     getSetting("quote_trn"),
     // what it really cost, from the supplier bills bought for it
     bills ? orderCosts(o.id) : Promise.resolve(null),
+    can(access, "purchaseOrders.see") ? purchaseOrdersOf({ orderId: o.id }) : Promise.resolve([]),
   ]);
   const active = o.invoices.find((i) => i.status !== "cancelled");
   const closed = o.status === "invoiced" || o.status === "cancelled";
@@ -99,6 +102,11 @@ export default async function OrderPage({ params, searchParams: asked }: PagePro
         {active && can(access, "invoices.see") && (
           <Button variant="outline" size="sm" nativeButton={false} render={<Link href={`/print/invoice/${active.id}`} target="_blank" />}>
             <Receipt /> Invoice
+          </Button>
+        )}
+        {toInvoice && can(access, "purchaseOrders.make") && (
+          <Button variant="outline" size="sm" nativeButton={false} render={<Link href={`/purchase-orders/new?order=${o.id}`} />} title="Order these goods from a supplier">
+            <ClipboardPen /> Order goods
           </Button>
         )}
         {deliver && !o.dnNumber && o.status !== "cancelled" && <MarkDeliveredDialog orderId={o.id} deliveryAddress={o.deliveryAddress} />}
@@ -290,6 +298,12 @@ export default async function OrderPage({ params, searchParams: asked }: PagePro
               </div>
             ),
           },
+          ...(ordered.length ? [{
+            key: "purchase-orders",
+            label: `Purchase orders (${ordered.length})`,
+            icon: <ClipboardPen />,
+            content: <PurchaseOrderLines rows={ordered} costs={seesCosts(access)} supplier />,
+          }] : []),
           ...(can(access, "invoices.see") ? [{
             key: "invoices",
             label: `Invoice${o.invoices.length > 1 ? "s" : ""}`,
