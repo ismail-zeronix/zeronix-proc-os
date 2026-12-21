@@ -15,6 +15,8 @@ export async function assertBillLinks(
   tx: Tx,
   lines: readonly { invoiceItemId?: number | null; itemId?: number | null; qty: number; unitPer?: number | null; description: string }[],
   billId: number | null = null,
+  /** A purchase order may order more than was sold: only what the line is, not how many, is checked. */
+  opts: { qty?: boolean } = {},
 ): Promise<{ invoiceId: number; orderId: number | null } | null> {
   const linked = lines.filter((l) => l.invoiceItemId);
   if (!linked.length) return null;
@@ -35,6 +37,7 @@ export async function assertBillLinks(
     if (!s.live) throw new UserError(`"${l.description}": invoice ${s.number} was cancelled, so nothing is bought for it any more.`);
     if (s.supply !== "buy") throw new UserError(`"${l.description}": that line of ${s.number} comes from stock; the bill of the item fills it without a link.`);
     if (s.item_id && l.itemId !== s.item_id) throw new UserError(`"${l.description}": invoice ${s.number} sold another item on that line. Pick the same item, or take the link off.`);
+    if (opts.qty === false) continue;
     const qty = roundQty((taken.get(s.id) ?? 0) + l.qty * (l.unitPer ?? 1));
     taken.set(s.id, qty);
     const left = roundQty(Number(s.sold) - Number(s.billed));

@@ -107,6 +107,7 @@ describe.skipIf(!live)("selling before buying: sale lines wait for their bill (t
       await tx.execute(sql`DELETE FROM debit_notes WHERE bill_id IN (SELECT id FROM bills WHERE supplier_id = ${supplierId})`);
       await tx.execute(sql`DELETE FROM supplier_payment_allocations WHERE bill_id IN (SELECT id FROM bills WHERE supplier_id = ${supplierId})`);
       await tx.execute(sql`DELETE FROM bills WHERE supplier_id = ${supplierId}`);
+      await tx.execute(sql`DELETE FROM purchase_orders WHERE supplier_id = ${supplierId}`);
       await tx.execute(sql`DELETE FROM credit_notes WHERE invoice_id IN (SELECT id FROM invoices WHERE company_id = ${companyId})`);
       await tx.execute(sql`DELETE FROM invoices WHERE company_id = ${companyId}`);
       await tx.execute(sql`DELETE FROM tasks WHERE created_by = ${accountant}`);
@@ -256,5 +257,20 @@ describe.skipIf(!live)("selling before buying: sale lines wait for their bill (t
     expect(await balance0()).toBe(inv0);
     const ID = await import("@/lib/items-data");
     expect((await ID.searchItems("keybord K-120", { costs: false }))[0]?.id).toBe(keep);
+  });
+
+  it("an order made for a sold line passes its link to the bill made from it", async () => {
+    const PO = await import("@/app/(app)/purchase-orders/actions");
+    const sold = (await invoice([{ description: "HDMI cable", qty: 5, unitPrice: 30, itemId: cable }])).id;
+    const line = await lineOf(sold, "HDMI cable");
+    await expect(PO.savePurchaseOrder(null, { supplierId, orderDate: today, expectedOn: null, termsDays: 30, orderId: null, lines: [{ description: "Mouse", qty: 1, unitCost: 20, itemId: mouse, invoiceItemId: line.id }] })).rejects.toThrow(/sold another item/);
+    const po = await PO.savePurchaseOrder(null, { supplierId, orderDate: today, expectedOn: null, termsDays: 30, orderId: null, lines: [{ description: "HDMI cable", qty: 8, unitCost: 10, itemId: cable, invoiceItemId: line.id }] });
+    const [pl] = await db.select().from(schema.purchaseOrderItems).where(D.eq(schema.purchaseOrderItems.purchaseOrderId, po.id));
+    expect(pl.invoiceItemId).toBe(line.id);
+    // only 5 were sold: the bill of 8 from the order is refused until it is the 5 the sale needs
+    await expect(P.createBill({ supplierId, supplierRef: `${tag}-PO1`, billDate: today, termsDays: 30, category: "cogs", purchaseOrderId: po.id, vatPct: 5, lines: [{ description: "HDMI cable", qty: 8, unitCost: 10, itemId: cable, poItemId: pl.id }] })).rejects.toThrow(/can cover 5 more/);
+    const b = await P.createBill({ supplierId, supplierRef: `${tag}-PO2`, billDate: today, termsDays: 30, category: "cogs", purchaseOrderId: po.id, vatPct: 5, lines: [{ description: "HDMI cable", qty: 5, unitCost: 10, itemId: cable, poItemId: pl.id }] });
+    expect((await billLines(b.id))[0].invoiceItemId).toBe(line.id);
+    expect(await W.waitingLines(viewer(), { invoiceId: sold })).toEqual([]);
   });
 });

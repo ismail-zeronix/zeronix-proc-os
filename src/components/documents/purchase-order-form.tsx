@@ -1,6 +1,6 @@
 "use client";
 
-import { Save } from "lucide-react";
+import { PackageSearch, Save } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -29,8 +29,10 @@ import { newKey, num, TaxCodeSelect } from "./fields";
 import { ItemField } from "./item-field";
 import { NO_UNITS, pickedUnit, UnitField, unitSent, unitsOf, type LineUnits } from "./unit-field";
 import { useDraft } from "./use-draft";
+import { WaitingPanel } from "./waiting-panel";
+import type { WaitingToBill } from "@/app/(app)/bills/waiting-actions";
 
-type Line = { key: number; id?: number; /** On the supplier's bills already. */ billed?: number; description: string; qty: string; unitCost: string; taxCode: string; itemId: number | null; itemSku: string | null } & LineUnits;
+type Line = { key: number; id?: number; /** On the supplier's bills already. */ billed?: number; description: string; qty: string; unitCost: string; taxCode: string; itemId: number | null; itemSku: string | null; /** The sale line it is ordered for, and which sale. */ invoiceItemId?: number | null; saleNote?: string; soldLine?: number } & LineUnits;
 type PaperTo = Awaited<ReturnType<typeof supplierForOrder>>;
 
 /** Everything typed on the form: what a draft keeps. */
@@ -62,7 +64,8 @@ export interface PurchaseOrderValues {
 export function PurchaseOrderForm({ initial, draft = null, orders, brand, by }: { initial: PurchaseOrderValues; draft?: { id: number; data: PurchaseOrderDraft } | null; orders: OrderOption[]; brand: QuoteBrand; by: string }) {
   const { money } = useMoney();
   const book = useBook();
-  const { features, supplierTerms } = useCompany();
+  const { features, supplierTerms, sellFirst } = useCompany();
+  const [waiting, setWaiting] = useState(false);
   const router = useRouter();
   const [pending, start] = useTransition();
   const today = dubaiToday();
@@ -98,13 +101,35 @@ export function PurchaseOrderForm({ initial, draft = null, orders, brand, by }: 
       }
     });
   };
-  const pickItem = (l: Line, it: PickedItem) => set(l.key, { description: it.name, unitCost: String(pickedUnit(it).purchasePrice ?? l.unitCost), ...unitsOf(it), taxCode: purchaseCodes(book).includes(it.taxCode) ? it.taxCode : "SR", itemId: it.id, itemSku: it.sku });
+  const pickItem = (l: Line, it: PickedItem) => set(l.key, { description: it.name, unitCost: String(pickedUnit(it).purchasePrice ?? l.unitCost), ...unitsOf(it), taxCode: purchaseCodes(book).includes(it.taxCode) ? it.taxCode : "SR", itemId: it.id, itemSku: it.sku, invoiceItemId: null, saleNote: undefined });
+  // what was sold and is still to buy, as order lines tied to their sale
+  const addSold = (sold: WaitingToBill[]) => {
+    const lines = sold.map(
+      (w): Line => ({
+        key: newKey(),
+        description: w.description,
+        qty: String(w.qty),
+        unitCost: w.item?.purchasePrice != null ? String(w.item.purchasePrice) : "",
+        taxCode: w.item && purchaseCodes(book).includes(w.item.taxCode) ? w.item.taxCode : "SR",
+        itemId: w.itemId,
+        itemSku: w.item?.sku ?? null,
+        units: w.item?.units,
+        unit: w.unit,
+        unitPer: 1,
+        invoiceItemId: w.kind === "buy" ? w.invoiceItemId : null,
+        saleNote: `${w.invoiceNumber} · ${w.customer}`,
+        soldLine: w.invoiceItemId,
+      }),
+    );
+    setV((cur) => ({ ...cur, lines: [...cur.lines.filter((l) => l.description.trim() || l.itemId), ...lines] }));
+  };
+  const taken = new Set(v.lines.flatMap((l) => (l.invoiceItemId || l.soldLine ? [l.invoiceItemId || l.soldLine!] : [])));
   const addLine = () => {
     setV((cur) => ({ ...cur, lines: [...cur.lines, blank(cur.lines.at(-1)?.taxCode)] }));
     focusLastLine();
   };
 
-  const parsed = v.lines.map((l) => ({ id: l.id, billed: l.billed ?? 0, description: l.description.trim(), qty: roundQty(num(l.qty)), unitCost: num(l.unitCost), taxCode: vat ? l.taxCode : NO_VAT, itemId: l.itemId, ...unitSent(l) })).filter((l) => l.description && l.qty > 0);
+  const parsed = v.lines.map((l) => ({ id: l.id, billed: l.billed ?? 0, description: l.description.trim(), qty: roundQty(num(l.qty)), unitCost: num(l.unitCost), taxCode: vat ? l.taxCode : NO_VAT, itemId: l.itemId, ...unitSent(l), invoiceItemId: l.invoiceItemId })).filter((l) => l.description && l.qty > 0);
   const t = billTax(parsed, book);
   const short = parsed.find((l) => l.qty < l.billed);
   const missing = !v.supplier
@@ -217,14 +242,26 @@ export function PurchaseOrderForm({ initial, draft = null, orders, brand, by }: 
         columns={columns}
         onAdd={addLine}
         onRemove={(key) => (v.lines.find((l) => l.key === key)?.billed ? void toast.error("This line is on a bill already, so it stays.") : patch({ lines: v.lines.filter((l) => l.key !== key) }))}
-        hint={vat ? "Prices before VAT, as agreed with the supplier." : undefined}
+        hint={
+          <>
+            {vat ? "Prices before VAT, as agreed with the supplier." : null}
+            {sellFirst && (
+              <Button type="button" size="xs" variant="outline" className="ms-1" onClick={() => setWaiting(true)} title="Sold lines with no supplier bill yet">
+                <PackageSearch /> Order what was sold
+              </Button>
+            )}
+          </>
+        }
         item={(l) => (
           <ItemField value={l.description} sku={l.itemSku} placeholder="Item, code, or what you are ordering" onText={(s) => set(l.key, { description: s })} onPick={(it) => pickItem(l, it)} onUnlink={() => (l.billed ? void toast.error("This line is on a bill already, so it stays the same item.") : set(l.key, { itemId: null, itemSku: null, ...NO_UNITS }))}>
             {l.itemId ? <UnitField line={l} qty={num(l.qty)} locked={l.billed ? "This line is on a bill already, so its unit stays" : undefined} onChange={(to, from) => set(l.key, { unit: to.name, unitPer: to.per, unitCost: priceInUnit(l.unitCost, { list: from.purchasePrice, per: from.per }, { list: to.purchasePrice, per: to.per }, book.decimals) })} /> : null}
             {l.billed ? <span>{qtyText({ qty: l.billed, unit: l.unit })} came already</span> : null}
+            {l.saleNote && <span title="The sale this line is ordered for">for {l.saleNote}</span>}
           </ItemField>
         )}
       />
+
+      {waiting && <WaitingPanel open onClose={() => setWaiting(false)} onAdd={addSold} taken={taken} />}
 
       <DocFoot
         totals={

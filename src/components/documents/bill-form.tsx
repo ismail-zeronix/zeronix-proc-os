@@ -1,6 +1,6 @@
 "use client";
 
-import { Save } from "lucide-react";
+import { PackageSearch, Save } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -29,8 +29,10 @@ import { Choice, newKey, num, TaxCodeSelect } from "./fields";
 import { ItemField } from "./item-field";
 import { NO_UNITS, pickedUnit, UnitField, unitSent, unitsOf, type LineUnits } from "./unit-field";
 import { useDraft } from "./use-draft";
+import { WaitingPanel } from "./waiting-panel";
+import type { WaitingToBill } from "@/app/(app)/bills/waiting-actions";
 
-type Line = { key: number; id?: number; description: string; qty: string; unitCost: string; taxCode: string; itemId: number | null; itemSku: string | null; trackSerials: boolean; serials: string; /** The line of the purchase order, and what of it is still to come. */ poItemId?: number; toCome?: string | number } & LineUnits;
+type Line = { key: number; id?: number; description: string; qty: string; unitCost: string; taxCode: string; itemId: number | null; itemSku: string | null; trackSerials: boolean; serials: string; /** The line of the purchase order, and what of it is still to come. */ poItemId?: number; toCome?: string | number; /** The sale line it was bought for, and which sale that is. */ invoiceItemId?: number | null; saleNote?: string; /** The sold line it came from in the side panel (bought for it, or sold short). */ soldLine?: number } & LineUnits;
 
 /** Everything typed on the form: what a draft keeps. */
 export interface BillDraft {
@@ -91,7 +93,8 @@ export function BillForm({ orders, invoices, preset, draft = null, edit }: {
   const book = useBook();
   const router = useRouter();
   const [pending, start] = useTransition();
-  const { supplierTerms, rights } = useCompany();
+  const { supplierTerms, rights, sellFirst } = useCompany();
+  const [waiting, setWaiting] = useState(() => !!preset.invoiceId && sellFirst && !edit && !draft && !preset.from);
   const today = dubaiToday();
   const blank = (taxCode = "SR"): Line => ({ key: newKey(), description: "", qty: "1", unitCost: "", taxCode, itemId: null, itemSku: null, trackSerials: false, serials: "" });
   const [v, setV] = useState<BillDraft>(
@@ -120,7 +123,7 @@ export function BillForm({ orders, invoices, preset, draft = null, edit }: {
   const vat = useVat(v.billDate);
   const opening = v.kind === "opening";
   const parsed = v.lines
-    .map((l) => ({ id: l.id, description: l.description.trim(), qty: num(l.qty), unitCost: num(l.unitCost), taxCode: opening || !vat ? NO_VAT : l.taxCode, itemId: opening ? null : l.itemId, ...(opening ? {} : unitSent(l)), serials: !opening && l.itemId && l.trackSerials ? serialList(l.serials) : [], poItemId: l.poItemId }))
+    .map((l) => ({ id: l.id, description: l.description.trim(), qty: num(l.qty), unitCost: num(l.unitCost), taxCode: opening || !vat ? NO_VAT : l.taxCode, itemId: opening ? null : l.itemId, ...(opening ? {} : unitSent(l)), serials: !opening && l.itemId && l.trackSerials ? serialList(l.serials) : [], poItemId: l.poItemId, invoiceItemId: opening ? null : l.invoiceItemId }))
     .filter((l) => l.description && l.qty > 0);
   const typedVat = !opening && v.vatTyped.trim() ? num(v.vatTyped) : null;
   const costly = !vat && v.addVat && !opening;
@@ -147,9 +150,35 @@ export function BillForm({ orders, invoices, preset, draft = null, edit }: {
   // a line from the item list: its name, last purchase price and VAT code; goods make it a goods bill
   const pickItem = (l: Line, it: PickedItem) => {
     const cost = pickedUnit(it).purchasePrice;
-    set(l.key, { description: it.name, unitCost: cost != null ? String(cost) : l.unitCost, ...unitsOf(it), taxCode: purchaseCodes(book).includes(it.taxCode) ? it.taxCode : "SR", itemId: it.id, itemSku: it.sku, trackSerials: it.trackSerials, serials: "" });
+    set(l.key, { description: it.name, unitCost: cost != null ? String(cost) : l.unitCost, ...unitsOf(it), taxCode: purchaseCodes(book).includes(it.taxCode) ? it.taxCode : "SR", itemId: it.id, itemSku: it.sku, trackSerials: it.trackSerials, serials: "", invoiceItemId: null, saleNote: undefined });
     if (it.kind === "goods") patch({ category: "cogs" });
   };
+  // sold lines from the side panel: each tied to its sale when it was bought for it (a short stock item just refills stock)
+  const addSold = (sold: WaitingToBill[]) => {
+    const lines = sold.map((w): Line => {
+      const cost = w.item?.purchasePrice;
+      return {
+        key: newKey(),
+        description: w.description,
+        qty: String(w.qty),
+        unitCost: cost != null ? String(cost) : "",
+        taxCode: w.item && purchaseCodes(book).includes(w.item.taxCode) ? w.item.taxCode : "SR",
+        itemId: w.itemId,
+        itemSku: w.item?.sku ?? null,
+        trackSerials: !!w.item?.trackSerials,
+        serials: "",
+        units: w.item?.units,
+        unit: w.unit,
+        unitPer: 1,
+        invoiceItemId: w.kind === "buy" ? w.invoiceItemId : null,
+        soldLine: w.invoiceItemId,
+        saleNote: `${w.invoiceNumber} · ${w.customer}`,
+      };
+    });
+    setV((cur) => ({ ...cur, category: "cogs", lines: [...cur.lines.filter((l) => l.description.trim() || l.itemId), ...lines] }));
+  };
+  const taken = new Set(v.lines.flatMap((l) => (l.invoiceItemId || l.soldLine ? [l.invoiceItemId || l.soldLine!] : [])));
+
   const save = () =>
     start(async () => {
       try {
@@ -229,7 +258,16 @@ export function BillForm({ orders, invoices, preset, draft = null, edit }: {
         columns={columns}
         onAdd={addLine}
         onRemove={(key) => patch({ lines: v.lines.filter((l) => l.key !== key) })}
-        hint={vat && !opening ? "Prices before VAT, as on the supplier's invoice." : undefined}
+        hint={
+          <>
+            {vat && !opening ? "Prices before VAT, as on the supplier's invoice." : null}
+            {sellFirst && !opening && !v.po && (
+              <Button type="button" size="xs" variant="outline" className="ms-1" onClick={() => setWaiting(true)} title="Sold lines with no supplier bill yet">
+                <PackageSearch /> Add sold items waiting for a bill
+              </Button>
+            )}
+          </>
+        }
         item={(l) => (
           <ItemField
             items={!opening}
@@ -238,14 +276,17 @@ export function BillForm({ orders, invoices, preset, draft = null, edit }: {
             placeholder={opening ? `Opening balance ${v.supplierRef}`.trim() : "Item, code, or what it is"}
             onText={(s) => set(l.key, { description: s })}
             onPick={(it) => pickItem(l, it)}
-            onUnlink={() => set(l.key, { itemId: null, itemSku: null, trackSerials: false, serials: "", ...NO_UNITS })}
+            onUnlink={() => set(l.key, { itemId: null, itemSku: null, trackSerials: false, serials: "", invoiceItemId: null, saleNote: undefined, ...NO_UNITS })}
           >
             {!opening && l.itemId ? <UnitField line={l} qty={num(l.qty)} onChange={(to, from) => set(l.key, { unit: to.name, unitPer: to.per, unitCost: priceInUnit(l.unitCost, { list: from.purchasePrice, per: from.per }, { list: to.purchasePrice, per: to.per }, book.decimals) })} /> : null}
             {l.poItemId && l.toCome != null && <span>{l.toCome} still to come</span>}
+            {l.saleNote && <span title="The sale this line was bought for">for {l.saleNote}</span>}
           </ItemField>
         )}
         below={(l) => (!opening && l.itemId && l.trackSerials ? <SerialsField qty={baseQty({ qty: num(l.qty), unitPer: l.unitPer })} value={l.serials} onChange={(serials) => set(l.key, { serials })} label="Serial numbers received" /> : null)}
       />
+
+      {waiting && <WaitingPanel open onClose={() => setWaiting(false)} onAdd={addSold} taken={taken} tick={preset.invoiceId} />}
 
       <DocFoot
         totals={

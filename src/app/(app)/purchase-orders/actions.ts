@@ -23,6 +23,7 @@ import { longDay } from "@/lib/quotation";
 import { NO_VAT, purchaseCodes } from "@/lib/tax/doc-tax";
 import type { Tx } from "@/lib/tx";
 import { parseInput, UserError } from "@/lib/user-error";
+import { assertBillLinks } from "@/lib/inventory/bill-links";
 import { dayString, toAmount, toQty, unitFields } from "@/lib/validation";
 
 const P = schema.purchaseOrders;
@@ -55,6 +56,8 @@ const orderSchema = z.object({
         unitCost: z.number().min(0, "A price cannot be below zero").max(1e10).transform(toAmount),
         taxCode: z.string().trim().max(4).optional(),
         itemId: idOf.nullable().optional(),
+        /** The sale line it is ordered for (sold before it was bought); the bill made from it carries the link on. */
+        invoiceItemId: idOf.nullable().optional(),
       }),
     )
     .min(1, "Add at least one line")
@@ -99,6 +102,7 @@ export async function savePurchaseOrder(id: number | null, input: PurchaseOrderI
     // a sale it already belonged to is not checked again: that order may be closed by now
     const orderId = was && was.orderId === d.orderId ? was.orderId : ((await saleLink(d.orderId, null))?.orderId ?? null);
     await lineItems(tx, lines.map((l) => l.itemId), orgId);
+    await assertBillLinks(tx, lines, null, { qty: false });
     await assertUnits(tx, lines, was ? await tx.select({ itemId: I.itemId, unit: I.unit, unitPer: I.unitPer }).from(I).where(eq(I.purchaseOrderId, was.id)) : []);
     const header = {
       supplierId: d.supplierId,
@@ -115,7 +119,8 @@ export async function savePurchaseOrder(id: number | null, input: PurchaseOrderI
       notes: d.notes,
       updatedAt: new Date(),
     };
-    const row = (l: (typeof lines)[number], position: number) => ({ position, description: l.description, qty: l.qty, unit: l.unit, unitPer: l.unitPer, unitCost: l.unitCost, taxCode: l.taxCode, itemId: l.itemId });
+    // a line saved without the link (an older form) keeps the one it had
+    const row = (l: (typeof lines)[number], position: number) => ({ position, description: l.description, qty: l.qty, unit: l.unit, unitPer: l.unitPer, unitCost: l.unitCost, taxCode: l.taxCode, itemId: l.itemId, ...(l.invoiceItemId !== undefined ? { invoiceItemId: l.invoiceItemId } : {}) });
 
     if (!was) {
       await spendDraft(tx, me.id, "po", from.draftId);
