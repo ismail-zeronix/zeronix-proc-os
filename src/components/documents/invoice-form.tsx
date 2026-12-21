@@ -167,7 +167,8 @@ export function InvoiceForm({ initial, draft = null, nextNumber, ourTrn, stockSt
   // a line from the item list: name (and specs), price, VAT code, and goods or service
   const fromItem = (it: PickedItem): Partial<Line> => ({
     description: it.description ? `${it.name}, ${it.description}` : it.name,
-    unitPrice: String(pickedUnit(it).salePrice ?? ""),
+    // an item with no price yet (one just saved from this line): the price typed stays
+    ...(pickedUnit(it).salePrice != null ? { unitPrice: String(pickedUnit(it).salePrice) } : {}),
     taxCode: salesCodes(book).includes(it.taxCode) ? it.taxCode : firstCode,
     lineKind: it.kind === "service" ? "service" : "product",
     itemId: it.id,

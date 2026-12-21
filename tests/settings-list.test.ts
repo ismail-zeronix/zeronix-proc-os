@@ -12,6 +12,7 @@ const ELSEWHERE: Partial<Record<SettingKey, string>> = {
   setup_draft: "the set-up wizard keeps its answers here until it is finished",
   notify_rules: "Alerts (its own part)",
   notify_digest_day: "written by the worker: the day the morning digest last went",
+  notify_clear_day: "written by the worker: the day the end-of-day reminder last went",
 };
 
 const all = new Set(FEATURES.map((f) => f.key));

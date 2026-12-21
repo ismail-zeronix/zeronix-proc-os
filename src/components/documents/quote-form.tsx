@@ -161,7 +161,8 @@ export function QuoteForm({ initial, initialChoices, draft = null, people, defau
     const u = pickedUnit(it);
     const cost = u.purchasePrice;
     const price = u.salePrice ?? (cost != null ? sellPrice(cost, defaultMargin, book.decimals) : null);
-    return { description: it.description ? `${it.name}, ${it.description}` : it.name, cost: show(cost), margin: show(cost != null && price != null ? marginOf(cost, price) : null), price: show(price), supplierName: "", itemId: it.id, itemSku: it.sku, ...unitsOf(it) };
+    // an item with no price or cost yet (one just saved from this line): what was typed stays
+    return { description: it.description ? `${it.name}, ${it.description}` : it.name, ...(cost != null ? { cost: show(cost) } : {}), ...(price != null ? { price: show(price) } : {}), ...(cost != null && price != null ? { margin: show(marginOf(cost, price)) } : {}), supplierName: "", itemId: it.id, itemSku: it.sku, ...unitsOf(it) };
   };
   /** A carton in place of a piece: its own price and cost, or what was typed, times as many. */
   const onUnit = (l: Line, to: UnitChoice, from: UnitChoice) => {

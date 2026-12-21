@@ -116,6 +116,8 @@ export function ItemField({ value, sku, onText, onPick, onUnlink, kind = "goods"
           value={value}
           title={value}
           placeholder={placeholder}
+          // a line typed by hand: a click shows what matches it and "Save as new item", as the issue check asks
+          onClick={() => search && !sku && typed && !open && setOpen(true)}
           onChange={(e) => {
             onText(e.target.value);
             setAsking(false);
