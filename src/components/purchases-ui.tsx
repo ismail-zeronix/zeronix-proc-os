@@ -1,5 +1,7 @@
 "use client";
 
+import { SearchSelect } from "@/components/search-select";
+import { DateField } from "@/components/date-field";
 import { Ban, HandCoins, Pencil, Receipt, Save, Undo2, Wallet } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -86,7 +88,7 @@ export function CategorySelect({ id, value, onChange }: { id: string; value: str
 
 export function SaleSelect({ id, value, onChange, orders, invoices }: { id: string; value: string; onChange: (v: string) => void; orders: OrderOption[]; invoices: OrderOption[] }) {
   return (
-    <NativeSelect className="w-full" id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+    <SearchSelect className="w-full" id={id} value={value} onChange={(e) => onChange(e.target.value)}>
       <NativeSelectOption value="">Not for a particular sale</NativeSelectOption>
       {orders.map((o) => (
         <NativeSelectOption key={`o${o.id}`} value={`o${o.id}`}>
@@ -98,7 +100,7 @@ export function SaleSelect({ id, value, onChange, orders, invoices }: { id: stri
           {i.number} · {i.companyName}
         </NativeSelectOption>
       ))}
-    </NativeSelect>
+    </SearchSelect>
   );
 }
 
@@ -184,7 +186,7 @@ export function ExpenseDialog({ orders, invoices, defaultOpen = false, accounts 
         <div className="grid grid-cols-2 gap-3">
           <div className="grid gap-1.5">
             <Label htmlFor="ex-date">Date paid</Label>
-            <Input id="ex-date" type="date" max={dubaiToday()} value={f.paidOn} onChange={(e) => setF({ ...f, paidOn: e.target.value })} />
+            <DateField id="ex-date" max={dubaiToday()} value={f.paidOn} onChange={(e) => setF({ ...f, paidOn: e.target.value })} />
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="ex-cat">Category</Label>
@@ -307,7 +309,7 @@ export function PayBillDialog({ billId, number, balance, billDate, accounts = []
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="pb-date">Date paid</Label>
-            <Input id="pb-date" type="date" min={billDate} max={dubaiToday()} value={f.paidOn} onChange={(e) => setF({ ...f, paidOn: e.target.value })} />
+            <DateField id="pb-date" min={billDate} max={dubaiToday()} value={f.paidOn} onChange={(e) => setF({ ...f, paidOn: e.target.value })} />
           </div>
         </div>
         <PaidBy id="pb" direction="out" accounts={accounts} value={by} onChange={setBy} />

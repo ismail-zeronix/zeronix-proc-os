@@ -1,5 +1,7 @@
 "use client";
 
+import { SearchSelect } from "@/components/search-select";
+import { DateField } from "@/components/date-field";
 import { FolderKanban, Handshake, Pencil, Trash2 } from "lucide-react";
 import { AppLink } from "@/components/app-link";
 import { useEffect, useState, useTransition } from "react";
@@ -96,7 +98,7 @@ export function TaskDialog({
           <div className="grid grid-cols-2 gap-3">
             <div className="grid gap-1.5">
               <Label htmlFor="task-due">Due date</Label>
-              <Input id="task-due" type="date" value={f.dueDate} onChange={(e) => setF({ ...f, dueDate: e.target.value })} />
+              <DateField id="task-due" value={f.dueDate} onChange={(e) => setF({ ...f, dueDate: e.target.value })} />
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="task-prio">Priority</Label>
@@ -109,7 +111,7 @@ export function TaskDialog({
           {people && (
             <div className="grid gap-1.5">
               <Label htmlFor="task-who">Assign to</Label>
-              <NativeSelect
+              <SearchSelect
                 id="task-who"
                 value={f.assignedTo ?? ""}
                 onChange={(e) => setF({ ...f, assignedTo: e.target.value ? Number(e.target.value) : undefined })}
@@ -120,7 +122,7 @@ export function TaskDialog({
                     {p.name}
                   </NativeSelectOption>
                 ))}
-              </NativeSelect>
+              </SearchSelect>
             </div>
           )}
           <div className="grid gap-1.5">

@@ -1,3 +1,4 @@
+import { PeekLink } from "@/components/peek-link";
 import { Printer, Wallet } from "lucide-react";
 import Link from "next/link";
 import { EditPaymentDialog } from "@/components/corrections-ui";
@@ -72,9 +73,9 @@ export default async function PaymentsMadePage({ searchParams }: PageProps<"/pay
             <div key="f" className="text-xs">
               <span className="flex flex-wrap gap-x-2">
                 {p.documents.map((d) => (
-                  <Link key={d.id} href={`/bills/${d.id}`} className="font-mono hover:underline" title={money(d.amount)}>
+                  <PeekLink kind="bill" id={d.id} key={d.id} href={`/bills/${d.id}`} className="font-mono hover:underline" title={money(d.amount)}>
                     {d.number}
-                  </Link>
+                  </PeekLink>
                 ))}
               </span>
               <div className="text-muted-foreground">

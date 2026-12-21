@@ -1,5 +1,6 @@
 "use client";
 
+import { DateField } from "@/components/date-field";
 import { Pencil, Save } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -102,7 +103,7 @@ export function EditPaymentDialog({ party, payment, accounts }: { party: "custom
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="ep-date">{party === "customer" ? "Date received" : "Date paid"}</Label>
-            <Input id="ep-date" type="date" max={dubaiToday()} value={f.paidOn} onChange={(e) => setF({ ...f, paidOn: e.target.value })} />
+            <DateField id="ep-date" max={dubaiToday()} value={f.paidOn} onChange={(e) => setF({ ...f, paidOn: e.target.value })} />
           </div>
         </div>
         <MethodPicker methods={SPOT_METHODS} value={f.method} onChange={(method) => setF({ ...f, method })} />

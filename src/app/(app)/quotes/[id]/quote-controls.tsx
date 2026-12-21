@@ -1,11 +1,11 @@
 "use client";
 
+import { DateField } from "@/components/date-field";
 import { Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
@@ -62,7 +62,7 @@ export function QuoteEdit({ quoteId, validUntil, terms, locked }: { quoteId: num
         <Label htmlFor="q-until" className="text-xs">
           Valid until
         </Label>
-        <Input id="q-until" type="date" className="h-8 w-44" value={until} disabled={locked} onChange={(e) => setUntil(e.target.value)} />
+        <DateField id="q-until" className="h-8 w-44" value={until} disabled={locked} onChange={(e) => setUntil(e.target.value)} />
       </div>
       <div className="grid gap-1">
         <Label htmlFor="q-terms" className="text-xs">

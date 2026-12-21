@@ -1,5 +1,6 @@
 "use client";
 
+import { DateField } from "@/components/date-field";
 import { Eye, TriangleAlert } from "lucide-react";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -211,7 +212,7 @@ export function AccessEditor({ orgId, company, packs, now, off, today, others }:
                           <NativeSelectOption value="trial">On until a day (trial)</NativeSelectOption>
                           <NativeSelectOption value="off">Off for this company</NativeSelectOption>
                         </NativeSelect>
-                        {c === "trial" && <Input type="date" aria-label={`${f.label}: the last day`} min={today} value={g?.until ?? ""} onChange={(e) => e.target.value && setGrants({ ...grants, [f.key]: { to: "on", until: e.target.value } })} className="h-7 w-36" />}
+                        {c === "trial" && <DateField aria-label={`${f.label}: the last day`} min={today} value={g?.until ?? ""} onChange={(e) => e.target.value && setGrants({ ...grants, [f.key]: { to: "on", until: e.target.value } })} className="h-7 w-36" />}
                       </div>
                     </TableCell>
                     <TableCell>

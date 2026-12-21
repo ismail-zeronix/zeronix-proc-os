@@ -1,5 +1,6 @@
 "use client";
 
+import { DateField } from "@/components/date-field";
 import { Save } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
@@ -163,7 +164,7 @@ export function MoneyForm({ party, initial, preselect, accounts, bank }: { /** S
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="mf-date">{customer ? "Date received" : "Date paid"}</Label>
-              <Input id="mf-date" type="date" max={dubaiToday()} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} />
+              <DateField id="mf-date" max={dubaiToday()} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} />
             </div>
           </div>
           <PaidBy id="mf" direction={customer ? "in" : "out"} accounts={accounts} value={by} onChange={setBy} />

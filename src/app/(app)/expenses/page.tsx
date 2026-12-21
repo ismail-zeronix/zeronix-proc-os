@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { PeekLink } from "@/components/peek-link";
 import { HBarPanel } from "@/components/charts/hbar-panel";
 import { DataTable } from "@/components/data-table";
 import { ExportActions } from "@/components/list-actions";
@@ -94,9 +94,9 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
             href: `/bills/${r.id}`,
             cells: [
               <span key="d" className="text-xs whitespace-nowrap">
-                <Link href={`/bills/${r.id}`} className={`font-mono font-medium hover:underline ${r.status === "void" ? "line-through" : ""}`}>
+                <PeekLink kind="bill" id={r.id} href={`/bills/${r.id}`} className={`font-mono font-medium hover:underline ${r.status === "void" ? "line-through" : ""}`}>
                   {r.number}
-                </Link>
+                </PeekLink>
                 <div className="text-muted-foreground">{longDay(r.billDate)}</div>
               </span>,
               <div key="p" className="max-w-64">

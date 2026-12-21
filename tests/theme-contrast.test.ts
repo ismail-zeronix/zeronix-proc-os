@@ -9,18 +9,52 @@ import { contrastRatio } from "@/lib/contrast";
 
 const css = readFileSync(fileURLToPath(new URL("../src/app/theme-saas.css", import.meta.url)), "utf8");
 
-/** The `--name: #hex` values of the first block whose selector starts with `selector`. */
-function block(selector: string): Record<string, string> {
+/** The raw `--name: value` pairs of the first block whose selector starts with `selector`. */
+function raw(selector: string): Record<string, string> {
   const at = css.indexOf(selector);
   if (at < 0) throw new Error(`no block ${selector}`);
   const body = css.slice(css.indexOf("{", at) + 1, css.indexOf("}", at));
   const out: Record<string, string> = {};
-  for (const m of body.matchAll(/--([\w-]+):\s*(#[0-9a-fA-F]{3,8})\s*;/g)) out[m[1]] = m[2];
+  for (const m of body.matchAll(/--([\w-]+):\s*([^;]+);/g)) out[m[1]] = m[2].trim();
   return out;
 }
 
+/** Layer 1 of the sheet: the colour scales (the first plain `:root {` block). */
+const scales = raw(":root {");
+
+const hex2 = (n: number) => Math.round(n).toString(16).padStart(2, "0");
+const rgbOf = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+
+/** A role value as #rrggbb: plain hex, var(--x) of a scale or of the same block, or color-mix(in srgb, A p%, B). Undefined when it is see-through. */
+function resolve(v: string | undefined, own: Record<string, string>, depth = 0): string | undefined {
+  if (!v || depth > 8) return undefined;
+  if (/^#[0-9a-f]{6}$/i.test(v)) return v.toLowerCase();
+  const ref = v.match(/^var\(--([\w-]+)\)$/);
+  if (ref) return resolve(own[ref[1]] ?? scales[ref[1]], own, depth + 1);
+  const mix = v.match(/^color-mix\(in srgb, (.+) (\d+)%, (.+)\)$/);
+  if (mix) {
+    const a = resolve(mix[1], own, depth + 1), b = resolve(mix[3], own, depth + 1);
+    if (!a || !b) return undefined;
+    const p = Number(mix[2]) / 100, A = rgbOf(a), B = rgbOf(b);
+    return "#" + A.map((x, i) => hex2(x * p + B[i] * (1 - p))).join("");
+  }
+  return undefined;
+}
+
+/** The colour roles of a block, resolved to hex. */
+function block(selector: string, base: Record<string, string> = {}): Record<string, string> {
+  const own = { ...base, ...raw(selector) };
+  const out: Record<string, string> = {};
+  for (const k of Object.keys(own)) {
+    const h = resolve(own[k], own);
+    if (h) out[k] = h;
+  }
+  return out;
+}
+
+const lightRaw = raw(':root[data-theme="saas"],');
 const light = block(':root[data-theme="saas"],');
-const dark = { ...light, ...block(':root.dark[data-theme="saas"],') };
+const dark = block(':root.dark[data-theme="saas"],', lightRaw);
 
 type Pair = [fg: string, bg: string, min: number];
 const STATUS = ["success", "warning", "danger", "info", "pending", "ai", "analytics"];
@@ -66,6 +100,20 @@ const common: Pair[] = [
   ["hero-fg", "hero-to", 4.5],
   ["hero-fg", "hero-from", 4.5],
   ["hero-sub", "hero-from", 4.5],
+  ["link", "card", 4.5],
+  ["link", "background", 4.5],
+  ["text-faint", "card", 4.5],
+  ["text-faint", "input-bg", 4.5],
+  ["tooltip-fg", "tooltip", 4.5],
+  ["heading", "total-row", 4.5],
+  ["kbd-fg", "kbd", 4.5],
+  ["primary-solid-foreground", "primary-pressed", 4.5],
+  ["primary-solid-foreground", "danger-solid", 4.5],
+  ["primary-solid-foreground", "danger-solid-hover", 4.5],
+  ["control-on", "card", 3],
+  ["field-hover", "input-bg", 3],
+  ["ring", "input-bg", 3],
+  ...STATUS.map((s): Pair => [`${s}-fg`, `${s}-subtle`, 4.5]),
   ...STATUS.flatMap((s): Pair[] => [
     [`${s}-fg`, "card", 4.5],
     [`${s}-fg`, "background", 4.5],
@@ -73,7 +121,6 @@ const common: Pair[] = [
 ];
 
 const lightOnly: Pair[] = [
-  ...STATUS.map((s): Pair => [`${s}-fg`, `${s}-subtle`, 4.5]),
   ...APPS.map((a): Pair => [`app-${a}`, `app-${a}-tint`, 3]),
 ];
 const darkOnly: Pair[] = APPS.map((a): Pair => [`app-${a}`, "card", 3]);

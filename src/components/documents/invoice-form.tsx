@@ -1,6 +1,8 @@
 "use client";
 
-import { FileCheck2 } from "lucide-react";
+import { DateField } from "@/components/date-field";
+import { FileCheck2, FilePen, Printer, Send } from "lucide-react";
+import { SplitButton } from "@/components/split-button";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -196,26 +198,31 @@ export function InvoiceForm({ initial, draft = null, nextNumber, ourTrn, stockSt
       }
     });
   };
-  const save = () =>
+  const save = (then?: "send" | "print") => {
+    const tab = then === "print" ? window.open("about:blank", "_blank") : null;
     start(async () => {
       try {
         const values = { companyId: v.company!.id, quoteId: v.quote?.id ?? null, issueDate: v.issueDate, termsDays, customerAddress: v.address, customerRef: v.customerRef, vatPct: t.vatPct, lines: parsed };
         if (edit) {
           const r = await editInvoice(edit.id, values, { reason, version: edit.version });
           toast.success(`Invoice ${r.number} corrected`);
-          router.replace(`/invoices/${r.id}`);
+          router.replace(`/invoices/${r.id}${then === "send" ? "?then=send" : ""}`);
+          if (tab) tab.location.href = `/print/invoice/${r.id}?autoprint=1`;
         } else {
           const draftId = await keep.finish();
           const r = await createInvoice(values, { draftId, paid: paidHere ? { method: v.paid.method, reference: v.paid.reference.trim(), bankAccountId: pickedAccount(accounts, v.paid.method, v.paid.accountId) } : null });
           toast.success(r.receipt ? `Invoice ${r.number} issued and paid, receipt ${r.receipt}` : `Invoice ${r.number} issued`);
-          router.replace(`/invoices/${r.id}`);
+          router.replace(`/invoices/${r.id}${then === "send" ? "?then=send" : ""}`);
+          if (tab) tab.location.href = `/print/invoice/${r.id}?autoprint=1`;
         }
         router.refresh();
       } catch (e) {
+        tab?.close();
         keep.resume();
         toast.error(errorText(e));
       }
     });
+  };
 
   const options = taxCodeOptions(salesCodes(book), book);
   const columns: LineColumn<Line>[] = [
@@ -236,9 +243,25 @@ export function InvoiceForm({ initial, draft = null, nextNumber, ourTrn, stockSt
       actions={
         <>
           {edit && <ReasonField value={reason} onChange={setReason} className="max-sm:order-first max-sm:basis-full sm:w-64" />}
-          <Button size="sm" pending={pending} disabled={!!missing} onClick={save} title={missing ?? undefined}>
-            <FileCheck2 /> {edit ? "Save correction" : paidHere ? "Issue as paid" : "Issue invoice"}
-          </Button>
+          {edit ? (
+            <Button size="sm" pending={pending} disabled={!!missing} onClick={() => save()} title={missing ?? undefined}>
+              <FileCheck2 /> Save correction
+            </Button>
+          ) : (
+            <SplitButton
+              pending={pending}
+              disabled={!!missing}
+              onClick={() => save()}
+              title={missing ?? undefined}
+              choices={[
+                { label: paidHere ? "Issue as paid and send" : "Issue and send", icon: <Send />, onSelect: () => save("send") },
+                { label: paidHere ? "Issue as paid and print" : "Issue and print", icon: <Printer />, onSelect: () => save("print") },
+                { label: "Keep as draft for later", icon: <FilePen />, onSelect: () => router.push("/invoices") },
+              ]}
+            >
+              <FileCheck2 /> {paidHere ? "Issue as paid" : "Issue invoice"}
+            </SplitButton>
+          )}
         </>
       }
       notices={
@@ -299,7 +322,7 @@ export function InvoiceForm({ initial, draft = null, nextNumber, ourTrn, stockSt
           <ContactPicker id="in-co" role="customer" value={v.company} onChange={(c) => { pick(c); if (c) focusFirstLine(); }} locked={!!v.quote || !!edit?.customerLocked} autoFocus={!v.company} />
         </DocField>
         <DocField id="in-date" label="Invoice date">
-          <Input id="in-date" type="date" max={today} value={v.issueDate} onChange={(e) => patch({ issueDate: e.target.value })} />
+          <DateField id="in-date" max={today} value={v.issueDate} onChange={(e) => patch({ issueDate: e.target.value })} />
         </DocField>
         <DocField id="in-terms" label="Payment terms" hint={v.issueDate ? `Due ${longDay(dueDateFor(v.issueDate, termsDays))}` : undefined}>
           <NativeSelect className="w-full" id="in-terms" disabled={paidHere} value={String(termsDays)} onChange={(e) => patch({ termsDays: Number(e.target.value) })}>

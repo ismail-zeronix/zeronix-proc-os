@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchSelect } from "@/components/search-select";
 import { FolderTree, MoreHorizontal, Pencil, Plus, Power, Sparkles, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
@@ -225,14 +226,14 @@ export function ItemDialog({ item, categories, have, costs, prices: seesPrices =
             </div>
           <div className="grid gap-1.5">
             <Label htmlFor="it-cat">Category</Label>
-            <NativeSelect className="w-full" id="it-cat" value={f.categoryId ? String(f.categoryId) : ""} onChange={(e) => pickCategory(e.target.value ? Number(e.target.value) : null)}>
+            <SearchSelect className="w-full" id="it-cat" value={f.categoryId ? String(f.categoryId) : ""} onChange={(e) => pickCategory(e.target.value ? Number(e.target.value) : null)}>
               <NativeSelectOption value="">No category</NativeSelectOption>
               {categories.map((c) => (
                 <NativeSelectOption key={c.id} value={String(c.id)}>
                   {c.name}
                 </NativeSelectOption>
               ))}
-            </NativeSelect>
+            </SearchSelect>
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="it-unit">Unit</Label>

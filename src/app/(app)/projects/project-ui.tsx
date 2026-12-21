@@ -1,5 +1,7 @@
 "use client";
 
+import { SearchSelect } from "@/components/search-select";
+import { DateField } from "@/components/date-field";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -125,7 +127,7 @@ export function ProjectDetailsForm({
     managerId: project.managerId ?? 0,
   });
   const [pending, run] = useRun();
-  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   return (
     <form
       className="grid gap-3 sm:grid-cols-2"
@@ -144,22 +146,22 @@ export function ProjectDetailsForm({
       </div>
       <div className="grid gap-1.5">
         <Label htmlFor="p-start">Start date</Label>
-        <Input id="p-start" type="date" value={f.startDate} onChange={set("startDate")} />
+        <DateField id="p-start" value={f.startDate} onChange={set("startDate")} />
       </div>
       <div className="grid gap-1.5">
         <Label htmlFor="p-target">Target completion</Label>
-        <Input id="p-target" type="date" value={f.targetDate} onChange={set("targetDate")} />
+        <DateField id="p-target" value={f.targetDate} onChange={set("targetDate")} />
       </div>
       <div className="grid gap-1.5">
         <Label htmlFor="p-manager">Project manager</Label>
-        <NativeSelect className="w-full" id="p-manager" value={f.managerId} onChange={set("managerId")}>
+        <SearchSelect className="w-full" id="p-manager" value={f.managerId} onChange={set("managerId")}>
           <NativeSelectOption value={0}>Nobody yet</NativeSelectOption>
           {people.map((u) => (
             <NativeSelectOption key={u.id} value={u.id}>
               {u.name}
             </NativeSelectOption>
           ))}
-        </NativeSelect>
+        </SearchSelect>
       </div>
       <div className="grid gap-1.5 sm:col-span-2">
         <Label htmlFor="p-notes">Site notes</Label>

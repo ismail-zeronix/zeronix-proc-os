@@ -210,8 +210,7 @@ async function cashReport(from: string, to: string, period: string): Promise<Rep
 }
 
 /** One report for a period (`receivables` and `payables` are as of today). */
-export async function runReport(key: ReportKey, from: string, to: string, periodLabel: string): Promise<Report> {
-  const period = `${periodLabel}: ${from} to ${to}`;
+export async function runReport(key: ReportKey, from: string, to: string, period: string): Promise<Report> {
   switch (key) {
     case "vat":
       return vatReport(from, to, period);

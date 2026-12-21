@@ -1,3 +1,4 @@
+import { PeekLink } from "@/components/peek-link";
 import { FilePlus2 } from "lucide-react";
 import { DraftsMenu } from "@/components/documents/drafts-menu";
 import { listDrafts } from "@/lib/drafts";
@@ -86,9 +87,9 @@ export default async function QuotesPage({ searchParams: sp }: PageProps<"/quote
               {q.number}
             </Link>,
             <div key="c" className="max-w-72">
-              <AppLink can={customers} href={`/customers/${q.companyId}`} className="font-medium hover:underline">
+              <PeekLink kind="contact" id={q.companyId} can={customers} href={`/customers/${q.companyId}`} className="font-medium hover:underline">
                 {q.companyName}
-              </AppLink>
+              </PeekLink>
               {q.dealId && crm ? (
                 <AppLink href={`/crm/deals/${q.dealId}`} className="block truncate text-xs text-muted-foreground hover:underline">
                   {q.dealTitle}

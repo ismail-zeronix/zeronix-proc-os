@@ -1,3 +1,4 @@
+import { PeekLink } from "@/components/peek-link";
 import { FilePlus2 } from "lucide-react";
 import Link from "next/link";
 import { Money } from "@/components/app/money";
@@ -98,9 +99,9 @@ export default async function PurchaseOrdersPage({ searchParams }: PageProps<"/p
             </>,
             <div key="s" className="max-w-64">
               {can(access, "suppliers.see") ? (
-                <Link href={`/suppliers/${p.supplierId}`} title={p.supplierName} className="block truncate font-medium hover:underline">
+                <PeekLink kind="contact" id={p.supplierId} href={`/suppliers/${p.supplierId}`} title={p.supplierName} className="block truncate font-medium hover:underline">
                   {p.supplierName}
-                </Link>
+                </PeekLink>
               ) : (
                 <span className="block truncate font-medium" title={p.supplierName}>
                   {p.supplierName}

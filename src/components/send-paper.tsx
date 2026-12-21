@@ -1,7 +1,7 @@
 "use client";
 
 import { Download, Loader2, Mail, MessageCircle, Paperclip, Send, Share2 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { openSend, sendPaper, type SendForm } from "@/app/(app)/papers/actions";
 import { setQuoteStatus } from "@/app/(app)/quotes/actions";
@@ -36,7 +36,7 @@ const canShareFiles = () => {
  * Send a paper: one window with everything filled in, by email with the PDF attached or as a WhatsApp message. The window
  * closes as soon as Send is pressed and the email goes in the background; what was typed is kept if it fails.
  */
-export function SendPaper({ paper, label = "Send", iconOnly, variant = "outline" }: { paper: PaperRef; label?: string; iconOnly?: boolean; variant?: React.ComponentProps<typeof Button>["variant"] }) {
+export function SendPaper({ paper, label = "Send", iconOnly, variant = "outline", autoOpen }: { paper: PaperRef; label?: string; iconOnly?: boolean; variant?: React.ComponentProps<typeof Button>["variant"]; /** Open the window at once (after "Issue and send"); the ?then=send that asked for it is taken off the address. */ autoOpen?: boolean }) {
   const [open, setOpen] = useState(false);
   const [data, setData] = useState<SendForm | null>(null);
   const [problem, setProblem] = useState("");
@@ -73,6 +73,16 @@ export function SendPaper({ paper, label = "Send", iconOnly, variant = "outline"
     if (!r.data.email && r.data.phone) pick("whatsapp", r.data);
     else setTab("email");
   };
+
+  useEffect(() => {
+    if (!autoOpen) return;
+    const u = new URL(window.location.href);
+    u.searchParams.delete("then");
+    window.history.replaceState(window.history.state, "", u);
+    const t = setTimeout(() => void start(), 0);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoOpen]);
 
   const put = (k: "to" | "cc" | "subject" | "body" | "phone" | "text") => (e: { target: { value: string } }) => setF((p) => p && { ...p, [k]: e.target.value });
   const choose = (key: string) => {

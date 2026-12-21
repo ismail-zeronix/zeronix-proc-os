@@ -2,6 +2,7 @@
 
 import { ArrowLeft, Download, Printer } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { useEffect } from "react";
 import { canGoBack, useGoBack } from "@/components/back-button";
 import { ExportButton } from "@/components/export-button";
 import { Button } from "@/components/ui/button";
@@ -11,6 +12,15 @@ export function PrintBar({ dealHref, number, pdfHref, options }: { dealHref: str
   // dealHref: where Back goes when there is nothing to return to
   const router = useRouter();
   const goBack = useGoBack(dealHref);
+  // "Issue and print" opens this page with ?autoprint=1: the print window comes up once the fonts are in.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("autoprint") !== "1") return;
+    let gone = false;
+    void document.fonts.ready.then(() => setTimeout(() => !gone && window.print(), 300));
+    return () => {
+      gone = true;
+    };
+  }, []);
   const back = () => {
     if (canGoBack()) return goBack();
     // print pages open in their own tab: close it so the user is back on the tab they came from

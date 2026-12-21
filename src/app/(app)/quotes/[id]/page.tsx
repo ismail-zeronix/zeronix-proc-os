@@ -31,7 +31,7 @@ export async function generateMetadata({ params }: PageProps<"/quotes/[id]">) {
   return { title: q ? `Quote ${q.number}` : "Quote" };
 }
 
-export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
+export default async function QuotePage({ params, searchParams }: PageProps<"/quotes/[id]">) {
   const access = await requirePage("quotes.see");
   const [{ money }, book] = await Promise.all([companyMoney(), companyBook()]);
   const id = Number((await params).id);
@@ -118,7 +118,7 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
           </>
         )}
         <CopyButton text={text} label="Copy as WhatsApp text" iconOnly variant="outline" />
-        {edit && <SendPaper paper={{ kind: "quote", id: q.id }} />}
+        {edit && <SendPaper paper={{ kind: "quote", id: q.id }} autoOpen={(await searchParams).then === "send"} />}
         {snapshot ? (
           <>
             <Button variant="outline" size="icon-sm" nativeButton={false} render={<Link href={`/print/quote/${q.id}`} target="_blank" />} aria-label="Print preview" title="Print preview">

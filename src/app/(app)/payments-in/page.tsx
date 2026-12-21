@@ -1,3 +1,4 @@
+import { PeekLink } from "@/components/peek-link";
 import { ReceiptText, Wallet } from "lucide-react";
 import Link from "next/link";
 import { EditPaymentDialog } from "@/components/corrections-ui";
@@ -71,15 +72,15 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
                 {p.voidedAt ? " · voided" : ""}
               </div>
             </>,
-            <Link key="c" href={`/customers/${p.companyId}`} title={p.customerName} className="block max-w-64 truncate font-medium hover:underline">
+            <PeekLink kind="contact" id={p.companyId} key="c" href={`/customers/${p.companyId}`} title={p.customerName} className="block max-w-64 truncate font-medium hover:underline">
               {p.customerName}
-            </Link>,
+            </PeekLink>,
             <div key="d">
               <span className="flex flex-wrap gap-x-2">
                 {p.documents.map((d) => (
-                  <Link key={d.id} href={`/invoices/${d.id}`} className="font-mono text-xs hover:underline" title={money(d.amount)}>
+                  <PeekLink kind="invoice" id={d.id} key={d.id} href={`/invoices/${d.id}`} className="font-mono text-xs hover:underline" title={money(d.amount)}>
                     {d.number}
-                  </Link>
+                  </PeekLink>
                 ))}
               </span>
               {p.advance > 0 && <span className="text-xs text-muted-foreground">Advance {money(p.advance)}</span>}

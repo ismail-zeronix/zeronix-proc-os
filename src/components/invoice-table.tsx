@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { PeekLink } from "@/components/peek-link";
 import { InvoiceStateBadge } from "@/components/order-bits";
 import { Empty } from "@/components/stat-tile";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -28,16 +28,16 @@ export async function InvoiceTable({ rows, empty, showCustomer = true }: { rows:
           {rows.map((i) => (
             <TableRow key={i.id} className={i.state.key === "cancelled" ? "opacity-60" : ""}>
               <TableCell className="py-1.5">
-                <Link href={`/invoices/${i.id}`} className="font-mono text-sm font-medium hover:underline">
+                <PeekLink kind="invoice" id={i.id} href={`/invoices/${i.id}`} className="font-mono text-sm font-medium hover:underline">
                   {i.number}
-                </Link>
+                </PeekLink>
                 <div className="text-xs text-muted-foreground">{longDay(i.issueDate)}</div>
               </TableCell>
               {showCustomer && (
                 <TableCell className="max-w-64 py-1.5">
-                  <Link href={`/customers/${i.companyId}`} className="block truncate font-medium hover:underline">
+                  <PeekLink kind="contact" id={i.companyId} href={`/customers/${i.companyId}`} className="block truncate font-medium hover:underline">
                     {i.customerName}
-                  </Link>
+                  </PeekLink>
                 </TableCell>
               )}
               <TableCell className="hidden py-1.5 text-xs whitespace-nowrap md:table-cell">{longDay(i.dueDate)}</TableCell>

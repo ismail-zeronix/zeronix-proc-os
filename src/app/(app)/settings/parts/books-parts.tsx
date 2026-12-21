@@ -1,5 +1,6 @@
 "use client";
 
+import { DateField } from "@/components/date-field";
 import { Lock, LockOpen, Pencil, Plus } from "lucide-react";
 import { useOptimistic, useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -40,7 +41,7 @@ export function LockDatePart({ title, hint, lockDate }: { title: string; hint?: 
           <Label htmlFor="ld" className="text-xs text-muted-foreground">
             Close up to
           </Label>
-          <Input id="ld" type="date" max={dubaiToday()} value={day} onChange={(e) => setDay(e.target.value)} className="w-38" />
+          <DateField id="ld" max={dubaiToday()} value={day} onChange={(e) => setDay(e.target.value)} className="w-38" />
         </div>
       </div>
       {changed && (

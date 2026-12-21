@@ -1,6 +1,9 @@
 "use client";
 
-import { Save } from "lucide-react";
+import { SearchSelect } from "@/components/search-select";
+import { DateField } from "@/components/date-field";
+import { FilePen, Printer, Save, Send } from "lucide-react";
+import { SplitButton } from "@/components/split-button";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -9,7 +12,6 @@ import { termsWith, useBook, useCompany, useLists, useMoney, useVat } from "@/co
 import { ContactPicker, type PickedContact } from "@/components/contacts/contact-picker";
 import type { PickedItem } from "@/components/item-picker";
 import { QuoteDocument, type QuoteBrand, type QuoteDocData } from "@/components/quote-document";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
@@ -185,19 +187,23 @@ export function QuoteForm({ initial, initialChoices, draft = null, people, defau
   const missing = !v.company ? "Pick the customer" : !priced.length ? "Add at least one line" : priced.some((l) => l.unitPriceAed <= 0) ? "Every line needs a price" : !v.validUntil ? "Pick the day it runs out" : null;
   const keep = useDraft("quote", { id: draft?.id ?? null, values: { ...v }, label: v.company?.name ?? "", total: t.total, worth: !initial.id && (!!v.company || priced.length > 0) });
 
-  const save = () =>
+  const save = (then?: "send" | "print") => {
+    const tab = then === "print" ? window.open("about:blank", "_blank") : null;
     start(async () => {
       try {
         const values = { companyId: v.company!.id, dealId: v.dealId ? Number(v.dealId) : null, personId: v.personId ? Number(v.personId) : null, ownerId: Number(v.ownerId), validUntil: v.validUntil, termsDays: v.termsDays, vatPct, lines: priced, terms: v.terms, notes: v.notes };
         const r = await saveQuote(initial.id, values, initial.id ? null : await keep.finish());
         toast.success(initial.id ? `Quote ${r.number} saved` : `Quote ${r.number} made`);
-        router.replace(`/quotes/${r.id}`);
+        router.replace(`/quotes/${r.id}${then === "send" ? "?then=send" : ""}`);
+        if (tab) tab.location.href = `/print/quote/${r.id}?autoprint=1`;
         router.refresh();
       } catch (e) {
+        tab?.close();
         keep.resume();
         toast.error(errorText(e));
       }
     });
+  };
 
   const deal = choices?.deals.find((d) => String(d.id) === v.dealId);
   const person = choices?.contacts.find((c) => String(c.id) === v.personId);
@@ -243,9 +249,19 @@ export function QuoteForm({ initial, initialChoices, draft = null, people, defau
       total={money(t.total)}
       draft={initial.id ? undefined : keep.state}
       actions={
-        <Button size="sm" pending={pending} disabled={!!missing} onClick={save} title={missing ?? undefined}>
+        <SplitButton
+          pending={pending}
+          disabled={!!missing}
+          onClick={() => save()}
+          title={missing ?? undefined}
+          choices={[
+            { label: initial.id ? "Save and send" : "Make and send", icon: <Send />, onSelect: () => save("send") },
+            { label: initial.id ? "Save and print" : "Make and print", icon: <Printer />, onSelect: () => save("print") },
+            ...(initial.id ? [] : [{ label: "Keep as draft for later", icon: <FilePen />, onSelect: () => router.push("/quotes") }]),
+          ]}
+        >
           <Save /> {initial.id ? "Save quote" : "Make quote"}
-        </Button>
+        </SplitButton>
       }
       paper={<QuoteDocument q={doc} brand={{ ...brand, lang: paperLang(choices?.company.paperLang, brand.lang) }} />}
     >
@@ -254,7 +270,7 @@ export function QuoteForm({ initial, initialChoices, draft = null, people, defau
           <ContactPicker id="qf-co" role="customer" value={v.company} onChange={(c) => { pickCompany(c); if (c) focusFirstLine(); }} locked={!!initial.id} autoFocus={!initial.id && !v.company} />
         </DocField>
         <DocField id="qf-contact" label="Contact">
-          <NativeSelect className="w-full" id="qf-contact" disabled={!choices} value={v.personId} onChange={(e) => patch({ personId: e.target.value })}>
+          <SearchSelect className="w-full" id="qf-contact" disabled={!choices} value={v.personId} onChange={(e) => patch({ personId: e.target.value })}>
             <NativeSelectOption value="">No contact</NativeSelectOption>
             {choices?.contacts.map((c) => (
               <NativeSelectOption key={c.id} value={String(c.id)}>
@@ -262,31 +278,31 @@ export function QuoteForm({ initial, initialChoices, draft = null, people, defau
                 {c.jobTitle ? ` · ${c.jobTitle}` : ""}
               </NativeSelectOption>
             ))}
-          </NativeSelect>
+          </SearchSelect>
         </DocField>
         {crm && (
           <DocField id="qf-deal" label="CRM deal">
-            <NativeSelect className="w-full" id="qf-deal" disabled={!choices} value={v.dealId} onChange={(e) => pickDeal(e.target.value)}>
+            <SearchSelect className="w-full" id="qf-deal" disabled={!choices} value={v.dealId} onChange={(e) => pickDeal(e.target.value)}>
               <NativeSelectOption value="">None: instant quote</NativeSelectOption>
               {choices?.deals.map((d) => (
                 <NativeSelectOption key={d.id} value={String(d.id)}>
                   {d.title} · {d.stageLabel}
                 </NativeSelectOption>
               ))}
-            </NativeSelect>
+            </SearchSelect>
           </DocField>
         )}
         <DocField id="qf-owner" label="Salesperson">
-          <NativeSelect className="w-full" id="qf-owner" value={v.ownerId} onChange={(e) => patch({ ownerId: e.target.value })}>
+          <SearchSelect className="w-full" id="qf-owner" value={v.ownerId} onChange={(e) => patch({ ownerId: e.target.value })}>
             {people.map((p) => (
               <NativeSelectOption key={p.id} value={String(p.id)}>
                 {p.name}
               </NativeSelectOption>
             ))}
-          </NativeSelect>
+          </SearchSelect>
         </DocField>
         <DocField id="qf-valid" label="Valid until">
-          <Input id="qf-valid" type="date" min={dubaiToday()} value={v.validUntil} onChange={(e) => patch({ validUntil: e.target.value })} />
+          <DateField id="qf-valid" min={dubaiToday()} value={v.validUntil} onChange={(e) => patch({ validUntil: e.target.value })} />
         </DocField>
         <DocField id="qf-terms" label="Payment terms">
           <NativeSelect className="w-full" id="qf-terms" value={String(v.termsDays)} onChange={(e) => patch({ termsDays: Number(e.target.value) })}>

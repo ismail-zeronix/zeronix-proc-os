@@ -1,5 +1,6 @@
 "use client";
 
+import { DateField } from "@/components/date-field";
 import { ImageUp, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { saveBrandImage } from "@/app/(app)/settings/actions";
@@ -177,7 +178,7 @@ function Tax({ d, set, facts }: StepProps) {
               <Input id="s-trn" maxLength={30} value={d.trn} onChange={(e) => set({ trn: e.target.value })} />
             </Field>
             <Field id="s-vatFrom" label="Registered from" hint="The day on your VAT certificate">
-              <Input id="s-vatFrom" type="date" min={pack.vatSince} value={d.vatFrom} onChange={(e) => set({ vatFrom: e.target.value })} />
+              <DateField id="s-vatFrom" min={pack.vatSince} value={d.vatFrom} onChange={(e) => set({ vatFrom: e.target.value })} />
             </Field>
             <Field id="s-vatMonths" label="You file a VAT return">
               <NativeSelect id="s-vatMonths" className="w-full" value={d.vatMonths} onChange={(e) => set({ vatMonths: e.target.value as "1" | "3" })}>
@@ -218,7 +219,7 @@ function Start({ d, set, facts }: StepProps) {
         <>
           <Fields>
             <Field id="s-startDate" label="First day" hint="Everything from this day on is entered here" wide>
-              <Input id="s-startDate" type="date" max={facts.today} className="sm:w-1/2" value={d.startDate} onChange={(e) => set({ startDate: e.target.value })} />
+              <DateField id="s-startDate" max={facts.today} className="sm:w-1/2" value={d.startDate} onChange={(e) => set({ startDate: e.target.value })} />
             </Field>
             <Field id="s-bank" label={`In the bank that morning (${code})`}>
               {amount("bank")}
@@ -241,7 +242,7 @@ function Start({ d, set, facts }: StepProps) {
       {d.start === "moving" && (
         <>
           <Field id="s-startDate" label="First day here" hint="The easiest day is the first of a month, or of a VAT period">
-            <Input id="s-startDate" type="date" max={addDays(facts.today, 31)} className="sm:w-1/2" value={d.startDate} onChange={(e) => set({ startDate: e.target.value })} />
+            <DateField id="s-startDate" max={addDays(facts.today, 31)} className="sm:w-1/2" value={d.startDate} onChange={(e) => set({ startDate: e.target.value })} />
           </Field>
           <Note>
             Papers from that day on are entered here. From before it you bring only the balances: your trial balance, unpaid invoices and bills{wants(d, "stock", facts.allowed) ? ", and what is on the shelf" : ""}. We show you where when you finish. Keep the old system to look things up.

@@ -1,5 +1,7 @@
 "use client";
 
+import { SearchSelect } from "@/components/search-select";
+import { DateField } from "@/components/date-field";
 import { Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -226,7 +228,7 @@ export function DetailsPanel({
       </div>
       <div className="grid gap-1.5">
         <Label htmlFor="d-close">Expected close</Label>
-        <Input id="d-close" type="date" value={f.expectedClose} onChange={(e) => setF({ ...f, expectedClose: e.target.value })} />
+        <DateField id="d-close" value={f.expectedClose} onChange={(e) => setF({ ...f, expectedClose: e.target.value })} />
       </div>
       <div className="grid gap-1.5">
         <Label htmlFor="d-follow">Next follow-up (local time)</Label>
@@ -235,7 +237,7 @@ export function DetailsPanel({
       </div>
       <div className="grid gap-1.5">
         <Label htmlFor="d-contact">Contact person</Label>
-        <NativeSelect className="w-full" id="d-contact" value={f.personId} onChange={(e) => setF({ ...f, personId: Number(e.target.value) })}>
+        <SearchSelect className="w-full" id="d-contact" value={f.personId} onChange={(e) => setF({ ...f, personId: Number(e.target.value) })}>
           <NativeSelectOption value={0}>None</NativeSelectOption>
           {contacts.map((c) => (
             <NativeSelectOption key={c.id} value={c.id}>
@@ -243,7 +245,7 @@ export function DetailsPanel({
               {c.jobTitle ? ` (${c.jobTitle})` : ""}
             </NativeSelectOption>
           ))}
-        </NativeSelect>
+        </SearchSelect>
       </div>
       <div className="grid gap-1.5">
         <Label htmlFor="d-source">Source</Label>

@@ -1,3 +1,4 @@
+import { PeekLink } from "@/components/peek-link";
 import { count, desc, asc, eq, ilike, or, sql } from "drizzle-orm";
 import { Plus } from "lucide-react";
 import Link from "next/link";
@@ -81,17 +82,17 @@ export default async function DebitNotesPage({ searchParams }: PageProps<"/debit
               <div className="text-xs text-muted-foreground">{longDay(r.issueDate)}</div>
             </>,
             r.supplierId ? (
-              <Link key="s" href={`/suppliers/${r.supplierId}`} title={r.payee} className="block max-w-64 truncate font-medium hover:underline">
+              <PeekLink kind="contact" id={r.supplierId} key="s" href={`/suppliers/${r.supplierId}`} title={r.payee} className="block max-w-64 truncate font-medium hover:underline">
                 {r.payee}
-              </Link>
+              </PeekLink>
             ) : (
               <span key="s" title={r.payee} className="block max-w-64 truncate font-medium">
                 {r.payee}
               </span>
             ),
-            <Link key="b" href={`/bills/${r.billId}`} className="font-mono text-xs hover:underline">
+            <PeekLink kind="bill" id={r.billId} key="b" href={`/bills/${r.billId}`} className="font-mono text-xs hover:underline">
               {r.billNumber}
-            </Link>,
+            </PeekLink>,
             <div key="w" className="max-w-80 truncate text-xs" title={r.reason}>
               {r.reason}
             </div>,

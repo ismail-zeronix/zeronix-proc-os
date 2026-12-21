@@ -1,5 +1,6 @@
 "use client";
 
+import { DateField } from "@/components/date-field";
 import { PackageSearch, Save } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -239,7 +240,7 @@ export function BillForm({ orders, invoices, preset, draft = null, edit }: {
           <Input id="b-ref" value={v.supplierRef} onChange={(e) => patch({ supplierRef: e.target.value })} maxLength={60} placeholder="As printed on it" />
         </DocField>
         <DocField id="b-date" label="Bill date">
-          <Input id="b-date" type="date" max={today} value={v.billDate} onChange={(e) => patch({ billDate: e.target.value })} />
+          <DateField id="b-date" max={today} value={v.billDate} onChange={(e) => patch({ billDate: e.target.value })} />
         </DocField>
         <DocField id="b-order" label="Bought for this sale" wide>
           <SaleSelect id="b-order" value={v.sale} orders={orders} invoices={invoices} onChange={(sale) => patch({ sale, ...(sale ? { category: "cogs" } : {}) })} />

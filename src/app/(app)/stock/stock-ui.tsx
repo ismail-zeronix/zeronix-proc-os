@@ -1,5 +1,6 @@
 "use client";
 
+import { DateField } from "@/components/date-field";
 import { Ban, ClipboardCheck, ListPlus, PlayCircle, Trash2, Undo2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -194,9 +195,8 @@ export function StartStockForm({ today, minDate, booksStart, inBooks, items }: {
       <div className="grid items-end gap-3 sm:grid-cols-[12rem_1fr]">
         <div className="grid gap-1.5">
           <Label htmlFor="ss-date">Stock starts on</Label>
-          <Input
+          <DateField
             id="ss-date"
-            type="date"
             min={minDate}
             max={today}
             value={date}
@@ -319,7 +319,7 @@ export function AdjustmentForm({ today, minDate, items }: { today: string; minDa
       <div className="grid gap-3 sm:grid-cols-[12rem_1fr]">
         <div className="grid gap-1.5">
           <Label htmlFor="adj-date">Date</Label>
-          <Input id="adj-date" type="date" min={minDate} max={today} value={date} onChange={(e) => setDate(e.target.value)} />
+          <DateField id="adj-date" min={minDate} max={today} value={date} onChange={(e) => setDate(e.target.value)} />
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor="adj-reason">Reason</Label>

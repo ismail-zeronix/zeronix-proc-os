@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchSelect } from "@/components/search-select";
 import { Ban, ChevronDown, Import, RotateCcw, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -236,14 +237,14 @@ export function RowsTable({ id, fields, rows, accounts }: { id: number; fields: 
                   <TableCell key={f.key} className="!py-0.5">
                     {f.type === "account" ? (
                       r.does === "none" ? null : (
-                        <NativeSelect size="sm" className="w-64" aria-label={`${f.label}, row ${r.no}`} aria-invalid={wrong.has(f.key)} disabled={off} value={r.values[f.key] ?? ""} onChange={(e) => put(r, f.key, e.target.value)}>
+                        <SearchSelect size="sm" className="w-64" aria-label={`${f.label}, row ${r.no}`} aria-invalid={wrong.has(f.key)} disabled={off} value={r.values[f.key] ?? ""} onChange={(e) => put(r, f.key, e.target.value)}>
                           <NativeSelectOption value="">Choose…</NativeSelectOption>
                           {accounts.map((a) => (
                             <NativeSelectOption key={a.id} value={a.id}>
                               {a.name}
                             </NativeSelectOption>
                           ))}
-                        </NativeSelect>
+                        </SearchSelect>
                       )
                     ) : (
                       <input

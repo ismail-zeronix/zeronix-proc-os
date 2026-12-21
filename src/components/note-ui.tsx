@@ -1,5 +1,6 @@
 "use client";
 
+import { DateField } from "@/components/date-field";
 import { FileMinus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -223,12 +224,12 @@ export function NoteDialog(p: {
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="grid gap-1.5">
             <Label htmlFor="n-date">{customer ? "Credit note date" : "Date"}</Label>
-            <Input id="n-date" type="date" min={p.documentDate} max={today} value={date} onChange={(e) => setDate(e.target.value)} />
+            <DateField id="n-date" min={p.documentDate} max={today} value={date} onChange={(e) => setDate(e.target.value)} />
           </div>
           {customer && (
             <div className="grid gap-1.5">
               <Label htmlFor="n-event">Goods returned or price agreed on</Label>
-              <Input id="n-event" type="date" min={p.documentDate} max={today} value={eventDate} onChange={(e) => setEventDate(e.target.value)} />
+              <DateField id="n-event" min={p.documentDate} max={today} value={eventDate} onChange={(e) => setEventDate(e.target.value)} />
             </div>
           )}
           {lateBy < 0 && <p className="text-sm text-destructive sm:col-span-2">The return date cannot be after the credit note&apos;s date.</p>}

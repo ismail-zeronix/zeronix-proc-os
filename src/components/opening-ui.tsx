@@ -1,5 +1,6 @@
 "use client";
 
+import { DateField } from "@/components/date-field";
 import { History, Save } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -64,7 +65,7 @@ export function OpeningInvoiceDialog({ company }: { company?: PickedContact }) {
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="op-date">Invoice date</Label>
-            <Input id="op-date" type="date" max={dubaiToday()} value={f.issueDate} onChange={(e) => setF({ ...f, issueDate: e.target.value })} />
+            <DateField id="op-date" max={dubaiToday()} value={f.issueDate} onChange={(e) => setF({ ...f, issueDate: e.target.value })} />
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="op-terms">Credit terms</Label>

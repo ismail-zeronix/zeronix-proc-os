@@ -1,5 +1,6 @@
 "use client";
 
+import { DateField } from "@/components/date-field";
 import { useState } from "react";
 import { Block } from "@/components/app/page";
 import { Button } from "@/components/ui/button";
@@ -205,13 +206,13 @@ export function BillingBox({ orgId, plan, trialEndsOn, paidUntil, priceMonthly, 
             <Label htmlFor="b-trial" className="text-xs">
               Trial ends (empty: no end)
             </Label>
-            <Input id="b-trial" type="date" value={f.trialEndsOn} onChange={(e) => setF({ ...f, trialEndsOn: e.target.value })} />
+            <DateField id="b-trial" value={f.trialEndsOn} onChange={(e) => setF({ ...f, trialEndsOn: e.target.value })} />
           </div>
           <div className="grid gap-1">
             <Label htmlFor="b-paid" className="text-xs">
               Paid until
             </Label>
-            <Input id="b-paid" type="date" value={f.paidUntil} onChange={(e) => setF({ ...f, paidUntil: e.target.value })} />
+            <DateField id="b-paid" value={f.paidUntil} onChange={(e) => setF({ ...f, paidUntil: e.target.value })} />
           </div>
           <div className="grid gap-1 sm:col-span-2">
             <Label htmlFor="b-note" className="text-xs">

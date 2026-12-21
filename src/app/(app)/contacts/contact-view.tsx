@@ -1,3 +1,4 @@
+import { DateField } from "@/components/date-field";
 import { SendPaper } from "@/components/send-paper";
 import { maySend } from "@/lib/paper-send";
 import { Globe, Landmark, Mail, MapPin, MessageCircle, Pencil, Phone, Printer, UserPlus } from "lucide-react";
@@ -20,7 +21,6 @@ import { TempBadge } from "@/components/sales-bits";
 import { StatStrip } from "@/components/stat-strip";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { UrlTabs, type UrlTab } from "@/components/url-tabs";
 import { AvatarStack } from "@/components/user-avatar";
@@ -246,13 +246,13 @@ export async function ContactView({ access, id, from, sp }: { access: Access; id
               <Label htmlFor="st-from" className="text-xs">
                 From
               </Label>
-              <Input id="st-from" name="from" type="date" defaultValue={start} className="h-8 w-40" />
+              <DateField id="st-from" name="from" defaultValue={start} className="h-8 w-40" />
             </div>
             <div className="grid gap-1">
               <Label htmlFor="st-to" className="text-xs">
                 To
               </Label>
-              <Input id="st-to" name="to" type="date" defaultValue={to} max={today} className="h-8 w-40" />
+              <DateField id="st-to" name="to" defaultValue={to} max={today} className="h-8 w-40" />
             </div>
             <Button type="submit" variant="outline" size="sm">
               Show

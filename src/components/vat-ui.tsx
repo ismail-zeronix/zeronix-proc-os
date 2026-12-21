@@ -1,5 +1,6 @@
 "use client";
 
+import { DateField } from "@/components/date-field";
 import { Landmark, Lock, Undo2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -141,7 +142,7 @@ export function PayVatDialog({ id, payable, periodEnd, accounts }: { id: number;
         </DialogHeader>
         <div className="grid gap-1.5">
           <Label htmlFor="vat-paid">Date</Label>
-          <Input id="vat-paid" type="date" min={addDays(periodEnd, 1)} max={today} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} />
+          <DateField id="vat-paid" min={addDays(periodEnd, 1)} max={today} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} />
         </div>
         <AccountPicker id="vat-acc" accounts={accounts} method="bank" value={bankAccountId} onChange={setBankAccountId} />
         <div className="grid gap-1.5">

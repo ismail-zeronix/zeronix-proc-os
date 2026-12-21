@@ -1,5 +1,6 @@
 "use client";
 
+import { DateField } from "@/components/date-field";
 import { Ban, Banknote, Coins, Printer, Unlink } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -130,7 +131,7 @@ export function ApplyAdvanceDialog({ party, advances, documents, label = "Apply 
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="aa-date">Date</Label>
-            <Input id="aa-date" type="date" min={earliest} max={dubaiToday()} value={appliedOn} onChange={(e) => setAppliedOn(e.target.value)} />
+            <DateField id="aa-date" min={earliest} max={dubaiToday()} value={appliedOn} onChange={(e) => setAppliedOn(e.target.value)} />
           </div>
         </div>
         <DialogFooter>
@@ -255,7 +256,7 @@ export function RefundAdvanceDialog({ party, advances, accounts }: { party: "cus
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="rf-date">Date</Label>
-            <Input id="rf-date" type="date" min={advance?.paidOn} max={dubaiToday()} value={refundedOn} onChange={(e) => setRefundedOn(e.target.value)} />
+            <DateField id="rf-date" min={advance?.paidOn} max={dubaiToday()} value={refundedOn} onChange={(e) => setRefundedOn(e.target.value)} />
           </div>
         </div>
         <div className="grid gap-1.5">

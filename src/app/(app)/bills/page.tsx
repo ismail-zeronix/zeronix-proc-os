@@ -1,3 +1,4 @@
+import { PeekLink } from "@/components/peek-link";
 import { FilePlus2, History } from "lucide-react";
 import { DraftsMenu } from "@/components/documents/drafts-menu";
 import { listDrafts } from "@/lib/drafts";
@@ -101,16 +102,16 @@ export default async function BillsPage({ searchParams }: PageProps<"/bills">) {
           href: `/bills/${b.id}`,
           cells: [
             <>
-              <Link href={`/bills/${b.id}`} className={`font-mono text-sm font-medium hover:underline ${b.status === "void" ? "line-through" : ""}`}>
+              <PeekLink kind="bill" id={b.id} href={`/bills/${b.id}`} className={`font-mono text-sm font-medium hover:underline ${b.status === "void" ? "line-through" : ""}`}>
                 {b.number}
-              </Link>
+              </PeekLink>
               <div className="text-xs text-muted-foreground">{longDay(b.billDate)}</div>
             </>,
             <div key="s" className="max-w-64">
               {b.supplierId ? (
-                <Link href={`/suppliers/${b.supplierId}`} title={b.payee} className="block truncate font-medium hover:underline">
+                <PeekLink kind="contact" id={b.supplierId} href={`/suppliers/${b.supplierId}`} title={b.payee} className="block truncate font-medium hover:underline">
                   {b.payee}
-                </Link>
+                </PeekLink>
               ) : (
                 <span className="block truncate font-medium" title={b.payee}>{b.payee}</span>
               )}

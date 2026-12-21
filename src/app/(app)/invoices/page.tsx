@@ -1,3 +1,4 @@
+import { PeekLink } from "@/components/peek-link";
 import { ReceiptText } from "lucide-react";
 import { DraftsMenu } from "@/components/documents/drafts-menu";
 import { listDrafts } from "@/lib/drafts";
@@ -18,7 +19,6 @@ import { requirePage } from "@/lib/access/guard";
 import { readList } from "@/lib/list-params";
 import { longDay } from "@/lib/quotation";
 import { can } from "@/lib/auth/session";
-import { AppLink } from "@/components/app-link";
 import { viewerOf } from "@/lib/auth/visibility";
 import { LinkTiles } from "@/components/app/page";
 import { Money } from "@/components/app/money";
@@ -98,14 +98,14 @@ export default async function InvoicesPage({ searchParams }: PageProps<"/invoice
           href: `/invoices/${i.id}`,
           cells: [
             <>
-              <Link href={`/invoices/${i.id}`} className="font-mono text-sm font-medium hover:underline">
+              <PeekLink kind="invoice" id={i.id} href={`/invoices/${i.id}`} className="font-mono text-sm font-medium hover:underline">
                 {i.number}
-              </Link>
+              </PeekLink>
               <div className="text-xs text-muted-foreground">{longDay(i.issueDate)}</div>
             </>,
-            <AppLink key="c" can={can(access, "customers.see")} href={`/customers/${i.companyId}`} title={i.customerName} className="block max-w-64 truncate font-medium hover:underline">
+            <PeekLink kind="contact" id={i.companyId} key="c" can={can(access, "customers.see")} href={`/customers/${i.companyId}`} title={i.customerName} className="block max-w-64 truncate font-medium hover:underline">
               {i.customerName}
-            </AppLink>,
+            </PeekLink>,
             <span key="d" className="text-xs whitespace-nowrap">
               {longDay(i.dueDate)}
             </span>,

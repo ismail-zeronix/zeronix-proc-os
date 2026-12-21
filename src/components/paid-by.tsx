@@ -1,5 +1,6 @@
 "use client";
 
+import { DateField } from "@/components/date-field";
 import { AccountPicker, pickedAccount, type BankOption } from "@/components/account-picker";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -73,7 +74,7 @@ export function PaidBy({ id, direction, accounts, value, onChange }: { id: strin
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor={`${id}-chq-date`}>Date on the cheque</Label>
-              <Input id={`${id}-chq-date`} type="date" value={value.chequeDate} onChange={(e) => set({ chequeDate: e.target.value })} />
+              <DateField id={`${id}-chq-date`} value={value.chequeDate} onChange={(e) => set({ chequeDate: e.target.value })} />
             </div>
           </div>
           {direction === "in" && (

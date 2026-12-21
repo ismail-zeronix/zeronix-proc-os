@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchSelect } from "@/components/search-select";
 import { Download } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -11,7 +12,7 @@ import { ExportButton } from "@/components/export-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { NativeSelectOption } from "@/components/ui/native-select";
 
 /** The owner's own matters: take all the data along, pass the company on, leave. */
 export function DataPart({ title, people, support, company }: { title: string; /** Who could become the owner. */ people: { id: number; name: string }[]; support: string; company: string }) {
@@ -81,14 +82,14 @@ function HandOver({ people, company, onClose }: { people: { id: number; name: st
       <div className="grid gap-3 text-sm">
         <div className="grid gap-1">
           <Label htmlFor="ho-to">New owner</Label>
-          <NativeSelect id="ho-to" value={to} onChange={(e) => setTo(e.target.value)} className="w-full">
+          <SearchSelect id="ho-to" value={to} onChange={(e) => setTo(e.target.value)} className="w-full">
             <NativeSelectOption value="">Choose a person</NativeSelectOption>
             {people.map((p) => (
               <NativeSelectOption key={p.id} value={String(p.id)}>
                 {p.name}
               </NativeSelectOption>
             ))}
-          </NativeSelect>
+          </SearchSelect>
         </div>
         <div className="grid gap-1">
           <Label htmlFor="ho-pw">Your password</Label>

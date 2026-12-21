@@ -1,12 +1,12 @@
 "use client";
 
+import { DateField } from "@/components/date-field";
 import { ListChecks, Save, Send } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { postExisting, previewExistingDocuments, setCutover } from "@/app/(app)/settings/opening-actions";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { sourceLabel } from "@/lib/ledger/journal";
 import { errorText } from "@/lib/user-error";
 
@@ -33,7 +33,7 @@ export function CutoverForm({ value, locked }: { value: string | null; locked: b
   const [d, setD] = useState(value ?? "");
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Input type="date" className="w-44" value={d} disabled={locked} onChange={(e) => setD(e.target.value)} aria-label="The day the books start" />
+      <DateField className="w-44" value={d} disabled={locked} onChange={(e) => setD(e.target.value)} aria-label="The day the books start" />
       {!locked && (
         <Button size="sm" pending={pending} disabled={!d || d === value} onClick={() => run(() => setCutover(d), "Saved")}>
           <Save /> Save

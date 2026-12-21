@@ -1,5 +1,7 @@
 "use client";
 
+import { SearchSelect } from "@/components/search-select";
+import { DateField } from "@/components/date-field";
 import { Pencil, Plus, Save, Trash2, Undo2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
@@ -128,14 +130,14 @@ export function AccountDialog({ account, groups, defaultParent }: { account?: Ed
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="acc-parent">Under</Label>
-            <NativeSelect id="acc-parent" value={f.parentId} onChange={(e) => setF({ ...f, parentId: e.target.value })}>
+            <SearchSelect id="acc-parent" value={f.parentId} onChange={(e) => setF({ ...f, parentId: e.target.value })}>
               <NativeSelectOption value="">Top level</NativeSelectOption>
               {parents.map((g) => (
                 <NativeSelectOption key={g.id} value={String(g.id)}>
                   {g.code} · {g.name}
                 </NativeSelectOption>
               ))}
-            </NativeSelect>
+            </SearchSelect>
           </div>
         </div>
         <div className="grid gap-1.5">
@@ -205,7 +207,7 @@ interface Row {
 /** Account picker grouped by type, "1110 · Cash in hand"; typing the code jumps to it. */
 function AccountPicker({ id, value, accounts, onChange }: { id: string; value: string; accounts: PostableAccount[]; onChange: (v: string) => void }) {
   return (
-    <NativeSelect id={id} size="sm" value={value} onChange={(e) => onChange(e.target.value)} aria-label="Account" className="w-full min-w-0">
+    <SearchSelect id={id} size="sm" value={value} onChange={(e) => onChange(e.target.value)} aria-label="Account" className="w-full min-w-0">
       <NativeSelectOption value="">Pick an account…</NativeSelectOption>
       {ACCOUNT_TYPES.map((t) => {
         const of = accounts.filter((a) => a.type === t.key);
@@ -219,7 +221,7 @@ function AccountPicker({ id, value, accounts, onChange }: { id: string; value: s
           </NativeSelectOptGroup>
         ) : null;
       })}
-    </NativeSelect>
+    </SearchSelect>
   );
 }
 
@@ -285,7 +287,7 @@ export function JournalForm({ accounts, parties, today }: { accounts: PostableAc
       <div className="grid gap-3 sm:grid-cols-[10rem_1fr]">
         <div className="grid gap-1.5">
           <Label htmlFor="jv-date">Date</Label>
-          <Input id="jv-date" type="date" max={today} value={date} onChange={(e) => setDate(e.target.value)} />
+          <DateField id="jv-date" max={today} value={date} onChange={(e) => setDate(e.target.value)} />
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor="jv-memo">What is it for</Label>
@@ -311,14 +313,14 @@ export function JournalForm({ accounts, parties, today }: { accounts: PostableAc
                 <td className="px-2 py-1.5">
                   <AccountPicker id={`jv-acc-${r.key}`} value={r.accountId} accounts={accounts} onChange={(v) => set(r.key, { accountId: v, partyId: "" })} />
                   {needs(r) && (
-                    <NativeSelect size="sm" value={r.partyId} onChange={(e) => set(r.key, { partyId: e.target.value })} aria-label={`Line ${i + 1} ${needs(r)}`} className="mt-1 w-full min-w-0">
+                    <SearchSelect size="sm" value={r.partyId} onChange={(e) => set(r.key, { partyId: e.target.value })} aria-label={`Line ${i + 1} ${needs(r)}`} className="mt-1 w-full min-w-0">
                       <NativeSelectOption value="">{needs(r) === "customer" ? "Which customer?" : "Which supplier?"}</NativeSelectOption>
                       {(needs(r) === "customer" ? parties.customers : parties.suppliers).map((p) => (
                         <NativeSelectOption key={p.id} value={String(p.id)}>
                           {p.name}
                         </NativeSelectOption>
                       ))}
-                    </NativeSelect>
+                    </SearchSelect>
                   )}
                 </td>
                 <td className="px-2 py-1.5">
@@ -394,7 +396,7 @@ export function ClosingStockForm({ date, book, today }: { date: string; book: nu
     <div className="flex flex-wrap items-end gap-3">
       <div className="grid gap-1.5">
         <Label htmlFor="cs-date">Stock on</Label>
-        <Input id="cs-date" type="date" max={today} value={date} onChange={(e) => e.target.value && router.replace(`/closing-stock?date=${e.target.value}`)} className="w-40" />
+        <DateField id="cs-date" max={today} value={date} onChange={(e) => e.target.value && router.replace(`/closing-stock?date=${e.target.value}`)} className="w-40" />
       </div>
       <div className="grid gap-1 text-sm">
         <span className="text-muted-foreground">Books say</span>
@@ -443,7 +445,7 @@ export function ReverseJournalDialog({ id, number, date, today }: { id: number; 
         </DialogHeader>
         <div className="grid gap-1.5">
           <Label htmlFor="rv-date">Reversal date</Label>
-          <Input id="rv-date" type="date" min={date} max={today} value={on} onChange={(e) => setOn(e.target.value)} />
+          <DateField id="rv-date" min={date} max={today} value={on} onChange={(e) => setOn(e.target.value)} />
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor="rv-why">Why</Label>

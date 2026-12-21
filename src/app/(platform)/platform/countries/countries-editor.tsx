@@ -1,5 +1,6 @@
 "use client";
 
+import { DateField } from "@/components/date-field";
 import { useState } from "react";
 import { Block, DENSE } from "@/components/app/page";
 import { SidePanel } from "@/components/app/side-panel";
@@ -110,7 +111,7 @@ function CountryPanel({ c, today, onClose }: { c: Row; today: string; onClose: (
             </div>
             <div className="grid gap-1">
               <Label htmlFor="ct-on">On</Label>
-              <Input id="ct-on" type="date" max={today} value={f.checkedOn} onChange={(e) => setF({ ...f, checkedOn: e.target.value })} />
+              <DateField id="ct-on" max={today} value={f.checkedOn} onChange={(e) => setF({ ...f, checkedOn: e.target.value })} />
             </div>
           </div>
           <p className="text-xs text-muted-foreground">Fill this in once an accountant has looked at the codes, the return boxes and the papers. Until then every company here is told on its VAT return to have it checked.</p>

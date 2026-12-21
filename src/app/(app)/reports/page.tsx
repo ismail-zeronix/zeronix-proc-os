@@ -1,18 +1,19 @@
 import { FileDown, FileSpreadsheet, FileText, Printer } from "lucide-react";
 import { notFound } from "next/navigation";
+import { DateField } from "@/components/date-field";
+import { DateRangeField } from "@/components/date-range-field";
 import { ExportButton } from "@/components/export-button";
 import { ReportNav } from "@/components/report-nav";
 import { ReportScreen } from "@/components/report-view";
 import { Segmented } from "@/components/segmented";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { requirePage } from "@/lib/access/guard";
 import { dubaiToday } from "@/lib/dates";
 import { ledgerIsOn, reportPickOptions } from "@/lib/ledger/reports/data";
 import { parseReportParams, REPORT_GROUPS, reportDef, reportQuery, type ReportParams } from "@/lib/report-centre";
 import { canOpenReport, runCentreReport } from "@/lib/report-run";
-import { PERIODS } from "@/lib/reports";
+import { PERIODS, periodRange } from "@/lib/reports";
 
 export const metadata = { title: "Reports" };
 
@@ -41,7 +42,8 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
   const sp = await searchParams;
   // until the ledger is on, the reports that read it are empty: start on one that has something to show
   const fallback = one(sp.r) ? "pl" : (await ledgerIsOn()) ? "pl" : "aged-ar";
-  const p = parseReportParams((k) => one(sp[k]), dubaiToday(), fallback);
+  const today = dubaiToday();
+  const p = parseReportParams((k) => one(sp[k]), today, fallback);
   if (!canOpenReport(p.key, access)) notFound();
   const def = reportDef(p.key);
   const [report, options] = await Promise.all([runCentreReport(p), def?.pick ? reportPickOptions(def.pick) : Promise.resolve([])]);
@@ -86,7 +88,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
                 <input key={k} type="hidden" name={k} value={v} />
               ))}
               <span className="text-xs text-muted-foreground">As of</span>
-              <Input name="to" type="date" defaultValue={p.to} className="h-8 w-36" aria-label="As of" />
+              <DateField name="to" defaultValue={p.to} className="w-36" aria-label="As of" choices="past" />
               <Button type="submit" variant="outline" size="sm">
                 Show
               </Button>
@@ -100,17 +102,15 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
                   return { href: `/reports?${q}`, label: x.label, title: x.label, active: p.periodKey === x.key };
                 })}
               />
-              <form className="flex items-center gap-1.5" action="/reports">
-                {keep(["period", "from", "to"]).map(([k, v]) => (
-                  <input key={k} type="hidden" name={k} value={v} />
-                ))}
-                <Input name="from" type="date" defaultValue={p.from} className="h-8 w-36" aria-label="From" />
-                <span className="text-xs text-muted-foreground">to</span>
-                <Input name="to" type="date" defaultValue={p.to} className="h-8 w-36" aria-label="To" />
-                <Button type="submit" variant="outline" size="sm">
-                  Show
-                </Button>
-              </form>
+              <DateRangeField
+                from={p.from}
+                to={p.to}
+                href={`/reports?${new URLSearchParams(keep(["period", "from", "to"]))}`}
+                choices={PERIODS.map((x) => {
+                  const r = periodRange(x.key, today);
+                  return { label: x.label, from: r.from, to: r.to };
+                })}
+              />
             </>
           )}
           {def?.compare && (

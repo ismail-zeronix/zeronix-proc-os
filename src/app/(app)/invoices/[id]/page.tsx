@@ -103,7 +103,7 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
             <Pencil /> Edit
           </Button>
         )}
-        {!opening && inv.status !== "cancelled" && maySend(access, "invoice") && <SendPaper paper={{ kind: "invoice", id: inv.id }} />}
+        {!opening && inv.status !== "cancelled" && maySend(access, "invoice") && <SendPaper paper={{ kind: "invoice", id: inv.id }} autoOpen={(await searchParams).then === "send"} />}
         {!opening && (
           <Button variant="outline" size="sm" nativeButton={false} render={<Link href={`/print/invoice/${inv.id}`} target="_blank" />}>
             <Printer /> Print / PDF

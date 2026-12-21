@@ -13,75 +13,162 @@
  * the sidebar, the main button and links, so the brand reads without tinting every surface.
  */
 
+/* ── Layer 1: scales ─────────────────────────────────────────────────────────────────────────── */
+:root {
+  /* Cobalt: the "zi" mark. 600 is the logo. */
+  --cobalt-25: #f6f8ff;
+  --cobalt-50: #eef3ff;
+  --cobalt-75: #eaf0ff;
+  --cobalt-100: #dfe8ff;
+  --cobalt-200: #c3d3ff;
+  --cobalt-300: #9db5ff;
+  --cobalt-400: #6f93ff;
+  --cobalt-500: #4d7bff;
+  --cobalt-600: #245bff;
+  --cobalt-700: #1746d9;
+  --cobalt-800: #1739a8;
+  --cobalt-900: #142f80;
+  --cobalt-950: #0e1d4f;
+
+  /* Ink: the logo's dark and every grey made from it. 950 is the logo. 890-975 are the dark menu. */
+  --ink-0: #ffffff;
+  --ink-25: #f6f8fd;
+  --ink-50: #f1f4fc;
+  --ink-100: #eef2fb;
+  --ink-150: #e6ebf6;
+  --ink-200: #dfe5f2;
+  --ink-300: #c8d1e5;
+  --ink-400: #98a3bd;
+  --ink-500: #657290;
+  --ink-600: #586583;
+  --ink-700: #3f4b69;
+  --ink-800: #2f3b59;
+  --ink-890: #1a2652;
+  --ink-900: #16224a;
+  --ink-910: #121d42;
+  --ink-950: #0b1531;
+  --ink-975: #0a1129;
+
+  /* Night: dark-mode surfaces, lowest first. */
+  --night-0: #0b0e17;
+  --night-1: #0e121b;
+  --night-2: #11151f;
+  --night-3: #141926;
+  --night-4: #171c29;
+  --night-5: #1a2030;
+  --night-6: #232a39;
+  --night-7: #303849;
+  --night-head: #151c2e;
+  --night-cobalt: #16203f;
+
+  /* Mist: text on night, brightest first. */
+  --mist-50: #f3f5fa;
+  --mist-100: #b8c2dc;
+  --mist-200: #d5dce8;
+  --mist-300: #a9b4ca;
+  --mist-400: #8f9bb0;
+  --mist-500: #8d99b9;
+  --mist-600: #5e6a82;
+  --mist-450: #7c88a1;
+
+  /* Status scales: 50 background, 300 text on dark, 500 icon/fill, 700 text on light. */
+  --green-50: #e8f7f0;
+  --green-300: #5fd4a4;
+  --green-500: #189567;
+  --green-700: #0f6b4a;
+  --amber-50: #fff6e0;
+  --amber-300: #f6c760;
+  --amber-500: #e09e0b;
+  --amber-700: #8a5a00;
+  --red-50: #fdecec;
+  --red-300: #ff8f8f;
+  --red-500: #e5484d;
+  --red-700: #b42318;
+  --red-800: #912018;
+  --teal-50: #e6f6fa;
+  --teal-300: #5cc8e3;
+  --teal-500: #0e8fb3;
+  --teal-700: #0a6680;
+  --violet-50: #f1eeff;
+  --violet-300: #b3a2ff;
+  --violet-500: #7c5cff;
+  --violet-700: #5638d6;
+  --plum-50: #faedfc;
+  --plum-300: #de8fea;
+  --plum-500: #b03cc2;
+  --plum-700: #85259a;
+}
+
 :root[data-theme="saas"],
-[data-theme="saas"] {
+[data-theme="saas"],
+.pane-light {
   --font-sans: "ZX Doc Inter", ui-sans-serif, system-ui, sans-serif;
   --font-heading-face: "ZX Doc Jakarta", "ZX Doc Inter", ui-sans-serif, system-ui, sans-serif;
   /* the logo's two colours (components/brand/graphics.tsx BrandLogo) */
-  --brand-cobalt: #245bff;
-  --brand-ink: #0b1531;
+  --brand-cobalt: var(--cobalt-600);
+  --brand-ink: var(--ink-950);
 
   /* surfaces, lowest to highest: every grey is made from the logo's ink, so nothing looks dusty beside the cobalt */
-  --background: #f6f8fd;
-  --surface-sunken: #f1f4fc;
-  --card: #ffffff;
-  --popover: #ffffff;
-  --muted: #eef2fb;
-  --secondary: #e9eef9;
-  --accent: #e3ebff;
-  --selected: #e3ebff;
-  --row-hover: #f4f7ff;
+  --background: var(--ink-25);
+  --surface-sunken: var(--ink-50);
+  --card: var(--ink-0);
+  --popover: var(--ink-0);
+  --muted: var(--ink-100);
+  --secondary: var(--ink-150);
+  --accent: var(--cobalt-50);
+  --selected: var(--cobalt-50);
+  --row-hover: var(--cobalt-25);
 
   /* text */
-  --foreground: #2f3b59;
-  --heading: #0b1531;
-  --card-foreground: #2f3b59;
-  --popover-foreground: #2f3b59;
-  --secondary-foreground: #0b1531;
-  --accent-foreground: #0b1531;
+  --foreground: var(--ink-800);
+  --heading: var(--ink-950);
+  --card-foreground: var(--ink-800);
+  --popover-foreground: var(--ink-800);
+  --secondary-foreground: var(--ink-950);
+  --accent-foreground: var(--ink-950);
   /* dark enough that muted text also passes AA on the tinted surfaces, not only on white */
-  --muted-foreground: #586583;
+  --muted-foreground: var(--ink-600);
 
   /* the brand action */
-  --primary: #245bff;
-  --primary-foreground: #ffffff;
-  --primary-solid: #245bff;
-  --primary-solid-foreground: #ffffff;
-  --primary-hover: #1746d9;
-  --destructive: #dc2626;
+  --primary: var(--cobalt-600);
+  --primary-foreground: var(--ink-0);
+  --primary-solid: var(--cobalt-600);
+  --primary-solid-foreground: var(--ink-0);
+  --primary-hover: var(--cobalt-700);
+  --destructive: var(--red-700);
 
   /* lines and focus */
-  --border: #dfe5f2;
-  --input: #c8d1e5;
-  --input-bg: #ffffff;
-  --ring: #5b82ff;
-  --scrollbar: #c8d1e5;
+  --border: var(--ink-200);
+  --input: var(--ink-300);
+  --input-bg: var(--ink-0);
+  --ring: var(--cobalt-500);
+  --scrollbar: var(--ink-300);
 
   /* elements: what a button, a field, a table and a list look like while you use them */
-  --button-soft: #f1f5ff;
-  --button-soft-line: #a6bcff;
-  --button-soft-fg: #1746d9;
-  --field-hover: #a6bcff;
-  --table-head: #eaf0ff;
-  --table-head-fg: #47536f;
-  --option-marked: #dfe8ff;
-  --option-marked-bar: #245bff;
+  --button-soft: var(--cobalt-50);
+  --button-soft-line: var(--cobalt-200);
+  --button-soft-fg: var(--cobalt-700);
+  --field-hover: var(--ink-500);
+  --table-head: var(--cobalt-75);
+  --table-head-fg: var(--ink-700);
+  --option-marked: var(--cobalt-100);
+  --option-marked-bar: var(--cobalt-600);
 
   /* the band on the home page: cobalt, deeper where the greeting stands */
-  --hero-from: #1739a8;
-  --hero-to: #245bff;
-  --hero-fg: #ffffff;
-  --hero-sub: #dbe5ff;
-  --hero-pattern: rgb(255 255 255 / 0.1);
-  --hero-chip: rgb(18 48 148 / 0.82);
-  --hero-chip-hover: rgb(14 36 112 / 0.95);
+  --hero-from: var(--cobalt-800);
+  --hero-to: var(--cobalt-600);
+  --hero-fg: var(--ink-0);
+  --hero-sub: var(--cobalt-100);
+  --hero-pattern: color-mix(in srgb, var(--ink-0) 10%, transparent);
+  --hero-chip: color-mix(in srgb, var(--cobalt-900) 82%, transparent);
+  --hero-chip-hover: color-mix(in srgb, var(--cobalt-950) 95%, transparent);
 
   /* depth: borders first, a soft shadow only where something sits above the page */
   --shadow-xs: 0 1px 2px rgb(16 24 40 / 0.05);
   --shadow-card: 0 1px 2px rgb(16 24 40 / 0.04), 0 1px 3px rgb(16 24 40 / 0.03);
   --shadow-pop: 0 10px 28px -8px rgb(25 22 77 / 0.18), 0 2px 6px rgb(16 24 40 / 0.06);
   --shadow-primary: 0 1px 2px rgb(25 22 77 / 0.25), inset 0 1px 0 rgb(255 255 255 / 0.08);
-  --scrim: rgb(16 14 53 / 0.42);
+  --scrim: color-mix(in srgb, var(--ink-950) 40%, transparent);
 
   --radius: 0.5rem;
   --r-sm: 4px;
@@ -93,44 +180,44 @@
   --r-4xl: 12px;
 
   /* charts: brand first, then the supporting colours (checked with the dataviz validator) */
-  --series-1: #245bff;
-  --series-2: #23b27d;
-  --series-3: #266d83;
-  --series-4: #f16d68;
-  --series-5: #16b8c5;
-  --series-6: #8b7ce8;
-  --series-7: #e09e0b;
-  --series-8: #64748b;
-  --chart-1: #245bff;
-  --chart-2: #23b27d;
-  --chart-3: #266d83;
-  --chart-4: #f16d68;
-  --chart-5: #16b8c5;
+  --series-1: var(--cobalt-600);
+  --series-2: var(--green-500);
+  --series-3: var(--teal-500);
+  --series-4: var(--amber-500);
+  --series-5: var(--violet-500);
+  --series-6: var(--ink-500);
+  --series-7: var(--cobalt-300);
+  --series-8: var(--red-500);
+  --chart-1: var(--series-1);
+  --chart-2: var(--series-2);
+  --chart-3: var(--series-3);
+  --chart-4: var(--series-4);
+  --chart-5: var(--series-5);
 
   /* status: `solid` fills and dots, `subtle` tinted backgrounds, `fg` text (bright fills fail as text on white) */
-  --success: #189567;
-  --success-subtle: #eefbf5;
-  --success-fg: #137653;
-  --warning: #e09e0b;
-  --warning-subtle: #fff5e7;
-  --warning-fg: #7a5404;
-  --danger: #ef4444;
-  --danger-subtle: #fef2f2;
-  --danger-fg: #b91c1c;
-  --info: #3b82f6;
-  --info-subtle: #eff6ff;
-  --info-fg: #1d4ed8;
-  --pending: #d97706;
-  --pending-subtle: #fff7ed;
-  --pending-fg: #b45309;
-  --ai: #8b7ce8;
-  --ai-subtle: #f6f6ff;
-  --ai-fg: #5a4ba6;
-  --analytics: #16b8c5;
-  --analytics-subtle: #ebfafc;
-  --analytics-fg: #036971;
-  --neutral-subtle: #eef2fb;
-  --neutral-fg: #47536f;
+  --success: var(--green-500);
+  --success-subtle: var(--green-50);
+  --success-fg: var(--green-700);
+  --warning: var(--amber-500);
+  --warning-subtle: var(--amber-50);
+  --warning-fg: var(--amber-700);
+  --danger: var(--red-500);
+  --danger-subtle: var(--red-50);
+  --danger-fg: var(--red-700);
+  --info: var(--teal-500);
+  --info-subtle: var(--teal-50);
+  --info-fg: var(--teal-700);
+  --pending: var(--violet-500);
+  --pending-subtle: var(--violet-50);
+  --pending-fg: var(--violet-700);
+  --ai: var(--plum-500);
+  --ai-subtle: var(--plum-50);
+  --ai-fg: var(--plum-700);
+  --analytics: var(--cobalt-600);
+  --analytics-subtle: var(--cobalt-50);
+  --analytics-fg: var(--cobalt-700);
+  --neutral-subtle: var(--ink-100);
+  --neutral-fg: var(--ink-700);
 
   /* app tiles: each app's own family, a light tint with the glyph two steps darker (3:1 or more) */
   --app-crm: #245bff;
@@ -171,84 +258,110 @@
   --app-reports-tint: #ede9fe;
 
   /* the ink sidebar */
-  --sidebar: #0b1531;
-  --sidebar-foreground: #b8c2dc;
-  --sidebar-muted: #8d99b9;
-  --sidebar-primary: #245bff;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #16224a;
-  --sidebar-hover: #121d42;
-  --sidebar-accent-foreground: #ffffff;
-  --sidebar-border: #1a2652;
-  --sidebar-ring: #7d9cff;
-  --sidebar-indicator: #4d7bff;
+  --sidebar: var(--ink-950);
+  --sidebar-foreground: var(--mist-100);
+  --sidebar-muted: var(--mist-500);
+  --sidebar-primary: var(--cobalt-600);
+  --sidebar-primary-foreground: var(--ink-0);
+  --sidebar-accent: var(--ink-900);
+  --sidebar-hover: var(--ink-910);
+  --sidebar-accent-foreground: var(--ink-0);
+  --sidebar-border: var(--ink-890);
+  --sidebar-ring: var(--cobalt-400);
+  --sidebar-indicator: var(--cobalt-500);
 
   font-family: var(--font-sans);
+  /* new in the colour sheet */
+  --text-faint: var(--ink-500);
+  --link: var(--cobalt-700);
+  --border-strong: var(--ink-300);
+  --primary-pressed: var(--cobalt-800);
+  --danger-solid: var(--red-700);
+  --danger-solid-hover: var(--red-800);
+  --ghost-hover: var(--ink-100);
+  --disabled: var(--ink-100);
+  --disabled-fg: var(--ink-400);
+  --control-on: var(--cobalt-600);
+  --control-off: var(--ink-300);
+  --total-row: var(--ink-50);
+  --segment-track: var(--ink-100);
+  --segment-thumb: var(--ink-0);
+  --tooltip: var(--ink-950);
+  --tooltip-fg: var(--ink-0);
+  --kbd: var(--ink-0);
+  --kbd-line: var(--ink-300);
+  --kbd-fg: var(--ink-700);
+  --skeleton: var(--ink-100);
+  --skeleton-shine: var(--ink-50);
+  --text-selection: var(--cobalt-100);
+  --header: var(--ink-0);
+  --header-line: var(--ink-200);
 }
 
 :root.dark[data-theme="saas"],
 .dark [data-theme="saas"],
-[data-theme="saas"].dark {
-  --brand-cobalt: #4d7bff;
-  --brand-ink: #f3f5fa;
-  --background: #0b0e17;
-  --surface-sunken: #0e121b;
-  --card: #11151f;
-  --popover: #171c29;
-  --muted: #161b27;
-  --secondary: #1a2030;
-  --accent: #18213d;
-  --selected: #16203f;
-  --row-hover: #141926;
+[data-theme="saas"].dark,
+.pane-dark {
+  --brand-cobalt: var(--cobalt-500);
+  --brand-ink: var(--mist-50);
+  --background: var(--night-0);
+  --surface-sunken: var(--night-1);
+  --card: var(--night-2);
+  --popover: var(--night-4);
+  --muted: var(--night-3);
+  --secondary: var(--night-5);
+  --accent: var(--night-cobalt);
+  --selected: var(--night-cobalt);
+  --row-hover: var(--night-3);
 
-  --foreground: #d5dce8;
-  --heading: #f3f5fa;
-  --card-foreground: #d5dce8;
-  --popover-foreground: #d5dce8;
-  --secondary-foreground: #e6ebf3;
-  --accent-foreground: #eef2fd;
-  --muted-foreground: #8f9bb0;
+  --foreground: var(--mist-200);
+  --heading: var(--mist-50);
+  --card-foreground: var(--mist-200);
+  --popover-foreground: var(--mist-200);
+  --secondary-foreground: var(--mist-50);
+  --accent-foreground: var(--mist-50);
+  --muted-foreground: var(--mist-400);
 
   /* links and accents need a light cobalt on the dark page; the filled button stays vivid cobalt with white text */
-  --primary: #9db5ff;
-  --primary-foreground: #0b1531;
-  --primary-solid: #245bff;
-  --primary-solid-foreground: #ffffff;
-  --primary-hover: #1f50f0;
-  --destructive: #f87171;
+  --primary: var(--cobalt-300);
+  --primary-foreground: var(--ink-950);
+  --primary-solid: var(--cobalt-600);
+  --primary-solid-foreground: var(--ink-0);
+  --primary-hover: var(--cobalt-700);
+  --destructive: var(--red-300);
 
-  --border: #232a39;
-  --input: #303849;
-  --input-bg: #0e121b;
-  --ring: #7d9cff;
-  --scrollbar: #2e3647;
+  --border: var(--night-6);
+  --input: var(--night-7);
+  --input-bg: var(--night-1);
+  --ring: var(--cobalt-400);
+  --scrollbar: var(--night-7);
 
-  --button-soft: #18223f;
-  --button-soft-line: #3a4f92;
-  --button-soft-fg: #c7d5ff;
-  --field-hover: #4a5fa6;
-  --table-head: #151c2e;
-  --table-head-fg: #aab6cc;
-  --option-marked: #1d2a52;
-  --option-marked-bar: #6f93ff;
-  --hero-from: #10205a;
-  --hero-to: #1d4ad6;
-  --hero-pattern: rgb(255 255 255 / 0.08);
+  --button-soft: var(--night-cobalt);
+  --button-soft-line: var(--cobalt-900);
+  --button-soft-fg: var(--cobalt-300);
+  --field-hover: var(--mist-600);
+  --table-head: var(--night-head);
+  --table-head-fg: var(--mist-300);
+  --option-marked: color-mix(in srgb, var(--cobalt-600) 24%, var(--night-4));
+  --option-marked-bar: var(--cobalt-500);
+  --hero-from: var(--cobalt-950);
+  --hero-to: var(--cobalt-700);
+  --hero-pattern: color-mix(in srgb, var(--ink-0) 8%, transparent);
 
   --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.3);
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.35);
   --shadow-pop: 0 14px 36px -10px rgb(0 0 0 / 0.65), 0 0 0 1px rgb(255 255 255 / 0.04);
   --shadow-primary: 0 1px 2px rgb(0 0 0 / 0.4), inset 0 1px 0 rgb(255 255 255 / 0.12);
-  --scrim: rgb(3 4 10 / 0.62);
+  --scrim: color-mix(in srgb, var(--night-0) 60%, transparent);
 
-  --series-1: #6f93ff;
-  --series-2: #34c992;
-  --series-3: #509eb8;
-  --series-4: #fd827c;
-  --series-5: #2fc7d3;
-  --series-6: #a89efd;
-  --series-7: #f4b544;
-  --series-8: #94a3b8;
+  --series-1: var(--cobalt-400);
+  --series-2: var(--green-300);
+  --series-3: var(--teal-300);
+  --series-4: var(--amber-300);
+  --series-5: var(--violet-300);
+  --series-6: var(--mist-400);
+  --series-7: var(--cobalt-200);
+  --series-8: var(--red-300);
   --chart-1: #6f93ff;
   --chart-2: #34c992;
   --chart-3: #509eb8;
@@ -256,29 +369,29 @@
   --chart-5: #2fc7d3;
 
   /* status on dark: the fill keeps its hue, the tint is mixed into the card, the text is a light step */
-  --success: #23b27d;
-  --success-subtle: color-mix(in oklab, #23b27d 15%, #11151f);
-  --success-fg: #5fd4a3;
-  --warning: #f4b544;
-  --warning-subtle: color-mix(in oklab, #f4b544 14%, #11151f);
-  --warning-fg: #f5c56a;
-  --danger: #ef4444;
-  --danger-subtle: color-mix(in oklab, #ef4444 16%, #11151f);
-  --danger-fg: #f8a0a0;
-  --info: #3b82f6;
-  --info-subtle: color-mix(in oklab, #3b82f6 16%, #11151f);
-  --info-fg: #8fb8fb;
-  --pending: #d97706;
-  --pending-subtle: color-mix(in oklab, #d97706 16%, #11151f);
-  --pending-fg: #f9b26b;
-  --ai: #8b7ce8;
-  --ai-subtle: color-mix(in oklab, #8b7ce8 17%, #11151f);
-  --ai-fg: #c3bffe;
-  --analytics: #16b8c5;
-  --analytics-subtle: color-mix(in oklab, #16b8c5 15%, #11151f);
-  --analytics-fg: #78d9e3;
-  --neutral-subtle: #1a2030;
-  --neutral-fg: #b8c2d3;
+  --success: var(--green-500);
+  --success-subtle: color-mix(in srgb, var(--green-500) 15%, var(--night-2));
+  --success-fg: var(--green-300);
+  --warning: var(--amber-500);
+  --warning-subtle: color-mix(in srgb, var(--amber-500) 15%, var(--night-2));
+  --warning-fg: var(--amber-300);
+  --danger: var(--red-500);
+  --danger-subtle: color-mix(in srgb, var(--red-500) 15%, var(--night-2));
+  --danger-fg: var(--red-300);
+  --info: var(--teal-500);
+  --info-subtle: color-mix(in srgb, var(--teal-500) 15%, var(--night-2));
+  --info-fg: var(--teal-300);
+  --pending: var(--violet-500);
+  --pending-subtle: color-mix(in srgb, var(--violet-500) 15%, var(--night-2));
+  --pending-fg: var(--violet-300);
+  --ai: var(--plum-500);
+  --ai-subtle: color-mix(in srgb, var(--plum-500) 15%, var(--night-2));
+  --ai-fg: var(--plum-300);
+  --analytics: var(--cobalt-500);
+  --analytics-subtle: var(--night-cobalt);
+  --analytics-fg: var(--cobalt-300);
+  --neutral-subtle: var(--night-4);
+  --neutral-fg: var(--mist-300);
 
   --app-crm: #9db5ff;
   --app-sales: #7dddb5;
@@ -318,17 +431,46 @@
   --app-reports-tint: color-mix(in oklab, #8b5cf6 22%, #11151f);
 
   /* a deep ink sidebar beside the neutral page: the brand's one large colour field in dark mode */
-  --sidebar: #0a1129;
-  --sidebar-foreground: #b3bedb;
-  --sidebar-muted: #8593b8;
+  --sidebar: var(--ink-975);
+  --sidebar-foreground: var(--mist-100);
+  --sidebar-muted: var(--mist-500);
   --sidebar-primary: #245bff;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #17224a;
-  --sidebar-hover: #111a3a;
+  --sidebar-accent: var(--ink-900);
+  --sidebar-hover: var(--ink-910);
   --sidebar-accent-foreground: #ffffff;
-  --sidebar-border: #18234a;
+  --sidebar-border: var(--ink-890);
   --sidebar-ring: #7d9cff;
-  --sidebar-indicator: #6f93ff;
+  --sidebar-indicator: var(--cobalt-500);
+  /* new in the colour sheet */
+  --text-faint: var(--mist-450);
+  --link: var(--cobalt-300);
+  --border-strong: var(--night-7);
+  --primary-pressed: var(--cobalt-800);
+  --danger-solid: var(--red-700);
+  --danger-solid-hover: var(--red-800);
+  --ghost-hover: var(--night-5);
+  --disabled: var(--night-3);
+  --disabled-fg: var(--mist-600);
+  --control-on: var(--cobalt-500);
+  --control-off: var(--night-7);
+  --total-row: var(--night-3);
+  --segment-track: var(--night-1);
+  --segment-thumb: var(--night-5);
+  --tooltip: var(--mist-50);
+  --tooltip-fg: var(--ink-950);
+  --kbd: var(--night-5);
+  --kbd-line: var(--night-7);
+  --kbd-fg: var(--mist-200);
+  --skeleton: var(--night-3);
+  --skeleton-shine: var(--night-4);
+  --text-selection: var(--cobalt-900);
+  --hero-fg: var(--ink-0);
+  --hero-sub: var(--cobalt-200);
+  --hero-chip: color-mix(in srgb, var(--cobalt-950) 82%, transparent);
+  --hero-chip-hover: color-mix(in srgb, var(--night-0) 90%, transparent);
+  --header: var(--night-2);
+  --header-line: var(--night-6);
 }
 
 /* ---------- chrome ---------- */
@@ -579,6 +721,143 @@
 }
 [data-theme="saas"] .app-splash-bar span {
   background: #ffffff;
+}
+
+/* ── Layer 3: element rules ──────────────────────────────────────────────────────────────────── */
+[data-theme="saas"] ::selection {
+  background: var(--text-selection);
+}
+[data-theme="saas"] ::placeholder {
+  color: var(--text-faint);
+}
+
+/* buttons */
+[data-theme="saas"] [data-slot="button"][data-variant="default"]:active:not(:disabled) {
+  background: var(--primary-pressed);
+}
+[data-theme="saas"] [data-slot="button"][data-variant="secondary"] {
+  background: var(--button-soft);
+  color: var(--button-soft-fg);
+  border-color: var(--button-soft-line);
+}
+[data-theme="saas"] [data-slot="button"][data-variant="outline"] {
+  background: var(--card);
+  border-color: var(--border-strong);
+  color: var(--foreground);
+}
+[data-theme="saas"] [data-slot="button"][data-variant="ghost"]:hover:not(:disabled) {
+  background: var(--ghost-hover);
+}
+[data-theme="saas"] [data-slot="button"][data-variant="destructive"] {
+  background: var(--danger-subtle);
+  color: var(--danger-fg);
+}
+[data-theme="saas"] [data-slot="button"][data-danger-solid] {
+  background: var(--danger-solid);
+  color: var(--ink-0);
+}
+[data-theme="saas"] [data-slot="button"][data-danger-solid]:hover:not(:disabled) {
+  background: var(--danger-solid-hover);
+}
+[data-theme="saas"] [data-slot="button"][data-variant="link"],
+[data-theme="saas"] a.link {
+  color: var(--link);
+}
+[data-theme="saas"] [data-slot="button"]:is([data-variant="default"], [data-variant="secondary"], [data-variant="destructive"], [data-danger-solid]):disabled {
+  background: var(--disabled);
+  color: var(--disabled-fg);
+  border-color: transparent;
+  box-shadow: none;
+  opacity: 1;
+}
+
+/* fields */
+[data-theme="saas"] :is([data-slot="input"], [data-slot="textarea"], [data-slot="native-select"], [data-slot="select-trigger"]) {
+  background: var(--input-bg);
+  border-color: var(--input);
+}
+[data-theme="saas"] :is([data-slot="input"], [data-slot="textarea"], [data-slot="native-select"], [data-slot="select-trigger"]):is(:focus-visible, [data-focus]) {
+  border-color: var(--primary-solid);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 35%, transparent);
+}
+[data-theme="saas"] :is([data-slot="input"], [data-slot="textarea"])[aria-invalid="true"] {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 3px var(--danger-subtle);
+}
+[data-theme="saas"] :is([data-slot="input"], [data-slot="textarea"]):disabled {
+  background: var(--disabled);
+  color: var(--disabled-fg);
+  opacity: 1;
+}
+
+/* checkbox and switch */
+[data-theme="saas"] [data-slot="checkbox"] {
+  border-color: var(--control-off);
+}
+[data-theme="saas"] [data-slot="checkbox"][data-checked] {
+  background: var(--control-on);
+  border-color: var(--control-on);
+  color: var(--ink-0);
+}
+[data-theme="saas"] [data-slot="switch"] {
+  background: var(--control-off);
+}
+[data-theme="saas"] [data-slot="switch"][data-checked] {
+  background: var(--control-on);
+}
+
+/* tables */
+[data-theme="saas"] [data-slot="table-footer"] {
+  background: var(--total-row);
+  color: var(--heading);
+  font-weight: 600;
+}
+
+/* segmented */
+[data-theme="saas"] [data-slot="segmented"] {
+  background: var(--segment-track);
+}
+[data-theme="saas"] [data-slot="segmented"] [aria-current="true"] {
+  background: var(--segment-thumb);
+  color: var(--heading);
+}
+
+/* tooltip, keys, skeleton */
+[data-theme="saas"] .sheet-tooltip {
+  background: var(--tooltip);
+  color: var(--tooltip-fg);
+}
+[data-theme="saas"] kbd {
+  background: var(--kbd);
+  border-color: var(--kbd-line);
+  color: var(--kbd-fg);
+  box-shadow: 0 1px 0 var(--kbd-line);
+}
+[data-theme="saas"] .sheet-skeleton {
+  background: linear-gradient(90deg, var(--skeleton), var(--skeleton-shine), var(--skeleton));
+}
+
+/* header bar */
+[data-theme="saas"] .sheet-header {
+  background: var(--header);
+  border-bottom: 1px solid var(--header-line);
+}
+
+/* alerts: the icon in the tone's own colour */
+[data-theme="saas"] [data-slot="alert"][class*="bg-success-subtle"] > svg {
+  color: var(--success);
+}
+[data-theme="saas"] [data-slot="alert"][class*="bg-warning-subtle"] > svg {
+  color: var(--warning);
+}
+[data-theme="saas"] [data-slot="alert"][class*="bg-danger-subtle"] > svg {
+  color: var(--danger);
+}
+[data-theme="saas"] [data-slot="alert"][class*="bg-info-subtle"] > svg {
+  color: var(--info);
+}
+[data-theme="saas"] [data-slot="alert"][class*="bg-ai-subtle"] > svg {
+  color: var(--ai);
 }
 
 /* The app tiles under the home band (components/home/app-tiles.tsx): the band's cobalt, a step lighter in the dark so they do not sink. */

@@ -1,5 +1,6 @@
 "use client";
 
+import { DateField } from "@/components/date-field";
 import { Ban, ClipboardCheck, FileCheck2, Pencil, Receipt, Truck, Undo2, Wallet } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -99,7 +100,7 @@ export function ConvertToOrderDialog({ quoteId, quoteNumber, defaultTerms, accep
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="co-refdate">PO date</Label>
-              <Input id="co-refdate" type="date" value={f.customerRefDate} onChange={(e) => setF({ ...f, customerRefDate: e.target.value })} />
+              <DateField id="co-refdate" value={f.customerRefDate} onChange={(e) => setF({ ...f, customerRefDate: e.target.value })} />
             </div>
           </div>
           <div className="grid gap-1.5">
@@ -156,7 +157,7 @@ export function EditOrderDialog({ order }: { order: { id: number; customerRef: s
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="eo-refdate">PO date</Label>
-            <Input id="eo-refdate" type="date" value={f.customerRefDate} onChange={(e) => setF({ ...f, customerRefDate: e.target.value })} />
+            <DateField id="eo-refdate" value={f.customerRefDate} onChange={(e) => setF({ ...f, customerRefDate: e.target.value })} />
           </div>
         </div>
         <div className="grid gap-1.5">
@@ -224,7 +225,7 @@ export function MarkDeliveredDialog({ orderId, deliveryAddress }: { orderId: num
         <div className="grid grid-cols-[9.5rem_1fr] gap-3">
           <div className="grid gap-1.5">
             <Label htmlFor="md-date">Delivery date</Label>
-            <Input id="md-date" type="date" max={dubaiToday()} value={f.deliveredOn} onChange={(e) => setF({ ...f, deliveredOn: e.target.value })} />
+            <DateField id="md-date" max={dubaiToday()} value={f.deliveredOn} onChange={(e) => setF({ ...f, deliveredOn: e.target.value })} />
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="md-by">Received by</Label>
@@ -335,7 +336,7 @@ export function IssueInvoiceDialog({
         <div className="grid grid-cols-2 gap-3">
           <div className="grid gap-1.5">
             <Label htmlFor="ii-date">Invoice date</Label>
-            <Input id="ii-date" type="date" min={deliveredOn || undefined} max={dubaiToday()} value={f.issueDate} onChange={(e) => setF({ ...f, issueDate: e.target.value })} />
+            <DateField id="ii-date" min={deliveredOn || undefined} max={dubaiToday()} value={f.issueDate} onChange={(e) => setF({ ...f, issueDate: e.target.value })} />
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="ii-terms">Credit terms</Label>
@@ -433,7 +434,7 @@ export function RecordPaymentDialog({ invoiceId, invoiceNumber, balance, issueDa
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="rp-date">Date received</Label>
-            <Input id="rp-date" type="date" min={issueDate} max={dubaiToday()} value={f.paidOn} onChange={(e) => setF({ ...f, paidOn: e.target.value })} />
+            <DateField id="rp-date" min={issueDate} max={dubaiToday()} value={f.paidOn} onChange={(e) => setF({ ...f, paidOn: e.target.value })} />
           </div>
         </div>
         <div className="flex gap-2">

@@ -1,3 +1,4 @@
+import { PeekLink } from "@/components/peek-link";
 import { eq, inArray } from "drizzle-orm";
 import Link from "next/link";
 import { DataTable } from "@/components/data-table";
@@ -20,7 +21,6 @@ import { pageOf, readList, sortRows, param } from "@/lib/list-params";
 import { listOrders } from "@/lib/orders-data";
 
 import { getSetting } from "@/lib/settings";
-import { AppLink } from "@/components/app-link";
 import { companyMoney } from "@/lib/org";
 import { addressText } from "@/lib/contacts/address";
 
@@ -111,9 +111,9 @@ export default async function OrdersPage({ searchParams: asked }: PageProps<"/or
                 <div className="text-xs text-muted-foreground">{toInvoice && o.dnNumber ? o.dnNumber : dayLabel(o.createdAt.toISOString().slice(0, 10), today)}</div>
               </>,
               <div key="c" className="max-w-64">
-                <AppLink can={customers} href={`/customers/${o.companyId}`} className="block truncate font-medium hover:underline">
+                <PeekLink kind="contact" id={o.companyId} can={customers} href={`/customers/${o.companyId}`} className="block truncate font-medium hover:underline">
                   {o.companyName}
-                </AppLink>
+                </PeekLink>
                 <div className="truncate text-xs text-muted-foreground" title={o.dealTitle || undefined}>
                   {o.dealTitle || "Instant quote"}
                 </div>
@@ -137,9 +137,9 @@ export default async function OrdersPage({ searchParams: asked }: PageProps<"/or
               ) : o.invoice ? (
                 <div key="v" className="grid justify-items-start gap-0.5">
                   {invoices ? (
-                    <Link href={`/invoices/${o.invoice.id}`} className="font-mono text-xs hover:underline">
+                    <PeekLink kind="invoice" id={o.invoice.id} href={`/invoices/${o.invoice.id}`} className="font-mono text-xs hover:underline">
                       {o.invoice.number}
-                    </Link>
+                    </PeekLink>
                   ) : (
                     <span className="font-mono text-xs">{o.invoice.number}</span>
                   )}

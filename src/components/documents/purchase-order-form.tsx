@@ -1,5 +1,7 @@
 "use client";
 
+import { SearchSelect } from "@/components/search-select";
+import { DateField } from "@/components/date-field";
 import { PackageSearch, Save } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -13,7 +15,7 @@ import { SupplierTermsSelect, type OrderOption } from "@/components/purchases-ui
 import { SalesDocument } from "@/components/sales-document";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { dubaiToday } from "@/lib/dates";
 import { priceInUnit, qtyText } from "@/lib/item-units";
@@ -212,21 +214,21 @@ export function PurchaseOrderForm({ initial, draft = null, orders, brand, by }: 
           <ContactPicker id="po-sup" role="supplier" value={v.supplier} locked={billed} autoFocus={!v.supplier} onChange={(c) => { pickSupplier(c); if (c) focusFirstLine(); }} />
         </DocField>
         <DocField id="po-date" label="Order date">
-          <Input id="po-date" type="date" max={today} value={v.orderDate} onChange={(e) => patch({ orderDate: e.target.value })} />
+          <DateField id="po-date" max={today} value={v.orderDate} onChange={(e) => patch({ orderDate: e.target.value })} />
         </DocField>
         <DocField id="po-exp" label="Expected on">
-          <Input id="po-exp" type="date" min={v.orderDate} value={v.expectedOn} onChange={(e) => patch({ expectedOn: e.target.value })} />
+          <DateField id="po-exp" min={v.orderDate} value={v.expectedOn} onChange={(e) => patch({ expectedOn: e.target.value })} />
         </DocField>
         {features.includes("orders") && (
           <DocField id="po-order" label="Bought for this order" wide>
-            <NativeSelect className="w-full" id="po-order" value={v.order} onChange={(e) => patch({ order: e.target.value })}>
+            <SearchSelect className="w-full" id="po-order" value={v.order} onChange={(e) => patch({ order: e.target.value })}>
               <NativeSelectOption value="">Not for a particular order</NativeSelectOption>
               {orders.map((o) => (
                 <NativeSelectOption key={o.id} value={String(o.id)}>
                   {o.number} · {o.companyName}
                 </NativeSelectOption>
               ))}
-            </NativeSelect>
+            </SearchSelect>
           </DocField>
         )}
         <DocField id="po-ref" label="Their quotation no.">

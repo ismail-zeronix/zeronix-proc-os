@@ -1,5 +1,7 @@
 "use client";
 
+import { SearchSelect } from "@/components/search-select";
+import { DateField } from "@/components/date-field";
 import { ArrowLeftRight, Ban, Check, Landmark, RotateCcw, Undo2 } from "lucide-react";
 import { useState, type ReactElement } from "react";
 import { createExpense } from "@/app/(app)/bills/actions";
@@ -51,14 +53,14 @@ function AccountSelect({ id, label, accounts, value, onChange }: { id: string; l
   return (
     <div className="grid gap-1.5">
       <Label htmlFor={id}>{label}</Label>
-      <NativeSelect id={id} className="w-full" value={String(value ?? "")} onChange={(e) => onChange(Number(e.target.value))}>
+      <SearchSelect id={id} className="w-full" value={String(value ?? "")} onChange={(e) => onChange(Number(e.target.value))}>
         {value == null && <NativeSelectOption value="">Pick an account</NativeSelectOption>}
         {accounts.map((a) => (
           <NativeSelectOption key={a.id} value={String(a.id)}>
             {a.name}
           </NativeSelectOption>
         ))}
-      </NativeSelect>
+      </SearchSelect>
     </div>
   );
 }
@@ -185,7 +187,7 @@ export function NewMoveDialog({ accounts, here, charges, defaultOpen = false, st
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="bm-date">Date</Label>
-            <Input id="bm-date" type="date" max={dubaiToday()} value={f.on} onChange={(e) => set({ on: e.target.value })} />
+            <DateField id="bm-date" max={dubaiToday()} value={f.on} onChange={(e) => set({ on: e.target.value })} />
           </div>
         </div>
         {f.what === "charge" && vat && (
@@ -285,7 +287,7 @@ export function ClearCheque({ cheque, accounts }: { cheque: ChequeAction; accoun
         {deposit && <AccountSelect id="cc-acc" label="Into" accounts={options} value={f.account} onChange={(account) => setF({ ...f, account })} />}
         <div className="grid gap-1.5">
           <Label htmlFor="cc-date">{deposit ? "Date deposited" : "Date on the bank statement"}</Label>
-          <Input id="cc-date" type="date" min={cheque.dueOn} max={dubaiToday()} value={f.on} onChange={(e) => setF({ ...f, on: e.target.value })} />
+          <DateField id="cc-date" min={cheque.dueOn} max={dubaiToday()} value={f.on} onChange={(e) => setF({ ...f, on: e.target.value })} />
         </div>
         <DialogFooter>
           <Button pending={pending} disabled={!f.on || (deposit && !f.account)} onClick={() => save(() => clearCheque(cheque.id, { on: f.on, bankAccountId: f.account }), `Cheque ${cheque.number} ${deposit ? "deposited" : "paid"}`, { after: () => setOpen(false) })}>
@@ -328,7 +330,7 @@ export function ReturnCheque({ cheque }: { cheque: ChequeAction }) {
         </DialogHeader>
         <div className="grid gap-1.5">
           <Label htmlFor="rc-date">Date it came back</Label>
-          <Input id="rc-date" type="date" min={cheque.clearedOn ?? cheque.dueOn} max={dubaiToday()} value={f.on} onChange={(e) => setF({ ...f, on: e.target.value })} />
+          <DateField id="rc-date" min={cheque.clearedOn ?? cheque.dueOn} max={dubaiToday()} value={f.on} onChange={(e) => setF({ ...f, on: e.target.value })} />
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor="rc-why">Why</Label>
