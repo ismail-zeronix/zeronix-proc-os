@@ -1,10 +1,11 @@
 "use client";
 
 import { CircleHelp, MessageCircle, PanelLeft, Settings2 } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import Link from "next/link";
 import { BrandMark } from "@/components/brand/graphics";
 import type { PlanCard } from "@/lib/plan-card";
-import type { NavApp, NavGroup } from "@/modules/nav";
+import { tabOn, type NavApp, type NavGroup } from "@/modules/nav";
 
 export interface ShellMenuData {
   company: string;
@@ -13,14 +14,16 @@ export interface ShellMenuData {
   groups: NavGroup[];
   /** The app the open page belongs to. */
   current?: string;
+  /** The open page's address: lights its line under the open app. */
+  path?: string;
   /** Where Settings opens; none for someone who may not see them. */
   settings?: string;
   plan: PlanCard | null;
 }
 
 /**
- * The company's menu: apps only, never pages, so it never opens, closes or moves. Folded it is a column of
- * icons with their names on hover. The trial line at its foot is for the owner and the admins. On phones it also lists
+ * The company's menu: its apps, and under the open one that app's pages (one app open at a time, so the menu stays short).
+ * Folded it is a column of icons; an app with pages shows them beside its icon on hover. The trial line at its foot is for the owner and the admins. On phones it also lists
  * the team chat, which a computer has in the top bar (`chat`: unread messages).
  */
 export function ShellMenu({ d, folded, chat = null, onFold, onGo, onHelp }: { d: ShellMenuData; folded: boolean; chat?: number | null; onFold?: () => void; onGo?: () => void; /** Opens the help beside the page. */ onHelp: () => void }) {
@@ -60,7 +63,12 @@ export function ShellMenu({ d, folded, chat = null, onFold, onGo, onHelp }: { d:
             <ul className="grid gap-0.5">
               {g.apps.map((a) => (
                 <li key={a.key}>
-                  <AppLink app={a} on={d.current === a.key} folded={folded} onGo={onGo} />
+                  {folded && a.tabs.length > 0 ? (
+                    <AppFlyout app={a} on={d.current === a.key} path={d.path ?? ""} />
+                  ) : (
+                    <AppLink app={a} on={d.current === a.key} folded={folded} onGo={onGo} open={!folded && d.current === a.key && a.tabs.length > 0} />
+                  )}
+                  {!folded && d.current === a.key && a.tabs.length > 0 && <AppPages app={a} path={d.path ?? ""} onGo={onGo} />}
                 </li>
               ))}
               {g.key === "team" && chatRow}
@@ -109,7 +117,61 @@ export function ShellMenu({ d, folded, chat = null, onFold, onGo, onHelp }: { d:
   );
 }
 
-function AppLink({ app, on, folded, onGo }: { app: NavApp; on: boolean; folded: boolean; onGo?: () => void }) {
+/** The pages of the open app, under it: the same pages as its tabs, the open one lit. */
+function AppPages({ app, path, onGo }: { app: NavApp; path: string; onGo?: () => void }) {
+  return (
+    <ul aria-label={`${app.label} pages`} className="relative my-0.5 ms-[1.4rem] grid gap-px border-s ps-2">
+      {app.tabs.map((t) => {
+        const on = tabOn(t, path);
+        return (
+          <li key={t.href}>
+            <Link
+              href={t.href}
+              onClick={onGo}
+              title={t.hint}
+              aria-current={on ? "page" : undefined}
+              className={`flex h-[1.875rem] items-center gap-2 rounded-md px-2 text-[0.8125rem] outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 max-md:h-9 ${on ? "bg-accent font-semibold text-heading" : "text-muted-foreground hover:text-foreground"}`}
+            >
+              <span className="min-w-0 flex-1 truncate">{t.label}</span>
+              {!!t.badge && <span className="grid h-4.5 min-w-4.5 place-items-center rounded-full bg-danger-subtle px-1 text-[0.6875rem] font-semibold text-danger-fg tabular-nums">{t.badge}</span>}
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Folded: the app's icon; resting on it (or Enter) shows its pages beside it. */
+function AppFlyout({ app, on, path }: { app: NavApp; on: boolean; path: string }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        openOnHover
+        delay={80}
+        render={<button type="button" aria-label={app.label} className={`relative flex h-10 w-full items-center justify-center rounded-lg outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 ${on ? "bg-accent" : ""}`} />}
+      >
+        <span className="grid size-7 shrink-0 place-items-center rounded-md" style={app.tint ? { background: `var(--app-${app.tint}-tint)`, color: `var(--app-${app.tint})` } : undefined}>
+          <app.icon className="size-4" aria-hidden />
+        </span>
+        {!!app.badge && <span className="absolute end-2 top-1.5 size-2 rounded-full bg-danger" />}
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="inline-end" align="start" className="w-52">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>{app.label}</DropdownMenuLabel>
+          {app.tabs.map((t) => (
+            <DropdownMenuItem key={t.href} render={<Link href={t.href} title={t.hint} aria-current={tabOn(t, path) ? "page" : undefined} />} className={tabOn(t, path) ? "font-semibold" : ""}>
+              {t.label}
+              {!!t.badge && <span className="ms-auto text-xs text-danger-fg tabular-nums">{t.badge}</span>}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function AppLink({ app, on, folded, onGo, open = false }: { app: NavApp; on: boolean; folded: boolean; onGo?: () => void; /** Its pages are listed under it: the count moves onto them. */ open?: boolean }) {
   return (
     <Link
       href={app.href}
@@ -122,7 +184,7 @@ function AppLink({ app, on, folded, onGo }: { app: NavApp; on: boolean; folded: 
         <app.icon className="size-4" aria-hidden />
       </span>
       {!folded && <span className="min-w-0 flex-1 truncate">{app.label}</span>}
-      {!!app.badge && !folded && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-danger-subtle px-1.5 text-xs font-semibold text-danger-fg">{app.badge}</span>}
+      {!!app.badge && !folded && !open && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-danger-subtle px-1.5 text-xs font-semibold text-danger-fg">{app.badge}</span>}
       {!!app.badge && folded && <span className="absolute end-2 top-1.5 size-2 rounded-full bg-danger" />}
     </Link>
   );

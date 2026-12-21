@@ -14,6 +14,9 @@ export interface NavTab {
   /** Lit only on this very address (an Overview that is also the start of its tabs' addresses). */
   exact?: boolean;
   also?: readonly string[];
+  /** Open work on that page (late invoices, sold lines to bill), with what it counts. */
+  badge?: number;
+  hint?: string;
 }
 
 export interface NavApp {
@@ -77,7 +80,7 @@ const ALSO: Record<string, string[]> = { "/invoices": ["/credit-notes"], "/bills
 
 function appOfEntry(e: MenuEntry, h: Holds): NavApp {
   const pages = e.pages ?? [{ href: e.href ?? "/", label: e.label, also: e.also }];
-  let tabs: NavTab[] = INNER[e.key] ?? pages.map((p) => ({ href: p.href, label: p.label, also: [...(p.also ?? []), ...(ALSO[p.href] ?? [])] }));
+  let tabs: NavTab[] = INNER[e.key] ?? pages.map((p) => ({ href: p.href, label: p.label, also: [...(p.also ?? []), ...(ALSO[p.href] ?? [])], badge: "badge" in p ? p.badge : undefined, hint: "hint" in p ? p.hint : undefined }));
   const ov = OVERVIEW[e.key];
   const overview = !!ov && h.rights.has(ov.right) && (!ov.feature || h.features.has(ov.feature));
   // without an Overview the app opens on the page this person works on most: its tab comes first and names the app

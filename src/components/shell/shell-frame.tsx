@@ -88,12 +88,12 @@ export function ShellFrame({
   return (
       <div className="flex min-h-[calc(100svh-var(--frame-top,0px))] w-full">
         <aside className={`sticky top-(--frame-top,0px) hidden h-[calc(100svh-var(--frame-top,0px))] shrink-0 border-e bg-card transition-[width] duration-200 md:block ${folded ? "w-[4.25rem]" : "w-60"}`}>
-          <ShellMenu d={menu} folded={folded} onFold={fold} onHelp={() => setHelping(true)} />
+          <ShellMenu d={{ ...menu, path }} folded={folded} onFold={fold} onHelp={() => setHelping(true)} />
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col">
           <header className="sticky top-(--frame-top,0px) z-30 flex min-h-(--header-h) items-center gap-4 border-b bg-card px-3 pt-[env(safe-area-inset-top)] md:px-4">
-            {app && app.key !== "home" && <AppTitle app={app} path={path} />}
+            {app && app.key !== "home" && <AppTitle app={app} />}
             <div className="ms-auto flex shrink-0 items-center gap-1">
               {/* a field on wide screens; below 1536 px an icon, so the app's tabs keep their room */}
               <div className="flex 2xl:w-64 max-2xl:[&>button]:size-9 max-2xl:[&>button]:flex-none max-2xl:[&>button]:justify-center max-2xl:[&>button]:border-0 max-2xl:[&>button]:bg-transparent max-2xl:[&>button]:px-0 max-2xl:[&>button>span]:hidden max-2xl:[&>button>kbd]:hidden! [&>button]:w-full">{search}</div>
@@ -118,7 +118,7 @@ export function ShellFrame({
               {user}
             </div>
           </header>
-          {app && app.tabs.length > 0 && <AppTabs app={app} path={path} className="h-10 shrink-0 border-b bg-card px-3 min-[1360px]:hidden md:px-4" />}
+          {app && app.tabs.length > 0 && <AppTabs app={app} path={path} className="h-10 shrink-0 border-b bg-card px-3 md:hidden" />}
           <main className="min-w-0 flex-1 xl:[:root:has([data-browse-panel])_&]:pe-[26rem]">
             <div className="mx-auto w-full max-w-[1800px] min-w-0 p-3 pb-[calc(var(--mobile-nav-h)+1rem)] md:p-4 md:pb-8">{children}</div>
           </main>
@@ -144,7 +144,7 @@ export function ShellFrame({
         <Sheet open={phoneMenu} onOpenChange={setPhoneMenu}>
           <SheetContent side="left" showCloseButton={false} className="w-72! gap-0 border-0 bg-card p-0 pt-[env(safe-area-inset-top)]">
             <SheetTitle className="sr-only">Menu</SheetTitle>
-            <ShellMenu d={menu} folded={false} chat={chat} onGo={() => setPhoneMenu(false)} onHelp={() => setHelping(true)} />
+            <ShellMenu d={{ ...menu, path }} folded={false} chat={chat} onGo={() => setPhoneMenu(false)} onHelp={() => setHelping(true)} />
           </SheetContent>
         </Sheet>
         <HelpPanel open={helping} onClose={() => setHelping(false)} path={path} email={help} />
@@ -152,8 +152,8 @@ export function ShellFrame({
   );
 }
 
-/** The app's name and its pages as tabs, on the header's own row. */
-function AppTitle({ app, path }: { app: NavApp; path: string }) {
+/** The app's name on the header's own row (its pages are in the menu; on a phone, tabs under the header). */
+function AppTitle({ app }: { app: NavApp }) {
   return (
     <div className="flex min-w-0 flex-1 items-center gap-4">
       <Link href={app.href} className="flex shrink-0 items-center gap-2 rounded-md font-semibold text-heading outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
@@ -162,7 +162,6 @@ function AppTitle({ app, path }: { app: NavApp; path: string }) {
         </span>
         {app.label}
       </Link>
-      {app.tabs.length > 0 && <AppTabs app={app} path={path} className="-mb-px min-w-0 self-stretch max-[1360px]:hidden" />}
     </div>
   );
 }
