@@ -57,10 +57,10 @@ const WAITING = sql`
 const visible = (v: Viewer): SQL => (v.seesAll ? sql`TRUE` : invoiceVisible(v, sql`w.invoice_id`));
 
 /** The lines still waiting for a bill that this person may see, oldest sale first. */
-export async function waitingLines(v: Viewer, opts: { invoiceId?: number; limit?: number } = {}): Promise<WaitingLine[]> {
+export async function waitingLines(v: Viewer, opts: { invoiceId?: number; itemId?: number; limit?: number } = {}): Promise<WaitingLine[]> {
   const r = await db.execute<{ invoice_item_id: number; invoice_id: number; invoice_number: string; issue_date: string; company_id: number | null; customer: string; item_id: number | null; sku: string | null; description: string; unit: string; qty: number; unit_price: number; kind: "buy" | "short" }>(sql`
     SELECT * FROM (${WAITING}) w
-    WHERE w.qty > 0.0005 AND ${visible(v)} ${opts.invoiceId ? sql`AND w.invoice_id = ${opts.invoiceId}` : sql``}
+    WHERE w.qty > 0.0005 AND ${visible(v)} ${opts.invoiceId ? sql`AND w.invoice_id = ${opts.invoiceId}` : sql``} ${opts.itemId ? sql`AND w.item_id = ${opts.itemId}` : sql``}
     ORDER BY w.issue_date, w.invoice_id, w.invoice_item_id
     LIMIT ${opts.limit ?? 500}`);
   return r.rows.map((x) => ({

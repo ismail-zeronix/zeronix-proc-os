@@ -281,4 +281,16 @@ describe.skipIf(!live)("selling before buying: sale lines wait for their bill (t
     const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - 864e5).toISOString().slice(0, 10);
     expect((await W.waitingCount(viewer(), yesterday)).lines).toBe(0);
   });
+
+  it("the item sheet shows what waits for a bill, the invoices it was sold on and the bills it came on", async () => {
+    const access = (await (await import("@/lib/auth/session")).loadAccess())!;
+    const S = await import("@/lib/item-sheet");
+    const cableSheet = (await S.itemSheet(access, cable))!;
+    expect(cableSheet.waiting.map((w) => w.kind)).toContain("buy");
+    expect(cableSheet.sold.count).toBeGreaterThanOrEqual(4);
+    const mouseSheet = (await S.itemSheet(access, mouse))!;
+    expect(mouseSheet.trackStock).toBe(true);
+    expect(mouseSheet.bought?.length).toBeGreaterThanOrEqual(2);
+    expect(mouseSheet.moves?.some((m) => m.href?.startsWith("/invoices/"))).toBe(true);
+  });
 });

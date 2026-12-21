@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { DataTable } from "@/components/data-table";
+import { ItemSheetView } from "@/components/items/item-sheet";
+import { sheetHref } from "@/lib/sheet-href";
 import { ListPager, SortHead } from "@/components/list-controls";
 import { LIST_PAGE } from "@/components/list-page";
 import { ListSearch } from "@/components/list-search";
@@ -32,6 +34,7 @@ export default async function StockPage({ searchParams }: PageProps<"/stock">) {
   const all = await stockOnHand(await currentOrgId());
   const view = VIEWS.find((v) => v.key === param(sp.view)) ?? VIEWS[0];
   const path = "/stock";
+  const sheet = Number(param(sp.item)) || 0;
   const list = readList(sp, ["name", "sku", "onHand", "available", "value"], { sort: "name", dir: "asc" });
   const found = matching(
     all.filter((r) => view.match(r)),
@@ -69,9 +72,9 @@ export default async function StockPage({ searchParams }: PageProps<"/stock">) {
         ]}
         rows={rows.map((r) => ({
           id: r.id,
-          href: `/items/${r.id}`,
+          href: sheetHref(path, sp, "item", r.id),
           card: (
-            <Link href={`/items/${r.id}`} className="flex items-start gap-2">
+            <Link href={sheetHref(path, sp, "item", r.id)} scroll={false} className="flex items-start gap-2">
               <div className="min-w-0 flex-1">
                 <div className="truncate font-medium">{r.name}</div>
                 <div className="truncate text-xs text-muted-foreground">
@@ -119,6 +122,7 @@ export default async function StockPage({ searchParams }: PageProps<"/stock">) {
           ],
         }))}
       />
+      {sheet > 0 && <ItemSheetView access={access} itemId={sheet} closeHref={sheetHref(path, sp, "item")} />}
     </div>
   );
 }

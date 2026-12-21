@@ -69,7 +69,8 @@ export function DataTable({
     if (!href || (e.target as HTMLElement).closest("a, button, input, label, select, textarea, [role=checkbox], [role=menuitem]")) return;
     if (window.getSelection()?.toString()) return; // selecting text to copy is not a click
     if (e.ctrlKey || e.metaKey) window.open(href, "_blank", "noopener");
-    else router.push(href);
+    // a sheet beside this same list (`?item=`): the list keeps its place
+    else router.push(href, { scroll: !href.startsWith(`${window.location.pathname}?`) });
   };
   const rowIds = useMemo(() => rows.map((r) => r.id), [rows]);
   // "all matching" belongs to the page it was chosen on; a new page or filter starts without it (and picks of rows

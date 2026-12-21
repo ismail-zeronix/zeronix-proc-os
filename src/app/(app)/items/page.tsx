@@ -16,6 +16,8 @@ import { unitLabel } from "@/lib/item-units";
 import { itemsHave } from "@/lib/items";
 import { listCategories, listItems, twinsOf, type ItemRow } from "@/lib/items-data";
 import { ItemsToCheck } from "./to-check";
+import { ItemSheetView } from "@/components/items/item-sheet";
+import { sheetHref } from "@/lib/sheet-href";
 import { matching, pageOf, readList, sortRows, param } from "@/lib/list-params";
 
 import { CategoriesPopover, ItemDialog, ItemRowMenu, type CategoryOption, type ItemDraft } from "./item-ui";
@@ -79,6 +81,7 @@ export default async function ItemsPage({ searchParams: asked }: PageProps<"/ite
   const categories: CategoryOption[] = cats.filter((c) => c.isActive).map((c) => ({ id: c.id, name: c.name, kind: c.kind, unit: c.unit, taxCode: c.taxCode, trackStock: c.trackStock, trackSerials: c.trackSerials, items: c.items }));
   const cat = categories.find((c) => c.id === catParam);
   const path = `/items`;
+  const sheet = Number(param(searchParams.item)) || 0;
   const list = readList(searchParams, ["name", "sku", "price", "stock"], { sort: "name", dir: "asc" });
   const inView = all.filter((i) => view.match(i) && (!cat || i.categoryId === cat.id));
   const found = matching(inView, list.q, (i) => [i.name, i.sku, i.partNumber, i.aliases.join(" "), i.barcode, i.units.map((u) => u.barcode).join(" "), i.brand, i.categoryName, i.description]);
@@ -167,6 +170,8 @@ export default async function ItemsPage({ searchParams: asked }: PageProps<"/ite
         ]}
         rows={rows.map((i) => ({
           id: i.id,
+          // a click on the row opens the item's sheet beside the list
+          href: sheetHref(path, searchParams, "item", i.id),
           card: (
             <div className="flex items-start gap-2">
               <div className="min-w-0 flex-1">
@@ -233,6 +238,7 @@ export default async function ItemsPage({ searchParams: asked }: PageProps<"/ite
         }))}
       />
       )}
+      {sheet > 0 && <ItemSheetView access={access} itemId={sheet} closeHref={sheetHref(path, searchParams, "item")} />}
     </div>
   );
 }
