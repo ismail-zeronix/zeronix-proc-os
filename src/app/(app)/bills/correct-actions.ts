@@ -20,6 +20,7 @@ import { companyBook, currentOrgId, setTxOrg } from "@/lib/org";
 import { categoryLabel, lineCost, roundUnitCost } from "@/lib/purchases";
 import { longDay } from "@/lib/quotation";
 import type { Tx } from "@/lib/tx";
+import { assertBillLinks, linesInvoice } from "@/lib/inventory/bill-links";
 import { parseInput, UserError } from "@/lib/user-error";
 
 /** Corrections of bills, expenses and payments made: changed where they are, with a reason (lib/corrections.ts). */
@@ -108,7 +109,8 @@ export async function editBill(billId: number, input: BillInput, correction: Cor
 
     await lineItems(tx, lines.map((l) => l.itemId), orgId);
     await assertUnits(tx, lines, old);
-    const next = lines.map((l) => ({ id: l.id ?? null, description: l.description, qty: l.qty, ...lineUnit(l), unitCost: roundUnitCost(l.unitCost), taxCode: l.taxCode, itemId: l.itemId ?? null, serials: l.itemId ? l.serials : [] }));
+    const next = lines.map((l) => ({ id: l.id ?? null, description: l.description, qty: l.qty, ...lineUnit(l), unitCost: roundUnitCost(l.unitCost), taxCode: l.taxCode, itemId: l.itemId ?? null, serials: l.itemId ? l.serials : [], invoiceItemId: l.invoiceItemId !== undefined ? l.invoiceItemId : (old.find((o) => o.id === l.id)?.invoiceItemId ?? null) }));
+    await assertBillLinks(tx, next, b.id);
     const header = {
       supplierId: d.supplierId,
       supplierRef: d.supplierRef,
@@ -116,7 +118,8 @@ export async function editBill(billId: number, input: BillInput, correction: Cor
       termsDays: d.termsDays,
       dueDate: dueDateFor(d.billDate, d.termsDays),
       category: d.category,
-      ...(await saleOf(b, d)),
+      // no sale picked on the header: the one invoice its lines were bought for
+      ...(await saleOf(b, { orderId: d.orderId, invoiceId: d.invoiceId ?? (d.orderId ? null : await linesInvoice(next)) })),
       vatPct: t.vatPct,
       subtotal: t.subtotal,
       vatAmount: t.vat,
@@ -139,6 +142,8 @@ export async function editBill(billId: number, input: BillInput, correction: Cor
         ["Total", money(b.total, book), money(header.total, book)],
       ]),
     ];
+    const link = (ls: readonly { id?: number | null; invoiceItemId: number | null }[]) => ls.map((l) => `${l.id ?? 0}:${l.invoiceItemId ?? 0}`).join();
+    if (link(old) !== link(next)) changes.push("Sale lines it was bought for: changed");
     await saveVersion(tx, { docType: "bill", docId: b.id, version, reason, changes, before: { ...b, lines: old }, userId: me.id });
 
     const costed = (ls: readonly Line[]) => ls.map((l) => ({ ...l, cost: lineCost(l, book.decimals) }));

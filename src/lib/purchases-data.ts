@@ -5,7 +5,7 @@ import { db, schema } from "@/db";
 import { dubaiToday } from "@/lib/dates";
 import { ageBucket, AGE_BUCKETS, type AgeBucket, type InvoiceState } from "@/lib/invoicing";
 import { likeOf, type ListState } from "@/lib/list-params";
-import { billCosts, stockCost } from "@/lib/ledger/sale-cost";
+import { billCosts, linkedBillCosts, stockCost } from "@/lib/ledger/sale-cost";
 import { billState, lineCost } from "@/lib/purchases";
 import { exact } from "@/lib/money";
 import { companyBook } from "@/lib/org";
@@ -47,8 +47,9 @@ async function paidByBill(ids: number[]): Promise<Map<number, number>> {
 }
 
 /** Bills and expenses with today's state, newest first. */
-export async function listBills(opts: { kinds?: BillRow["kind"][]; supplierId?: number; orderId?: number; invoiceId?: number; from?: string; to?: string; withVoid?: boolean } = {}): Promise<BillRow[]> {
+export async function listBills(opts: { ids?: number[]; kinds?: BillRow["kind"][]; supplierId?: number; orderId?: number; invoiceId?: number; from?: string; to?: string; withVoid?: boolean } = {}): Promise<BillRow[]> {
   const where: (SQL | undefined)[] = [
+    opts.ids ? inArray(schema.bills.id, opts.ids.length ? opts.ids : [0]) : undefined,
     opts.kinds ? inArray(schema.bills.kind, opts.kinds) : undefined,
     opts.supplierId ? eq(schema.bills.supplierId, opts.supplierId) : undefined,
     opts.orderId ? eq(schema.bills.orderId, opts.orderId) : undefined,
@@ -395,21 +396,22 @@ export async function billsDueCount(): Promise<number> {
 
 /** What a customer order really cost, as the books show it: its items from stock, and the bills entered for it. */
 export async function orderCosts(orderId: number) {
-  const [rows, stock] = await Promise.all([listBills({ orderId, withVoid: false }), stockCost({ orderId })]);
-  return withCosts(rows, stock);
+  const [rows, stock, linked] = await Promise.all([listBills({ orderId, withVoid: false }), stockCost({ orderId }), linkedBillCosts({ orderId })]);
+  return withCosts(rows, stock, linked);
 }
 
 /** Each bill with what it cost in the books (its stock items are on the shelf, not a cost yet), and the stock items sold. */
-async function withCosts<B extends { id: number }>(rows: B[], stock: number | null) {
-  const costs = await billCosts(rows.map((b) => b.id));
-  const bills = rows.map((b) => ({ ...b, cost: costs.get(b.id) ?? 0 }));
+async function withCosts(rows: BillRow[], stock: number | null, linked: Map<number, number>) {
+  // a bill for several sales counts only its lines bought for this one
+  const [costs, shared] = await Promise.all([billCosts(rows.map((b) => b.id)), linked.size ? listBills({ ids: [...linked.keys()] }) : []]);
+  const bills = [...rows.map((b) => ({ ...b, cost: costs.get(b.id) ?? 0, shared: false })), ...shared.map((b) => ({ ...b, cost: linked.get(b.id) ?? 0, shared: true }))];
   return { bills, stock, cost: exact(bills.reduce((s, b) => s + b.cost, stock ?? 0)) };
 }
 
 /** What a direct invoice (no order) really cost. */
 export async function invoiceCosts(invoiceId: number) {
-  const [rows, stock] = await Promise.all([listBills({ invoiceId, withVoid: false }), stockCost({ invoiceId })]);
-  return withCosts(rows, stock);
+  const [rows, stock, linked] = await Promise.all([listBills({ invoiceId, withVoid: false }), stockCost({ invoiceId }), linkedBillCosts({ invoiceId })]);
+  return withCosts(rows, stock, linked);
 }
 
 /** Direct invoices (no order) a bill can be bought for, newest first. */

@@ -24,9 +24,26 @@ export const stockCostSql = (invoiceId: SQL): SQL =>
 /** SQL: the bill with alias \`b\` was entered for the invoice with alias \`i\`, or for its order. */
 export const boughtFor = sql`(b.invoice_id = i.id OR (i.order_id IS NOT NULL AND b.order_id = i.order_id)) AND b.status <> 'void'`;
 
+/**
+ * SQL: what the lines of bills entered for no one sale (one bill for several invoices) cost the invoice with alias \`i\`:
+ * the bill lines bought for its lines. A bill entered for the sale counts whole through `boughtFor` instead.
+ */
+export const linkedCostSql = sql`coalesce((SELECT sum(bi.qty * bi.unit_cost) FROM bill_items bi JOIN bills b ON b.id = bi.bill_id JOIN invoice_items ii ON ii.id = bi.invoice_item_id
+  WHERE ii.invoice_id = i.id AND b.status <> 'void' AND b.invoice_id IS NULL AND b.order_id IS NULL), 0)`;
+
 /** SQL: the invoice with alias \`i\` has a cost: items from stock, or a bill for goods or work bought in. */
 export const hasCost = sql`(EXISTS (SELECT 1 FROM stock_moves m WHERE m.source_type = 'invoice' AND m.source_id = i.id AND m.kind = 'sale' AND NOT m.voided)
-  OR EXISTS (SELECT 1 FROM bills b WHERE ${boughtFor} AND b.category IN ('cogs', 'services')))`;
+  OR EXISTS (SELECT 1 FROM bills b WHERE ${boughtFor} AND b.category IN ('cogs', 'services'))
+  OR EXISTS (SELECT 1 FROM bill_items bi JOIN bills b ON b.id = bi.bill_id JOIN invoice_items ii ON ii.id = bi.invoice_item_id WHERE ii.invoice_id = i.id AND b.status <> 'void'))`;
+
+/** The bills entered for no one sale whose lines were bought for these invoices' lines, with what those lines cost. */
+export async function linkedBillCosts(where: { orderId: number } | { invoiceId: number }): Promise<Map<number, number>> {
+  const r = await db.execute<{ id: number; cost: number }>(sql`SELECT b.id, sum(bi.qty * bi.unit_cost)::float AS cost FROM bill_items bi JOIN bills b ON b.id = bi.bill_id
+    JOIN invoice_items ii ON ii.id = bi.invoice_item_id JOIN invoices i ON i.id = ii.invoice_id
+    WHERE b.status <> 'void' AND b.invoice_id IS NULL AND b.order_id IS NULL AND ${"orderId" in where ? sql`i.order_id = ${where.orderId}` : sql`i.id = ${where.invoiceId}`}
+    GROUP BY b.id`);
+  return new Map(r.rows.map((x) => [x.id, exact(Number(x.cost))]));
+}
 
 /** The cost of each of these bills, by id. */
 export async function billCosts(ids: readonly number[]): Promise<Map<number, number>> {

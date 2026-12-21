@@ -148,6 +148,13 @@
       "when": 1797697999151,
       "tag": "0020_merge_contacts",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797814080142,
+      "tag": "0021_sell_first",
+      "breakpoints": true
     }
   ]
 }

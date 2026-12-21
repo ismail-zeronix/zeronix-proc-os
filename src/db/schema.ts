@@ -246,6 +246,14 @@ export const items = pgTable(
     avgCost: numeric("avg_cost", { precision: 18, scale: 6, mode: "number" }).notNull().default(0),
     isActive: boolean("is_active").notNull().default(true),
     notes: text("notes").notNull().default(""),
+    /**
+     * When someone who manages items looked at it. Null: made from a document by someone else, waiting in Items › New
+     * items to check, where it is kept or merged into the item it duplicates (lib/items-merge.ts).
+     */
+    checkedAt: timestamp("checked_at", { withTimezone: true }).defaultNow(),
+    checkedBy: integer("checked_by").references(() => users.id, { onDelete: "set null" }),
+    /** Other names and codes it was entered under (kept from items merged into it); the item field finds it by them. */
+    aliases: text("aliases").array().notNull().default(sql`'{}'::text[]`),
     createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -1017,6 +1025,11 @@ export const invoiceItems = pgTable(
     itemId: integer("item_id").references(() => items.id, { onDelete: "restrict" }),
     /** Serial numbers sold on this line (items with serials). */
     serials: text("serials").array().notNull().default(sql`'{}'::text[]`),
+    /**
+     * How the line is supplied: "stock" leaves stock (a stock item; short units wait for the next bill of that item), "buy"
+     * is bought for this sale and waits for a supplier bill line linked to it (bill_items.invoice_item_id). Services: "stock".
+     */
+    supply: text("supply", { enum: ["stock", "buy"] }).notNull().default("stock"),
   },
   (t) => [index("invoice_items_invoice_idx").on(t.invoiceId, t.position), index("invoice_items_item_idx").on(t.itemId), orgPolicy()],
 );
@@ -1199,8 +1212,15 @@ export const purchaseOrderItems = pgTable(
     unitCost: numeric("unit_cost", { precision: 18, scale: 6, mode: "number" }).notNull(),
     taxCode: text("tax_code").notNull().default("SR"),
     itemId: integer("item_id").references(() => items.id, { onDelete: "restrict" }),
+    /** The invoice line it is ordered for (a sale made before buying); the bill made from it carries the link on. */
+    invoiceItemId: integer("invoice_item_id").references(() => invoiceItems.id, { onDelete: "set null" }),
   },
-  (t) => [index("purchase_order_items_po_idx").on(t.purchaseOrderId, t.position), index("purchase_order_items_item_idx").on(t.itemId), orgPolicy()],
+  (t) => [
+    index("purchase_order_items_po_idx").on(t.purchaseOrderId, t.position),
+    index("purchase_order_items_item_idx").on(t.itemId),
+    index("purchase_order_items_invoice_item_idx").on(t.invoiceItemId),
+    orgPolicy(),
+  ],
 );
 
 /**
@@ -1286,8 +1306,16 @@ export const billItems = pgTable(
     serials: text("serials").array().notNull().default(sql`'{}'::text[]`),
     /** The line of the purchase order it delivers. */
     poItemId: integer("po_item_id").references(() => purchaseOrderItems.id, { onDelete: "set null" }),
+    /** The invoice line it was bought for (a sale made before buying): it no longer waits for a bill (lib/inventory/waiting.ts). */
+    invoiceItemId: integer("invoice_item_id").references(() => invoiceItems.id, { onDelete: "set null" }),
   },
-  (t) => [index("bill_items_bill_idx").on(t.billId, t.position), index("bill_items_item_idx").on(t.itemId), index("bill_items_po_item_idx").on(t.poItemId), orgPolicy()],
+  (t) => [
+    index("bill_items_bill_idx").on(t.billId, t.position),
+    index("bill_items_item_idx").on(t.itemId),
+    index("bill_items_po_item_idx").on(t.poItemId),
+    index("bill_items_invoice_item_idx").on(t.invoiceItemId),
+    orgPolicy(),
+  ],
 );
 
 /**

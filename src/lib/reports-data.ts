@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { methodLabel } from "@/lib/invoicing";
 import { categoryLabel } from "@/lib/purchases";
 import { exact } from "@/lib/money";
-import { billCostSql, boughtFor, stockCostSql } from "@/lib/ledger/sale-cost";
+import { billCostSql, boughtFor, linkedCostSql, stockCostSql } from "@/lib/ledger/sale-cost";
 import { monthLabel, monthsBetween, pct, REPORTS, type Report, type ReportKey } from "@/lib/reports";
 
 type Row = Record<string, unknown>;
@@ -124,8 +124,8 @@ async function profitReport(from: string, to: string, period: string): Promise<R
   const list = await rows<{ number: string; customer: string; invoice: string; sale: number; quoted: number | null; covered: number | null; quoteSub: number | null; uncosted: number; billed: number; stock: number | null; bills: number }>(sql`
     SELECT coalesce(o.number, 'Direct') AS number, i.customer_name customer, i.number invoice, (i.subtotal - i.credited_net)::float sale, coalesce(o.cost_total, q.cost_total)::float quoted,
       coalesce(o.sold_with_cost, q.sold_with_cost)::float covered, coalesce(o.subtotal, q.subtotal)::float "quoteSub", coalesce(o.uncosted_lines, q.uncosted_lines, 0)::int uncosted,
-      coalesce((SELECT sum(${billCostSql}) FROM bills b WHERE ${boughtFor}), 0)::float billed, ${stockCostSql(sql`i.id`)}::float stock,
-      (SELECT count(*) FROM bills b WHERE ${boughtFor})::int bills
+      (coalesce((SELECT sum(${billCostSql}) FROM bills b WHERE ${boughtFor}), 0) + ${linkedCostSql})::float billed, ${stockCostSql(sql`i.id`)}::float stock,
+      (SELECT count(*) FROM bills b WHERE ${boughtFor} OR (b.status <> 'void' AND EXISTS (SELECT 1 FROM bill_items bi JOIN invoice_items ii ON ii.id = bi.invoice_item_id WHERE bi.bill_id = b.id AND ii.invoice_id = i.id)))::int bills
     FROM invoices i LEFT JOIN sales_orders o ON o.id = i.order_id LEFT JOIN quotes q ON q.id = i.quote_id
     WHERE i.kind = 'sale' AND i.status <> 'cancelled' AND i.issue_date BETWEEN ${from} AND ${to}`);
   const data = list

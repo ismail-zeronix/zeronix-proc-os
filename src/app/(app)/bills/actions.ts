@@ -16,6 +16,7 @@ import { voidVoucher } from "@/lib/void-payments";
 import { billState, categoryLabel, roundUnitCost } from "@/lib/purchases";
 import { billSchema, expenseSchema, priceBill, priceExpense, saleLink, type BillInput, type ExpenseInput } from "@/lib/bill-input";
 import { assertBillsOrder } from "@/lib/purchase-orders-data";
+import { assertBillLinks, linesInvoice, withPoLinks } from "@/lib/inventory/bill-links";
 import { openBills, supplierAdvances } from "@/lib/purchases-data";
 import { fromMilli, sumMinor, toMilli, exact, money } from "@/lib/money";
 
@@ -43,7 +44,7 @@ function refresh(ids: { billId?: number | null; supplierId?: number | null; orde
 async function insertBill(
   tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
   v: Omit<typeof schema.bills.$inferInsert, "number">,
-  lines: ({ description: string; qty: number; unitCost: number; taxCode: string; itemId?: number | null; serials?: string[]; poItemId?: number | null } & LineUnit)[],
+  lines: ({ description: string; qty: number; unitCost: number; taxCode: string; itemId?: number | null; serials?: string[]; poItemId?: number | null; invoiceItemId?: number | null } & LineUnit)[],
   /** Units the lines may keep: those of the purchase order it comes from. */
   kept: Parameters<typeof assertUnits>[2] = [],
 ) {
@@ -51,7 +52,7 @@ async function insertBill(
   const [b] = await tx.insert(schema.bills).values({ ...v, number }).returning({ id: schema.bills.id });
   await lineItems(tx, lines.map((l) => l.itemId), v.organizationId ?? undefined);
   await assertUnits(tx, lines, kept);
-  await tx.insert(schema.billItems).values(lines.map((l, i) => ({ billId: b.id, position: i, description: l.description, qty: l.qty, ...lineUnit(l), unitCost: roundUnitCost(l.unitCost), taxCode: l.taxCode, itemId: l.itemId ?? null, serials: l.itemId ? (l.serials ?? []) : [], poItemId: l.poItemId ?? null })));
+  await tx.insert(schema.billItems).values(lines.map((l, i) => ({ billId: b.id, position: i, description: l.description, qty: l.qty, ...lineUnit(l), unitCost: roundUnitCost(l.unitCost), taxCode: l.taxCode, itemId: l.itemId ?? null, serials: l.itemId ? (l.serials ?? []) : [], poItemId: l.poItemId ?? null, invoiceItemId: l.invoiceItemId ?? null })));
   return { id: b.id, number };
 }
 
@@ -73,9 +74,10 @@ export async function createBill(input: BillInput, draftId?: number | null) {
       .where(and(eq(schema.bills.supplierId, d.supplierId), eq(schema.bills.supplierRef, d.supplierRef), ne(schema.bills.status, "void")));
     if (dup) throw new UserError(`${supplier.name} invoice ${d.supplierRef} is already entered as ${dup.number}.`);
   }
-  const sale = await saleLink(d.orderId, d.invoiceId);
+  // no sale picked on the header: the one invoice its lines were bought for
+  const sale = await saleLink(d.orderId, d.invoiceId ?? (d.orderId ? null : await linesInvoice(d.lines)));
   const book = await companyBook();
-  const { registered, lines: coded, t, notes } = priceBill(d, book);
+  const { registered, lines: priced, t, notes } = priceBill(d, book);
   const orgId = await currentOrgId();
 
   const r = await db.transaction(async (tx) => {
@@ -86,6 +88,9 @@ export async function createBill(input: BillInput, draftId?: number | null) {
       await assertOpeningOpen(tx, orgId);
     } else await assertInLedgerPeriod(tx, orgId, d.billDate);
     const po = d.purchaseOrderId && d.kind === "bill" ? { id: d.purchaseOrderId, ...(await assertBillsOrder(tx, d.purchaseOrderId, d.supplierId, d.lines)) } : null;
+    const coded = po ? await withPoLinks(tx, priced) : priced.map((l) => ({ ...l, poItemId: null }));
+    if (d.kind === "bill") await assertBillLinks(tx, coded);
+    else if (coded.some((l) => l.invoiceItemId)) throw new UserError("A bill from before the portal is not bought for a sale.");
     const b = await insertBill(
       tx,
       {
@@ -107,7 +112,7 @@ export async function createBill(input: BillInput, draftId?: number | null) {
         notes,
         createdBy: me.id,
       },
-      po ? coded : coded.map((l) => ({ ...l, poItemId: null })),
+      coded,
       po?.lines,
     );
     if (sale) {

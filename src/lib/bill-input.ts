@@ -32,6 +32,8 @@ const lineSchema = z.object({
   serials: z.array(z.string().trim().min(1).max(80)).max(1000).default([]),
   /** The line of the purchase order it delivers. */
   poItemId: id.nullable().optional(),
+  /** The sale line (invoice line) it was bought for: a line sold before it was bought. */
+  invoiceItemId: id.nullable().optional(),
 });
 
 export const billSchema = z.object({
