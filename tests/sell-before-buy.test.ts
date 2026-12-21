@@ -293,4 +293,18 @@ describe.skipIf(!live)("selling before buying: sale lines wait for their bill (t
     expect(mouseSheet.bought?.length).toBeGreaterThanOrEqual(2);
     expect(mouseSheet.moves?.some((m) => m.href?.startsWith("/invoices/"))).toBe(true);
   });
+
+  it("the end of the day: each person's loose ends, one bell line a day, closed once the day is over", async () => {
+    const L = await import("@/lib/loose-ends");
+    const mine = await L.looseEnds(accountant, { sellFirst: true });
+    expect(mine.find((e) => e.key === "toBill")?.count).toBeGreaterThan(0);
+    expect((await L.looseEnds(accountant, { sellFirst: false })).some((e) => e.key === "toBill")).toBe(false);
+    expect(await L.sendClearReminders(today)).toBeGreaterThanOrEqual(1);
+    await L.sendClearReminders(today); // twice the same day: still one line
+    const n = schema.notifications;
+    const open = () => db.select({ key: n.dedupeKey }).from(n).where(D.and(D.eq(n.userId, accountant), D.eq(n.rule, "clear_before_leave"), D.isNull(n.resolvedAt)));
+    expect(await open()).toEqual([{ key: `clear-${today}` }]);
+    await L.sendClearReminders("2999-01-01"); // the next day: yesterday's line is closed, today's opened
+    expect(await open()).toEqual([{ key: "clear-2999-01-01" }]);
+  });
 });

@@ -65,6 +65,7 @@ export const SETTING_DEFAULTS = {
   notify_digest_email: "on",
   /** UAE day the morning digests were last sent (so a restart never sends them twice). */
   notify_digest_day: "",
+  notify_clear_day: "",
 } as const;
 
 /** The owner's switch for each feature (Settings › Features): "on" or "off", inside what the platform allows. */

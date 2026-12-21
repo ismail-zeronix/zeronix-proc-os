@@ -91,3 +91,9 @@ export async function waitingCount(v: Viewer, upTo?: string): Promise<{ lines: n
     FROM (${WAITING}) w WHERE w.qty > 0.0005 AND ${visible(v)} ${upTo ? sql`AND w.issue_date <= ${upTo}` : sql``}`);
   return { lines: Number(r.rows[0]?.lines ?? 0), amount: exact(Number(r.rows[0]?.amount ?? 0)) };
 }
+
+/** How many waiting lines are on invoices this person made: their own loose ends (lib/loose-ends.ts). */
+export async function waitingByMaker(userId: number): Promise<number> {
+  const r = await db.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM (${WAITING}) w JOIN invoices i ON i.id = w.invoice_id WHERE w.qty > 0.0005 AND i.created_by = ${userId}`);
+  return Number(r.rows[0]?.n ?? 0);
+}

@@ -6,6 +6,7 @@ import { sendDigests } from "@/lib/notifications/digest";
 import { runScan } from "@/lib/notifications/scan";
 import { dayAt } from "@/lib/notifications/work-time";
 import { getSetting, setSetting } from "@/lib/settings";
+import { sendClearReminders } from "@/lib/loose-ends";
 
 const TICK_MS = 5 * 60_000;
 const g = globalThis as unknown as { __notifyTimer?: NodeJS.Timeout; __notifyDown?: boolean };
@@ -27,6 +28,12 @@ async function tick() {
       await setSetting("notify_digest_day", today); // first, so a failing mail server is not retried every 5 minutes
       const { emails, summaries } = await sendDigests(today);
       console.log(`[notify] morning digests: ${emails} email(s), ${summaries} admin summary line(s)`);
+    }
+    // an hour before the end of work: each person's loose ends, once a day (lib/loose-ends.ts)
+    const eod = dayAt(today, Math.max(h.start, h.end - 60)).getTime();
+    if (!isOffDay(today, h) && h.end > h.start && Date.now() >= eod && Date.now() < eod + 3 * 3600_000 && (await getSetting("notify_clear_day")) !== today) {
+      await setSetting("notify_clear_day", today);
+      console.log(`[notify] end of day: ${await sendClearReminders(today)} person(s) have things to clear`);
     }
     if (g.__notifyDown) console.log("[notify] rule check is back");
     g.__notifyDown = false;

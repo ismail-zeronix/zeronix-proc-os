@@ -580,3 +580,14 @@
 [data-theme="saas"] .app-splash-bar span {
   background: #ffffff;
 }
+
+/* The app tiles under the home band (components/home/app-tiles.tsx): the band's cobalt, a step lighter in the dark so they do not sink. */
+[data-theme="saas"] .app-tile-square {
+  background: linear-gradient(135deg, var(--hero-from), var(--hero-to));
+  color: var(--hero-fg);
+  box-shadow: var(--shadow-card);
+}
+[data-theme="saas"].dark .app-tile-square,
+.dark [data-theme="saas"] .app-tile-square {
+  background: linear-gradient(135deg, var(--primary-hover), var(--primary));
+}

@@ -1,5 +1,7 @@
 import { cookies } from "next/headers";
 import { Page } from "@/components/app/page";
+import { Suspense } from "react";
+import { AppTiles, ClearCard } from "@/components/home/app-tiles";
 import { HomeHero } from "@/components/home/home-hero";
 import { ViewSwitch, type HomeView } from "@/components/home/view-switch";
 import { requireAccess, type Access } from "@/lib/auth/session";
@@ -39,6 +41,12 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
       <HomeHero title={`${dubaiGreeting()}, ${access.user.name.split(" ")[0]}`} hint={dubaiDateLabel()} makes={makes}>
         {choose && <ViewSwitch value={kind === "sales" ? "mine" : "company"} />}
       </HomeHero>
+      <Suspense fallback={<div className="h-[4.75rem]" />}>
+        <AppTiles access={access} />
+      </Suspense>
+      <Suspense fallback={<div className="h-24" />}>
+        <ClearCard access={access} />
+      </Suspense>
       {kind === "company" && <CompanyHome {...props} />}
       {kind === "sales" && <SalesHome {...props} />}
       {kind === "money" && <MoneyHome {...props} />}
