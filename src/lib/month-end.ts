@@ -1,4 +1,7 @@
 import "server-only";
+import { sellsFirst } from "@/lib/inventory/sell-first";
+import { waitingRows } from "@/lib/inventory/waiting";
+import { viewerOf } from "@/lib/auth/visibility";
 import { eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { can, type Access } from "@/lib/auth/session";
@@ -17,7 +20,7 @@ import { vatPeriodOf } from "@/lib/tax/vat201";
 export type StepState = "done" | "open" | "look" | "none";
 
 export interface MonthStep {
-  key: "invoice" | "bills" | "cheques" | "bank" | "stock" | "journals" | "books" | "vat" | "reports";
+  key: "invoice" | "bills" | "sold" | "cheques" | "bank" | "stock" | "journals" | "books" | "vat" | "reports";
   title: string;
   state: StepState;
   hint: string;
@@ -102,6 +105,16 @@ export async function monthEnd(access: Access, asked?: string, today = dubaiToda
       ? { key: "bills", title: "Enter the supplier bills", state: "open", hint: `${po.n === 1 ? "1 purchase order was" : `${po.n} purchase orders were`} expected by then and ${po.n === 1 ? "has" : "have"} no bill: ${named(po.names, po.n)}`, action: { label: "Purchase orders", href: "/purchase-orders?view=late" } }
       : { key: "bills", title: "Enter the supplier bills", state: "look", hint: "Bills, expenses and receipts of the month, also those that come late", ...(has("bills.see") ? { action: { label: "Bills", href: "/bills" } } : {}) },
   );
+
+  // selling before buying: what was sold in the month or before and still has no supplier bill
+  if (has("bills.see") && (await sellsFirst())) {
+    const w = await list(waitingRows(viewerOf(access), to));
+    steps.push(
+      w.n
+        ? { key: "sold", title: "Sold, no supplier bill yet", state: "open", hint: `${w.n === 1 ? "1 line sold" : `${w.n} lines sold`} by then ${w.n === 1 ? "has" : "have"} no bill: ${named(w.names, w.n)}. Enter the bills, or ask your accountant whether to accrue the cost`, action: { label: "Sold, to bill", href: "/sold-to-bill" } }
+        : { key: "sold", title: "Sold, no supplier bill yet", state: "done", hint: "Every line sold has its supplier bill" },
+    );
+  }
 
   const ch = await list(dueCheques(to));
   steps.push({

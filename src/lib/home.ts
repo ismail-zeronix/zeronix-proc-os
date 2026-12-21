@@ -1,4 +1,6 @@
 import "server-only";
+import { sellsFirst } from "@/lib/inventory/sell-first";
+import { waitingRows } from "@/lib/inventory/waiting";
 import { orgProfile } from "@/lib/org";
 import { eq, sql } from "drizzle-orm";
 import { cache } from "react";
@@ -36,7 +38,7 @@ export function lastMonths(today: string, n: number): string[] {
   return Array.from({ length: n }, (_, i) => new Date(Date.UTC(y, m - 1 - (n - 1 - i), 1)).toISOString().slice(0, 7));
 }
 
-export type NeedKey = "late" | "billsDue" | "poLate" | "cheques" | "quotes" | "deliver" | "toInvoice" | "low" | "vat" | "tasks" | "deals";
+export type NeedKey = "late" | "toBill" | "billsDue" | "poLate" | "cheques" | "quotes" | "deliver" | "toInvoice" | "low" | "vat" | "tasks" | "deals";
 export interface Need {
   key: NeedKey;
   count: number;
@@ -74,6 +76,11 @@ export const homeNeeds = cache(async (access: Access): Promise<Need[]> => {
   add("late", has("invoices.see"), async () => {
     const f = await counted(sql`SELECT i.customer_name AS name, i.due_date AS pos FROM invoices i WHERE i.status <> 'cancelled' AND i.due_date < ${today}::date AND ${OWED_IN} > 0 AND ${invoiceVisible(v, sql`i.id`)}`);
     return { key: "late", count: f.n, hint: few(f) };
+  });
+  add("toBill", has("bills.see") || has("bills.make"), async () => {
+    if (!(await sellsFirst())) return null;
+    const f = await counted(waitingRows(v));
+    return { key: "toBill", count: f.n, hint: few(f) };
   });
   add("billsDue", has("payouts.make"), async () => {
     const f = await counted(sql`SELECT coalesce(s.name, b.paid_to) AS name, b.due_date AS pos FROM bills b LEFT JOIN contacts s ON s.id = b.supplier_id WHERE b.kind IN ('bill', 'opening') AND b.status <> 'void' AND b.due_date <= ${today}::date + 7 AND ${OWED_OUT} > 0`);

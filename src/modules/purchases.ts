@@ -1,4 +1,4 @@
-import { Banknote, Building2, ClipboardPen, Receipt, Truck, Wallet } from "lucide-react";
+import { Banknote, Building2, ClipboardPen, PackageSearch, Receipt, Truck, Wallet } from "lucide-react";
 import { defineModule } from "./types";
 
 export const purchases = defineModule({
@@ -17,6 +17,7 @@ export const purchases = defineModule({
     { href: "/suppliers", label: "Suppliers", icon: Building2, group: "purchases", pos: 10, right: "suppliers.see", words: "vendors" },
     { href: "/purchase-orders", label: "Purchase orders", icon: ClipboardPen, group: "purchases", pos: 20, right: "purchaseOrders.see", feature: "po", badge: "poLate", words: "po lpo orders to suppliers goods coming" },
     { href: "/bills", label: "Bills", icon: Receipt, group: "purchases", pos: 30, right: "bills.see", badge: "billsDue", also: ["/debit-notes"], words: "purchases supplier invoices debit notes" },
+    { href: "/sold-to-bill", label: "Sold, to bill", icon: PackageSearch, group: "purchases", pos: 35, right: "bills.see", badge: "toBill", words: "sold before bought back to back no bill waiting cost missing" },
     { href: "/expenses", label: "Expenses", icon: Wallet, group: "purchases", pos: 40, right: "expenses.see", words: "rent salaries costs" },
     { href: "/payments-out", label: "Payments made", icon: Banknote, group: "purchases", pos: 50, right: "payouts.see", words: "payments made vouchers money paid" },
   ],

@@ -25,6 +25,8 @@ import { currentOrgId } from "@/lib/org";
 import { listFiles } from "@/lib/files-data";
 import { methodLabel, termsLabel } from "@/lib/invoicing";
 import { invoiceCosts, orderCosts } from "@/lib/purchases-data";
+import { waitingLines } from "@/lib/inventory/waiting";
+import { roundQty } from "@/lib/money";
 import { longDay } from "@/lib/quotation";
 import { lastSent, maySend } from "@/lib/paper-send";
 import { brandFor } from "@/lib/seller";
@@ -68,7 +70,7 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
   const canFiles = can(access, "files.see");
   const opening = inv.kind === "opening";
   const orgId = await currentOrgId();
-  const [brand, doc, files, advances, costs, accounts, noteStock, toEdit, sent] = await Promise.all([
+  const [brand, doc, files, advances, costs, accounts, noteStock, toEdit, sent, waiting] = await Promise.all([
     quoteBrand().then((b) => inLang(brandFor(b, inv.sellerSnapshot), inv.paperLang)),
     invoiceDoc(inv),
     canFiles ? listFiles(v, { relatedType: "invoice", relatedId: inv.id }) : Promise.resolve([]),
@@ -78,6 +80,8 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
     opening || !access.features.has("stock") ? Promise.resolve({}) : noteStockLines(orgId, "invoice", inv.id),
     paymentsToEdit("customer", may.editMoney ? inv.payments.filter((p) => !p.voidedAt).map((p) => p.id) : []),
     lastSent("invoice", inv.id),
+    // lines sold before they were bought, still without their supplier's bill
+    opening || !may.bills ? Promise.resolve([]) : waitingLines(v, { invoiceId: inv.id }),
   ]);
   const s = inv.state;
   // with a credit note (or cancelled) it has been answered already, so it stays as it is
@@ -225,8 +229,16 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
                   </Button>
                 )}
               </div>
-              {costs.bills.length || costs.stock != null ? (
+              {costs.bills.length || costs.stock != null || waiting.length ? (
                 <ul className="divide-y text-sm">
+                  {waiting.map((w) => (
+                    <li key={`${w.kind}-${w.invoiceItemId}`} className="flex justify-between gap-2 px-3 py-1.5 text-warning-fg">
+                      <span className="truncate text-xs">
+                        No bill yet: {w.description} · {roundQty(w.qty)} {w.unit}
+                      </span>
+                      <span className="shrink-0 text-xs">{w.kind === "buy" ? "bought for it" : "sold short"}</span>
+                    </li>
+                  ))}
                   {costs.stock != null && (
                     <li className="flex justify-between gap-2 px-3 py-1.5">
                       <span className="text-xs">Items from stock, at average cost</span>
@@ -242,7 +254,10 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
                     </li>
                   ))}
                   {may.margin && <li className="flex justify-between px-3 py-1.5 font-medium">
-                    <span>Profit before expenses</span>
+                    <span>
+                      Profit before expenses
+                      {waiting.length > 0 && <span className="block text-xs font-normal text-warning-fg">too high until {waiting.length === 1 ? "that line has its bill" : `those ${waiting.length} lines have their bills`}</span>}
+                    </span>
                     <span className={`tabular-nums ${inv.subtotal - inv.creditedNet - costs.cost < 0 ? "text-destructive" : ""}`}>{money(inv.subtotal - inv.creditedNet - costs.cost)}</span>
                   </li>}
                 </ul>

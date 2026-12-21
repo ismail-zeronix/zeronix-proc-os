@@ -48,6 +48,7 @@ export const BADGE_WORDS: Record<string, string> = {
   overdue: "late invoices",
   toInvoice: "orders waiting for an invoice",
   billsDue: "bills late or due this week",
+  toBill: "sold lines with no supplier bill",
   poLate: "purchase orders past their day",
   chequesDue: "cheques due at the bank",
   projOverdue: "projects with a late task",

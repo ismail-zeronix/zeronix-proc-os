@@ -273,4 +273,12 @@ describe.skipIf(!live)("selling before buying: sale lines wait for their bill (t
     expect((await billLines(b.id))[0].invoiceItemId).toBe(line.id);
     expect(await W.waitingLines(viewer(), { invoiceId: sold })).toEqual([]);
   });
+
+  it("someone who sees only their own sales sees only their own waiting lines; the month end counts what was sold by its last day", async () => {
+    await invoice([{ description: "HDMI cable", qty: 2, unitPrice: 30, itemId: cable }]);
+    expect((await W.waitingCount(viewer())).lines).toBeGreaterThan(0);
+    expect(await W.waitingCount({ id: 2147480000, seesAll: false })).toEqual({ lines: 0, amount: 0 });
+    const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - 864e5).toISOString().slice(0, 10);
+    expect((await W.waitingCount(viewer(), yesterday)).lines).toBe(0);
+  });
 });

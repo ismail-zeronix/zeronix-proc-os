@@ -80,10 +80,14 @@ export async function waitingLines(v: Viewer, opts: { invoiceId?: number; limit?
   }));
 }
 
-/** How many sale lines wait for a bill, and their sale value before VAT: for the badges and the home. */
-export async function waitingCount(v: Viewer): Promise<{ lines: number; amount: number }> {
+/** SQL: the waiting lines this person may see (sold up to `upTo`), as rows with `name` (the customer) and `pos` (the day sold). */
+export const waitingRows = (v: Viewer, upTo?: string): SQL =>
+  sql`SELECT w.customer AS name, w.issue_date AS pos FROM (${WAITING}) w WHERE w.qty > 0.0005 AND ${visible(v)} ${upTo ? sql`AND w.issue_date <= ${upTo}` : sql``}`;
+
+/** How many sale lines wait for a bill, and their sale value before VAT: for the badges and the home. `upTo`: sold by that day. */
+export async function waitingCount(v: Viewer, upTo?: string): Promise<{ lines: number; amount: number }> {
   const r = await db.execute<{ lines: number; amount: number }>(sql`
     SELECT count(*)::int AS lines, coalesce(sum(w.qty * w.unit_price), 0)::float AS amount
-    FROM (${WAITING}) w WHERE w.qty > 0.0005 AND ${visible(v)}`);
+    FROM (${WAITING}) w WHERE w.qty > 0.0005 AND ${visible(v)} ${upTo ? sql`AND w.issue_date <= ${upTo}` : sql``}`);
   return { lines: Number(r.rows[0]?.lines ?? 0), amount: exact(Number(r.rows[0]?.amount ?? 0)) };
 }

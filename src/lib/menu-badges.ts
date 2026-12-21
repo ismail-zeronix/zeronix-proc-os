@@ -9,6 +9,8 @@ import { unreadTotal } from "@/lib/chat/channels";
 import { dubaiToday } from "@/lib/dates";
 import { projectsBadges } from "@/lib/projects-data";
 import { lateOrders } from "@/lib/purchase-orders-sql";
+import { sellsFirst } from "@/lib/inventory/sell-first";
+import { waitingCount } from "@/lib/inventory/waiting";
 import type { Badges } from "@/modules/menu";
 
 /** What is still owed on invoice `i`, and on bill `b`. */
@@ -25,7 +27,9 @@ export const menuBadges = cache(async (access: Access): Promise<Badges> => {
   const bills = can(access, "bills.see");
   const pos = can(access, "purchaseOrders.see");
   const bank = can(access, "bank.see");
-  const [r, chatUnread, projects] = await Promise.all([
+  // selling before buying: the sold lines still without their supplier's bill
+  const toBill = bills ? sellsFirst().then((on) => (on ? waitingCount(v).then((w) => w.lines) : 0)) : 0;
+  const [r, chatUnread, projects, waiting] = await Promise.all([
     invoices || orders || bills || pos || bank
       ? db
           .execute<{ overdue: number; toInvoice: number; billsDue: number; poLate: number; chequesDue: number }>(
@@ -40,6 +44,7 @@ export const menuBadges = cache(async (access: Access): Promise<Badges> => {
       : undefined,
     can(access, "chat.see") ? unreadTotal(access.user.id) : 0,
     can(access, "projects.see") ? projectsBadges(v) : undefined,
+    toBill,
   ]);
-  return { overdue: r?.overdue ?? 0, toInvoice: r?.toInvoice ?? 0, billsDue: r?.billsDue ?? 0, poLate: r?.poLate ?? 0, chequesDue: r?.chequesDue ?? 0, chatUnread, projOverdue: projects?.projOverdue ?? 0 };
+  return { overdue: r?.overdue ?? 0, toInvoice: r?.toInvoice ?? 0, billsDue: r?.billsDue ?? 0, poLate: r?.poLate ?? 0, chequesDue: r?.chequesDue ?? 0, chatUnread, projOverdue: projects?.projOverdue ?? 0, toBill: waiting };
 });
