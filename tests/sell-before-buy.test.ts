@@ -125,12 +125,14 @@ describe.skipIf(!live)("selling before buying: sale lines wait for their bill (t
   });
 
   const viewer = () => ({ id: accountant, seesAll: true });
+  const balance0 = async () => Number((await db.execute<{ b: number }>(D.sql`SELECT coalesce(sum(l.debit - l.credit), 0)::float b FROM journal_lines l JOIN accounts a ON a.id = l.account_id WHERE l.organization_id = ${orgId} AND a.system_key = 'inventory'`)).rows[0].b);
   const why = (version = 0) => ({ reason: "typed wrong", version });
   const invLines = (invoiceId: number) => db.select().from(schema.invoiceItems).where(D.eq(schema.invoiceItems.invoiceId, invoiceId));
   const billLines = (billId: number) => db.select().from(schema.billItems).where(D.eq(schema.billItems.billId, billId));
   const lineOf = async (invoiceId: number, description: string) => (await invLines(invoiceId)).find((l) => l.description === description)!;
   let cable = 0;
   let mouse = 0;
+  let dockItem = 0;
   let inv1 = 0;
   let inv2 = 0;
 
@@ -138,12 +140,13 @@ describe.skipIf(!live)("selling before buying: sale lines wait for their bill (t
     await db.update(schema.accountingSettings).set({ stockStart: today }).where(D.eq(schema.accountingSettings.organizationId, orgId));
     cable = (await IA.saveItem({ name: `${tag} HDMI cable`, trackStock: false })).id;
     mouse = (await IA.saveItem({ name: `${tag} Mouse`, trackStock: true, salePrice: 50 })).id;
+    dockItem = (await IA.saveItem({ name: `${tag} Lenovo dock`, partNumber: `40AY${Date.now() % 100000}`, trackStock: false })).id;
     await bill([{ qty: 2, unitCost: 20, itemId: mouse }]);
     inv1 = (
       await invoice([
         { description: "Mouse", qty: 3, unitPrice: 50, itemId: mouse },
         { description: "HDMI cable", qty: 4, unitPrice: 30, itemId: cable },
-        { description: "Lenovo dock 40AY0090", qty: 2, unitPrice: 600 },
+        { description: "Lenovo dock 40AY0090", qty: 2, unitPrice: 600, itemId: dockItem },
         { description: "Fitting", qty: 1, unitPrice: 100 },
       ].map((l) => (l.description === "Fitting" ? { ...l, lineKind: "service" } : l)))
     ).id;
@@ -177,10 +180,10 @@ describe.skipIf(!live)("selling before buying: sale lines wait for their bill (t
   it("a bill for one invoice's lines fills its 'bought for'; billing more than was sold, another item or a stock line is refused", async () => {
     const dock = await lineOf(inv1, "Lenovo dock 40AY0090");
     const mouseLine = await lineOf(inv1, "Mouse");
-    await expect(bill([{ description: "Lenovo dock", qty: 3, unitCost: 410, invoiceItemId: dock.id }])).rejects.toThrow(/can cover 2 more/);
+    await expect(bill([{ description: "Lenovo dock", qty: 3, unitCost: 410, itemId: dockItem, invoiceItemId: dock.id }])).rejects.toThrow(/can cover 2 more/);
     await expect(bill([{ description: "Mouse", qty: 1, unitCost: 20, itemId: mouse, invoiceItemId: mouseLine.id }])).rejects.toThrow(/comes from stock/);
     await expect(bill([{ description: "Cable", qty: 1, unitCost: 10, itemId: cable, invoiceItemId: (await lineOf(inv2, "HDMI cable")).id }])).rejects.toThrow(/can cover 0 more/);
-    const b = await bill([{ description: "Lenovo dock", qty: 2, unitCost: 410, invoiceItemId: dock.id }]);
+    const b = await bill([{ description: "Lenovo dock", qty: 2, unitCost: 410, itemId: dockItem, invoiceItemId: dock.id }]);
     dockBill = b.id;
     const [row] = await db.select().from(schema.bills).where(D.eq(schema.bills.id, b.id));
     expect(row.invoiceId).toBe(inv1);
@@ -204,8 +207,54 @@ describe.skipIf(!live)("selling before buying: sale lines wait for their bill (t
   it("the next bill of a stock item fills the short sale; nothing waits", async () => {
     await bill([{ description: "Mouse", qty: 5, unitCost: 20, itemId: mouse }]);
     const dock = await lineOf(inv1, "Lenovo dock 40AY0090");
-    await bill([{ description: "Lenovo dock", qty: 2, unitCost: 400, invoiceItemId: dock.id }]);
+    await bill([{ description: "Lenovo dock", qty: 2, unitCost: 400, itemId: dockItem, invoiceItemId: dock.id }]);
     expect(await W.waitingLines(viewer(), { invoiceId: inv1 })).toEqual([]);
     expect((await W.waitingCount(viewer())).lines).toBe(0);
+  });
+
+  it("selling before buying, a product typed by hand is refused on an invoice; a typed service is fine", async () => {
+    await expect(invoice([{ description: "Some typed gadget", qty: 1, unitPrice: 10 }])).rejects.toThrow(/typed by hand \(line 1, "Some typed gadget"\)/);
+    const ok = await invoice([{ description: "Fitting", qty: 1, unitPrice: 10, itemId: null, lineKind: "service" } as never]);
+    expect(ok.id).toBeGreaterThan(0);
+  });
+
+  it("the same maker's code twice is refused; the owner's Dell typed another way is offered first as the same item", async () => {
+    const dock = (await db.select().from(schema.items).where(D.eq(schema.items.id, dockItem)))[0];
+    await expect(IA.saveItem({ name: `${tag} Dock again`, partNumber: dock.partNumber.toLowerCase().replace(/(\d)/, "-$1") })).rejects.toThrow(/is already item/);
+    const dell = (await IA.saveItem({ name: "DELL LAPTOP 14250 16GB 512SSD WIN11 1YR" })).id;
+    const other = (await IA.saveItem({ name: "DELL LAPTOP 14250 32GB 512GB SSD WIN11 1YR" })).id;
+    const ID = await import("@/lib/items-data");
+    const hits = await ID.searchItems("DELL LAP 14250 16GB 512GB SSD WIN11 OS 1 YEAR WARRANTY", { costs: false });
+    expect(hits[0]).toMatchObject({ id: dell, twin: true });
+    expect(hits.find((h) => h.id === other)?.twin ?? false).toBe(false);
+  });
+
+  it("knows every column that points at an item (merge moves them all)", async () => {
+    const M = await import("@/lib/items-merge");
+    const r = await adminQuery<{ t: string }>(
+      "SELECT DISTINCT k.conrelid::regclass::text AS t FROM pg_constraint k WHERE k.contype = 'f' AND k.confrelid = 'items'::regclass",
+    );
+    expect(r.map((x) => x.t).sort()).toEqual([...M.ITEM_COLUMNS].sort());
+  });
+
+  it("merging a twin moves its lines and stock to the item kept, and keeps its name as another name", async () => {
+    const keep = (await IA.saveItem({ name: `${tag} Keyboard K120 1YR`, trackStock: true, partNumber: `K120${Date.now() % 1000}` })).id;
+    const gone = (await IA.saveItem({ name: `${tag} Logitech keybord K-120 1 year`, trackStock: true })).id;
+    await bill([{ description: "Keyboard", qty: 2, unitCost: 30, itemId: keep }]);
+    const b = await bill([{ description: "Keyboard", qty: 3, unitCost: 40, itemId: gone }]);
+    await invoice([{ description: "Keyboard", qty: 1, unitPrice: 60, itemId: gone }]);
+    const inv0 = await balance0();
+    const r = await IA.mergeItem(keep, gone);
+    expect(r.moved).toBeGreaterThanOrEqual(4);
+    const [k] = await db.select().from(schema.items).where(D.eq(schema.items.id, keep));
+    // 2 at 30 and 3 at 40, one of those sold at 40
+    expect(k).toMatchObject({ onHand: 4, stockValue: 140 });
+    expect(k.aliases).toContain(`${tag} Logitech keybord K-120 1 year`);
+    expect(await db.select().from(schema.items).where(D.eq(schema.items.id, gone))).toEqual([]);
+    expect((await billLines(b.id))[0].itemId).toBe(keep);
+    // the books do not move: the same stock value, under one item
+    expect(await balance0()).toBe(inv0);
+    const ID = await import("@/lib/items-data");
+    expect((await ID.searchItems("keybord K-120", { costs: false }))[0]?.id).toBe(keep);
   });
 });

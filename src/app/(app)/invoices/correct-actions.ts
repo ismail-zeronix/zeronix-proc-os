@@ -24,6 +24,7 @@ import { longDay } from "@/lib/quotation";
 import { assertBilledLinesKept } from "@/lib/inventory/bill-links";
 import type { Tx } from "@/lib/tx";
 import { parseInput, UserError } from "@/lib/user-error";
+import { assertNoTypedGoods } from "@/lib/inventory/sell-first";
 
 /** Corrections of invoices and payments received: changed where they are, with a reason (lib/corrections.ts). */
 
@@ -96,6 +97,7 @@ export async function editInvoice(invoiceId: number, input: DirectInvoiceInput, 
     const next = lines.map((l) => ({ id: l.id ?? null, description: l.description, qty: l.qty, ...lineUnit(l), unitPrice: exact(l.unitPrice), lineKind: (l.itemId && kinds.get(l.itemId)?.lineKind) || l.lineKind, taxCode: l.taxCode, itemId: l.itemId ?? null, serials: l.itemId ? l.serials : [] }));
 
     await assertBilledLinesKept(tx, inv.id, next);
+    await assertNoTypedGoods(next);
     const header = {
       companyId: d.companyId,
       customerName: company.name,

@@ -11,7 +11,7 @@ import { TaxId, termsWith, useBook, useCompany, useLists, useMoney, useVat } fro
 import { ContactPicker, type PickedContact } from "@/components/contacts/contact-picker";
 import { LockedNotice, ReasonField } from "@/components/corrections-ui";
 import type { QuoteBrand } from "@/components/doc-parts";
-import { SerialsField, serialList, ShortageNote, type PickedItem } from "@/components/item-picker";
+import { SerialsField, serialList, SupplyChip, type PickedItem } from "@/components/item-picker";
 import { SalesDocument, type BankDetails } from "@/components/sales-document";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -101,7 +101,7 @@ export function InvoiceForm({ initial, draft = null, nextNumber, ourTrn, stockSt
   const book = useBook();
   const router = useRouter();
   const lists = useLists();
-  const { rights } = useCompany();
+  const { rights, sellFirst } = useCompany();
   const [pending, start] = useTransition();
   const today = dubaiToday();
   const edit = initial.edit;
@@ -144,6 +144,8 @@ export function InvoiceForm({ initial, draft = null, nextNumber, ourTrn, stockSt
   const paidHere = !edit && v.paid.on;
   // paid on the spot: nothing is on credit
   const termsDays = paidHere ? 0 : v.termsDays;
+  // selling before buying, each product is an item, so its supplier's bill can be matched with it
+  const typedAt = sellFirst ? parsed.findIndex((l) => !l.itemId && l.lineKind === "product") : -1;
   const missing = !v.company
     ? "Pick the customer"
     : vat && !ourTrn
@@ -154,9 +156,11 @@ export function InvoiceForm({ initial, draft = null, nextNumber, ourTrn, stockSt
           ? "Pick the date"
           : paidHere && v.paid.method === "bank" && !v.paid.reference.trim()
             ? "Enter the bank reference of the payment"
-            : edit && reason.trim().length < 3
-              ? "Say why it is changed"
-              : null;
+            : typedAt >= 0
+              ? `Line ${typedAt + 1} is typed by hand: pick its item, or save it as a new item from the list`
+              : edit && reason.trim().length < 3
+                ? "Say why it is changed"
+                : null;
   // what is typed, kept by itself; a correction is saved only on purpose
   const keep = useDraft("invoice", { id: draft?.id ?? null, values: { ...v }, label: v.company?.name ?? "", total: t.total, worth: !edit && (!!v.company || parsed.length > 0) });
 
@@ -324,10 +328,13 @@ export function InvoiceForm({ initial, draft = null, nextNumber, ourTrn, stockSt
             {l.itemSku ? (
               <>
                 <UnitField line={l} qty={num(l.qty)} onChange={(to, from) => set(l.key, { unit: to.name, unitPer: to.per, unitPrice: priceInUnit(l.unitPrice, { list: from.salePrice, per: from.per }, { list: to.salePrice, per: to.per }, book.decimals) })} />
-                {moves && l.stock?.trackStock && <ShortageNote qty={inStock(l)} onHand={l.stock.onHand} unit={l.stock.unit} />}
+                <SupplyChip line={l} qty={inStock(l)} moves={moves} sellFirst={sellFirst} />
               </>
             ) : l.description.trim() ? (
-              <Choice label="Goods or service" value={l.lineKind} options={[["product", "Goods"], ["service", "Service"]]} onChange={(k) => set(l.key, { lineKind: k })} />
+              <>
+                <Choice label="Goods or service" value={l.lineKind} options={[["product", "Goods"], ["service", "Service"]]} onChange={(k) => set(l.key, { lineKind: k })} />
+                <SupplyChip line={l} qty={num(l.qty)} moves={moves} sellFirst={sellFirst} />
+              </>
             ) : null}
           </ItemField>
         )}

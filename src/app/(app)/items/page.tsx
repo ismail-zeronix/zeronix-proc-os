@@ -14,7 +14,8 @@ import { can, seesCosts } from "@/lib/auth/session";
 import { importKinds } from "@/lib/import-center/load";
 import { unitLabel } from "@/lib/item-units";
 import { itemsHave } from "@/lib/items";
-import { listCategories, listItems, type ItemRow } from "@/lib/items-data";
+import { listCategories, listItems, twinsOf, type ItemRow } from "@/lib/items-data";
+import { ItemsToCheck } from "./to-check";
 import { matching, pageOf, readList, sortRows, param } from "@/lib/list-params";
 
 import { CategoriesPopover, ItemDialog, ItemRowMenu, type CategoryOption, type ItemDraft } from "./item-ui";
@@ -22,12 +23,14 @@ import { companyMoney } from "@/lib/org";
 
 export const metadata = { title: "Items" };
 
-const VIEWS: readonly { key: string; label: string; match: (i: ItemRow) => boolean; stock?: boolean }[] = [
+const VIEWS: readonly { key: string; label: string; match: (i: ItemRow) => boolean; stock?: boolean; edit?: boolean }[] = [
   { key: "all", label: "Active", match: (i: ItemRow) => i.isActive },
   { key: "goods", label: "Goods", match: (i: ItemRow) => i.isActive && i.kind === "goods" },
   { key: "stock", label: "Stock tracked", match: (i: ItemRow) => i.isActive && i.trackStock, stock: true },
   { key: "services", label: "Services", match: (i: ItemRow) => i.isActive && i.kind === "service" },
   { key: "off", label: "Off", match: (i: ItemRow) => !i.isActive },
+  // made on a document by someone who does not look after the items: is it a twin of another?
+  { key: "check", label: "To check", match: (i: ItemRow) => i.isActive && !i.checkedAt, edit: true },
 ];
 
 const draftOf = (i: ItemRow): ItemDraft => ({
@@ -65,16 +68,20 @@ export default async function ItemsPage({ searchParams: asked }: PageProps<"/ite
   const card = can(access, "stock.see");
   const edit = can(access, "items.edit");
   const remove = can(access, "items.cancel");
-  const views = VIEWS.filter((x) => have.stock || !x.stock);
-  const view = views.find((x) => x.key === param(searchParams.view)) ?? views[0];
   const catParam = Number(param(searchParams.cat));
   const [all, cats] = await Promise.all([listItems(), listCategories()]);
+  const wanted = param(searchParams.view);
+  // "To check" shows only while there is something to check (or it is open)
+  const views = VIEWS.filter((x) => (have.stock || !x.stock) && (!x.edit || (edit && (wanted === x.key || all.some(x.match)))));
+  const view = views.find((x) => x.key === wanted) ?? views[0];
+  const toCheck = view.key === "check" ? all.filter(view.match) : [];
+  const twins = toCheck.length ? await twinsOf(toCheck) : null;
   const categories: CategoryOption[] = cats.filter((c) => c.isActive).map((c) => ({ id: c.id, name: c.name, kind: c.kind, unit: c.unit, taxCode: c.taxCode, trackStock: c.trackStock, trackSerials: c.trackSerials, items: c.items }));
   const cat = categories.find((c) => c.id === catParam);
   const path = `/items`;
   const list = readList(searchParams, ["name", "sku", "price", "stock"], { sort: "name", dir: "asc" });
   const inView = all.filter((i) => view.match(i) && (!cat || i.categoryId === cat.id));
-  const found = matching(inView, list.q, (i) => [i.name, i.sku, i.partNumber, i.barcode, i.units.map((u) => u.barcode).join(" "), i.brand, i.categoryName, i.description]);
+  const found = matching(inView, list.q, (i) => [i.name, i.sku, i.partNumber, i.aliases.join(" "), i.barcode, i.units.map((u) => u.barcode).join(" "), i.brand, i.categoryName, i.description]);
   const sorted = sortRows(found, { name: (i) => i.name.toLowerCase(), sku: (i) => i.sku.toLowerCase(), price: (i) => i.salePrice, stock: (i) => (i.trackStock ? i.onHand : null) }, list);
   const rows = pageOf(sorted, list);
   const head = (label: string, col: string, align?: "right") => <SortHead label={label} col={col} path={path} sp={searchParams} list={list} align={align} />;
@@ -129,6 +136,9 @@ export default async function ItemsPage({ searchParams: asked }: PageProps<"/ite
           {newButton}
         </div>
       </PageToolbar>
+      {twins ? (
+        <ItemsToCheck rows={toCheck.map((i) => ({ id: i.id, sku: i.sku, name: i.name, partNumber: i.partNumber, unit: i.unit, onHand: i.onHand, trackStock: i.trackStock, twins: twins.get(i.id) ?? [] }))} />
+      ) : (
       <DataTable
         noun="item"
         total={found.length}
@@ -222,6 +232,7 @@ export default async function ItemsPage({ searchParams: asked }: PageProps<"/ite
           ],
         }))}
       />
+      )}
     </div>
   );
 }

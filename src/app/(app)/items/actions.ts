@@ -15,6 +15,7 @@ import { takeNumber } from "@/lib/doc-numbers";
 import { unitsProblem, type ItemUnit } from "@/lib/item-units";
 import { itemFlags, itemsHave, partNorm, STARTER_CATEGORIES } from "@/lib/items";
 import { itemUsage } from "@/lib/items-data";
+import { mergeItems } from "@/lib/items-merge";
 import { addCategories } from "@/lib/industry-apply";
 import { itemHasMoves } from "@/lib/inventory/engine";
 import { currentOrgId, setTxOrg } from "@/lib/org";
@@ -29,7 +30,7 @@ const C = schema.itemCategories;
 /** Who is saving, what the company's items can be (stock, serials), and whether this person may touch prices and costs. */
 async function itemAccess(right: Right) {
   const access = await assertAccess(right);
-  return { user: access.user, costs: seesCosts(access), prices: access.rights.has("prices.see"), have: itemsHave(access.features), orgId: await currentOrgId() };
+  return { user: access.user, costs: seesCosts(access), prices: access.rights.has("prices.see"), have: itemsHave(access.features), checks: access.rights.has("items.edit"), orgId: await currentOrgId() };
 }
 
 function refresh(itemId?: number) {
@@ -93,6 +94,17 @@ async function assertSkuFree(tx: Tx, orgId: number, sku: string, id?: number) {
   if (taken) throw new UserError(`SKU ${sku} is already used by "${taken.name}".`);
 }
 
+/** A maker's code (part number, model, article no.) stands for one item: the same code typed again finds that item. */
+async function assertRefFree(tx: Tx, orgId: number, norm: string, id?: number) {
+  if (norm.length < 3) return;
+  const [taken] = await tx
+    .select({ sku: I.sku, name: I.name, partNumber: I.partNumber })
+    .from(I)
+    .where(and(eq(I.organizationId, orgId), eq(I.partNorm, norm), eq(I.isActive, true), id ? ne(I.id, id) : sql`true`))
+    .limit(1);
+  if (taken) throw new UserError(`${taken.partNumber} is already item ${taken.sku}, "${taken.name}". Use that item.`);
+}
+
 /** A barcode stands for one item and one unit in the whole company: a scan must never be a guess. */
 async function assertBarcodesFree(tx: Tx, orgId: number, codes: string[], id?: number) {
   const want = [...new Set(codes.filter(Boolean))];
@@ -142,6 +154,7 @@ export async function saveItem(input: ItemInput) {
     const problem = unitsProblem(unit, d.barcode, units);
     if (problem) throw new UserError(problem);
     await assertBarcodesFree(tx, me.orgId, [d.barcode, ...units.map((u) => u.barcode)], d.id);
+    if (!before || partNorm(d.partNumber) !== before.partNorm) await assertRefFree(tx, me.orgId, partNorm(d.partNumber), d.id);
     const values = {
       sku,
       name: d.name,
@@ -168,12 +181,37 @@ export async function saveItem(input: ItemInput) {
       await audit(tx, { userId: me.user.id, orgId: me.orgId, action: "item.update", entity: "item", entityId: before.id, summary: `Item ${sku} ${d.name} changed`, before: { sku: before.sku, name: before.name, salePrice: before.salePrice, trackStock: before.trackStock }, after: { sku, name: d.name, salePrice: values.salePrice, trackStock: values.trackStock } });
       return { id: before.id, sku };
     }
-    const [row] = await tx.insert(I).values({ ...values, organizationId: me.orgId, createdBy: me.user.id }).returning({ id: I.id });
+    // made by someone who does not look after the items (a salesperson on a document): new, to check for a twin
+    const [row] = await tx.insert(I).values({ ...values, organizationId: me.orgId, createdBy: me.user.id, checkedAt: me.checks ? new Date() : null, checkedBy: me.checks ? me.user.id : null }).returning({ id: I.id });
     await audit(tx, { userId: me.user.id, orgId: me.orgId, action: "item.create", entity: "item", entityId: row.id, summary: `Item ${sku} ${d.name} added`, after: { sku, name: d.name, kind: values.kind, trackStock: values.trackStock } });
     return { id: row.id, sku };
   });
   refresh(result.id);
   return result;
+}
+
+/** A new item made on a document, looked at: it is not a twin of another, so it is no longer "to check". */
+export async function checkItem(itemId: number) {
+  const me = await itemAccess("items.edit");
+  await db.transaction(async (tx) => {
+    await setTxOrg(tx, me.orgId);
+    const [it] = await tx.update(I).set({ checkedAt: new Date(), checkedBy: me.user.id }).where(and(eq(I.id, itemId), eq(I.organizationId, me.orgId))).returning({ sku: I.sku, name: I.name });
+    if (!it) throw new UserError("That item no longer exists.");
+    await audit(tx, { userId: me.user.id, orgId: me.orgId, action: "item.check", entity: "item", entityId: itemId, summary: `Item ${it.sku} ${it.name} checked: not a twin` });
+  });
+  refresh(itemId);
+}
+
+/** Two items that are one product made one: everything of `goneId` moves to `keepId` (lib/items-merge.ts). */
+export async function mergeItem(keepId: number, goneId: number) {
+  const me = await itemAccess("items.edit");
+  const r = await db.transaction(async (tx) => {
+    await setTxOrg(tx, me.orgId);
+    return mergeItems(tx, me.orgId, keepId, goneId, me.user.id);
+  });
+  refresh(keepId);
+  revalidatePath(`/items/${goneId}`);
+  return r;
 }
 
 /** Switches an item off (it stays on old documents, it is no longer offered on new lines) or back on. */

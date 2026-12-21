@@ -4,6 +4,7 @@ import { db, schema } from "@/db";
 import { can, seesCosts, type Access } from "@/lib/auth/session";
 import { unitChoices, type UnitChoice } from "@/lib/item-units";
 import { partNorm } from "@/lib/items";
+import { anchorWord, looksSame, numberWords } from "@/lib/items-words";
 import type { FeatureKey } from "@/modules";
 
 const I = schema.items;
@@ -41,6 +42,8 @@ export async function listItems() {
       isActive: I.isActive,
       notes: I.notes,
       updatedAt: I.updatedAt,
+      checkedAt: I.checkedAt,
+      aliases: I.aliases,
     })
     .from(I)
     .leftJoin(C, eq(C.id, I.categoryId))
@@ -90,6 +93,8 @@ export interface PickedItem {
   exact: boolean;
   /** The unit whose barcode was typed or scanned, when it is a bigger one. */
   scanned: string | null;
+  /** Not the same words, but the same number words (lib/items-words.ts): probably this item, typed another way. */
+  twin?: boolean;
 }
 
 /** Units without the prices this person may not see. */
@@ -115,6 +120,12 @@ export async function searchItems(q: string, opts: { costs: boolean; /** Selling
   // the barcode of the item itself, or of one of its bigger units
   const code = sql<boolean>`(${I.barcode} = ${t} OR ${I.units} @> ${JSON.stringify([{ barcode: t }])}::jsonb)`;
   const same = sql<boolean>`(lower(${I.sku}) = lower(${t}) OR (${pn} <> '' AND ${I.partNorm} = ${pn}) OR ${code})`;
+  const aliases = sql`array_to_string(${I.aliases}, ' ')`;
+  const plain = or(ilike(I.sku, like(t)), ilike(I.name, like(t)), ilike(I.brand, like(t)), sql`${aliases} ILIKE ${like(t)}`, code, pn.length >= 3 ? sql`${I.partNorm} LIKE ${`%${pn}%`}` : sql`false`)!;
+  // the same product typed another way: found by its longest number word, kept when its number words agree
+  const words = numberWords(t);
+  const anchor = words.length >= 2 ? anchorWord(words) : null;
+  const near = anchor ? sql`(lower(${I.name}) LIKE ${`%${anchor}%`} OR ${I.partNorm} LIKE ${`%${partNorm(anchor)}%`} OR lower(${aliases}) LIKE ${`%${anchor}%`})` : null;
   const rows = await db
     .select({
       id: I.id,
@@ -132,14 +143,21 @@ export async function searchItems(q: string, opts: { costs: boolean; /** Selling
       trackSerials: I.trackSerials,
       onHand: I.onHand,
       units: I.units,
+      aliases: I.aliases,
       exact: same,
+      plain: sql<boolean>`${plain}`,
     })
     .from(I)
-    .where(!t ? eq(I.isActive, true) : and(eq(I.isActive, true), or(ilike(I.sku, like(t)), ilike(I.name, like(t)), ilike(I.brand, like(t)), code, pn.length >= 3 ? sql`${I.partNorm} LIKE ${`%${pn}%`}` : sql`false`)))
+    .where(!t ? eq(I.isActive, true) : and(eq(I.isActive, true), near ? or(plain, near) : plain))
     .orderBy(t ? sql`CASE WHEN ${same} THEN 0 ELSE 1 END` : sql`(SELECT count(*) FROM (SELECT l.item_id FROM invoice_items l WHERE l.item_id IS NOT NULL ORDER BY l.id DESC LIMIT 300) u WHERE u.item_id = items.id) DESC`, asc(sql`lower(${I.name})`))
-    .limit(opts.limit ?? 12);
+    .limit(near ? 40 : (opts.limit ?? 12));
   const see = { costs: opts.costs, prices: opts.prices !== false };
-  return rows.map((r) => ({
+  const marked = rows
+    .map(({ aliases: also, plain: hit, ...r }) => ({ ...r, hit, twin: !!near && !r.exact && [r.name, r.partNumber, ...also].some((n) => looksSame(words, numberWords(n))) }))
+    .filter((r) => r.hit || r.twin);
+  // exact codes first, then the twins ("same item?"), then the rest as found
+  const picked = near ? [...marked.filter((r) => r.exact), ...marked.filter((r) => !r.exact && r.twin), ...marked.filter((r) => !r.exact && !r.twin)].slice(0, opts.limit ?? 12) : marked;
+  return picked.map(({ hit, ...r }) => (void hit, {
     ...r,
     purchasePrice: see.costs ? r.purchasePrice : null,
     salePrice: see.prices ? r.salePrice : null,
@@ -163,4 +181,43 @@ export async function usualLineKind(features: ReadonlySet<FeatureKey>): Promise<
     .from(schema.items)
     .where(eq(schema.items.isActive, true));
   return r.services > r.goods ? "service" : "product";
+}
+
+export interface TwinItem {
+  id: number;
+  sku: string;
+  name: string;
+  partNumber: string;
+  unit: string;
+  onHand: number;
+  trackStock: boolean;
+}
+
+/**
+ * For each item, the other active items that are probably the same product (their number words agree, lib/items-words.ts),
+ * or share its maker's code. Worked out now from the names; nothing is stored.
+ */
+export async function twinsOf(items: readonly { id: number; name: string; partNumber: string }[]): Promise<Map<number, TwinItem[]>> {
+  const out = new Map<number, TwinItem[]>();
+  for (const it of items.slice(0, 100)) {
+    const words = numberWords(it.name);
+    const anchor = words.length >= 2 ? anchorWord(words) : null;
+    const pn = partNorm(it.partNumber);
+    if (!anchor && pn.length < 3) continue;
+    const near = or(
+      anchor ? sql`lower(${I.name}) LIKE ${`%${anchor}%`}` : undefined,
+      anchor ? sql`lower(array_to_string(${I.aliases}, ' ')) LIKE ${`%${anchor}%`}` : undefined,
+      pn.length >= 3 ? eq(I.partNorm, pn) : undefined,
+    );
+    const rows = await db
+      .select({ id: I.id, sku: I.sku, name: I.name, partNumber: I.partNumber, partNorm: I.partNorm, unit: I.unit, onHand: I.onHand, trackStock: I.trackStock, aliases: I.aliases })
+      .from(I)
+      .where(and(eq(I.isActive, true), sql`${I.id} <> ${it.id}`, near))
+      .limit(30);
+    const twins = rows
+      .filter((r) => (pn.length >= 3 && r.partNorm === pn) || [r.name, ...r.aliases].some((n) => looksSame(words, numberWords(n))))
+      .map(({ partNorm: p, aliases: a, ...r }) => (void p, void a, r));
+    if (twins.length) out.set(it.id, twins.slice(0, 5));
+  }
+  return out;
 }

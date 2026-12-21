@@ -35,6 +35,7 @@ import { baseQty, lineUnit } from "@/lib/item-units";
 import { assertUnits, lineItems } from "@/lib/items-check";
 import type { Tx } from "@/lib/tx";
 import { parseInput, UserError } from "@/lib/user-error";
+import { assertNoTypedGoods } from "@/lib/inventory/sell-first";
 import { addressText } from "@/lib/contacts/address";
 import { termsOf } from "@/lib/contacts/country";
 import { contactPosition, getContact } from "@/lib/contacts/data";
@@ -159,6 +160,7 @@ export async function issueInvoice(orderId: number, input: IssueInput) {
     const lineKind: "product" | "service" = dealKind?.kind === "project" ? "service" : "product";
     // a line picked from the item list follows its item (goods are product sales, services service sales)
     const kinds = await lineItems(tx, items.map((i) => i.itemId), orgId);
+    await assertNoTypedGoods(items.map((i) => ({ ...i, lineKind: (i.itemId && kinds.get(i.itemId)?.lineKind) || lineKind })), "Correct the order: pick each line's item, or save it as a new item.");
     await tx.insert(schema.invoiceItems).values(
       items.map((i, position) => ({ invoiceId: inv.id, position, description: i.description, qty: i.qty, unit: i.unit, unitPer: i.unitPer, unitPrice: i.unitPrice, lineKind: (i.itemId && kinds.get(i.itemId)?.lineKind) || lineKind, taxCode: registered ? taxCodeForRate(vatPct) : NO_VAT, itemId: i.itemId, serials: i.itemId ? (d.serials[String(i.id)] ?? i.serials) : [] })),
     );
@@ -568,6 +570,7 @@ export async function createInvoice(input: DirectInvoiceInput, more: { draftId?:
       .returning({ id: schema.invoices.id });
     // a line picked from the item list follows its item (goods are product sales, services service sales)
     const kinds = await lineItems(tx, coded.map((l) => l.itemId), orgId);
+    await assertNoTypedGoods(coded.map((l) => ({ ...l, lineKind: (l.itemId && kinds.get(l.itemId)?.lineKind) || l.lineKind })));
     await assertUnits(tx, coded, quote ? await tx.select({ itemId: schema.quoteItems.itemId, unit: schema.quoteItems.unit, unitPer: schema.quoteItems.unitPer }).from(schema.quoteItems).where(eq(schema.quoteItems.quoteId, quote.id)) : []);
     await tx.insert(schema.invoiceItems).values(
       coded.map((l, position) => ({ invoiceId: inv.id, position, description: l.description, qty: l.qty, ...lineUnit(l), unitPrice: exact(l.unitPrice), lineKind: (l.itemId && kinds.get(l.itemId)?.lineKind) || l.lineKind, taxCode: l.taxCode, itemId: l.itemId ?? null, serials: l.itemId ? l.serials : [] })),

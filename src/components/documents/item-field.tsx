@@ -32,7 +32,10 @@ export function ItemField({ value, sku, onText, onPick, onUnlink, kind = "goods"
   children?: React.ReactNode;
 }) {
   const { money } = useMoney();
-  const { rights } = useCompany();
+  const { rights, sellFirst, refLabel } = useCompany();
+  /** Selling before buying, a new goods item needs its maker's code first: it is what finds the item next time. */
+  const [asking, setAsking] = useState(false);
+  const [ref, setRef] = useState("");
   const listId = useId();
   const box = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
@@ -84,12 +87,20 @@ export function ItemField({ value, sku, onText, onPick, onUnlink, kind = "goods"
     if (it) take(it);
     else onward();
   };
-  const add = () =>
+  const add = () => {
+    if (sellFirst && kind === "goods" && !ref.trim()) return setAsking(true);
     save(
-      () => saveItem({ name: typed, kind }),
+      () => saveItem({ name: typed, kind, ...(ref.trim() ? { partNumber: ref.trim() } : {}) }),
       (r) => `Item ${r.sku} added`,
-      { after: (r) => take(newItem(r, typed, kind)) },
+      {
+        after: (r) => {
+          setAsking(false);
+          setRef("");
+          take(newItem(r, typed, kind));
+        },
+      },
     );
+  };
   return (
     <div className="grid min-w-0 gap-0.5">
       <div ref={box} className="relative min-w-0" onBlur={(e) => !box.current?.contains(e.relatedTarget) && setOpen(false)}>
@@ -107,6 +118,7 @@ export function ItemField({ value, sku, onText, onPick, onUnlink, kind = "goods"
           placeholder={placeholder}
           onChange={(e) => {
             onText(e.target.value);
+            setAsking(false);
             setOpen(true);
             setUsual(false);
             setAt(-1);
@@ -159,7 +171,14 @@ export function ItemField({ value, sku, onText, onPick, onUnlink, kind = "goods"
               >
                 <Package className="size-4 shrink-0 text-muted-foreground" />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm">{it.name}</span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="truncate text-sm">{it.name}</span>
+                    {it.twin && (
+                      <span className="shrink-0 rounded bg-warning-subtle px-1 text-[10px] font-medium text-warning-fg" title="Its numbers match what you typed: probably this item, written another way">
+                        Same item?
+                      </span>
+                    )}
+                  </span>
                   <span className="block truncate text-xs text-muted-foreground">{[it.sku, it.partNumber, it.brand, it.trackStock ? `${it.onHand} ${it.unit} in stock` : it.kind === "service" ? "service" : ""].filter(Boolean).join(" · ")}</span>
                 </span>
                 {it.salePrice != null && <span className="shrink-0 text-xs tabular-nums">{money(it.salePrice)}</span>}
@@ -179,6 +198,32 @@ export function ItemField({ value, sku, onText, onPick, onUnlink, kind = "goods"
                 className={`flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-sm ${rows.length ? "border-t" : ""}`}
               >
                 <Plus className="size-4 shrink-0" /> <span className="truncate">Save “{typed}” as a new item</span>
+              </li>
+            )}
+            {mayAdd && asking && (
+              <li className="grid gap-1 px-2.5 pt-1 pb-1.5">
+                <label className="text-[11px] text-muted-foreground" htmlFor={`${listId}-ref`}>
+                  {refLabel} of “{typed}”: it finds this item next time
+                </label>
+                <Input
+                  id={`${listId}-ref`}
+                  autoFocus
+                  className="h-7 text-sm"
+                  value={ref}
+                  maxLength={80}
+                  placeholder={`The maker's ${refLabel.toLowerCase()}`}
+                  onChange={(e) => setRef(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      if (ref.trim() && !adding) add();
+                    } else if (e.key === "Escape") {
+                      e.stopPropagation();
+                      setAsking(false);
+                    }
+                  }}
+                />
               </li>
             )}
           </ul>

@@ -5,6 +5,7 @@ import { Package, Plus, X } from "lucide-react";
 import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { saveItem } from "@/app/(app)/items/actions";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -177,12 +178,35 @@ export function SerialsField({ qty, value, onChange, label = "Serial numbers" }:
   );
 }
 
-/** "Only 2 in stock" under a sales line when stock has started and the line asks for more than is on hand. */
-export function ShortageNote({ qty, onHand, unit }: { qty: number; onHand: number; unit: string }) {
-  if (!(qty > onHand)) return null;
-  return (
-    <span className="text-xs text-warning-fg">
-      Only {Math.max(onHand, 0)} {unit} in stock
-    </span>
+/**
+ * How a sales line is supplied, in a word under it: from stock (and whether there is enough), bought for this sale (an item
+ * not kept in stock), typed by hand, or a service. Selling before buying, a short or typed line waits for a bill.
+ */
+export function SupplyChip({ line, qty, moves, sellFirst }: {
+  line: { itemId: number | null; lineKind: "product" | "service"; description: string; stock?: { trackStock: boolean; onHand: number; unit: string } | null };
+  /** The quantity in the item's own unit. */
+  qty: number;
+  /** Stock moves on this date (stock has started). */
+  moves: boolean;
+  sellFirst: boolean;
+}) {
+  const chip = (variant: "success" | "warning" | "danger" | "info" | "neutral", text: string, title: string) => (
+    <Badge variant={variant} className="h-5 px-1.5 text-[11px] font-normal" title={title}>
+      {text}
+    </Badge>
   );
+  if (!line.itemId) {
+    if (!line.description.trim()) return null;
+    if (line.lineKind === "service") return chip("neutral", "Service", "Work, a fee or a delivery: nothing to buy or keep.");
+    return sellFirst ? chip("warning", "Typed: not in items", "Pick the item, or add it as one before the invoice goes out, so its bill can be matched.") : chip("neutral", "Typed", "Typed by hand: not an item, so no stock moves for it.");
+  }
+  if (line.lineKind === "service" || !line.stock) return null;
+  const { trackStock, onHand, unit } = line.stock;
+  if (!trackStock) return chip("info", "Buy for this sale", "Not kept in stock: it waits for the supplier's bill.");
+  if (!moves) return null;
+  if (qty <= onHand) return chip("success", `In stock ${roundQty(onHand)}`, `${roundQty(onHand)} ${unit} on hand`);
+  const short = roundQty(qty - Math.max(onHand, 0));
+  return sellFirst
+    ? chip("warning", `Short ${short}: waits for a bill`, `${roundQty(Math.max(onHand, 0))} ${unit} on hand. The next bill of this item fills the rest.`)
+    : chip("danger", `Only ${roundQty(Math.max(onHand, 0))} ${unit} in stock`, "This company sells from stock only.");
 }
