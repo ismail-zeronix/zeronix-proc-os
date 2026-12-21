@@ -145,6 +145,7 @@ export function PurchaseOrderForm({ initial, draft = null, orders, brand, by }: 
 
   return (
     <DocScreen
+      why={missing}
       back={edit ? `/purchase-orders/${edit.id}` : "/purchase-orders"}
       title={edit ? `Edit ${edit.number}` : "New purchase order"}
       subtitle={edit ? "Send it to the supplier again after a change" : "Nothing is booked until the supplier's bill is in"}

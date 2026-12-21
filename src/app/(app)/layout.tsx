@@ -15,6 +15,8 @@ import { supportEmail } from "@/lib/billing";
 import { companyBook, orgProfile } from "@/lib/org";
 import { planCard } from "@/lib/plan-card";
 import { getSettings } from "@/lib/settings";
+import { DEFAULT_REF_LABEL } from "@/lib/items";
+import { sellsFirst } from "@/lib/inventory/sell-first";
 import { parseList } from "@/modules/settings";
 import { PRODUCT } from "@/lib/product";
 import { CompanyProvider, type CompanyInfo } from "@/components/app/company-context";
@@ -33,7 +35,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
     return <SetupWait company={name} />;
   }
   const clock = access.features.has("attendance") && !support;
-  const [jar, badges, bell, org, punch, hours, must, settings, book, plan] = await Promise.all([
+  const [jar, badges, bell, org, punch, hours, must, settings, book, sellFirst, plan] = await Promise.all([
     cookies(),
     menuBadges(access),
     bellFor(user.id),
@@ -43,6 +45,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
     mustPunchIn(access),
     getSettings(),
     companyBook(),
+    sellsFirst(),
     // the subscription card: the owner and admins only, never on a support visit
     access.admin && !support ? planCard(orgId).catch(() => null) : null,
   ]);
@@ -64,6 +67,8 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
     },
     customerTerms: days(settings.default_terms_days),
     supplierTerms: days(settings.supplier_terms_days),
+    refLabel: settings.item_ref_label || DEFAULT_REF_LABEL,
+    sellFirst,
   };
   const locked = must && !punch?.punchedIn;
   return (

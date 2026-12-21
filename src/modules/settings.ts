@@ -1,4 +1,5 @@
 import { BellRing, BookOpen, Building2, CalendarClock, ChartGantt, CreditCard, Hash, History, MessageSquareText, Package, Palette, Percent, ShoppingBag, Target, ToggleRight, Truck, UsersRound, type LucideIcon } from "lucide-react";
+import { REF_LABELS } from "@/lib/items";
 import { PAPER_LANGS } from "@/lib/paper-words";
 import type { FeatureKey, Right } from "./index";
 import type { Holds } from "./menu";
@@ -278,13 +279,29 @@ export const SETTINGS: readonly SettingsPage[] = [
       {
         key: "items",
         title: "Items",
-        settings: [list("list.units", "Units of goods", { words: "piece box carton" }), list("list.service_units", "Units of services", { words: "hour day job" })],
+        settings: [
+          list("list.units", "Units of goods", { words: "piece box carton" }),
+          list("list.service_units", "Units of services", { words: "hour day job" }),
+          { key: "item_ref_label", label: "The maker's code is called", hint: "Asked for every product, so the same product is never added twice", type: "choice", options: REF_LABELS.map((l) => ({ value: l, label: l })), words: "part number model style code article sku mpn duplicate" },
+        ],
       },
       {
         key: "stock",
-        title: "Stock",
+        title: "How you sell",
         feature: "stock",
-        settings: [{ key: "books.negativeStock", label: "Selling more than you have", hint: "Allowed: the invoice goes out and its cost is booked when the goods come in", type: "choice", options: [{ value: "block", label: "Not allowed" }, { value: "allow", label: "Allowed" }], words: "negative stock oversell" }],
+        settings: [
+          {
+            key: "books.negativeStock",
+            label: "Invoices",
+            hint: "Before buying: the invoice can go out first; each line not in stock then waits for the supplier's bill, which books its cost",
+            type: "choice",
+            options: [
+              { value: "block", label: "From stock only" },
+              { value: "allow", label: "Before buying (back-to-back, order to buy)" },
+            ],
+            words: "negative stock oversell back to back order to buy sell first drop ship",
+          },
+        ],
       },
       { key: "start", title: "Day stock starts", feature: "stock", part: "stockStart", size: 5, words: "opening stock count" },
     ],

@@ -60,6 +60,8 @@ export interface QuoteFormValues {
 }
 
 const show = (n: number | null | undefined) => (n == null ? "" : String(n));
+/** A deal title without the company name it usually starts with ("Acme LLC - 20 laptops"), when the company is shown beside it. */
+const dealShort = (title: string, company?: string) => (company && title.toLowerCase().startsWith(company.toLowerCase()) ? title.slice(company.length).replace(/^[\s\-–·:,]+/, "") || title : title);
 
 /**
  * The quote page, for a new quote and for changing one: who it is for (any customer or lead, with or without a CRM
@@ -138,6 +140,9 @@ export function QuoteForm({ initial, initialChoices, draft = null, people, defau
 
   const onCost = (l: Line, s: string) => {
     const c = readNum(s);
+    const p = readNum(l.price);
+    // a price typed before the cost stays: the margin follows from it, not the other way round
+    if (c != null && p != null && readNum(l.margin) == null) return set(l.key, { cost: s, margin: show(marginOf(c, p)) });
     const m = readNum(l.margin) ?? (c != null ? defaultMargin : null);
     set(l.key, c != null && m != null ? { cost: s, margin: String(m), price: String(sellPrice(c, m, book.decimals)) } : { cost: s });
   };
@@ -224,12 +229,13 @@ export function QuoteForm({ initial, initialChoices, draft = null, people, defau
 
   return (
     <DocScreen
+      why={missing}
       back={backHref}
       title={initial.number ? `Edit ${initial.number}` : "New quote"}
       subtitle={
         <>
           {v.company ? v.company.name : crm ? "Pick the customer or lead" : "Pick the customer"}
-          {deal ? ` · ${deal.title}` : v.company && crm ? " · instant quote, no deal" : ""}
+          {deal ? ` · ${dealShort(deal.title, v.company?.name)}` : v.company && crm ? " · instant quote, no deal" : ""}
           {subtitle ? ` · ${subtitle}` : ""}
         </>
       }

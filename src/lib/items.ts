@@ -78,3 +78,10 @@ export const STARTER_CATEGORIES: Record<"goods" | "services", readonly StarterCa
     { name: "Training", kind: "service", unit: "day" },
   ],
 };
+
+/**
+ * What the company calls the maker's code of a product (Settings › Items and stock): every trade has one under its own
+ * name. It is kept in items.part_number and matched without spaces, dashes or case (partNorm).
+ */
+export const REF_LABELS = ["Part number", "Model", "Style code", "Article no.", "Catalogue no.", "Product code"] as const;
+export const DEFAULT_REF_LABEL = "Product code";

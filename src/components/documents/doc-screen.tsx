@@ -30,13 +30,15 @@ const usual = () => {
  * The screen every document is written on: quotes, invoices and bills, new ones and corrections. On top, always in
  * sight: what it is, its total and Save. Then who and when, the lines, and the totals, with the real paper beside it.
  */
-export function DocScreen({ back, title, subtitle, total, draft, actions, notices, paper, children }: {
+export function DocScreen({ back, title, subtitle, total, draft, why, actions, notices, paper, children }: {
   back: string;
   title: string;
   subtitle: React.ReactNode;
   /** The total as printed, next to Save. */
   total: string;
   draft?: DraftState;
+  /** Why Save cannot be pressed yet, shown beside it (a greyed button alone says nothing). */
+  why?: string | null;
   /** Save, and what stands before it. */
   actions: React.ReactNode;
   notices?: React.ReactNode;
@@ -96,6 +98,11 @@ export function DocScreen({ back, title, subtitle, total, draft, actions, notice
           <span className="truncate text-xs text-muted-foreground">{subtitle}</span>
         </div>
         {draft && <DraftNote state={draft} />}
+        {why && (
+          <span className="text-xs text-warning-fg max-sm:order-last max-sm:w-full" role="status">
+            {why}
+          </span>
+        )}
         <div className="flex items-center gap-2 max-sm:w-full max-sm:flex-wrap">
           <span className="text-sm font-semibold tabular-nums max-sm:me-auto" aria-label="Total">
             {total}

@@ -222,6 +222,7 @@ export function InvoiceForm({ initial, draft = null, nextNumber, ourTrn, stockSt
 
   return (
     <DocScreen
+      why={missing}
       back={edit ? `/invoices/${edit.id}` : "/invoices"}
       title={edit ? `Correct ${edit.number}` : `New invoice${v.quote ? ` from ${v.quote.number}` : ""}`}
       subtitle={edit ? "The number stays, the books follow, and the invoice as it was is kept. Send the customer the corrected one." : `Will be ${nextNumber}`}

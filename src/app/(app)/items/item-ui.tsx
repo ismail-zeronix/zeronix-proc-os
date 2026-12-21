@@ -18,7 +18,7 @@ import { defaultUnit, type ItemKind, type ItemsHave } from "@/lib/items";
 import { exact } from "@/lib/money";
 import { errorText } from "@/lib/user-error";
 import { addStarterCategories, deleteCategory, deleteItem, saveCategory, saveItem, setItemActive } from "./actions";
-import { unitsOf, useBook, useLists, useVat } from "@/components/app/company-context";
+import { unitsOf, useBook, useCompany, useLists, useVat } from "@/components/app/company-context";
 import { salesCodes, taxCodeOptions } from "@/lib/tax/doc-tax";
 
 function useRun() {
@@ -151,6 +151,7 @@ function UnitRows({ rows, setRows, own, names, sale, purchase, seePrices, seeCos
 export function ItemDialog({ item, categories, have, costs, prices: seesPrices = true, canSave = true, trigger, defaultOpen = false }: { item?: ItemDraft; categories: CategoryOption[]; have: ItemsHave; costs: boolean; prices?: boolean; canSave?: boolean; trigger: React.ReactElement; defaultOpen?: boolean }) {
   const [open, setOpen] = useState(defaultOpen);
   const lists = useLists();
+  const { refLabel } = useCompany();
   const book = useBook();
   const vat = useVat();
   // the VAT codes of the company's country; a company that is not registered is not asked, the item keeps the usual code
@@ -249,7 +250,7 @@ export function ItemDialog({ item, categories, have, costs, prices: seesPrices =
                 <Input id="it-brand" value={f.brand} onChange={(e) => set("brand", e.target.value)} maxLength={80} />
               </div>
               <div className="grid gap-1.5">
-                <Label htmlFor="it-pn">Part number</Label>
+                <Label htmlFor="it-pn">{refLabel}</Label>
                 <Input id="it-pn" value={f.partNumber} onChange={(e) => set("partNumber", e.target.value)} maxLength={80} className="font-mono" />
               </div>
             </>

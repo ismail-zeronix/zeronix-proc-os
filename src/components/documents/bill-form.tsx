@@ -174,6 +174,7 @@ export function BillForm({ orders, invoices, preset, draft = null, edit }: {
 
   return (
     <DocScreen
+      why={missing}
       back={edit ? `/bills/${edit.id}` : "/bills"}
       title={edit ? `Correct ${edit.number}` : opening ? "Unpaid bill from before" : "New bill"}
       subtitle={edit ? "The number stays, the books follow, and the bill as it was is kept." : opening ? "What you still owe a supplier from before you started here" : v.po ? `What came of ${v.po.number}. Change the quantities if only a part came.` : "A supplier's invoice, to pay now or later"}

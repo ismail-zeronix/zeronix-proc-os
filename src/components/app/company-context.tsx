@@ -33,6 +33,10 @@ export interface CompanyInfo {
   /** Credit days a new customer document and a new supplier start with. */
   customerTerms: number;
   supplierTerms: number;
+  /** What the company calls the maker's code of a product ("Part number", "Model"...). */
+  refLabel: string;
+  /** It may invoice before it buys (Settings › Items and stock › How you sell). */
+  sellFirst: boolean;
 }
 
 /** Our own lists, for screens outside a company (the design pages) and tests. */

@@ -1,4 +1,4 @@
-import { STARTER_CATEGORIES, type StarterCategory } from "@/lib/items";
+import { STARTER_CATEGORIES, type REF_LABELS, type StarterCategory } from "@/lib/items";
 import type { ProjectSet } from "@/lib/project-templates";
 import type { FeatureKey } from "@/modules";
 
@@ -18,6 +18,8 @@ export interface IndustryTemplate {
   units?: readonly string[];
   /** Which starter project types it gets (lib/project-templates.ts); the general ones when left out. */
   projects?: ProjectSet;
+  /** What the trade calls the maker's code of a product (lib/items.ts REF_LABELS); "Product code" when left out. */
+  refLabel?: (typeof REF_LABELS)[number];
 }
 
 const TRADE: FeatureKey[] = ["orders", "delivery", "margin", "po", "stock"];
@@ -31,9 +33,11 @@ export const INDUSTRIES = [
     features: [...TRADE, "serials", ...TEAM],
     categories: STARTER_CATEGORIES.goods,
     projects: "it",
+    refLabel: "Part number",
   },
   {
     key: "building_materials",
+    refLabel: "Article no.",
     label: "Building materials",
     hint: "Cement, steel, blocks, paint and hardware, sold by the piece, bag, metre or ton",
     features: [...TRADE, ...TEAM],

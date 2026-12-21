@@ -5,7 +5,7 @@ import type { Tx } from "@/lib/tx";
 import { DEFAULT_HOURS, EARLY_REASONS, LATE_REASONS } from "@/lib/attendance";
 import { DEFAULT_MARGIN_PCT, DEFAULT_TERMS, DEFAULT_VALID_DAYS, DEFAULT_VAT_PCT } from "@/lib/quotation";
 import { TERMS_OPTIONS } from "@/lib/invoicing";
-import { GOODS_UNITS, SERVICE_UNITS } from "@/lib/items";
+import { DEFAULT_REF_LABEL, GOODS_UNITS, SERVICE_UNITS } from "@/lib/items";
 import { INDUSTRIES, LOST_REASONS, SOURCES } from "@/lib/sales";
 import { UserError } from "@/lib/user-error";
 import { DEFAULT_MESSAGES } from "@/lib/paper-message";
@@ -42,6 +42,8 @@ export const SETTING_DEFAULTS = {
   work_must_punch: "off",
   /** Credit terms a new order starts with, in days (0 = cash / on delivery). */
   default_terms_days: "30",
+  /** What the company calls the maker's code of a product (lib/items.ts REF_LABELS). */
+  item_ref_label: DEFAULT_REF_LABEL,
   /** Days we usually get from suppliers: what a new bill starts with. */
   supplier_terms_days: "30",
   /** The company's own lists (JSON arrays of words), offered in the forms; what is saved on a record is the word itself. */

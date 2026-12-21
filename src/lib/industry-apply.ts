@@ -74,6 +74,10 @@ export async function applyIndustry(tx: Tx, orgId: number, key: string, features
     const [own] = await tx.select({ value: schema.settings.value }).from(schema.settings).where(and(eq(schema.settings.organizationId, orgId), eq(schema.settings.key, "list.units")));
     if (!own) await setSettings({ "list.units": JSON.stringify([...t.units, ...GOODS_UNITS]) }, null, tx);
   }
+  if (t.refLabel && !locks.item_ref_label) {
+    const [own] = await tx.select({ value: schema.settings.value }).from(schema.settings).where(and(eq(schema.settings.organizationId, orgId), eq(schema.settings.key, "item_ref_label")));
+    if (!own) await setSettings({ item_ref_label: t.refLabel }, null, tx);
+  }
   const added = await addCategories(tx, orgId, t.categories, itemsHave(wants));
   if (wants.has("projects")) await addProjectTypes(tx, orgId, t.projects ?? "general");
   await configChanged(orgId, "org", tx);
