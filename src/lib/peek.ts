@@ -43,19 +43,18 @@ async function contactPeek(a: Access, id: number): Promise<Peek | null> {
   const [c, pos, m, w] = await Promise.all([getContact(id), contactPosition(id), companyMoney(), companyWords()]);
   if (!c) return null;
   const lines: PeekLine[] = [];
-  if (sides.sales && c.customer) {
+  // money owed either way only for people who may see invoices or bills, as the Customers and Suppliers lists
+  if (sides.sales && c.customer && can(a, "invoices.see")) {
     lines.push({ label: "Owes us", value: m.money(pos.theyOwe), tone: pos.theyOweLate > 0 ? "bad" : undefined });
     if (pos.theyOweLate > 0) lines.push({ label: "Of which late", value: m.money(pos.theyOweLate), tone: "bad" });
-    if (can(a, "invoices.see")) {
-      const v = viewerOf(a);
-      const r = await db.execute<Num>(
-        sql`SELECT i.number, i.issue_date::text AS day, i.total::float8 AS total FROM invoices i WHERE i.company_id = ${id} AND i.status <> 'cancelled' AND ${invoiceVisible(v, sql`i.id`)} ORDER BY i.issue_date DESC, i.id DESC LIMIT 1`
-      );
-      const last = r.rows[0];
-      if (last) lines.push({ label: "Last invoice", value: `${last.number} · ${longDay(last.day)} · ${m.money(last.total)}` });
-    }
+    const v = viewerOf(a);
+    const r = await db.execute<Num>(
+      sql`SELECT i.number, i.issue_date::text AS day, i.total::float8 AS total FROM invoices i WHERE i.company_id = ${id} AND i.status <> 'cancelled' AND ${invoiceVisible(v, sql`i.id`)} ORDER BY i.issue_date DESC, i.id DESC LIMIT 1`
+    );
+    const last = r.rows[0];
+    if (last) lines.push({ label: "Last invoice", value: `${last.number} · ${longDay(last.day)} · ${m.money(last.total)}` });
   }
-  if (sides.purchases && c.supplier) {
+  if (sides.purchases && c.supplier && can(a, "bills.see")) {
     lines.push({ label: "We owe them", value: m.money(pos.weOwe), tone: pos.weOweLate > 0 ? "bad" : undefined });
     const r = await db.execute<Num>(sql`SELECT b.number, b.bill_date::text AS day, b.total::float8 AS total FROM bills b WHERE b.supplier_id = ${id} AND b.status <> 'void' ORDER BY b.bill_date DESC, b.id DESC LIMIT 1`);
     const last = r.rows[0];

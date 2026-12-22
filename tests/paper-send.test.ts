@@ -140,7 +140,17 @@ describe.skipIf(!live)("sending papers (throwaway organisation)", () => {
     expect((await X.sendPaper({ kind: "invoice", id: invoiceId }, mail())).ok).toBe(false);
     await as("store");
     expect(await X.openSend({ kind: "invoice", id: invoiceId })).toMatchObject({ ok: false, error: expect.stringMatching(/may not/) });
+    // the store keeper sees the customer, but not what they owe: not on the hover card, not on the sheet
+    const S = await import("@/lib/auth/session");
+    const owesOf = async () => {
+      const access = (await S.loadAccess())!;
+      const card = await (await import("@/lib/peek")).peek(access, "contact", companyId);
+      const sheet = await (await import("@/lib/contact-sheet")).contactSheet(access, companyId);
+      return { card: card?.lines.some((l) => l.label === "Owes us") ?? false, sheet: sheet?.seesOwed ?? false, amount: sheet?.position.theyOwe ?? 0 };
+    };
+    expect(await owesOf()).toEqual({ card: false, sheet: false, amount: 0 });
     await as("accountant");
+    expect(await owesOf()).toMatchObject({ card: true, sheet: true });
     expect(sent).toHaveLength(0);
   });
 });

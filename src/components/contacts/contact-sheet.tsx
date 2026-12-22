@@ -88,15 +88,16 @@ export async function ContactSheetView({ access, contactId, side, closeHref }: {
           </div>
         )}
 
+        {(s.seesOwed || s.seesOwing) && (
         <dl className="grid grid-cols-2 gap-2 rounded-lg border p-2.5 text-center">
-          {s.sales && (
+          {s.seesOwed && (
             <div>
               <dt className="text-[11px] text-muted-foreground">Owes us</dt>
               <dd className={`text-sm font-semibold tabular-nums ${s.position.theyOweLate > 0 ? "text-danger-fg" : ""}`}>{money(s.position.theyOwe)}</dd>
               {s.position.theyOweLate > 0 && <dd className="text-[11px] text-danger-fg tabular-nums">{money(s.position.theyOweLate)} late</dd>}
             </div>
           )}
-          {s.purchases && (
+          {s.seesOwing && (
             <div>
               <dt className="text-[11px] text-muted-foreground">We owe them</dt>
               <dd className={`text-sm font-semibold tabular-nums ${s.position.weOweLate > 0 ? "text-warning-fg" : ""}`}>{money(s.position.weOwe)}</dd>
@@ -104,6 +105,7 @@ export async function ContactSheetView({ access, contactId, side, closeHref }: {
             </div>
           )}
         </dl>
+        )}
 
         {s.invoices.length > 0 && (
           <Part title="Last invoices">

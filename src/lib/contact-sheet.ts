@@ -33,6 +33,10 @@ export interface ContactSheet {
   supplier: boolean;
   sales: boolean;
   purchases: boolean;
+  /** May this person see what they owe us (invoices) and what we owe them (bills). */
+  seesOwed: boolean;
+  seesOwing: boolean;
+  /** Zero for a side this person may not see. */
   position: Position;
   invoices: SheetDoc[];
   quotes: SheetDoc[];
@@ -85,7 +89,14 @@ export async function contactSheet(a: Access, id: number): Promise<ContactSheet 
     supplier: !!c.supplier,
     sales: salesSide,
     purchases: buySide,
-    position,
+    seesOwed: salesSide && can(a, "invoices.see"),
+    seesOwing: buySide && can(a, "bills.see"),
+    position: {
+      theyOwe: salesSide && can(a, "invoices.see") ? position.theyOwe : 0,
+      theyOweLate: salesSide && can(a, "invoices.see") ? position.theyOweLate : 0,
+      weOwe: buySide && can(a, "bills.see") ? position.weOwe : 0,
+      weOweLate: buySide && can(a, "bills.see") ? position.weOweLate : 0,
+    },
     invoices: (inv?.rows ?? []).map((r) => {
       const s = invoiceState({ status: r.status, total: r.total, creditedTotal: r.credited, dueDate: r.due }, r.paid, today);
       return { id: r.id, number: r.number, day: r.day, total: r.total, state: { key: s.key, label: s.label } };
