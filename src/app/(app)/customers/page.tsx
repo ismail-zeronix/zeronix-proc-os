@@ -16,6 +16,8 @@ import { pageOf, readList, sortRows, param } from "@/lib/list-params";
 import { addDays } from "@/lib/quotation";
 import { customerOwnerUsers } from "@/lib/sales-data";
 import { CustomersTable, type Flag } from "./customers-table";
+import { ContactSheetView } from "@/components/contacts/contact-sheet";
+import { sheetHref } from "@/lib/sheet-href";
 import { companyMoney } from "@/lib/org";
 
 export const metadata = { title: "Customers" };
@@ -66,6 +68,7 @@ export default async function CustomersPage({ searchParams: asked }: PageProps<"
     ].filter((f): f is Flag => !!f);
 
   const path = `/customers`;
+  const sheet = Number(param(searchParams.contact)) || 0;
   const list = readList(searchParams, ["name", "sales", "owed", "paid"], { sort: "owed", dir: "desc" });
   const filtered = all.filter((c) => view.match(c, me));
   // the default order is the most overdue first, as the data comes
@@ -113,8 +116,10 @@ export default async function CustomersPage({ searchParams: asked }: PageProps<"
         selectable={can(access, "customers.export")}
         heads={{ name: head("Customer", "name"), sales: head("Sales", "sales", "right"), owed: head("Owes", "owed", "right"), paid: head("Last paid", "paid") }}
         pager={<ListPager path={path} sp={searchParams} list={list} total={filtered.length} />}
+        sheetHref={sheetHref(path, searchParams, "contact", "__ID__")}
         empty={all.length ? "No customers in this view." : "No customers yet. A contact becomes a customer with its first order or invoice, or add one with New customer."}
       />
+      {sheet > 0 && <ContactSheetView access={access} contactId={sheet} side="customer" closeHref={sheetHref(path, searchParams, "contact")} />}
     </div>
   );
 }

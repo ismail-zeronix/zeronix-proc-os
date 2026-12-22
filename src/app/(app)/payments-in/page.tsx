@@ -45,7 +45,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
           </Button>
         )}
       </PageToolbar>
-      <DataTable
+      <DataTable list="payments-in"
         noun="receipt"
         total={t.n}
         acrossPages={false}
@@ -54,11 +54,11 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
         pager={<ListPager path={PATH} sp={sp} list={list} total={t.n} />}
         empty="No payments yet. Press New receipt, or record one from an invoice."
         columns={[
-          { label: head("Receipt", "date") },
-          { label: head("Customer", "customer") },
+          { name: "Receipt", label: head("Receipt", "date") },
+          { name: "Customer", label: head("Customer", "customer") },
           { label: "Invoice", className: "hidden sm:table-cell" },
           { label: "Paid by", className: "hidden md:table-cell" },
-          { label: head("Amount", "amount", "right"), className: "text-right" },
+          { name: "Amount", label: head("Amount", "amount", "right"), className: "text-right" },
           { label: <span className="sr-only">Actions</span>, className: "w-20 text-right" },
         ]}
         rows={rows.map((p) => ({

@@ -2,6 +2,7 @@ import { ClipboardList, Download, ListPlus, Printer, ReceiptText } from "lucide-
 import Link from "next/link";
 import { BackButton } from "@/components/back-button";
 import { notFound } from "next/navigation";
+import { DocTimeline } from "@/components/doc-timeline";
 import { AppLink } from "@/components/app-link";
 import { CopyButton } from "@/components/copy-button";
 import { ExportButton } from "@/components/export-button";
@@ -149,6 +150,7 @@ export default async function QuotePage({ params, searchParams }: PageProps<"/qu
         </section>
 
         <aside className="grid gap-3">
+          <DocTimeline kind="quote" id={q.id} />
           <section className="rounded-xl border bg-card p-3">
             <h2 className="mb-1.5 text-sm font-medium">Inside the company only</h2>
             <dl className="grid gap-1 text-sm">

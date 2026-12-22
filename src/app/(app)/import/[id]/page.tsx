@@ -14,6 +14,7 @@ import { checkBatch, getBatch, mayImport } from "@/lib/import-center/load";
 import type { ImportKind } from "@/lib/import-center/kinds";
 import { companyMoney, withOrg } from "@/lib/org";
 import { ColumnChoice, ImportButton, Options, RowsTable, SkipBad, ThrowAway } from "./check-ui";
+import { Progress } from "@/components/ui/progress";
 
 export const metadata = { title: "Check the file" };
 
@@ -68,6 +69,14 @@ export default async function CheckPage({ params, searchParams }: { params: Prom
         <ImportButton id={id} kind={batch.kind} many={ready === 1 ? def.one : def.many} ready={ready} bad={counts.bad} missing={missing.length > 0} />
       </PageHead>
 
+      {counts.all > 0 && (
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <Progress value={ready} max={counts.all} label={`${ready} of ${counts.all} rows ready`} tone={counts.bad ? "warn" : "good"} className="max-w-64" />
+          <span className="tabular-nums">
+            {ready} of {counts.all} rows ready{counts.bad > 0 && ` · ${counts.bad} to fix`}
+          </span>
+        </div>
+      )}
       <ColumnChoice
         key={missing.length ? "open" : "shut"}
         id={id}

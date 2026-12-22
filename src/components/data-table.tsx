@@ -2,7 +2,9 @@
 
 import { X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useMemo, useRef, useState, type ReactNode } from "react";
+import { useSearchHighlight } from "@/components/search-highlight";
+import { ColumnChooser, columnName, useHiddenColumns } from "@/components/column-chooser";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -31,6 +33,8 @@ export const useSelection = () => useContext(SelectionContext);
 
 export interface Column {
   label: ReactNode;
+  /** The column's words for the column chooser, when `label` is not plain text (a sort header). */
+  name?: string;
   className?: string;
 }
 
@@ -44,6 +48,7 @@ export function DataTable({
   empty,
   acrossPages = true,
   selectable = true,
+  list,
 }: {
   columns: Column[];
   /** `card`: the row as a small card for phones. When rows have one, phones get cards instead of a sideways table. */
@@ -61,6 +66,8 @@ export function DataTable({
   acrossPages?: boolean;
   /** Tick boxes and the selection bar; off for people who may not use any of the actions (the pages still show). */
   selectable?: boolean;
+  /** The list's name: people may hide its columns (kept per list in their browser). */
+  list?: string;
 }) {
   const router = useRouter();
   const [picked, setPicked] = useState<Set<number>>(new Set());
@@ -72,10 +79,17 @@ export function DataTable({
     // a sheet beside this same list (`?item=`): the list keeps its place
     else router.push(href, { scroll: !href.startsWith(`${window.location.pathname}?`) });
   };
+  const names = columns.map((c) => c.name ?? columnName(c.label));
+  const hidden = useHiddenColumns(list);
+  // the first column (the document or the name) always shows
+  const shown = columns.map((_, i) => i === 0 || !names[i] || !hidden.has(names[i] as string));
+  const box = useRef<HTMLDivElement>(null);
   const rowIds = useMemo(() => rows.map((r) => r.id), [rows]);
   // "all matching" belongs to the page it was chosen on; a new page or filter starts without it (and picks of rows
   // no longer shown drop out below)
   const key = rowIds.join(",");
+  // the words searched for stand out in the rows
+  useSearchHighlight(box, [key]);
   const [allMatchingOn, setAllMatchingOn] = useState<string | null>(null);
   const allMatching = allMatchingOn === key;
   const setAllMatching = (on: boolean) => setAllMatchingOn(on ? key : null);
@@ -106,7 +120,7 @@ export function DataTable({
 
   return (
     <SelectionContext.Provider value={selection}>
-      <div className="flex flex-1 flex-col gap-2">
+      <div ref={box} className="flex flex-1 flex-col gap-2">
         {selectable && acrossPages && pageAll && total > rows.length && (
           <p className="rounded-md bg-muted px-3 py-1.5 text-center text-xs">
             {allMatching ? (
@@ -147,7 +161,7 @@ export function DataTable({
                   />
                 </TableHead>
                 )}
-                {columns.map((c, i) => (
+                {columns.map((c, i) => shown[i] && (
                   <TableHead key={i} className={c.className}>
                     {c.label}
                   </TableHead>
@@ -157,7 +171,7 @@ export function DataTable({
             <TableBody>
               {rows.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={columns.length + (selectable ? 1 : 0)} className="py-8 text-center text-sm text-muted-foreground">
+                  <TableCell colSpan={shown.filter(Boolean).length + (selectable ? 1 : 0)} className="py-8 text-center text-sm text-muted-foreground">
                     {empty}
                   </TableCell>
                 </TableRow>
@@ -169,7 +183,7 @@ export function DataTable({
                       <Checkbox aria-label="Select row" checked={picked.has(r.id) || allMatching} onCheckedChange={() => toggle(r.id)} />
                     </TableCell>
                   )}
-                  {r.cells.map((cell, i) => (
+                  {r.cells.map((cell, i) => shown[i] !== false && (
                     <TableCell key={i} className={columns[i]?.className}>
                       {cell}
                     </TableCell>
@@ -207,7 +221,10 @@ export function DataTable({
           ) : selectable ? (
             <span className="text-xs text-muted-foreground">Tick rows to act on several at once</span>
           ) : null}
-          <div className="ml-auto">{pager}</div>
+          <div className="ml-auto flex items-center gap-2">
+            {list && <ColumnChooser list={list} names={names} />}
+            {pager}
+          </div>
         </div>
       </div>
     </SelectionContext.Provider>

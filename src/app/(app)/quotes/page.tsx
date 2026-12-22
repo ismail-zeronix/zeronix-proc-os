@@ -64,7 +64,7 @@ export default async function QuotesPage({ searchParams: sp }: PageProps<"/quote
         )}
       </PageToolbar>
 
-      <DataTable
+      <DataTable list="quotes"
         noun="quote"
         total={rows.length}
         acrossPages={false}
@@ -73,11 +73,11 @@ export default async function QuotesPage({ searchParams: sp }: PageProps<"/quote
         pager={<ListPager path={path} sp={searchParams} list={list} total={rows.length} />}
         empty={all.length ? "No quotes with this status." : "No quotes yet. Press New quote, pick the customer, add the lines and press Make quote."}
         columns={[
-          { label: head("Quote", "date") },
+          { name: "Quote", label: head("Quote", "date") },
           { label: head(access.features.has("crm") ? "Customer and deal" : "Customer", "customer") },
           { label: "Status" },
-          { label: head("Total", "total", "right"), className: "text-right" },
-          { label: head("Valid until", "valid"), className: "hidden sm:table-cell" },
+          { name: "Total", label: head("Total", "total", "right"), className: "text-right" },
+          { name: "Valid until", label: head("Valid until", "valid"), className: "hidden sm:table-cell" },
           { label: "Salesperson", className: "hidden md:table-cell" },
         ]}
         rows={shown.map((q) => ({

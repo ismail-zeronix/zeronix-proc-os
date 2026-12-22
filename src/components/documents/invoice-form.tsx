@@ -346,6 +346,7 @@ export function InvoiceForm({ initial, draft = null, nextNumber, ourTrn, stockSt
         columns={columns}
         onAdd={addLine}
         onRemove={(key) => patch({ lines: v.lines.filter((l) => l.key !== key) })}
+        onUndo={(line, at) => setV((cur) => (cur.lines.some((l) => l.key === line.key) ? cur : { ...cur, lines: [...cur.lines.slice(0, at), line, ...cur.lines.slice(at)] }))}
         hint={vat ? "Prices are before VAT." : undefined}
         item={(l) => (
           <ItemField value={l.description} sku={l.itemSku} kind={l.lineKind === "service" ? "service" : "goods"} placeholder="Item, code, or what it is" onText={(s) => set(l.key, { description: s })} onPick={(it) => set(l.key, fromItem(it))} onUnlink={() => set(l.key, { itemId: null, itemSku: null, stock: null, serials: "", ...NO_UNITS })}>

@@ -75,7 +75,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
         ]}
       />
       <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_24rem]">
-        <DataTable
+        <DataTable list="expenses"
           noun="expense"
           total={rows.length}
           acrossPages={false}
@@ -83,10 +83,10 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
           pager={<ListPager path={PATH} sp={sp} list={list} total={rows.length} />}
           empty={`No expenses in ${monthName(month)}. Press New expense for fuel, rent, a visa fee or anything paid on the spot.`}
           columns={[
-            { label: head("Date", "date") },
-            { label: head("Paid to", "payee") },
-            { label: head("Category", "category"), className: "hidden sm:table-cell" },
-            { label: head("Amount", "amount", "right"), className: "text-right" },
+            { name: "Date", label: head("Date", "date") },
+            { name: "Paid to", label: head("Paid to", "payee") },
+            { name: "Category", label: head("Category", "category"), className: "hidden sm:table-cell" },
+            { name: "Amount", label: head("Amount", "amount", "right"), className: "text-right" },
             ...(withVat ? [{ label: "VAT", className: "hidden text-right md:table-cell" }] : []),
           ]}
           rows={shown.map((r) => ({

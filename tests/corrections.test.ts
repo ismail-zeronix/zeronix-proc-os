@@ -212,6 +212,16 @@ describe.skipIf(!live)("correcting saved documents (throwaway organisation)", ()
       await A.cancelInvoice(c.id, "not needed");
       await expect(CI.editInvoice(c.id, form([{ qty: 1, unitPrice: 20 }]), why())).rejects.toThrow(/is cancelled/);
       await agrees();
+      // what happened, oldest first, as the invoice page shows it
+      const T = await import("@/lib/doc-timeline");
+      const steps = (await T.docTimeline("invoice", r.id)).map((s) => s.label);
+      expect(steps[0]).toBe("Invoice made");
+      expect(steps).toContain("Corrected");
+      expect(steps.some((s) => /^Credit note .+ · /.test(s))).toBe(true);
+      // cancelling an issued invoice makes its full credit note
+      const gone = (await T.docTimeline("invoice", c.id)).map((s) => s.label);
+      expect(gone.slice(0, 2)).toEqual(["Invoice made", "Cancelled"]);
+      expect(gone[2]).toMatch(/^Credit note /);
     });
   });
 
@@ -246,6 +256,9 @@ describe.skipIf(!live)("correcting saved documents (throwaway organisation)", ()
       await CB.editBill(b.id, { ...f, lines: [{ id: l.id, description: "Goods", qty: 1, unitCost: 120 }] }, why());
       await P.voidBill(b.id, "wrong bill");
       await agrees();
+      const steps = await (await import("@/lib/doc-timeline")).docTimeline("bill", b.id);
+      expect(steps.map((s) => s.label)).toEqual(["Bill made", "Corrected", "Voided"]);
+      expect(steps.at(-1)?.note).toBe("wrong bill");
       await expect(CB.editBill(b.id, { ...f, lines: [{ id: l.id, description: "Goods", qty: 1, unitCost: 130 }] }, why(1))).rejects.toThrow(/was voided/);
     });
 

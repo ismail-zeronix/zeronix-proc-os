@@ -75,7 +75,7 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
           {M(exact(a.monthIn - a.monthOut))}
         </Figure>
       </Figures>
-      <DataTable
+      <DataTable list="bank-lines"
         noun="entry"
         total={moves.total}
         acrossPages={false}
@@ -83,7 +83,7 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
         pager={<ListPager path={path} sp={sp} list={list} total={moves.total} />}
         empty={filtered ? "Nothing in this view." : "Nothing has gone through this account yet."}
         columns={[
-          { label: <SortHead label="Date" col="date" path={path} sp={sp} list={list} /> },
+          { name: "Date", label: <SortHead label="Date" col="date" path={path} sp={sp} list={list} /> },
           { label: "What" },
           { label: "Kind", className: "hidden lg:table-cell" },
           { label: "In", className: "text-right" },

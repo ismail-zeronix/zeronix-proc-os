@@ -83,7 +83,7 @@ export default async function ContactsPage({ searchParams }: PageProps<"/contact
           </ContactButton>
         )}
       </PageToolbar>
-      <DataTable
+      <DataTable list="contacts"
         noun="contact"
         total={counts[view]}
         acrossPages={false}
@@ -92,12 +92,12 @@ export default async function ContactsPage({ searchParams }: PageProps<"/contact
         pager={<ListPager path={PATH} sp={sp} list={list} total={counts[view]} />}
         empty={list.q ? "Nobody matches. Check the spelling, or add them with New contact." : view === "all" ? "No contacts yet. Add the first with New contact." : "Nobody in this view."}
         columns={[
-          { label: head("Name", "name") },
+          { name: "Name", label: head("Name", "name") },
           { label: "What they are", className: "hidden sm:table-cell" },
           { label: "Phone and email", className: "hidden md:table-cell" },
           ...(may.sales ? [{ label: "Owners", className: "hidden lg:table-cell" }] : []),
-          ...(owes ? [{ label: head("They owe", "owes", "right"), className: "text-right" }] : []),
-          ...(owed ? [{ label: head("We owe", "owed", "right"), className: "text-right" }] : []),
+          ...(owes ? [{ name: "They owe", label: head("They owe", "owes", "right"), className: "text-right" }] : []),
+          ...(owed ? [{ name: "We owe", label: head("We owe", "owed", "right"), className: "text-right" }] : []),
         ]}
         rows={rows.map((c) => ({
           id: c.id,

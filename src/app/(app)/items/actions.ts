@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { salesCodes } from "@/lib/tax/doc-tax";
 import { companyBook } from "@/lib/org";
 import { revalidatePath } from "next/cache";
@@ -224,6 +224,27 @@ export async function setItemActive(itemId: number, active: boolean) {
     await audit(tx, { userId: me.user.id, orgId: me.orgId, action: active ? "item.activate" : "item.deactivate", entity: "item", entityId: itemId, summary: `Item ${it.sku} ${active ? "switched back on" : "switched off"}` });
   });
   refresh(itemId);
+}
+
+/** Switches several items off or back on at once (the list's bulk bar). */
+export async function setItemsActive(itemIds: number[], active: boolean) {
+  const me = await itemAccess("items.edit");
+  const ids = [...new Set(itemIds)].filter((n) => Number.isInteger(n) && n > 0);
+  if (!ids.length) throw new UserError("Pick the items first.");
+  if (ids.length > 500) throw new UserError("Pick at most 500 items at a time.");
+  const done = await db.transaction(async (tx) => {
+    await setTxOrg(tx, me.orgId);
+    const rows = await tx
+      .update(I)
+      .set({ isActive: active, updatedAt: new Date() })
+      .where(and(inArray(I.id, ids), eq(I.organizationId, me.orgId), ne(I.isActive, active)))
+      .returning({ id: I.id, sku: I.sku });
+    for (const it of rows)
+      await audit(tx, { userId: me.user.id, orgId: me.orgId, action: active ? "item.activate" : "item.deactivate", entity: "item", entityId: it.id, summary: `Item ${it.sku} ${active ? "switched back on" : "switched off"}` });
+    return rows.length;
+  });
+  refresh();
+  return { done };
 }
 
 /** Deletes an item that no document uses; one in use can only be switched off. */

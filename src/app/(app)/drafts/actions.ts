@@ -35,9 +35,16 @@ export async function saveDraft(input: z.input<typeof draftSchema>): Promise<{ i
   return row ?? null;
 }
 
-export async function deleteDraft(kind: DraftKind, id: number) {
+/** Deletes one of this person's drafts and gives back what it held, so "Undo" can keep it again (saveDraft). */
+export async function deleteDraft(kind: DraftKind, id: number): Promise<{ label: string; total: number; values: Record<string, unknown> } | null> {
   const k = parseInput(kinds, kind);
   const me = await assertCan(DRAFT_KINDS[k].right);
-  await db.delete(D).where(and(eq(D.id, parseInput(z.number().int().positive(), id)), eq(D.userId, me.id), eq(D.kind, k)));
+  const [gone] = await db
+    .delete(D)
+    .where(and(eq(D.id, parseInput(z.number().int().positive(), id)), eq(D.userId, me.id), eq(D.kind, k)))
+    .returning({ label: D.label, total: D.total, data: D.data });
   revalidatePath("/", "layout");
+  if (!gone) return null;
+  const values = (gone.data as { values?: Record<string, unknown> } | null)?.values ?? {};
+  return { label: gone.label, total: Number(gone.total), values };
 }

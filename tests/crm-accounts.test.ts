@@ -145,7 +145,17 @@ describe.skipIf(!live)("Accounts levels (needs the dev database)", () => {
   };
 
   it("lets Sales quote, order and invoice its own deals (an invoice still needs our tax number)", async () => {
-    const { orderId } = await orderOf("Own");
+    const { orderId, quoteId } = await orderOf("Own");
+    // the quote page shows what happened to it: made, then its order
+    const steps = (await (await import("@/lib/doc-timeline")).docTimeline("quote", quoteId)).map((s) => s.label);
+    expect(steps[0]).toBe("Quote made");
+    expect(steps.at(-1)).toMatch(/^Order .+ made$/);
+    // the customer's sheet beside the Customers list
+    const access = (await (await import("@/lib/auth/session")).loadAccess())!;
+    const [{ companyId }] = await db.select({ companyId: schema.quotes.companyId }).from(schema.quotes).where(D.eq(schema.quotes.id, quoteId));
+    const sheet = await (await import("@/lib/contact-sheet")).contactSheet(access, companyId!);
+    expect(sheet?.name).toBe(`${tag} Own LLC`);
+    expect(sheet?.sales).toBe(true);
     await O.markDelivered(orderId, { deliveredOn: today, receivedBy: "Store" });
     await expect(A.issueInvoice(orderId, { issueDate: today, termsDays: 30 })).rejects.toThrow(/tax number/);
   });

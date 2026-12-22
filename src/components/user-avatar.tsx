@@ -1,8 +1,11 @@
 import { createAvatar } from "@dicebear/core";
 import * as initialsStyle from "@dicebear/initials";
 
-/** Mid-dark tones: white initials stay readable on every one of them. */
-const PALETTE = ["2563eb", "0f766e", "b45309", "7c3aed", "be185d", "0369a1", "4d7c0f", "b91c1c"];
+/**
+ * One colour per person, from the theme's scales (theme-saas.css): cobalt 600, then the 700 steps of teal, amber,
+ * violet, plum, green, red and ink. White initials pass 4.5:1 on every one of them.
+ */
+const PALETTE = ["245bff", "0a6680", "8a5a00", "5638d6", "85259a", "0f6b4a", "b42318", "3f4b69"];
 
 const cache = new Map<string, string>();
 

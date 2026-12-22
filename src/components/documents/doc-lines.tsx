@@ -1,6 +1,7 @@
 "use client";
 
 import { Plus, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { Key } from "@/components/key-hints";
 import { Button } from "@/components/ui/button";
 
@@ -52,7 +53,7 @@ function moveInLines(e: React.KeyboardEvent<HTMLElement>, last: boolean, onAdd: 
  * The lines of a document, the same for quotes, invoices and bills: the item first, then the columns this document
  * uses. In a narrow place (a phone, or beside the paper) each line becomes two rows, with its labels above the fields.
  */
-export function DocLines<L extends { key: number }>({ title = "Items", itemLabel = "Item", lines, columns, item, below, onAdd, onRemove, hint }: {
+export function DocLines<L extends { key: number }>({ title = "Items", itemLabel = "Item", lines, columns, item, below, onAdd, onRemove, onUndo, hint }: {
   title?: string;
   itemLabel?: string;
   lines: L[];
@@ -61,9 +62,16 @@ export function DocLines<L extends { key: number }>({ title = "Items", itemLabel
   /** A full-width part under a line, such as its serial numbers. */
   below?: (line: L) => React.ReactNode;
   onAdd: () => void;
-  onRemove: (key: number) => void;
+  /** Takes the line away; `false` when it may not go (the line then stays and no Undo is offered). */
+  onRemove: (key: number) => void | false;
+  /** Puts a removed line back where it was: the "Undo" of the note shown after a removal. */
+  onUndo?: (line: L, at: number) => void;
   hint?: React.ReactNode;
 }) {
+  const remove = (l: L, i: number) => {
+    if (onRemove(l.key) === false || !onUndo) return;
+    toast(`Line ${i + 1} removed`, { duration: 6000, action: { label: "Undo", onClick: () => onUndo(l, i) } });
+  };
   const cols = { "--cols": `1.25rem minmax(0,1fr) ${columns.map((c) => c.width).join(" ")} 1.75rem` } as React.CSSProperties;
   return (
     <section className="@container rounded-xl border bg-card" aria-label={title} style={cols}>
@@ -87,7 +95,7 @@ export function DocLines<L extends { key: number }>({ title = "Items", itemLabel
           >
             <span className="hidden pt-2 text-xs text-muted-foreground tabular-nums @4xl:block">{i + 1}</span>
             {item(l, i)}
-            <Button data-remove-line type="button" variant="ghost" size="icon-sm" className="mt-0.5 text-muted-foreground hover:text-destructive @4xl:order-last" aria-label={`Remove line ${i + 1}`} title="Remove this line" disabled={lines.length === 1} onClick={() => onRemove(l.key)}>
+            <Button data-remove-line type="button" variant="ghost" size="icon-sm" className="mt-0.5 text-muted-foreground hover:text-destructive @4xl:order-last" aria-label={`Remove line ${i + 1}`} title="Remove this line" disabled={lines.length === 1} onClick={() => remove(l, i)}>
               <Trash2 />
             </Button>
             <div data-cells className="col-span-2 grid grid-cols-[repeat(auto-fit,minmax(5.25rem,1fr))] items-start gap-2 @4xl:contents">

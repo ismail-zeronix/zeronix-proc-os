@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { requirePage } from "@/lib/access/guard";
 import { LedgerEntries } from "@/components/ledger-entries";
 import { CorrectionsPanel } from "@/components/corrections-panel";
+import { DocTimeline } from "@/components/doc-timeline";
 import { EditPaymentDialog } from "@/components/corrections-ui";
 import { versionOf } from "@/lib/corrections";
 import { paymentsToEdit, salesFor } from "@/lib/corrections-data";
@@ -277,6 +278,7 @@ export default async function BillPage({ params, searchParams }: PageProps<"/bil
             )}
             {b.notes && <p className="border-t pt-1.5 whitespace-pre-line">{b.notes}</p>}
           </section>
+          <DocTimeline kind="bill" id={b.id} />
           <CorrectionsPanel docs={[{ docType: "bill", docId: b.id }, ...(may.payments ? [...new Map(b.payments.map((p) => [p.id, p.number]))].map(([docId, number]) => ({ docType: "supplier_payment" as const, docId, number })) : [])]} />
           {can(access, "journals.see") && (
             <LedgerEntries

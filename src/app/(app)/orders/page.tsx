@@ -81,7 +81,7 @@ export default async function OrdersPage({ searchParams: asked }: PageProps<"/or
           }))}
         />
       </PageToolbar>
-      <DataTable
+      <DataTable list="orders"
         noun="sales order"
         total={rows.length}
         acrossPages={false}
@@ -90,10 +90,10 @@ export default async function OrdersPage({ searchParams: asked }: PageProps<"/or
         pager={<ListPager path={path} sp={searchParams} list={list} total={rows.length} />}
         empty={!all.length ? "No sales orders yet. Open an accepted quote and press Convert to sales order." : toInvoice ? "Nothing to invoice. Confirmed sales orders show here until their invoice is issued." : "Nothing in this view."}
         columns={[
-          { label: head("Sales order", "date") },
-          { label: head("Customer", "customer") },
+          { name: "Sales order", label: head("Sales order", "date") },
+          { name: "Customer", label: head("Customer", "customer") },
           { label: "PO", className: "hidden md:table-cell" },
-          ...(prices ? [{ label: head("Total", "total", "right"), className: "text-right" }] : []),
+          ...(prices ? [{ name: "Total", label: head("Total", "total", "right"), className: "text-right" }] : []),
           { label: "Status" },
           { label: toInvoice ? head("Delivered", "delivered") : "Invoice", className: "hidden sm:table-cell" },
           { label: "Owner", className: "hidden lg:table-cell" },

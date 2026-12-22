@@ -2,7 +2,8 @@
 
 import { FilePen, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { deleteDraft } from "@/app/(app)/drafts/actions";
+import { useRouter } from "next/navigation";
+import { deleteDraft, saveDraft } from "@/app/(app)/drafts/actions";
 import { useMoney } from "@/components/app/company-context";
 import { useSave } from "@/components/app/use-save";
 import { Button } from "@/components/ui/button";
@@ -16,6 +17,7 @@ const when = (d: Date) => d.toLocaleString("en-GB", { day: "numeric", month: "sh
 export function DraftsMenu({ kind, rows }: { kind: DraftKind; rows: DraftRow[] }) {
   const { money } = useMoney();
   const [pending, save] = useSave();
+  const router = useRouter();
   const { path, noun } = DRAFT_KINDS[kind];
   if (!rows.length) return null;
   return (
@@ -34,7 +36,7 @@ export function DraftsMenu({ kind, rows }: { kind: DraftKind; rows: DraftRow[] }
                 </span>
                 <span className="text-xs text-muted-foreground">{when(d.updatedAt)}</span>
               </Link>
-              <Button variant="ghost" size="icon-sm" disabled={pending} aria-label={`Delete the draft for ${d.label || "nobody yet"}`} title="Delete this draft" onClick={() => save(() => deleteDraft(kind, d.id), "Draft deleted")}>
+              <Button variant="ghost" size="icon-sm" disabled={pending} aria-label={`Delete the draft for ${d.label || "nobody yet"}`} title="Delete this draft" onClick={() => save(() => deleteDraft(kind, d.id), "Draft deleted", { undo: async (r) => { if (r) await saveDraft({ id: null, kind, ...r }); router.refresh(); } })}>
                 <Trash2 />
               </Button>
             </li>

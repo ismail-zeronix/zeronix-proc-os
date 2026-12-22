@@ -57,7 +57,7 @@ export default async function DebitNotesPage({ searchParams }: PageProps<"/debit
           <Plus /> New debit note
         </Button>
       </PageToolbar>
-      <DataTable
+      <DataTable list="debit-notes"
         noun="debit note"
         total={n}
         acrossPages={false}
@@ -65,11 +65,11 @@ export default async function DebitNotesPage({ searchParams }: PageProps<"/debit
         pager={<ListPager path={PATH} sp={sp} list={list} total={n} />}
         empty="No debit notes yet. Use New debit note for goods sent back or a price the supplier reduced."
         columns={[
-          { label: head("Debit note", "date") },
-          { label: head("Supplier", "supplier") },
+          { name: "Debit note", label: head("Debit note", "date") },
+          { name: "Supplier", label: head("Supplier", "supplier") },
           { label: "Bill", className: "hidden sm:table-cell" },
           { label: "Why", className: "hidden md:table-cell" },
-          { label: head("Amount", "total", "right"), className: "text-right" },
+          { name: "Amount", label: head("Amount", "total", "right"), className: "text-right" },
         ]}
         rows={rows.map((r) => ({
           id: r.id,

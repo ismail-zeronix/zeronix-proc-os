@@ -43,7 +43,7 @@ export default async function PaymentsMadePage({ searchParams }: PageProps<"/pay
           <Wallet /> New voucher
         </Button>
       </PageToolbar>
-      <DataTable
+      <DataTable list="payments-out"
         noun="voucher"
         total={t.n}
         acrossPages={false}
@@ -51,11 +51,11 @@ export default async function PaymentsMadePage({ searchParams }: PageProps<"/pay
         pager={<ListPager path={PATH} sp={sp} list={list} total={t.n} />}
         empty="No payments made yet. Press New voucher, pay a bill from its page, or record an expense."
         columns={[
-          { label: head("Voucher", "date") },
+          { name: "Voucher", label: head("Voucher", "date") },
           { label: "Paid to" },
           { label: "For", className: "hidden md:table-cell" },
           { label: "Method", className: "hidden sm:table-cell" },
-          { label: head("Amount", "amount", "right"), className: "text-right" },
+          { name: "Amount", label: head("Amount", "amount", "right"), className: "text-right" },
           { label: <span className="sr-only">Actions</span>, className: "w-28 text-right" },
         ]}
         rows={rows.map((p) => ({

@@ -294,6 +294,8 @@
   --skeleton: var(--ink-100);
   --skeleton-shine: var(--ink-50);
   --text-selection: var(--cobalt-100);
+  /* the words a list was searched for */
+  --search-hit: color-mix(in srgb, var(--amber-500) 30%, transparent);
   --header: var(--ink-0);
   --header-line: var(--ink-200);
 }
@@ -465,6 +467,7 @@
   --skeleton: var(--night-3);
   --skeleton-shine: var(--night-4);
   --text-selection: var(--cobalt-900);
+  --search-hit: color-mix(in srgb, var(--amber-500) 34%, transparent);
   --hero-fg: var(--ink-0);
   --hero-sub: var(--cobalt-200);
   --hero-chip: color-mix(in srgb, var(--cobalt-950) 82%, transparent);
@@ -726,6 +729,10 @@
 /* ── Layer 3: element rules ──────────────────────────────────────────────────────────────────── */
 [data-theme="saas"] ::selection {
   background: var(--text-selection);
+}
+[data-theme="saas"] ::highlight(search) {
+  background-color: var(--search-hit);
+  color: inherit;
 }
 [data-theme="saas"] ::placeholder {
   color: var(--text-faint);

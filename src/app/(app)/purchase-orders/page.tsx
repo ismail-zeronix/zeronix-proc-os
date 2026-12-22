@@ -66,7 +66,7 @@ export default async function PurchaseOrdersPage({ searchParams }: PageProps<"/p
           amount: costs && x.key in coming ? <Money value={coming[x.key]} currency={currency} /> : undefined,
         }))}
       />
-      <DataTable
+      <DataTable list="purchase-orders"
         noun="purchase order"
         total={total}
         acrossPages={false}
@@ -75,14 +75,14 @@ export default async function PurchaseOrdersPage({ searchParams }: PageProps<"/p
         pager={<ListPager path={PATH} sp={sp} list={list} total={total} />}
         empty={counts.all ? "Nothing in this view." : `No purchase orders yet.${make ? " Press New purchase order to order goods from a supplier." : ""}`}
         columns={[
-          { label: head("Order", "date") },
-          { label: head("Supplier", "supplier") },
+          { name: "Order", label: head("Order", "date") },
+          { name: "Supplier", label: head("Supplier", "supplier") },
           { label: "For", className: "hidden md:table-cell" },
-          { label: head("Expected", "expected"), className: "hidden sm:table-cell" },
+          { name: "Expected", label: head("Expected", "expected"), className: "hidden sm:table-cell" },
           ...(costs
             ? [
-                { label: head("Total", "total", "right"), className: "text-right" },
-                { label: head("Still to come", "coming", "right"), className: "hidden text-right sm:table-cell" },
+                { name: "Total", label: head("Total", "total", "right"), className: "text-right" },
+                { name: "Still to come", label: head("Still to come", "coming", "right"), className: "hidden text-right sm:table-cell" },
               ]
             : []),
           { label: "Status" },

@@ -1,5 +1,6 @@
 import { CircleAlert, CircleCheck, CircleDashed, CircleMinus } from "lucide-react";
 import Link from "next/link";
+import { Progress } from "@/components/ui/progress";
 import { Block, Page, PageHead } from "@/components/app/page";
 import { StatusPill } from "@/components/app/status-pill";
 import { BooksHealth } from "@/components/books-health";
@@ -64,6 +65,10 @@ export default async function MonthEndPage({ searchParams }: PageProps<"/month-e
       <HomeColumns
         main={
           <Block title={m.label} hint={m.over ? "from top to bottom" : `runs until ${longDay(m.to)}`} flush>
+            <div className="flex items-center gap-2 border-b px-3 py-2 text-xs text-muted-foreground">
+              <Progress value={m.steps.length - open.length} max={m.steps.length} label={`${m.steps.length - open.length} of ${m.steps.length} steps done`} tone={open.length ? "brand" : "good"} className="max-w-48" />
+              <span className="tabular-nums">{m.steps.length - open.length} of {m.steps.length} done</span>
+            </div>
             <ol className="divide-y">
               {m.steps.map((s) => {
                 const i = ICONS[s.state];

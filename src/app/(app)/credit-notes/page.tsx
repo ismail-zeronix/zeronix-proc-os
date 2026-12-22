@@ -60,7 +60,7 @@ export default async function CreditNotesPage({ searchParams }: PageProps<"/cred
           </Button>
         )}
       </PageToolbar>
-      <DataTable
+      <DataTable list="credit-notes"
         noun="credit note"
         total={n}
         acrossPages={false}
@@ -69,11 +69,11 @@ export default async function CreditNotesPage({ searchParams }: PageProps<"/cred
         pager={<ListPager path={PATH} sp={sp} list={list} total={n} />}
         empty="No credit notes yet. Use New credit note for a sales return or a price reduction."
         columns={[
-          { label: head("Credit note", "date") },
-          { label: head("Customer", "customer") },
+          { name: "Credit note", label: head("Credit note", "date") },
+          { name: "Customer", label: head("Customer", "customer") },
           { label: "Invoice", className: "hidden sm:table-cell" },
           { label: "Why", className: "hidden md:table-cell" },
-          { label: head("Amount", "total", "right"), className: "text-right" },
+          { name: "Amount", label: head("Amount", "total", "right"), className: "text-right" },
         ]}
         rows={rows.map((r) => ({
           id: r.id,

@@ -31,7 +31,7 @@ export default async function AdjustmentsPage() {
           </Button>
         )}
       </PageToolbar>
-      <DataTable
+      <DataTable list="adjustments"
         noun="adjustment"
         total={rows.length}
         acrossPages={false}

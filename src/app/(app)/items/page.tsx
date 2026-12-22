@@ -1,6 +1,7 @@
 import { Plus } from "lucide-react";
 import Link from "next/link";
 import { DataTable } from "@/components/data-table";
+import { ItemBulkActions } from "./bulk-actions";
 import { ImportLink } from "@/components/import-link";
 import { ListPager, SortHead } from "@/components/list-controls";
 import { LIST_PAGE } from "@/components/list-page";
@@ -142,11 +143,12 @@ export default async function ItemsPage({ searchParams: asked }: PageProps<"/ite
       {twins ? (
         <ItemsToCheck rows={toCheck.map((i) => ({ id: i.id, sku: i.sku, name: i.name, partNumber: i.partNumber, unit: i.unit, onHand: i.onHand, trackStock: i.trackStock, twins: twins.get(i.id) ?? [] }))} />
       ) : (
-      <DataTable
+      <DataTable list="items"
         noun="item"
         total={found.length}
         acrossPages={false}
-        selectable={false}
+        selectable={edit}
+        actions={<ItemBulkActions />}
         pager={<ListPager path={path} sp={searchParams} list={list} total={found.length} />}
         empty={
           all.length ? (
@@ -159,13 +161,13 @@ export default async function ItemsPage({ searchParams: asked }: PageProps<"/ite
           )
         }
         columns={[
-          { label: head("Item", "name") },
-          { label: head("SKU", "sku"), className: "hidden md:table-cell" },
+          { name: "Item", label: head("Item", "name") },
+          { name: "SKU", label: head("SKU", "sku"), className: "hidden md:table-cell" },
           { label: "Category", className: "hidden lg:table-cell" },
           { label: "Brand · part no.", className: "hidden xl:table-cell" },
-          ...(prices ? [{ label: head("Price", "price", "right"), className: "text-right" }] : []),
+          ...(prices ? [{ name: "Price", label: head("Price", "price", "right"), className: "text-right" }] : []),
           ...(costs ? [{ label: "Cost", className: "hidden sm:table-cell text-right" }] : []),
-          ...(have.stock ? [{ label: head("In stock", "stock", "right"), className: "text-right" }] : []),
+          ...(have.stock ? [{ name: "In stock", label: head("In stock", "stock", "right"), className: "text-right" }] : []),
           ...(edit ? [{ label: <span className="sr-only">Actions</span>, className: "w-10" }] : []),
         ]}
         rows={rows.map((i) => ({

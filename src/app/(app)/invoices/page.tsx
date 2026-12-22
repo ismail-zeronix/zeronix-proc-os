@@ -76,7 +76,7 @@ export default async function InvoicesPage({ searchParams }: PageProps<"/invoice
           amount: x.key in amounts ? <Money value={amounts[x.key]} currency={currency} /> : undefined,
         }))}
       />
-      <DataTable
+      <DataTable list="invoices"
         noun="invoice"
         total={total}
         acrossPages={false}
@@ -85,11 +85,11 @@ export default async function InvoicesPage({ searchParams }: PageProps<"/invoice
         pager={<ListPager path={PATH} sp={sp} list={list} total={total} />}
         empty={counts.all ? "Nothing in this view." : "No invoices yet. Press New invoice, or make one from a quote or an order."}
         columns={[
-          { label: head("Invoice", "date") },
-          { label: head("Customer", "customer") },
-          { label: head("Due", "due"), className: "hidden md:table-cell" },
-          { label: head("Total", "total", "right"), className: "text-right" },
-          { label: head("Owed", "owed", "right"), className: "text-right" },
+          { name: "Invoice", label: head("Invoice", "date") },
+          { name: "Customer", label: head("Customer", "customer") },
+          { name: "Due", label: head("Due", "due"), className: "hidden md:table-cell" },
+          { name: "Total", label: head("Total", "total", "right"), className: "text-right" },
+          { name: "Owed", label: head("Owed", "owed", "right"), className: "text-right" },
           { label: "Status" },
           { label: "Owner", className: "hidden lg:table-cell" },
         ]}

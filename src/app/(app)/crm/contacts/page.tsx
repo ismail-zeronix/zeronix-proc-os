@@ -32,7 +32,7 @@ export default async function ContactsPage({ searchParams }: PageProps<"/crm/con
           <Input name="q" defaultValue={q} placeholder="Name, email, phone, contact" className="h-8 pl-8" aria-label="Search people" />
         </form>
       </div>
-      <DataTable
+      <DataTable list="crm-contacts"
         noun="person"
         total={total}
         acrossPages={false}

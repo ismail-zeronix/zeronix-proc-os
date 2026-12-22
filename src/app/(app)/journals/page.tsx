@@ -44,7 +44,7 @@ export default async function JournalsPage({ searchParams }: PageProps<"/journal
           <Plus /> Journal
         </Button>
       </PageToolbar>
-      <DataTable
+      <DataTable list="journals"
         noun="entry"
         total={total}
         acrossPages={false}
@@ -52,10 +52,10 @@ export default async function JournalsPage({ searchParams }: PageProps<"/journal
         pager={<ListPager path={PATH} sp={sp} list={list} total={total} />}
         empty={view === "auto" ? "Invoices, payments, bills and expenses will post here once the ledger is switched on for them." : "No journals yet. Post one for accruals, corrections or money the owner puts in."}
         columns={[
-          { label: head("Entry", "date") },
+          { name: "Entry", label: head("Entry", "date") },
           { label: "What for" },
           { label: "From", className: "hidden md:table-cell" },
-          { label: head("Amount", "total", "right"), className: "text-right" },
+          { name: "Amount", label: head("Amount", "total", "right"), className: "text-right" },
         ]}
         rows={rows.map((r) => ({
           id: r.id,

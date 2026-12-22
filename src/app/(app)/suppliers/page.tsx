@@ -17,6 +17,8 @@ import { matching, pageOf, readList, sortRows } from "@/lib/list-params";
 import { supplierBalances } from "@/lib/purchases-data";
 import { longDay } from "@/lib/quotation";
 import { companyMoney, companyWords } from "@/lib/org";
+import { ContactSheetView } from "@/components/contacts/contact-sheet";
+import { sheetHref } from "@/lib/sheet-href";
 
 export const metadata = { title: "Suppliers" };
 
@@ -45,7 +47,7 @@ export default async function AccountsSuppliersPage({ searchParams }: PageProps<
           </ContactButton>
         )}
       </PageToolbar>
-      <DataTable
+      <DataTable list="suppliers"
         noun="supplier"
         total={all.length}
         acrossPages={false}
@@ -53,16 +55,16 @@ export default async function AccountsSuppliersPage({ searchParams }: PageProps<
         pager={<ListPager path={PATH} sp={sp} list={list} total={all.length} />}
         empty="No suppliers yet. Press New supplier, or add one from a new bill."
         columns={[
-          { label: head("Supplier", "name") },
+          { name: "Supplier", label: head("Supplier", "name") },
           { label: "Terms", className: "hidden md:table-cell" },
-          { label: head("Bills", "bills", "right"), className: "hidden text-right sm:table-cell" },
-          { label: head("We owe", "owed", "right"), className: "text-right" },
-          { label: head("Overdue", "overdue", "right"), className: "text-right" },
-          { label: head("Last paid", "paid"), className: "hidden lg:table-cell" },
+          { name: "Bills", label: head("Bills", "bills", "right"), className: "hidden text-right sm:table-cell" },
+          { name: "We owe", label: head("We owe", "owed", "right"), className: "text-right" },
+          { name: "Overdue", label: head("Overdue", "overdue", "right"), className: "text-right" },
+          { name: "Last paid", label: head("Last paid", "paid"), className: "hidden lg:table-cell" },
         ]}
         rows={rows.map((s) => ({
           id: s.id,
-          href: `/suppliers/${s.id}`,
+          href: sheetHref(PATH, sp, "contact", s.id),
           cells: [
             <div key="n" className="max-w-72">
               <Link href={`/suppliers/${s.id}`} title={s.name} className="block truncate font-medium hover:underline">
@@ -91,6 +93,7 @@ export default async function AccountsSuppliersPage({ searchParams }: PageProps<
           ],
         }))}
       />
+      {Number(sp.contact) > 0 && <ContactSheetView access={access} contactId={Number(sp.contact)} side="supplier" closeHref={sheetHref(PATH, sp, "contact")} />}
     </div>
   );
 }

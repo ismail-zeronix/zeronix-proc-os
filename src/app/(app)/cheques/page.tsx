@@ -54,7 +54,7 @@ export default async function ChequesPage({ searchParams }: PageProps<"/cheques"
           amount: v.key === "all" ? undefined : <Money value={tiles[v.key].amount} currency={currency} />,
         }))}
       />
-      <DataTable
+      <DataTable list="cheques"
         noun="cheque"
         total={total}
         acrossPages={false}
@@ -62,11 +62,11 @@ export default async function ChequesPage({ searchParams }: PageProps<"/cheques"
         pager={<ListPager path={PATH} sp={sp} list={list} total={total} />}
         empty={list.q ? "No cheque like that." : tiles.all.n ? "Nothing in this view." : "No cheques yet. Choose Cheque under Paid by when you record a payment, and it waits here until the bank has it."}
         columns={[
-          { label: head("Cheque", "number") },
-          { label: head("From or to", "who") },
+          { name: "Cheque", label: head("Cheque", "number") },
+          { name: "From or to", label: head("From or to", "who") },
           { label: "Payment", className: "hidden md:table-cell" },
-          { label: head("Date on it", "due") },
-          { label: head("Amount", "amount", "right"), className: "text-right" },
+          { name: "Date on it", label: head("Date on it", "due") },
+          { name: "Amount", label: head("Amount", "amount", "right"), className: "text-right" },
           { label: "Status" },
           { label: <span className="sr-only">Actions</span>, className: "text-right" },
         ]}

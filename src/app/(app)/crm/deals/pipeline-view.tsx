@@ -180,7 +180,7 @@ export async function PipelineView({ mode, searchParams }: { mode: "leads" | "de
   return (
     <div className={LIST_PAGE}>
       {toolbar}
-      <DataTable
+      <DataTable list="deals"
         noun={leads ? "lead" : "deal"}
         total={listTotal}
         acrossPages={false}

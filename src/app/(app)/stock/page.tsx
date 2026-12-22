@@ -54,7 +54,7 @@ export default async function StockPage({ searchParams }: PageProps<"/stock">) {
           <ListSearch placeholder="SKU or name…" />
         </div>
       </PageToolbar>
-      <DataTable
+      <DataTable list="stock"
         noun="item"
         total={found.length}
         acrossPages={false}
@@ -62,13 +62,13 @@ export default async function StockPage({ searchParams }: PageProps<"/stock">) {
         pager={<ListPager path={path} sp={sp} list={list} total={found.length} />}
         empty={all.length ? "Nothing matches." : <span>No item tracks stock yet. Tick &ldquo;Track stock&rdquo; on the goods you keep in <Link href="/items" className="underline">Items</Link>.</span>}
         columns={[
-          { label: head("Item", "name") },
-          { label: head("SKU", "sku"), className: "hidden md:table-cell" },
-          { label: head("On hand", "onHand", "right"), className: "text-right" },
+          { name: "Item", label: head("Item", "name") },
+          { name: "SKU", label: head("SKU", "sku"), className: "hidden md:table-cell" },
+          { name: "On hand", label: head("On hand", "onHand", "right"), className: "text-right" },
           { label: "On orders", className: "hidden sm:table-cell text-right" },
-          { label: head("Available", "available", "right"), className: "text-right" },
+          { name: "Available", label: head("Available", "available", "right"), className: "text-right" },
           { label: "Reorder at", className: "hidden lg:table-cell text-right" },
-          ...(costs ? [{ label: "Avg cost", className: "hidden lg:table-cell text-right" }, { label: head("Value", "value", "right"), className: "hidden sm:table-cell text-right" }] : []),
+          ...(costs ? [{ label: "Avg cost", className: "hidden lg:table-cell text-right" }, { name: "Value", label: head("Value", "value", "right"), className: "hidden sm:table-cell text-right" }] : []),
         ]}
         rows={rows.map((r) => ({
           id: r.id,

@@ -80,7 +80,7 @@ export default async function BillsPage({ searchParams }: PageProps<"/bills">) {
           amount: x.key in amounts ? <Money value={amounts[x.key]} currency={currency} /> : undefined,
         }))}
       />
-      <DataTable
+      <DataTable list="bills"
         noun="bill"
         total={total}
         acrossPages={false}
@@ -89,12 +89,12 @@ export default async function BillsPage({ searchParams }: PageProps<"/bills">) {
         pager={<ListPager path={PATH} sp={sp} list={list} total={total} />}
         empty={counts.all ? "Nothing in this view." : "No bills yet. Press New bill when a supplier invoice arrives."}
         columns={[
-          { label: head("Bill", "date") },
-          { label: head("Supplier", "supplier") },
+          { name: "Bill", label: head("Bill", "date") },
+          { name: "Supplier", label: head("Supplier", "supplier") },
           { label: "For", className: "hidden md:table-cell" },
-          { label: head("Due", "due"), className: "hidden sm:table-cell" },
-          { label: head("Total", "total", "right"), className: "text-right" },
-          { label: head("To pay", "owed", "right"), className: "text-right" },
+          { name: "Due", label: head("Due", "due"), className: "hidden sm:table-cell" },
+          { name: "Total", label: head("Total", "total", "right"), className: "text-right" },
+          { name: "To pay", label: head("To pay", "owed", "right"), className: "text-right" },
           { label: "Status" },
         ]}
         rows={rows.map((b) => ({

@@ -68,6 +68,8 @@ interface Props {
   empty: string;
   /** Tick boxes and their actions (for people who may export). */
   selectable?: boolean;
+  /** The list's address with `contact=__ID__`: a click on a row's empty space opens that customer's sheet beside the list. */
+  sheetHref?: string;
   /** Sortable column headings. */
   heads?: { name: ReactNode; sales: ReactNode; owed: ReactNode; paid: ReactNode };
   pager?: ReactNode;
@@ -77,7 +79,7 @@ interface Props {
  * Customers as a dense list. Right-click a row (or long-press on a phone) for its actions and owners; owners can also be
  * changed from the avatars.
  */
-export function CustomersTable({ rows, users, canEdit, crm, quotes, prices, today, empty, selectable = false, heads, pager }: Props) {
+export function CustomersTable({ rows, users, canEdit, crm, quotes, prices, today, empty, selectable = false, heads, pager, sheetHref }: Props) {
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const rowIds = rows.map((r) => r.id);
   const ids = rowIds.filter((id) => picked.has(id));
@@ -142,7 +144,7 @@ export function CustomersTable({ rows, users, canEdit, crm, quotes, prices, toda
           </TableHeader>
           <TableBody>
             {rows.map((c) => (
-              <CustomerTableRow key={c.id} c={c} users={users} canEdit={canEdit} crm={crm} quotes={quotes} prices={prices} today={today} picked={selectable ? picked.has(c.id) : undefined} onTick={() => tick(c.id)} />
+              <CustomerTableRow key={c.id} c={c} users={users} canEdit={canEdit} crm={crm} quotes={quotes} prices={prices} today={today} picked={selectable ? picked.has(c.id) : undefined} onTick={() => tick(c.id)} sheetHref={sheetHref?.replace("__ID__", String(c.id))} />
             ))}
           </TableBody>
         </Table>
@@ -157,7 +159,7 @@ export function CustomersTable({ rows, users, canEdit, crm, quotes, prices, toda
   );
 }
 
-type RowProps = { c: CustomerListRow; users: Person[]; canEdit: boolean; crm: boolean; quotes: boolean; prices: boolean; today: string; /** Undefined: no tick box. */ picked?: boolean; onTick?: () => void };
+type RowProps = { c: CustomerListRow; users: Person[]; canEdit: boolean; crm: boolean; quotes: boolean; prices: boolean; today: string; /** Undefined: no tick box. */ picked?: boolean; onTick?: () => void; sheetHref?: string };
 
 /** "Yesterday" or "Mon 19 Oct" for the last week, else the full date. */
 function when(day: string, today: string) {
@@ -168,13 +170,20 @@ function details(c: CustomerRow, taxId: string) {
   return [c.industry, c.region, c.trn ? `${taxId} ${c.trn}` : ""].filter(Boolean).join(" · ") || "No details yet";
 }
 
-function CustomerTableRow({ c, users, canEdit, crm, quotes, prices, today, picked, onTick }: RowProps) {
+function CustomerTableRow({ c, users, canEdit, crm, quotes, prices, today, picked, onTick, sheetHref }: RowProps) {
   const w = useWords();
+  const router = useRouter();
+  /** The row's empty space opens the sheet; links, buttons and tick boxes keep their own job. */
+  const open = (e: React.MouseEvent) => {
+    if (!sheetHref || (e.target as HTMLElement).closest("a, button, input, label, [role=checkbox], [role=menuitem]")) return;
+    if (window.getSelection()?.toString()) return;
+    router.push(sheetHref, { scroll: false });
+  };
   const { money, short: aedShort } = useMoney();
   const state = useCustomerOwners(c.id, c.owners, users);
   return (
     <ContextMenu>
-      <ContextMenuTrigger render={<TableRow data-state={picked ? "selected" : undefined} />} className="select-auto data-popup-open:bg-muted/60">
+      <ContextMenuTrigger render={<TableRow data-state={picked ? "selected" : undefined} onClick={open} />} className={`select-auto data-popup-open:bg-muted/60 ${sheetHref ? "cursor-pointer" : ""}`}>
         {picked !== undefined && (
           <TableCell className="w-9 py-1.5">
             <Checkbox aria-label={`Select ${c.name}`} checked={picked} onCheckedChange={onTick} />

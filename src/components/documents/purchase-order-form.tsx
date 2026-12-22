@@ -243,7 +243,14 @@ export function PurchaseOrderForm({ initial, draft = null, orders, brand, by }: 
         lines={v.lines}
         columns={columns}
         onAdd={addLine}
-        onRemove={(key) => (v.lines.find((l) => l.key === key)?.billed ? void toast.error("This line is on a bill already, so it stays.") : patch({ lines: v.lines.filter((l) => l.key !== key) }))}
+        onRemove={(key) => {
+          if (v.lines.find((l) => l.key === key)?.billed) {
+            toast.error("This line is on a bill already, so it stays.");
+            return false;
+          }
+          patch({ lines: v.lines.filter((l) => l.key !== key) });
+        }}
+        onUndo={(line, at) => setV((cur) => (cur.lines.some((l) => l.key === line.key) ? cur : { ...cur, lines: [...cur.lines.slice(0, at), line, ...cur.lines.slice(at)] }))}
         hint={
           <>
             {vat ? "Prices before VAT, as agreed with the supplier." : null}

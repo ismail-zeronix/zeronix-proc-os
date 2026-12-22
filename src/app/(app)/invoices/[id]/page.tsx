@@ -15,6 +15,7 @@ import { customerAdvances, getInvoice } from "@/lib/accounts-data";
 import { requirePage } from "@/lib/access/guard";
 import { LedgerEntries } from "@/components/ledger-entries";
 import { CorrectionsPanel } from "@/components/corrections-panel";
+import { DocTimeline } from "@/components/doc-timeline";
 import { EditPaymentDialog } from "@/components/corrections-ui";
 import { paymentsToEdit } from "@/lib/corrections-data";
 import { canSeeInvoice, viewerOf } from "@/lib/auth/visibility";
@@ -278,6 +279,7 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
               <FileTable rows={files.map((f) => ({ ...f, createdAt: f.createdAt.toISOString() }))} meId={user.id} isAdmin={access.admin} showFolder={false} empty="No files." />
             </section>
           )}
+          <DocTimeline kind="invoice" id={inv.id} />
           <CorrectionsPanel docs={[{ docType: "invoice", docId: inv.id }, ...(may.payments ? [...new Map(inv.payments.map((p) => [p.id, p.number]))].map(([docId, number]) => ({ docType: "payment" as const, docId, number })) : [])]} />
           {can(access, "journals.see") && (
             <LedgerEntries

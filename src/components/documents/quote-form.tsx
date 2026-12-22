@@ -328,6 +328,7 @@ export function QuoteForm({ initial, initialChoices, draft = null, people, defau
         columns={columns}
         onAdd={addLine}
         onRemove={(key) => patch({ lines: v.lines.filter((l) => l.key !== key) })}
+        onUndo={(line, at) => setV((cur) => (cur.lines.some((l) => l.key === line.key) ? cur : { ...cur, lines: [...cur.lines.slice(0, at), line, ...cur.lines.slice(at)] }))}
         hint={costs ? "Cost and margin are never on the quote." : undefined}
         item={(l) => (
           <ItemField value={l.description} sku={l.itemSku} placeholder="Item, code, or what you are selling" onText={(s) => set(l.key, { description: s })} onPick={(it) => set(l.key, fromItem(it))} onUnlink={() => set(l.key, { itemId: null, itemSku: null, ...NO_UNITS })}>

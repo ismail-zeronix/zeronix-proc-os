@@ -259,6 +259,7 @@ export function BillForm({ orders, invoices, preset, draft = null, edit }: {
         columns={columns}
         onAdd={addLine}
         onRemove={(key) => patch({ lines: v.lines.filter((l) => l.key !== key) })}
+        onUndo={(line, at) => setV((cur) => (cur.lines.some((l) => l.key === line.key) ? cur : { ...cur, lines: [...cur.lines.slice(0, at), line, ...cur.lines.slice(at)] }))}
         hint={
           <>
             {vat && !opening ? "Prices before VAT, as on the supplier's invoice." : null}
