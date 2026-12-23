@@ -20,7 +20,7 @@ export interface SplitChoice {
 export function SplitButton({ children, choices, pending, disabled, title, onClick, size = "sm" }: { children: React.ReactNode; choices: SplitChoice[]; pending?: boolean; disabled?: boolean; title?: string; onClick: () => void; size?: "sm" | "default" }) {
   return (
     <div role="group" className="inline-flex items-stretch">
-      <Button size={size} pending={pending} disabled={disabled} onClick={onClick} title={title} className="rounded-r-none">
+      <Button data-main-action size={size} pending={pending} disabled={disabled} onClick={onClick} title={title} className="rounded-r-none">
         {children}
       </Button>
       <DropdownMenu>

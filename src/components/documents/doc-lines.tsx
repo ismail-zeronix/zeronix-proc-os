@@ -98,9 +98,9 @@ export function DocLines<L extends { key: number }>({ title = "Items", itemLabel
             <Button data-remove-line type="button" variant="ghost" size="icon-sm" className="mt-0.5 text-muted-foreground hover:text-destructive @4xl:order-last" aria-label={`Remove line ${i + 1}`} title="Remove this line" disabled={lines.length === 1} onClick={() => remove(l, i)}>
               <Trash2 />
             </Button>
-            <div data-cells className="col-span-2 grid grid-cols-[repeat(auto-fit,minmax(5.25rem,1fr))] items-start gap-2 @4xl:contents">
+            <div data-cells className="col-span-2 grid grid-cols-[repeat(auto-fit,minmax(5.25rem,1fr))] items-start gap-2 has-[>[data-col=vat]:first-child]:grid-cols-[minmax(8.75rem,1.6fr)_repeat(auto-fit,minmax(5.25rem,1fr))] @4xl:contents">
               {columns.map((c) => (
-                <div key={c.key} data-needed={c.needed || undefined} className={`grid min-w-0 gap-0.5 @max-4xl:last:col-[span_2/-1] ${c.end ? "text-end" : ""}`}>
+                <div key={c.key} data-col={c.key} data-needed={c.needed || undefined} className={`grid min-w-0 gap-0.5 @max-4xl:last:col-[span_2/-1] ${c.end ? "text-end" : ""}`}>
                   <span className="text-[11px] text-muted-foreground @4xl:hidden">{c.label}</span>
                   {c.cell(l, i)}
                 </div>

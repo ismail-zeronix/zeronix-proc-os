@@ -25,7 +25,7 @@ import { longDay } from "@/lib/quotation";
 import { NO_VAT, purchaseCodes, taxCodeOptions } from "@/lib/tax/doc-tax";
 import { errorText } from "@/lib/user-error";
 import { DocField, DocFoot, DocHead, DocScreen, TotalRow } from "./doc-screen";
-import { DocLines, focusLastLine, LineAmount, type LineColumn } from "./doc-lines";
+import { DocLines, focusFirstLine, focusLastLine, LineAmount, type LineColumn } from "./doc-lines";
 import { Choice, newKey, num, TaxCodeSelect } from "./fields";
 import { ItemField } from "./item-field";
 import { NO_UNITS, pickedUnit, UnitField, unitSent, unitsOf, type LineUnits } from "./unit-field";
@@ -234,7 +234,11 @@ export function BillForm({ orders, invoices, preset, draft = null, edit }: {
       )}
       <DocHead>
         <DocField id="b-sup" label="Supplier" wide>
-          <ContactPicker id="b-sup" role="supplier" value={v.supplier} locked={!!edit?.supplierLocked || !!v.po} autoFocus={!v.supplier} onChange={(s) => patch({ supplier: s, ...(s && typeof s.supplierTerms === "number" ? { termsDays: s.supplierTerms } : {}) })} />
+          <ContactPicker id="b-sup" role="supplier" value={v.supplier} locked={!!edit?.supplierLocked || !!v.po} autoFocus={!v.supplier} onChange={(s) => {
+            patch({ supplier: s, ...(s && typeof s.supplierTerms === "number" ? { termsDays: s.supplierTerms } : {}) });
+            // next: their invoice number (an opening balance needs none, so its lines come next)
+            if (s) requestAnimationFrame(() => (opening ? focusFirstLine() : document.getElementById("b-ref")?.focus()));
+          }} />
         </DocField>
         <DocField id="b-ref" label={`Their invoice no.${opening ? "" : " (required)"}`}>
           <Input id="b-ref" value={v.supplierRef} onChange={(e) => patch({ supplierRef: e.target.value })} maxLength={60} placeholder="As printed on it" />

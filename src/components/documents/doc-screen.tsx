@@ -68,8 +68,9 @@ export function DocScreen({ back, title, subtitle, total, draft, why, actions, n
       const run =
         ctrl && (e.key === "Enter" || e.code === "KeyS")
           ? () => {
+              // the main half of a split button ("Issue invoice"), not its arrow; else the last button there
               const all = saving.current?.querySelectorAll<HTMLButtonElement>("button");
-              const save = all?.[all.length - 1];
+              const save = saving.current?.querySelector<HTMLButtonElement>("[data-main-action]") ?? all?.[all.length - 1];
               if (save?.disabled) toast.info(save.title || "Not ready to save yet.");
               else save?.click();
             }

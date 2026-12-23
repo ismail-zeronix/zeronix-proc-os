@@ -27,6 +27,16 @@ export function ContactPicker({ id, role, value, onChange, locked = false, autoF
   const { rights } = useCompany();
   const listId = useId();
   const box = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  /** The cursor put in by the page, not by a person: the list stays shut until they type, tap or press an arrow. */
+  const quiet = useRef(false);
+  // only where there is a keyboard: on a phone it would pop the keyboard and the list over the form before a tap
+  useEffect(() => {
+    if (!autoFocus || !matchMedia("(pointer: fine)").matches) return;
+    quiet.current = true;
+    input.current?.focus();
+    quiet.current = false;
+  }, [autoFocus]);
   const [q, setQ] = useState("");
   const [debounced, setDebounced] = useState("");
   const [open, setOpen] = useState(false);
@@ -87,14 +97,14 @@ export function ContactPicker({ id, role, value, onChange, locked = false, autoF
         id={id}
         className={`min-w-0 ${otherThan ? "" : "flex-1"}`}
         value={q}
-        autoFocus={autoFocus}
+        ref={input}
         role="combobox"
         aria-expanded={open}
         aria-controls={listId}
         aria-activedescendant={open && rows[at] ? `${listId}-${rows[at].id}` : undefined}
         autoComplete="off"
         placeholder={placeholder ?? `Find a ${role}: name, tax number, phone`}
-        onFocus={() => setOpen(true)}
+        onFocus={() => !quiet.current && setOpen(true)}
         onClick={() => setOpen(true)}
         onChange={(e) => {
           setQ(e.target.value);
