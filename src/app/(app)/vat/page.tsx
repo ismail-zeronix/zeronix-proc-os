@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { FileDown, Printer, TriangleAlert } from "lucide-react";
+import { FileCode, FileDown, Printer, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { ExportButton } from "@/components/export-button";
 import { PageToolbar } from "@/components/page-toolbar";
@@ -77,6 +77,11 @@ export default async function VatPage({ searchParams }: PageProps<"/vat">) {
               <ExportButton variant="outline" size="sm" url={`/api/vat/faf?from=${period.from}&to=${period.to}`} label={`FTA Audit File ${period.label}`} title="The FTA Audit File (FAF) for this period, as CSV"> {/* country-ok */}
                 <FileDown /> Audit file
               </ExportButton>
+            )}
+            {org.taxRegime === "AE_VAT" && (
+              <Button variant="outline" size="sm" nativeButton={false} render={<Link href="/vat/e-invoicing" />}>
+                <FileCode /> E-invoicing
+              </Button>
             )}
             {!thisFiled && over && <FileVatDialog from={period.from} to={period.to} label={period.label} payable={payable} blocked={live?.difference ? `The VAT accounts and this return differ by ${money(live.difference)}: a journal touched a VAT account without a tax code.` : null} />}
             {thisFiled && !thisFiled.paidOn && payable !== 0 && <PayVatDialog id={thisFiled.id} payable={payable} periodEnd={thisFiled.periodEnd} accounts={accounts} />}

@@ -490,6 +490,27 @@ export const ARTICLES: readonly HelpArticle[] = [
     ],
   },
   {
+    slug: "e-invoicing",
+    group: "books",
+    title: "Get ready for e-invoicing",
+    about: "See what your invoices still lack, and download the electronic file of each one.",
+    at: ["/vat/e-invoicing"],
+    right: "vat.see",
+    words: "e-invoice einvoice peppol pint xml asp provider electronic invoice",
+    body: [
+      "Where your country has made electronic invoices compulsory, each sale to a registered business goes as a file through an accredited provider. The file is made here from the invoice you issue; the provider sends it.",
+      {
+        steps: [
+          "Open [VAT](/vat) and press **E-invoicing**. Fix what **Our details** lists in Settings.",
+          "Complete the customers in the list: their tax number, street, city and region. Each name opens the customer.",
+          "On any invoice, the **E-invoice** panel says whether its file is ready, and **XML** downloads it, and the file of each credit note.",
+          "Give a few files to the provider you choose, to try in their checker, before you switch on sending.",
+        ],
+      },
+      { note: "A credit note sends a reason code. It is picked from what the note did (units back or a lower price) and shown on the panel: check it until you can choose it yourself." },
+    ],
+  },
+  {
     slug: "month-end",
     group: "books",
     title: "Close the month",
