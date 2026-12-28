@@ -43,9 +43,10 @@ export const isVc = (slug: string) => slug === VC_PARENT || (VC_SUBS as readonly
 
 export const CATEGORY_SEO: Record<string, CategorySeo> = {
   laptops: {
-    title: "Business laptops in Dubai, UAE",
-    description: "HP EliteBook, Lenovo ThinkPad and Dell Pro business laptops in Dubai with Middle East part numbers, VAT invoice and B2B pricing for teams.",
+    title: "Laptop Prices in Dubai & UAE",
+    description: "HP, Lenovo, Dell and Apple laptop prices in Dubai and the UAE, with local warranty and one VAT invoice, single units or whole teams.",
     lead: [
+      "Buying one laptop for yourself or your child's school is the same shop as buying for a team, just at a smaller scale: check the price and spec on each product page, with UAE warranty and a VAT invoice either way. The notes below focus on business buying; for a single laptop, the short version is Core Ultra 5 or Ryzen 5, 16 GB of memory and a 512 GB SSD covers most everyday use, with Apple MacBook and ASUS/Acer options alongside the business brands.",
       "A business laptop is bought for three to five years of daily use, so the deciding points are not the same as for a home machine. Look for a business series (HP EliteBook and ProBook, Lenovo ThinkPad, Dell Pro and Latitude, ASUS ExpertBook) rather than a consumer model: they keep the same parts for longer, have spill-resistant keyboards, TPM security chips, and docking and repair options that IT teams rely on.",
       "For most office staff, an Intel Core Ultra 5 or AMD Ryzen 5 with 16 GB of memory and a 512 GB SSD is the comfortable baseline today. Sales and field teams should weigh battery life and weight; finance and analysts benefit from 32 GB and a sharper screen. We supply Middle East part numbers with the Arabic and English keyboard and local warranty, and quote the whole team on one VAT invoice.",
     ],
@@ -58,6 +59,7 @@ export const CATEGORY_SEO: Record<string, CategorySeo> = {
     ],
     table: ["Processor", "Memory", "Storage"],
     faq: [
+      { q: "How do I check the laptop price in Dubai before buying?", a: "Open the model on this page: list price (VAT included), current stock and warranty are shown on every product. Prices are in AED and the same whether you buy one laptop or a whole team's worth." },
       { q: "Which business laptop is best for office staff in the UAE?", a: "For general office work a Core Ultra 5 or Ryzen 5 laptop with 16 GB and a 512 GB SSD, from a business series such as EliteBook, ThinkPad or Dell Pro, gives the best mix of speed, battery and lifespan." },
       { q: "Do your laptops come with an Arabic keyboard?", a: "Middle East part numbers ship with the Arabic and English keyboard. Tell us if you need English only and we will quote that part number." },
       { q: "Is the warranty valid in the UAE?", a: "Yes. We supply Middle East models with the manufacturer's local warranty, and can add extended or on-site cover for most business series." },
@@ -392,6 +394,72 @@ export const CATEGORY_SEO: Record<string, CategorySeo> = {
       { q: "Can you set up the booking calendar integration?", a: "Yes. We configure the room mailboxes and the panels so bookings show correctly." },
     ],
     brands: ["Logitech", "Poly", "Yealink", "Crestron"],
+  },
+  "gaming-pcs": {
+    title: "Gaming PCs in Dubai, UAE",
+    description: "Gaming desktops in Dubai and the UAE by resolution tier, Budget to Flagship, with the graphics card that matches your monitor, VAT invoice and local warranty.",
+    lead: [
+      "A gaming PC is really a decision about the graphics card first, the rest of the build second: the GPU decides which resolution and frame rate you can actually run, and the processor, memory and power supply just need to keep up with it. We group our gaming desktops by resolution tier (Budget, 1080p, 1440p, 4K, Flagship) so you can start from the monitor and screen you already have, or plan to buy, rather than guess from a spec sheet.",
+      "For 1080p gaming, a mid-range card and 16 GB of memory is comfortable for most current titles. 1440p and 4K want a stronger GPU and 32 GB is worth it if you also stream or run background apps. Check the power supply wattage and case airflow match the card, not just the box art. We supply with Middle East warranty and one VAT invoice; ask if you want a monitor or peripherals added to the same order.",
+    ],
+    compare: [
+      { name: "Graphics", why: "Sets the resolution and frame rate you can run; match it to your monitor before anything else." },
+      { name: "Processor", why: "A mid-range current-generation CPU is enough to avoid bottlenecking most gaming graphics cards." },
+      { name: "Memory", why: "16 GB is the floor for current titles; 32 GB if you stream or multitask alongside gaming." },
+      { name: "Power supply", why: "Check the PSU wattage is rated for the graphics card, with headroom for future upgrades." },
+      { name: "Case and cooling", why: "Enough airflow keeps a high-end card running at its full speed under load." },
+    ],
+    table: ["Processor", "Graphics", "Memory"],
+    faq: [
+      { q: "Which gaming PC tier should I buy?", a: "Start from your monitor: 1080p for an entry to mid-range card, 1440p or 4K for a stronger one. Our tiers (Budget, 1080p, 1440p, 4K, Flagship) are grouped the same way." },
+      { q: "Do you supply gaming PCs with a local warranty?", a: "Yes. Gaming desktops come with Middle East warranty and one VAT invoice, the same as our other products." },
+      { q: "Can I upgrade the graphics card later?", a: "On most tower builds, yes, provided the power supply and case have the headroom — ask us to check before you buy if you plan to upgrade." },
+      { q: "Do you deliver gaming PCs across the UAE?", a: "Yes, delivery is available by emirate; see the delivery charges on checkout or ask us directly." },
+    ],
+    brands: ["ASUS", "Acer", "MSI", "HP", "Lenovo", "NVIDIA"],
+  },
+  "gaming-laptops": {
+    title: "Gaming Laptops in Dubai, UAE",
+    description: "Gaming laptops in Dubai and the UAE: pick the graphics card tier for your games, with battery life and screen refresh rate compared, VAT invoice and warranty.",
+    lead: [
+      "A gaming laptop trades some of a desktop's raw graphics power for portability, so the graphics card tier and the screen matter more than on a desktop: a higher refresh rate (144Hz or above) is only useful if the GPU can actually push enough frames at your chosen resolution. Weight and battery life matter if the laptop travels with you; a thicker chassis usually cools better and sustains performance for longer gaming sessions.",
+      "If you are moving from a desktop, expect a gaming laptop's equivalent-tier graphics card to run a little cooler and slower than the desktop version of the same name, since it's power-limited for the chassis. 16 GB of memory suits most current titles, 32 GB if you also stream. We supply with Middle East warranty and one VAT invoice.",
+    ],
+    compare: [
+      { name: "Graphics", why: "The laptop GPU tier decides playable resolution and frame rate; compare the exact model, not just the name." },
+      { name: "Processor", why: "Pairs with the graphics card; a current-generation chip avoids bottlenecking it." },
+      { name: "Memory", why: "16 GB is the floor for current titles; 32 GB if you stream or multitask." },
+      { name: "Weight and battery", why: "A lighter chassis travels better; expect shorter battery life under gaming load regardless of model." },
+      { name: "Cooling", why: "Thicker, heavier laptops usually sustain their top performance for longer." },
+    ],
+    table: ["Processor", "Graphics", "Memory"],
+    faq: [
+      { q: "Is a gaming laptop as fast as a gaming desktop with the same card name?", a: "A little slower: laptop graphics cards are power-limited for the chassis, so the same model name runs cooler and at a lower clock than its desktop version." },
+      { q: "What screen refresh rate do I need?", a: "Match it to what your graphics card can sustain at your chosen resolution; a high refresh screen gains nothing if the GPU can't keep up." },
+      { q: "Do gaming laptops come with a local warranty?", a: "Yes, Middle East warranty and one VAT invoice, the same as our other laptops." },
+    ],
+    brands: ["ASUS", "Acer", "MSI", "HP", "Lenovo"],
+  },
+  "graphics-cards": {
+    title: "Graphics Cards in Dubai, UAE",
+    description: "NVIDIA graphics cards in Dubai and the UAE for gaming and creator PCs: check power supply and case size before you buy, with VAT invoice and warranty.",
+    lead: [
+      "Before choosing a graphics card, check two things on your own PC: the power supply's wattage and connectors, and whether the card physically fits your case. A card upgrade is the single biggest performance jump for gaming or creative work, but only if the rest of the system — power, airflow, and sometimes the processor — doesn't hold it back.",
+      "Pick the tier for the resolution you actually play or work at: higher memory (VRAM) mainly helps at 4K and in creative applications with large files, not framerate at lower resolutions. We supply with Middle East warranty and one VAT invoice.",
+    ],
+    compare: [
+      { name: "GPU", why: "Match the card to your monitor's resolution and the games or software you run, not the highest number available." },
+      { name: "Memory (VRAM)", why: "Matters most at 4K and in creative software with large files; less difference at 1080p." },
+      { name: "Power", why: "Check your power supply has the right connectors and enough spare wattage before buying." },
+      { name: "Physical size", why: "Measure your case's clearance; high-end cards are often longer and thicker than older models." },
+    ],
+    table: ["GPU", "Memory", "Boost clock"],
+    faq: [
+      { q: "How do I know if a graphics card will fit and run in my PC?", a: "Check your case's length clearance and your power supply's wattage and connector type before buying. We can help check compatibility if you send us your current PC's details." },
+      { q: "Does more video memory (VRAM) mean better gaming performance?", a: "Only at higher resolutions like 4K or with texture-heavy games; at 1080p and 1440p the performance tier of the card matters more than VRAM size." },
+      { q: "Do you supply graphics cards with a warranty?", a: "Yes, Middle East warranty and one VAT invoice, the same as our other products." },
+    ],
+    brands: ["NVIDIA", "ASUS", "MSI"],
   },
 };
 
