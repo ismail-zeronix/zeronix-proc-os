@@ -42,6 +42,8 @@ x-app-env: &app-env
   PLATFORM_NOTIFY_EMAIL: ${PLATFORM_NOTIFY_EMAIL:-}
   # the address organisations write to about their plan (reminders, Admin's plan card)
   PLATFORM_SUPPORT_EMAIL: ${PLATFORM_SUPPORT_EMAIL:-support@zidran.com}
+  # "off": the platform console signs in with email and password only, no authenticator code (a demo install)
+  PLATFORM_LOGIN_CODE: ${PLATFORM_LOGIN_CODE:-on}
 
 services:
   zidran-postgres:

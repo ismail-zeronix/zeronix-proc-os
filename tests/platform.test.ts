@@ -88,6 +88,20 @@ describe.skipIf(!live)("the platform console (needs the test database)", () => {
     expect(await platformLogin(await codeNow(1))).toEqual({ redirected: "redirect:/platform" });
   });
 
+  it("with PLATFORM_LOGIN_CODE=off the password alone signs in, and a wrong one is still refused", async () => {
+    process.env.PLATFORM_LOGIN_CODE = "off";
+    try {
+      jar.clear();
+      const { platformLogin: login } = await import("@/app/(platform)/platform/login/actions");
+      const go = (pw: string) => login(undefined, form({ email, password: pw })).catch((e: Error) => (e.message.startsWith("redirect:") ? { redirected: e.message } : Promise.reject(e)));
+      expect(await go("not-the-password")).toEqual({ error: "Wrong email or password." });
+      expect(await go(password)).toEqual({ redirected: "redirect:/platform" });
+      expect(jar.has("zp_platform")).toBe(true);
+    } finally {
+      delete process.env.PLATFORM_LOGIN_CODE;
+    }
+  });
+
   it("a tenant cookie can never pass as a platform cookie", async () => {
     const { signSession } = await import("@/lib/auth/token");
     const { verifyPlatform } = await import("@/lib/auth/platform-token");
