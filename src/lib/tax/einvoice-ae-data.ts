@@ -99,8 +99,10 @@ export async function einvoiceFor(invoiceId: number, creditNoteId?: number | nul
 
   let reason: CreditReason | undefined;
   let reasonGuess: string | null = null;
-  if (credit) {
-    // nothing records the legal reason yet: taken from what the note did, and shown so a person can check it
+  const chosen = credit ? CREDIT_REASONS.find((r) => r.code === credit.reasonCode) : undefined;
+  if (chosen) reason = chosen.code;
+  else if (credit) {
+    // a note written before the grounds were asked: taken from what it did, and shown so a person can check it
     const whole = credit.total >= inv.total - 0.005;
     // units given back at the price they were sold at: they came back; a lower price on the same units: the price changed
     const price = new Map(inv.items.map((i) => [i.id, i.unitPrice]));

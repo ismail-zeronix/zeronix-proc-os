@@ -1047,6 +1047,8 @@ export const creditNotes = pgTable(
       .references(() => invoices.id),
     issueDate: date("issue_date").notNull(),
     reason: text("reason").notNull(),
+    /** Why, as a code of the country's list (lib/tax creditReasons); "" where the country has none, or on older notes. */
+    reasonCode: text("reason_code").notNull().default(""),
     /** Its stock items are on the shelf again, at what they cost. False: the customer keeps them, or nothing was sold from stock. */
     goodsBack: boolean("goods_back").notNull().default(true),
     /** The day the goods came back or the price was agreed: the note is due within 14 days of it. Empty on older notes. */

@@ -155,6 +155,13 @@
       "when": 1797814080142,
       "tag": "0021_sell_first",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798449488020,
+      "tag": "0022_credit_reason_code",
+      "breakpoints": true
     }
   ]
 }

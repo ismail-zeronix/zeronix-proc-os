@@ -15,6 +15,7 @@ const toMinor = (n: number) => toMinorIn(n, EXACT);
 const fromMinor = (n: number) => fromMinorIn(n, EXACT);
 import { noteVat } from "@/lib/tax/doc-tax";
 import type { Tx } from "@/lib/tx";
+import { regimeFor } from "@/lib/tax/regime";
 import { UserError } from "@/lib/user-error";
 import { postAllocationDoc, postAllocationRemoved, postCreditNoteDoc, postDebitNoteDoc, postSupplierAllocationDoc, postSupplierAllocationRemoved } from "./documents";
 
@@ -80,7 +81,21 @@ export interface CreditNoteResult {
  * Writes a credit note and posts it. `lines` null gives back everything still left on the invoice. What was already paid
  * beyond the new value of the invoice comes off it and stays with the customer as an advance.
  */
-export async function writeCreditNote(tx: Tx, orgId: number, userId: number, inv: Invoice, d: { date: string; eventDate?: string; reason: string; goodsBack: boolean; lines: NoteLineInput[] | null }): Promise<CreditNoteResult> {
+/**
+ * The reason code a credit note keeps: the one chosen, checked against the country's list; for a whole invoice cancelled,
+ * the list's cancel reason; "" where the country has no list.
+ */
+export function reasonCodeFor(book: { tax: Parameters<typeof regimeFor>[0] }, code: string | undefined, cancelsAll: boolean): string {
+  const list = regimeFor(book.tax).creditReasons;
+  if (!list?.length) return "";
+  if (code) {
+    if (!list.some((r) => r.code === code)) throw new UserError("Pick why the credit note is issued from the list.");
+    return code;
+  }
+  return cancelsAll ? (list.find((r) => r.cancel)?.code ?? "") : "";
+}
+
+export async function writeCreditNote(tx: Tx, orgId: number, userId: number, inv: Invoice, d: { date: string; eventDate?: string; reason: string; reasonCode?: string; goodsBack: boolean; lines: NoteLineInput[] | null }): Promise<CreditNoteResult> {
   const book = await orgBook(orgId);
   const m = (n: number) => money(n, book);
   const items = (await tx.select().from(schema.invoiceItems).where(eq(schema.invoiceItems.invoiceId, inv.id)).orderBy(asc(schema.invoiceItems.position), asc(schema.invoiceItems.id))).map((i) => ({ ...i, net: lineTotal(i, book.decimals) }));
@@ -114,7 +129,7 @@ export async function writeCreditNote(tx: Tx, orgId: number, userId: number, inv
   const number = await takeNumber(tx, "credit_note", d.date);
   // only what was sold from stock can be back in stock
   const goodsBack = d.goodsBack && (await movesOf(tx, orgId, "invoice", inv.id, ["sale"])).length > 0;
-  const [cn] = await tx.insert(n).values({ number, invoiceId: inv.id, issueDate: d.date, eventDate: d.eventDate ?? d.date, reason: d.reason, subtotal, vatAmount: vat, total, goodsBack, createdBy: userId }).returning({ id: n.id });
+  const [cn] = await tx.insert(n).values({ number, invoiceId: inv.id, issueDate: d.date, eventDate: d.eventDate ?? d.date, reason: d.reason, reasonCode: reasonCodeFor(book, d.reasonCode, !d.lines), subtotal, vatAmount: vat, total, goodsBack, createdBy: userId }).returning({ id: n.id });
   // stock items coming back: on a note cancelling the rest, every unit not yet back (and its serials); otherwise what the
   // line says. The stock engine (lib/ledger/stock-docs.ts) caps it at what the invoice line really sold.
   const before = await tx.select({ line: cItems.invoiceItemId, qtyBack: cItems.qtyBack, unitPer: cItems.unitPer, serials: cItems.serials }).from(cItems).innerJoin(n, eq(n.id, cItems.creditNoteId)).where(eq(n.invoiceId, inv.id));

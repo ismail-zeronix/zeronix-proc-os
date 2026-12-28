@@ -14,6 +14,20 @@ import type { TaxByCode, TaxCodeDef, TaxLineInput, TaxRegime, TaxResult } from "
 
 const VAT = [{ key: "vat", label: "VAT", share: 1 }];
 
+/**
+ * Why a credit note is issued, as the e-invoice states it (BTAE-03): Article 61(1)(a)-(e) of Federal Decree-Law No. 8
+ * of 2017, and volume discounts. The codes follow the providers' published lists; no official list is out yet.
+ */
+export const CREDIT_REASONS = [
+  { code: "DL8.61.1.A", label: "The supply was cancelled", cancel: true },
+  { code: "DL8.61.1.B", label: "The nature of the supply changed, so its tax treatment changed" },
+  { code: "DL8.61.1.C", label: "The agreed price changed (a discount, bad debt relief)", price: true },
+  { code: "DL8.61.1.D", label: "Goods or services came back, and their price is returned", back: true },
+  { code: "DL8.61.1.E", label: "Tax was charged in error" },
+  { code: "VD", label: "Volume discount" },
+] as const;
+export type CreditReason = (typeof CREDIT_REASONS)[number]["code"];
+
 const CODES: readonly TaxCodeDef[] = [
   { code: "SR", label: "Standard 5%", labelAr: "النسبة الأساسية 5%", hint: "Most sales and purchases in the UAE", ratePct: 5, selfAssessed: false, boxes: { sale: ["1"], purchase: ["9"] }, components: VAT },
   { code: "ZR", label: "Zero-rated 0%", labelAr: "نسبة الصفر 0%", hint: "Exports outside the GCC, international transport, some education and health", ratePct: 0, selfAssessed: false, boxes: { sale: ["4"], purchase: [] }, components: VAT },
@@ -36,6 +50,7 @@ export const aeVat: TaxRegime = {
   authority: "Federal Tax Authority",
   returnName: "VAT 201",
   returnDays: 28,
+  creditReasons: CREDIT_REASONS,
   // boxes checked against published guides; still to be confirmed by an accountant
 
   code(code) {

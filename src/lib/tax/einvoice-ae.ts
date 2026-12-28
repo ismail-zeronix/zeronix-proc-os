@@ -40,16 +40,8 @@ export const EINVOICE_WORDS = {
     "From the dates below, sales to VAT-registered businesses in the UAE go as electronic invoices through an accredited service provider (ASP), who also reports them to the FTA. Here you see what your invoices still lack, and you can download the file each invoice makes. Choosing and connecting a provider comes later.",
 } as const;
 
-/** Credit note reasons (BTAE-03): Article 61(1)(a)-(e) of Federal Decree-Law No. 8 of 2017, and volume discounts. */
-export const CREDIT_REASONS = [
-  { code: "DL8.61.1.A", label: "The supply was cancelled" },
-  { code: "DL8.61.1.B", label: "The nature of the supply changed, so its tax treatment changed" },
-  { code: "DL8.61.1.C", label: "The agreed price changed (a discount, bad debt relief)" },
-  { code: "DL8.61.1.D", label: "Goods or services came back, and their price is returned" },
-  { code: "DL8.61.1.E", label: "Tax was charged in error" },
-  { code: "VD", label: "Volume discount" },
-] as const;
-export type CreditReason = (typeof CREDIT_REASONS)[number]["code"];
+export { CREDIT_REASONS, type CreditReason } from "./ae-vat";
+import type { CreditReason } from "./ae-vat";
 
 export interface EParty {
   /** Legal name, as registered. */

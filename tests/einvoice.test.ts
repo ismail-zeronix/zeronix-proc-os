@@ -242,4 +242,26 @@ describe.skipIf(!live)("e-invoice of a real invoice and credit note (throwaway o
     expect(r.customers).toEqual([expect.objectContaining({ id: bare, invoices: 1, missing: ["TRN", "Street", "City", "Emirate"], abroad: false })]);
     expect([r.invoices, r.blocked]).toEqual([2, 1]);
   });
+
+  it("keeps the grounds chosen on a credit note, refuses others, and marks a cancelled invoice", async () => {
+    const { db, schema } = await import("@/db");
+    const D = await import("drizzle-orm");
+    const today = (await import("@/lib/dates")).dubaiToday();
+    const A = await import("@/app/(app)/invoices/actions");
+    const N = await import("@/app/(app)/invoices/note-actions");
+    const [{ companyId }] = await db.select({ companyId: schema.invoices.companyId }).from(schema.invoices).where(D.eq(schema.invoices.id, invoiceId));
+    const id = (await A.createInvoice({ companyId, issueDate: today, termsDays: 30, customerAddress: "Sharjah", vatPct: 5, lines: [{ description: "Licence", lineKind: "service", qty: 1, unitPrice: 400 }] })).id;
+    const [l] = await db.select().from(schema.invoiceItems).where(D.eq(schema.invoiceItems.invoiceId, id));
+    await expect(N.createCreditNote(id, { issueDate: today, reason: "wrong code", reasonCode: "XX", lines: [{ itemId: l.id, qty: 1, unitPrice: 100 }] })).rejects.toThrow(/Pick why/);
+    await N.createCreditNote(id, { issueDate: today, reason: "VAT charged twice", reasonCode: "DL8.61.1.E", lines: [{ itemId: l.id, qty: 1, unitPrice: 100 }] });
+    const [cn] = await db.select().from(schema.creditNotes).where(D.eq(schema.creditNotes.invoiceId, id));
+    expect(cn.reasonCode).toBe("DL8.61.1.E");
+    const e = (await E.einvoiceFor(id, cn.id))!;
+    expect(parse(e.xml).at("CreditNote/cac:DiscrepancyResponse/cbc:ResponseCode")).toEqual(["DL8.61.1.E"]);
+    expect(e.problems.some((p) => /Reason sent/.test(p.text))).toBe(false);
+    // cancelling gives back the rest with its own note: the supply was cancelled
+    await A.cancelInvoice(id, "customer cancelled");
+    const notes = await db.select().from(schema.creditNotes).where(D.eq(schema.creditNotes.invoiceId, id)).orderBy(schema.creditNotes.id);
+    expect(notes.map((n) => n.reasonCode)).toEqual(["DL8.61.1.E", "DL8.61.1.A"]);
+  });
 });

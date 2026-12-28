@@ -85,6 +85,8 @@ export interface TaxRegime {
   returnName: string;
   /** The return and the payment are due this many days after the period ends. */
   returnDays: number;
+  /** Why a credit note is issued, where the country asks for a code (UAE e-invoices). cancel: used when a whole invoice is cancelled; back and price: suggested when units come back or the price comes down. */
+  creditReasons?: readonly { code: string; label: string; cancel?: boolean; back?: boolean; price?: boolean }[];
   code(code: string): TaxCodeDef;
   /** The code a document-level rate means (UAE: 5 → SR, 0 → ZR), for documents saved before line tax codes. */
   codeForRate(ratePct: number): string;

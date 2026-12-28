@@ -11,6 +11,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { regimeFor } from "@/lib/tax/regime";
 import { dubaiToday } from "@/lib/dates";
 import { daysBetween } from "@/lib/invoicing";
 import { lineTotal } from "@/lib/quotation";
@@ -104,6 +106,8 @@ export function NoteDialog(p: {
   const [reason, setReason] = useState("");
   const [supplierRef, setSupplierRef] = useState("");
   const [goodsBack, setGoodsBack] = useState(false);
+  /** The country's reason code, once someone picked one; until then it follows what the note does. */
+  const [reasonCode, setReasonCode] = useState("");
   const [entries, setEntries] = useState<Record<number, Entry>>({});
   const [serialsBack, setSerialsBack] = useState<Record<number, string[]>>({});
   const open_lines = p.lines.filter((l) => l.left > 0);
@@ -120,6 +124,11 @@ export function NoteDialog(p: {
   // stock items picked: their units come back into stock (credit note) or go back to the supplier (debit note) at their own cost
   const stockPicked = picked.filter((x) => x.l.stock);
   const canBack = stockPicked.length > 0;
+  const reasons = customer ? (regimeFor(book.tax).creditReasons ?? []) : [];
+  // units given back at their price: they came back; a lower price: the price changed
+  const fullPrice = picked.length > 0 && picked.every((x) => x.price === x.l.unitPrice);
+  const suggested = reasons.length ? ((goodsBack && canBack) || fullPrice ? reasons.find((r) => r.back) : reasons.find((r) => r.price))?.code ?? reasons[0].code : "";
+  const code = reasonCode || suggested;
   const lateBy = customer && eventDate && date ? daysBetween(eventDate, date) : 0;
   const serialsMissing = goodsBack && stockPicked.some((x) => x.l.stock?.trackSerials && (serialsBack[x.l.id] ?? []).length !== x.own);
   const can = picked.length > 0 && !over && !serialsMissing && reason.trim().length >= 3 && !!date && (!customer || (!!eventDate && lateBy >= 0));
@@ -130,7 +139,7 @@ export function NoteDialog(p: {
         const back = goodsBack && canBack;
         const lines = picked.map((x) => ({ itemId: x.l.id, qty: x.qty, unitPrice: x.price, ...(x.pieces ? { pieces: true } : {}), ...(back && x.l.stock ? { qtyBack: x.qty, serials: x.l.stock.trackSerials ? (serialsBack[x.l.id] ?? []) : [] } : {}) }));
         const r = customer
-          ? await createCreditNote(p.documentId, { issueDate: date, eventDate, reason, goodsBack: back, lines })
+          ? await createCreditNote(p.documentId, { issueDate: date, eventDate, reason, reasonCode: code || undefined, goodsBack: back, lines })
           : await createDebitNote(p.documentId, { issueDate: date, reason, supplierRef, goodsBack: back, lines });
         toast.success(`${customer ? "Credit" : "Debit"} note ${r.number} saved${r.toAdvance > 0 ? `. ${money(r.toAdvance)} already paid is now an advance` : ""}`);
         setOpen(false);
@@ -151,6 +160,7 @@ export function NoteDialog(p: {
           setEntries({});
           setSerialsBack({});
           setReason("");
+          setReasonCode("");
           setSupplierRef("");
           setGoodsBack(false);
           setDate(today);
@@ -244,6 +254,18 @@ export function NoteDialog(p: {
             <Label htmlFor="n-why">Reason (printed on the {noun})</Label>
             <Input id="n-why" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="e.g. Returned 2 laptops, damaged in transit" />
           </div>
+          {reasons.length > 0 && (
+            <div className="grid gap-1.5 sm:col-span-2">
+              <Label htmlFor="n-code">Grounds (sent with the e-invoice)</Label>
+              <NativeSelect id="n-code" className="w-full" value={code} onChange={(e) => setReasonCode(e.target.value)}>
+                {reasons.map((r) => (
+                  <NativeSelectOption key={r.code} value={r.code}>
+                    {r.label}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </div>
+          )}
         </div>
 
         {canBack && (
