@@ -112,3 +112,7 @@ See what we offer in each emirate: [Abu Dhabi](/video-conferencing/abu-dhabi), [
 7. Who will support the room after installation?
 
 Send us these answers, a photo of the room and its size, and we will suggest a setup with B2B pricing. You can also see [video conferencing across the UAE](/video-conferencing/uae) or read our [IT equipment checklist for a new office](/guides/it-equipment-new-office-dubai-checklist).
+
+## Laptops and docking for hybrid meeting rooms
+
+If people bring their own laptop into the room (BYOD) rather than using a dedicated room PC, a USB-C dock at the table keeps the cabling simple regardless of which laptop turns up. See our [business laptop buying guide](/blog/business-laptops-uae-buying-guide) and [docking stations for the office](/blog/docking-stations-uae-office) if you're standardising laptops and docks for several rooms or teams at once.

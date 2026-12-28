@@ -83,3 +83,7 @@ If the rooms also have video conferencing, plan the panels with the room systems
 6. Who updates the panel software and replaces a faulty unit?
 
 We supply and install meeting room systems, including booking panels, across the UAE: [Dubai](/video-conferencing/dubai), [Abu Dhabi](/video-conferencing/abu-dhabi), [Sharjah](/video-conferencing/sharjah) and the northern emirates. Send us the number of rooms, your calendar platform and a floor plan, and we will propose panels and the cabling they need. See our [meeting room and AV service](/services/av-meeting-rooms) for the rest of the room.
+
+## What else you'll need for the room
+
+A booking panel only covers the door. Most offices fitting out a meeting room at the same time also need a small compute device to run Teams or Zoom inside the room, a USB-C dock so laptops connect in one cable, and the laptops themselves for whoever uses the room. See our [business laptop buying guide](/blog/business-laptops-uae-buying-guide), [docking stations for the office](/blog/docking-stations-uae-office) and our [desktops and mini PCs](/products/desktops) range if you're equipping several rooms at once.
