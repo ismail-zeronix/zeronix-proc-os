@@ -11,7 +11,7 @@ import { formatPrice } from "./price";
 
 type Product = Pick<
   SiteProductPage,
-  "name" | "brand" | "series" | "mpn" | "category" | "categorySlug" | "keySpecs" | "specGroups" | "priceMode" | "price" | "currency" | "availability" | "uae" | "bestFor" | "faq" | "seo"
+  "name" | "brand" | "series" | "mpn" | "category" | "categorySlug" | "keySpecs" | "specGroups" | "highlights" | "priceMode" | "price" | "currency" | "availability" | "uae" | "bestFor" | "faq" | "seo"
 > &
   Partial<Pick<SiteProductPage, "brandWarrantyNote" | "store">>;
 
@@ -93,6 +93,11 @@ const ROLE_BY_CATEGORY: Record<string, string> = {
   accessories: "teams that want matching docks, headsets and peripherals",
   software: "companies licensing their teams properly",
   gaming: "gaming, streaming and heavy creative work",
+  "gaming-pcs": "gaming, streaming and heavy creative work",
+  "gaming-laptops": "gaming, streaming and creative work on the move",
+  "graphics-cards": "gaming and creator PCs that need more graphics performance",
+  "printers-and-scanners": "offices and teams that print, scan or copy documents daily",
+  networking: "offices that need reliable Wi-Fi and wired coverage across their space",
 };
 
 const STOCK_TEXT: Record<Product["availability"], string> = {
@@ -125,11 +130,13 @@ export function aboutModel(p: Product): CopyBlock[] {
   const gpu = spec(p, "graphics", "gpu");
   const os = spec(p, "os", "operating_system");
   const weight = spec(p, "weight");
+  const colour = spec(p, "colour", "color");
   const parts = [cpu && `runs on ${cpu}`, ram && `has ${ram} of memory`, ssd && `${ssd}${/storage|ssd|hdd|nvme/i.test(ssd) ? "" : " of storage"}`].filter(Boolean) as string[];
+  const and = (l: string[]) => l.join(", ").replace(/, ([^,]*)$/, " and $1");
   if (parts.length) {
     const noOs = /^(no os|none|dos|free ?dos|without)/i.test(os);
-    const extra = [screen && `a ${screen} display`, gpu && !/^intel( uhd| iris| graphics)?$/i.test(gpu) && `${gpu} graphics`, os && !noOs && os].filter(Boolean) as string[];
-    const and = (l: string[]) => l.join(", ").replace(/, ([^,]*)$/, " and $1");
+    const screenPart = screen && colour ? `a ${screen} display in ${colour}` : screen ? `a ${screen} display` : colour ? `a ${colour} finish` : "";
+    const extra = [screenPart, gpu && !/^intel( uhd| iris| graphics)?$/i.test(gpu) && `${gpu} graphics`, os && !noOs && os].filter(Boolean) as string[];
     blocks.push({
       heading: "The specs in plain words",
       text: [
@@ -141,6 +148,14 @@ export function aboutModel(p: Product): CopyBlock[] {
       ]
         .filter(Boolean)
         .join(" "),
+    });
+  } else if (p.highlights.length || colour) {
+    // no processor/memory/storage on this category (monitors, printers, networking…): fall back to the real
+    // highlights an editor entered, so the paragraph still says something specific instead of being skipped
+    const facts = p.highlights.slice(0, 4);
+    blocks.push({
+      heading: "The specs in plain words",
+      text: [facts.length && `${name} comes with ${and(facts)}.`, colour && `It comes in ${colour}.`, "The full list is in the specifications below."].filter(Boolean).join(" "),
     });
   }
 
