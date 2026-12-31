@@ -2,11 +2,11 @@ import "server-only";
 import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { isFreeMail } from "./constants";
-import { firstName, greetingFor, offerLine, pickRecipients, render, shortCompany, whyNot, type MergeVars } from "./outreach-rules";
+import { enrollOutcome, firstName, greetingFor, offerLine, pickRecipients, render, shortCompany, whyNot, type MergeVars } from "./outreach-rules";
 import { UserError } from "@/lib/user-error";
 
 /** Enrollment statuses that are still going (one at a time per company). */
-export const OPEN = ["writing", "draft", "active", "paused"];
+export const OPEN = ["draft", "active", "paused"];
 
 // ---------- sequences ----------
 
@@ -196,10 +196,10 @@ export interface EnrollResult {
 
 /**
  * Adds prospects to a campaign. Each company gets one email: its main address in To and every other confirmed address on
- * Cc (pickRecipients), so nobody has to choose. A campaign with a brief has AI write each first email in the
- * background (status "writing"); otherwise the first email is filled from the sequence and waits in Review. Every rule
- * that keeps cold email safe is checked here (and again before sending): a confirmed email, not blocked, not a CRM
- * customer, not already being emailed, 90 days since the last campaign.
+ * Cc (pickRecipients), so nobody has to choose. The first email is rendered from the sequence straight away, then either
+ * waits in Review or is queued to send, depending on the campaign's review setting (enrollOutcome). Every rule that keeps
+ * cold email safe is checked here (and again before sending): a confirmed email, not blocked, not a CRM customer, not
+ * already being emailed, 90 days since the last campaign.
  */
 export async function enroll(campaignId: number, companyIds: number[], userId: number): Promise<EnrollResult> {
   const [campaign] = await db.select().from(schema.outreachCampaigns).where(eq(schema.outreachCampaigns.id, campaignId));
@@ -245,15 +245,11 @@ export async function enroll(campaignId: number, companyIds: number[], userId: n
       continue;
     }
     const base = { campaignId, companyId: c.id, personId: r.personId, toEmail: r.to, ccEmails: r.cc, createdBy: userId };
-    if (campaign.brief) {
-      await db.insert(schema.outreachEnrollments).values({ ...base, status: "writing" }).onConflictDoNothing();
-    } else {
-      const vars = await mergeVars(c.id, r.personName, campaign.mailboxIds);
-      await db
-        .insert(schema.outreachEnrollments)
-        .values({ ...base, subject: render(step1.subject, vars).text, body: render(step1.body, vars).text })
-        .onConflictDoNothing();
-    }
+    const vars = await mergeVars(c.id, r.personName, campaign.mailboxIds);
+    await db
+      .insert(schema.outreachEnrollments)
+      .values({ ...base, subject: render(step1.subject, vars).text, body: render(step1.body, vars).text, ...enrollOutcome(campaign.review, campaign.startAt) })
+      .onConflictDoNothing();
     res.added++;
   }
   return res;

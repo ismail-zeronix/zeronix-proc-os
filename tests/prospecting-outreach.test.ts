@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { addWorkingDays, enrollOutcome, firstName, greetingFor, offerLine, pickRecipients, render, schedule, shortCompany, unfilled, whyNot, type EligibilityInput, type RecipientPerson } from "@/lib/prospecting/outreach-rules";
 import { checkEmail, DEFAULT_FIRST, layout, writePrompt } from "@/lib/prospecting/writer-rules";
 import { guessIndustry } from "@/lib/prospecting/industry";
+
+vi.mock("server-only", () => ({}));
 
 describe("merge fields", () => {
   it("fills known fields and reports the empty ones", () => {
@@ -145,5 +147,68 @@ describe("working days", () => {
     expect(addWorkingDays("2026-10-30", 3)).toBe("2026-11-04");
     expect(addWorkingDays("2026-10-31", 1)).toBe("2026-11-02");
     expect(schedule("2026-11-02", [0, 3, 4, 7])).toEqual(["2026-11-02", "2026-11-05", "2026-11-11", "2026-11-20"]);
+  });
+});
+
+describe("enroll", async () => {
+  const { db, schema } = await import("@/db");
+  const D = await import("drizzle-orm");
+  const { enroll } = await import("@/lib/prospecting/outreach");
+  const companyIds: number[] = [];
+  const sequenceIds: number[] = [];
+  const campaignIds: number[] = [];
+  const userIds: number[] = [];
+
+  const newUser = async (tag: string) => {
+    const [u] = await db.insert(schema.users).values({ name: `Enroll test ${tag}`, email: `enroll-test-${tag}-${Date.now()}@example.test`, passwordHash: "x", role: "sales", apps: ["prospecting"] }).returning({ id: schema.users.id });
+    userIds.push(u.id);
+    return u.id;
+  };
+
+  const newCompany = async (tag: string) => {
+    const [c] = await db
+      .insert(schema.prospectCompanies)
+      .values({ name: `Enroll Test ${tag}`, nameNorm: `enrolltest${tag}`, domain: `enroll-test-${tag}-${Date.now()}.example`, email: `info@enroll-test-${tag}-${Date.now()}.example`, status: "ready" })
+      .returning({ id: schema.prospectCompanies.id });
+    companyIds.push(c.id);
+    return c.id;
+  };
+
+  const newCampaign = async (review: boolean) => {
+    const [seq] = await db.insert(schema.outreachSequences).values({ name: `Enroll test sequence (review=${review})` }).returning({ id: schema.outreachSequences.id });
+    sequenceIds.push(seq.id);
+    await db.insert(schema.outreachSequenceSteps).values({ sequenceId: seq.id, position: 1, delayDays: 0, subject: "{company}: a quick question", body: DEFAULT_FIRST });
+    const [c] = await db.insert(schema.outreachCampaigns).values({ name: `Enroll test campaign (review=${review})`, sequenceId: seq.id, review, status: "active" }).returning({ id: schema.outreachCampaigns.id });
+    campaignIds.push(c.id);
+    return c.id;
+  };
+
+  afterAll(async () => {
+    if (campaignIds.length) await db.delete(schema.outreachCampaigns).where(D.inArray(schema.outreachCampaigns.id, campaignIds));
+    if (sequenceIds.length) await db.delete(schema.outreachSequences).where(D.inArray(schema.outreachSequences.id, sequenceIds));
+    if (companyIds.length) await db.delete(schema.prospectCompanies).where(D.inArray(schema.prospectCompanies.id, companyIds));
+    if (userIds.length) await db.delete(schema.users).where(D.inArray(schema.users.id, userIds));
+  });
+
+  it("renders the first email immediately and sets status from campaign.review, not from a brief", async () => {
+    const userId = await newUser("owner");
+
+    const reviewCompanyId = await newCompany("review");
+    const reviewCampaignId = await newCampaign(true);
+    const reviewResult = await enroll(reviewCampaignId, [reviewCompanyId], userId);
+    expect(reviewResult.added).toBe(1);
+    const [reviewRow] = await db.select().from(schema.outreachEnrollments).where(D.eq(schema.outreachEnrollments.campaignId, reviewCampaignId));
+    expect(reviewRow.status).toBe("draft");
+    expect(reviewRow.nextSendAt).toBeNull();
+    expect(unfilled(`${reviewRow.subject} ${reviewRow.body}`)).toEqual([]);
+
+    const autoCompanyId = await newCompany("auto");
+    const autoCampaignId = await newCampaign(false);
+    const autoResult = await enroll(autoCampaignId, [autoCompanyId], userId);
+    expect(autoResult.added).toBe(1);
+    const [autoRow] = await db.select().from(schema.outreachEnrollments).where(D.eq(schema.outreachEnrollments.campaignId, autoCampaignId));
+    expect(autoRow.status).toBe("active");
+    expect(autoRow.nextSendAt).not.toBeNull();
+    expect(unfilled(`${autoRow.subject} ${autoRow.body}`)).toEqual([]);
   });
 });
