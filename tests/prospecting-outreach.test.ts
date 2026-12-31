@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { addWorkingDays, firstName, greetingFor, offerLine, pickRecipients, render, schedule, shortCompany, unfilled, whyNot, type EligibilityInput, type RecipientPerson } from "@/lib/prospecting/outreach-rules";
-import { checkEmail, layout, writePrompt } from "@/lib/prospecting/writer-rules";
+import { addWorkingDays, enrollOutcome, firstName, greetingFor, offerLine, pickRecipients, render, schedule, shortCompany, unfilled, whyNot, type EligibilityInput, type RecipientPerson } from "@/lib/prospecting/outreach-rules";
+import { checkEmail, DEFAULT_FIRST, layout, writePrompt } from "@/lib/prospecting/writer-rules";
 import { guessIndustry } from "@/lib/prospecting/industry";
 
 describe("merge fields", () => {
@@ -70,6 +70,35 @@ describe("recipients", () => {
   it("greets a person by first name and an inbox as a team", () => {
     expect(greetingFor("Mr. Salem Ali", "Sajaya Real Estate LLC")).toBe("Hi Salem");
     expect(greetingFor("", "Sajaya Real Estate L.L.C")).toBe("Hello Sajaya Real Estate team");
+  });
+});
+
+describe("enrollOutcome", () => {
+  it("waits in Review when the campaign asks for review", () => {
+    expect(enrollOutcome(true, null, new Date("2027-01-02T08:00:00Z"))).toEqual({ status: "draft", nextSendAt: null, approvedAt: null });
+  });
+  it("goes straight into the sending queue when review is off, due now", () => {
+    const now = new Date("2027-01-02T08:00:00Z");
+    expect(enrollOutcome(false, null, now)).toEqual({ status: "active", nextSendAt: now, approvedAt: now });
+  });
+  it("honours a future campaign start date instead of sending immediately", () => {
+    const now = new Date("2027-01-02T08:00:00Z");
+    const startAt = new Date("2027-01-05T05:00:00Z");
+    expect(enrollOutcome(false, startAt, now)).toEqual({ status: "active", nextSendAt: startAt, approvedAt: now });
+  });
+  it("ignores a start date that has already passed", () => {
+    const now = new Date("2027-01-02T08:00:00Z");
+    const startAt = new Date("2026-12-01T00:00:00Z");
+    expect(enrollOutcome(false, startAt, now)).toEqual({ status: "active", nextSendAt: now, approvedAt: now });
+  });
+});
+
+describe("the default first-email template", () => {
+  it("fills with only the fields every prospect has, even with no personal line, offer or signal", () => {
+    const vars = { greeting: "Hi Sara", company: "Acme Trading", sender_first_name: "Sam" };
+    const { missing } = render(DEFAULT_FIRST, vars);
+    expect(missing).toEqual([]);
+    expect(unfilled(render(DEFAULT_FIRST, vars).text)).toEqual([]);
   });
 });
 

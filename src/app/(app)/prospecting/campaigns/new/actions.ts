@@ -12,7 +12,7 @@ import { enroll } from "@/lib/prospecting/outreach";
 import { addWorkingDays } from "@/lib/prospecting/outreach-rules";
 import { attempt, Problem, type Result } from "@/lib/prospecting/result";
 import { writeEmail, writeInputFor } from "@/lib/prospecting/writer";
-import { FALLBACK_FIRST, FOLLOW_UPS } from "@/lib/prospecting/writer-rules";
+import { DEFAULT_FIRST, FOLLOW_UPS } from "@/lib/prospecting/writer-rules";
 import { parseInput } from "@/lib/user-error";
 
 const pickSchema = z.object({
@@ -98,7 +98,7 @@ export async function launchCampaign(input: LaunchInput): Promise<Result<{ campa
     const { campaignId } = await db.transaction(async (tx) => {
       const [seq] = await tx.insert(schema.outreachSequences).values({ name: `${name} (AI first email)` }).returning({ id: schema.outreachSequences.id });
       await tx.insert(schema.outreachSequenceSteps).values([
-        { sequenceId: seq.id, position: 1, delayDays: 0, subject: "{company}: a quick question", body: FALLBACK_FIRST },
+        { sequenceId: seq.id, position: 1, delayDays: 0, subject: "{company}: a quick question", body: DEFAULT_FIRST },
         ...FOLLOW_UPS.slice(0, d.followUps).map((f, i) => ({ sequenceId: seq.id, position: i + 2, delayDays: f.delayDays, subject: "", body: f.body })),
       ]);
       const [c] = await tx

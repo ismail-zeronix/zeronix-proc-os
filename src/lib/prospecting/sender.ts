@@ -19,7 +19,7 @@ import { simpleParser } from "mailparser";
 import { addWorkingDays, render, replySnippet, unfilled } from "./outreach-rules";
 import { capOn, type DayKey } from "./sending";
 import { offerOf, writeEmail, writeInputFor } from "./writer";
-import { FALLBACK_FIRST } from "./writer-rules";
+import { DEFAULT_FIRST } from "./writer-rules";
 
 type Mailbox = typeof schema.outreachMailboxes.$inferSelect;
 type Enrollment = typeof schema.outreachEnrollments.$inferSelect;
@@ -102,7 +102,7 @@ export async function writePending(limit = 2): Promise<number> {
         .update(schema.outreachEnrollments)
         .set({
           subject: render(step1?.subject || `${vars.company}: ${offerOf(c.brief)}`, vars).text.slice(0, 150),
-          body: render(FALLBACK_FIRST, vars).text,
+          body: render(DEFAULT_FIRST, vars).text,
           status: "draft",
           writeError: `AI could not write it (${out.error}); the template was used instead. Check it in Review.`.slice(0, 400),
           updatedAt: new Date(),

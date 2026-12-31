@@ -142,6 +142,12 @@ export function addWorkingDays(day: string, n: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+/** Whether a freshly-rendered first email waits in Review or goes straight into the sending queue, and when it is due. */
+export function enrollOutcome(review: boolean, startAt: Date | null, now = new Date()): { status: "draft" | "active"; nextSendAt: Date | null; approvedAt: Date | null } {
+  if (review) return { status: "draft", nextSendAt: null, approvedAt: null };
+  return { status: "active", nextSendAt: startAt && startAt > now ? startAt : now, approvedAt: now };
+}
+
 /** When each step of a sequence goes out if step 1 goes on `start` (for the preview). */
 export function schedule(start: string, delays: number[]): string[] {
   const out: string[] = [];
