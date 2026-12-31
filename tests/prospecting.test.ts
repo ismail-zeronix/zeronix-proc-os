@@ -1,8 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { domainOf, isGenericEmail } from "@/lib/prospecting/constants";
 import { guessMapping, parseCsv, rowToProspect, toIsoDate } from "@/lib/prospecting/import";
 import { capOn, HARD_MAX_PER_DAY, isTime, weeksToTarget } from "@/lib/prospecting/sending";
 import { fitScore, reachScore, scoreProspect, signalScore } from "@/lib/prospecting/score";
+
+vi.mock("server-only", () => ({}));
 
 describe("domainOf", () => {
   it("reduces websites and emails to the bare domain", () => {
@@ -150,5 +152,49 @@ describe("sending limits", () => {
     expect(isTime("09:00")).toBe(true);
     expect(isTime("24:00")).toBe(false);
     expect(isTime("9:00")).toBe(false);
+  });
+});
+
+describe("campaign-builder audience picking", async () => {
+  const { db, schema } = await import("@/db");
+  const D = await import("drizzle-orm");
+  const { pickedIds, industryCounts } = await import("@/lib/prospecting/campaign-builder");
+  const industry = `Audience Test ${Date.now()}`;
+  const companyIds: number[] = [];
+
+  const newCompany = async (tag: string, extra: Partial<typeof schema.prospectCompanies.$inferInsert> = {}) => {
+    const [c] = await db
+      .insert(schema.prospectCompanies)
+      .values({ name: `Audience Test ${tag}`, nameNorm: `audiencetest${tag}`, domain: `audience-test-${tag}-${Date.now()}.example`, email: `info@audience-test-${tag}-${Date.now()}.example`, status: "ready", industry, ...extra })
+      .returning({ id: schema.prospectCompanies.id });
+    companyIds.push(c.id);
+    return c.id;
+  };
+
+  afterAll(async () => {
+    if (companyIds.length) {
+      await db.delete(schema.prospectSignals).where(D.inArray(schema.prospectSignals.companyId, companyIds));
+      await db.delete(schema.prospectCompanies).where(D.inArray(schema.prospectCompanies.id, companyIds));
+    }
+  });
+
+  it("only returns prospects with a personal line or a recorded signal when onlyPersonalized is set", async () => {
+    const withLineId = await newCompany("with-line", { personalLine: "They just opened a second branch" });
+    const withoutDataId = await newCompany("without-data");
+    const withSignalId = await newCompany("with-signal");
+    await db.insert(schema.prospectSignals).values({ companyId: withSignalId, kind: "hiring", detail: "Hiring on their careers page", observedOn: "2026-12-01" });
+
+    const personalizedOnly = await pickedIds({ industry, take: 0, onlyReady: false, onlyPersonalized: true });
+    expect(new Set(personalizedOnly)).toEqual(new Set([withLineId, withSignalId]));
+
+    const everyone = await pickedIds({ industry, take: 0, onlyReady: false, onlyPersonalized: false });
+    expect(new Set(everyone)).toEqual(new Set([withLineId, withSignalId, withoutDataId]));
+  });
+
+  it("reports how many prospects in each industry have a personal line or signal", async () => {
+    const rows = await industryCounts();
+    const row = rows.find((r) => r.industry === industry);
+    expect(row?.total).toBe(3);
+    expect(row?.personalized).toBe(2);
   });
 });

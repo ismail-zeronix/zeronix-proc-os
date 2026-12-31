@@ -17,13 +17,17 @@ const QUALIFIED = sql`c.status NOT IN ('converted','disqualified','replied','not
   AND NOT EXISTS (SELECT 1 FROM outreach_enrollments e WHERE e.company_id = c.id AND e.status IN ('writing','draft','active','paused'))
   AND (c.email <> '' OR EXISTS (SELECT 1 FROM prospect_people p WHERE p.company_id = c.id AND p.email <> '' AND p.email_status <> 'guess'))`;
 
+/** A prospect that has something real to personalize with: a written hook, or a recorded signal. */
+const PERSONALIZED = sql`(c.personal_line <> '' OR EXISTS (SELECT 1 FROM prospect_signals s WHERE s.company_id = c.id))`;
+
 /** Qualified prospects per industry, most first. */
 export async function industryCounts() {
-  const rows = await db.execute<{ industry: string; total: number; ready: number }>(sql`
-    SELECT coalesce(nullif(c.industry, ''), ${UNSORTED}) AS industry, count(*)::int AS total, count(*) FILTER (WHERE c.status = 'ready')::int AS ready
+  const rows = await db.execute<{ industry: string; total: number; ready: number; personalized: number }>(sql`
+    SELECT coalesce(nullif(c.industry, ''), ${UNSORTED}) AS industry, count(*)::int AS total, count(*) FILTER (WHERE c.status = 'ready')::int AS ready,
+      count(*) FILTER (WHERE ${PERSONALIZED})::int AS personalized
     FROM prospect_companies c WHERE ${QUALIFIED}
     GROUP BY 1 ORDER BY 2 DESC`);
-  return rows.rows.map((r) => ({ industry: r.industry, total: Number(r.total), ready: Number(r.ready) }));
+  return rows.rows.map((r) => ({ industry: r.industry, total: Number(r.total), ready: Number(r.ready), personalized: Number(r.personalized) }));
 }
 
 export interface Pick {
@@ -31,6 +35,8 @@ export interface Pick {
   /** How many, best first (Ready ones, then by score); 0 = all. */
   take: number;
   onlyReady: boolean;
+  /** Only prospects with a personal line or a recorded signal (real personalization, not a generic template). */
+  onlyPersonalized: boolean;
 }
 
 /** The prospects a pick covers, best first. */
@@ -38,7 +44,7 @@ export async function pickedIds(p: Pick, limit = 500): Promise<number[]> {
   const industry = p.industry === UNSORTED ? "" : p.industry;
   const rows = await db.execute<{ id: number }>(sql`
     SELECT c.id FROM prospect_companies c
-    WHERE ${QUALIFIED} AND c.industry = ${industry} ${p.onlyReady ? sql`AND c.status = 'ready'` : sql``}
+    WHERE ${QUALIFIED} AND c.industry = ${industry} ${p.onlyReady ? sql`AND c.status = 'ready'` : sql``} ${p.onlyPersonalized ? sql`AND ${PERSONALIZED}` : sql``}
     ORDER BY (c.status = 'ready') DESC, c.score DESC, c.id
     LIMIT ${Math.min(limit, p.take > 0 ? p.take : limit)}`);
   return rows.rows.map((r) => Number(r.id));

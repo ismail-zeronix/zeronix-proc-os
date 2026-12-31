@@ -26,7 +26,7 @@ export type PickInput = z.input<typeof pickSchema>;
 export async function previewPick(input: PickInput): Promise<Result<{ count: number; rows: Awaited<ReturnType<typeof recipientsFor>> }>> {
   return attempt(async () => {
     await assertOutreachFull();
-    const ids = await pickedIds(pickSchema.parse(input));
+    const ids = await pickedIds({ ...pickSchema.parse(input), onlyPersonalized: false });
     return { count: ids.length, rows: await recipientsFor(ids.slice(0, 6)) };
   });
 }
@@ -57,7 +57,7 @@ export async function sampleEmail(input: SampleInput): Promise<Result<Sample>> {
   return attempt(async () => {
     await assertOutreachFull();
     const d = parseInput(sampleSchema, input);
-    const ids = await pickedIds(d, d.index + 1);
+    const ids = await pickedIds({ ...d, onlyPersonalized: false }, d.index + 1);
     const id = ids[Math.min(d.index, ids.length - 1)];
     if (!id) throw new Problem("No prospect matches this choice any more.");
     const [r] = await recipientsFor([id]);
@@ -85,7 +85,7 @@ export async function launchCampaign(input: LaunchInput): Promise<Result<{ campa
   return attempt(async () => {
     const me = await assertOutreachFull();
     const d = parseInput(launchSchema, input);
-    const ids = await pickedIds(d);
+    const ids = await pickedIds({ ...d, onlyPersonalized: false });
     if (!ids.length) throw new Problem("No prospect matches this choice any more.");
     const cap = await sendingCapacity();
     const today = dubaiToday();
