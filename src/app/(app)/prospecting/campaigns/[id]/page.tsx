@@ -16,7 +16,6 @@ import { requireOutreachFull } from "@/lib/prospecting/access";
 export const metadata = { title: "Campaign · Zeronix Outreach" };
 
 const LABEL: Record<string, string> = {
-  writing: "AI writing",
   draft: "Waiting for review",
   active: "Emailing",
   paused: "Paused",
@@ -29,7 +28,6 @@ const LABEL: Record<string, string> = {
 };
 const FILTERS = [
   { key: "", label: "All" },
-  { key: "writing", label: "AI writing" },
   { key: "draft", label: "Review" },
   { key: "active", label: "Emailing" },
   { key: "replied", label: "Replied" },
@@ -74,17 +72,12 @@ export default async function CampaignPage({ params, searchParams }: PageProps<"
         </Link>{" "}
         · from {from.join(", ")}
         {c.startAt && c.startAt > new Date() && <> · starts {c.startAt.toLocaleString("en-GB", { timeZone: "Asia/Dubai", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</>}
-        {c.brief && <> · {c.review ? "first emails wait in Review" : "first emails go out once written"}</>}
+        {" · "}
+        {c.review ? "first emails wait in Review" : "first emails go out once added"}
       </p>
-      {c.brief && (
-        <p className="px-1 text-xs whitespace-pre-line text-muted-foreground">
-          <span className="text-foreground">What AI writes about:</span> {c.brief}
-        </p>
-      )}
-      {n("writing", "active") > 0 && <RefreshWhile seconds={20} />}
+      {n("active") > 0 && <RefreshWhile seconds={20} />}
       <StatStrip
         items={[
-          ...(c.brief ? [{ label: "AI writing", value: n("writing") }] : []),
           { label: "Waiting for review", value: n("draft") },
           { label: "Emailing now", value: n("active", "paused") },
           { label: "Replied", value: n("replied"), hint: sent ? `${Math.round((n("replied") / sent) * 100)}% of those emailed` : undefined },
@@ -124,17 +117,17 @@ export default async function CampaignPage({ params, searchParams }: PageProps<"
                 <TableCell className="max-w-72 py-1.5 text-xs">
                   {LABEL[e.status] ?? e.status}
                   {e.stopReason && <span className="text-muted-foreground"> · {e.stopReason}</span>}
-                  {e.writeError && ["writing", "draft"].includes(e.status) && <div className="truncate text-amber-700 dark:text-amber-400" title={e.writeError}>{e.writeError}</div>}
+                  {e.writeError && e.status === "draft" && <div className="truncate text-amber-700 dark:text-amber-400" title={e.writeError}>{e.writeError}</div>}
                 </TableCell>
                 <TableCell className="py-1.5 text-right text-xs tabular-nums">{e.currentStep || "-"}</TableCell>
                 <TableCell className="py-1.5 text-xs text-muted-foreground">{e.status === "active" && e.nextSendAt ? e.nextSendAt.toLocaleString("en-GB", { timeZone: "Asia/Dubai", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "-"}</TableCell>
-                <TableCell className="py-1.5">{["writing", "draft", "active", "paused"].includes(e.status) && <StopEnrollmentButton id={e.id} name={e.personName || e.companyName} />}</TableCell>
+                <TableCell className="py-1.5">{["draft", "active", "paused"].includes(e.status) && <StopEnrollmentButton id={e.id} name={e.personName || e.companyName} />}</TableCell>
               </TableRow>
             ))}
             {!rows.length && (
               <TableRow>
                 <TableCell colSpan={6}>
-                  <Empty>{status ? "Nobody here." : "Nobody in this campaign yet. Tick prospects on the Prospects list and choose Add to campaign, or build a new campaign in the chat."}</Empty>
+                  <Empty>{status ? "Nobody here." : "Nobody in this campaign yet. Tick prospects on the Prospects list and choose Add to campaign."}</Empty>
                 </TableCell>
               </TableRow>
             )}
