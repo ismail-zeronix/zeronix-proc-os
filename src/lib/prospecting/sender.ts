@@ -18,8 +18,6 @@ import { mergeVars } from "./outreach";
 import { simpleParser } from "mailparser";
 import { addWorkingDays, render, replySnippet, unfilled } from "./outreach-rules";
 import { capOn, type DayKey } from "./sending";
-import { offerOf, writeEmail, writeInputFor } from "./writer";
-import { DEFAULT_FIRST } from "./writer-rules";
 
 type Mailbox = typeof schema.outreachMailboxes.$inferSelect;
 type Enrollment = typeof schema.outreachEnrollments.$inferSelect;
@@ -54,64 +52,6 @@ function sometimeOn(day: string, m: Pick<Mailbox, "windowStart" | "windowEnd">):
   const hh = String(Math.floor(at / 60)).padStart(2, "0");
   const mm = String(at % 60).padStart(2, "0");
   return new Date(`${day}T${hh}:${mm}:00+04:00`);
-}
-
-// ---------- AI writing queue ----------
-
-/**
- * Writes the next first emails AI still has to write (status "writing"), a few per pass. A written email is scheduled
- * (or waits in Review when the campaign asks for that). When every provider is out for today the queue simply waits;
- * when AI cannot write one at all, the plain template is used and the email waits in Review.
- */
-export async function writePending(limit = 2): Promise<number> {
-  const rows = await db
-    .select({ e: schema.outreachEnrollments, c: schema.outreachCampaigns })
-    .from(schema.outreachEnrollments)
-    .innerJoin(schema.outreachCampaigns, eq(schema.outreachCampaigns.id, schema.outreachEnrollments.campaignId))
-    .where(and(eq(schema.outreachEnrollments.status, "writing"), inArray(schema.outreachCampaigns.status, ["active", "paused"])))
-    .orderBy(asc(schema.outreachEnrollments.id))
-    .limit(limit);
-  let n = 0;
-  for (const { e, c } of rows) {
-    const input = await writeInputFor(e.companyId, e.personId, c.brief);
-    if (!input) continue;
-    const out = await writeEmail(input);
-    if ("waiting" in out && out.waiting) {
-      await db.update(schema.outreachEnrollments).set({ writeError: `Waiting for AI allowance: ${out.error}`.slice(0, 400) }).where(eq(schema.outreachEnrollments.id, e.id));
-      return n; // nobody can write now; try again on a later pass
-    }
-    const start = c.startAt && c.startAt > new Date() ? c.startAt : new Date();
-    if ("email" in out) {
-      await db
-        .update(schema.outreachEnrollments)
-        .set({
-          subject: out.email.subject,
-          body: out.email.body,
-          aiProviderId: out.providerId,
-          writeError: "",
-          ...(c.review ? { status: "draft" } : { status: "active", nextSendAt: start, approvedAt: new Date() }),
-          updatedAt: new Date(),
-        })
-        .where(and(eq(schema.outreachEnrollments.id, e.id), eq(schema.outreachEnrollments.status, "writing")));
-    } else {
-      // AI could not write a usable email: fall back to the template and let a person check it
-      const [person] = e.personId ? await db.select({ name: schema.prospectPeople.name }).from(schema.prospectPeople).where(eq(schema.prospectPeople.id, e.personId)) : [];
-      const vars = await mergeVars(e.companyId, person?.name ?? "", c.mailboxIds, c.brief);
-      const [step1] = await db.select().from(schema.outreachSequenceSteps).where(and(eq(schema.outreachSequenceSteps.sequenceId, c.sequenceId), eq(schema.outreachSequenceSteps.position, 1)));
-      await db
-        .update(schema.outreachEnrollments)
-        .set({
-          subject: render(step1?.subject || `${vars.company}: ${offerOf(c.brief)}`, vars).text.slice(0, 150),
-          body: render(DEFAULT_FIRST, vars).text,
-          status: "draft",
-          writeError: `AI could not write it (${out.error}); the template was used instead. Check it in Review.`.slice(0, 400),
-          updatedAt: new Date(),
-        })
-        .where(and(eq(schema.outreachEnrollments.id, e.id), eq(schema.outreachEnrollments.status, "writing")));
-    }
-    n++;
-  }
-  return n;
 }
 
 // ---------- sending ----------

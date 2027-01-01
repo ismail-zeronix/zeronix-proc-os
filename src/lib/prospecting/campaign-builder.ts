@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { dubaiToday } from "@/lib/dates";
 import { pickRecipients } from "./outreach-rules";
@@ -77,14 +77,4 @@ export async function sendingCapacity() {
     notTested: rows.length - ready.length,
     windowStart: ready[0]?.windowStart ?? "09:00",
   };
-}
-
-/** Prospects already waiting for AI to write (shown so people know the queue is shared). */
-export async function writingBacklog(): Promise<number> {
-  const [{ n }] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(schema.outreachEnrollments)
-    .innerJoin(schema.outreachCampaigns, eq(schema.outreachCampaigns.id, schema.outreachEnrollments.campaignId))
-    .where(and(eq(schema.outreachEnrollments.status, "writing"), eq(schema.outreachCampaigns.status, "active")));
-  return n;
 }

@@ -63,7 +63,7 @@ export async function convertToLead(companyId: number, input: z.input<typeof con
       await tx
         .update(schema.outreachEnrollments)
         .set({ status: "stopped", stopReason: "Turned into a CRM lead", nextSendAt: null, updatedAt: new Date() })
-        .where(and(eq(schema.outreachEnrollments.companyId, companyId), inArray(schema.outreachEnrollments.status, ["writing", "draft", "active", "paused"])));
+        .where(and(eq(schema.outreachEnrollments.companyId, companyId), inArray(schema.outreachEnrollments.status, ["draft", "active", "paused"])));
       await tx.insert(schema.prospectActivities).values({ companyId, userId: me.id, kind: "converted", body: `Turned into a CRM lead (deal ${deal.id})${deal.reusedCompany ? `, on the existing customer ${deal.reusedCompany}` : ""}.` });
     });
     revalidatePath("/prospecting", "layout");

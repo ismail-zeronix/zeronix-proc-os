@@ -66,7 +66,6 @@ export const isSearchService = (k: string) => k === "tavily";
 
 export const AI_USES = [
   { key: "research", label: "Research notes", hint: "Summarise a company's website and news" },
-  { key: "writing", label: "Email drafts", hint: "Suggest the personal line and first email" },
   { key: "replies", label: "Sorting replies", hint: "Tell interested, not now, out of office and unsubscribe apart" },
 ] as const;
 export type AiUse = (typeof AI_USES)[number]["key"];

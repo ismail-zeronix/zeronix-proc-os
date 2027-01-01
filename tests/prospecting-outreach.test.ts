@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { addWorkingDays, enrollOutcome, firstName, greetingFor, offerLine, pickRecipients, render, schedule, shortCompany, unfilled, whyNot, type EligibilityInput, type RecipientPerson } from "@/lib/prospecting/outreach-rules";
-import { checkEmail, DEFAULT_FIRST, layout, writePrompt } from "@/lib/prospecting/writer-rules";
+import { DEFAULT_FIRST } from "@/lib/prospecting/writer-rules";
 import { guessIndustry } from "@/lib/prospecting/industry";
 
 vi.mock("server-only", () => ({}));
@@ -104,33 +104,6 @@ describe("the default first-email template", () => {
     const { missing } = render(DEFAULT_FIRST, vars);
     expect(missing).toEqual([]);
     expect(unfilled(render(DEFAULT_FIRST, vars).text)).toEqual([]);
-  });
-});
-
-describe("AI first emails", () => {
-  const body = "Hi there,\n\nI saw that Sajaya leases residential and commercial units across many Dubai buildings. Busy property offices often need reliable CCTV and access control for each building, and we install and support both across Dubai. Would a short call this week be useful to see if it fits your buildings?\n\nBest regards,";
-
-  it("puts our greeting on the email and rejects placeholders and links", () => {
-    const ok = checkEmail(JSON.stringify({ subject: "CCTV for your buildings", body }), "Hello Sajaya Real Estate team");
-    expect("email" in ok && ok.email.body.startsWith("Hello Sajaya Real Estate team,\n")).toBe(true);
-    expect("email" in ok && ok.email.body).not.toContain("Hi there");
-    expect(checkEmail(JSON.stringify({ subject: "Quick question", body: body + " [Your Name]" }), "Hi Sara")).toEqual({ problem: "it has placeholders or tags left in it" });
-    expect(checkEmail(JSON.stringify({ subject: "CCTV", body: body + " see www.x.ae" }), "Hi Sara")).toEqual({ problem: "it has links in it" });
-    expect(checkEmail("Sorry, I cannot help", "Hi Sara")).toEqual({ problem: "the reply was not the JSON asked for" });
-  });
-
-  it("lays every email out the same way", () => {
-    expect(layout("Hi Muhammad,\nI saw you are hiring. We do our best. Would a brief call this week be helpful? Best regards,", "Hi Muhammad")).toBe(
-      "Hi Muhammad,\n\nI saw you are hiring. We do our best.\n\nWould a brief call this week be helpful?\n\nBest regards,",
-    );
-    expect(layout("Dear Sir, Two lines.\n\nAnd a question?\n\nKind regards", "Hello Acme team")).toBe("Hello Acme team,\n\nTwo lines.\n\nAnd a question?\n\nBest regards,");
-  });
-
-  it("gives AI the offer, the facts and the greeting", () => {
-    const prompt = writePrompt({ brief: "CCTV and access control", sender: "ZERONIX TECHNOLOGY LLC", company: "Sajaya", industry: "Real estate", emirate: "Dubai", website: "sajaya.ae", greeting: "Hi Salem", personName: "Salem", personTitle: "Owner", personalLine: "You lease units across 20 buildings", signals: [] });
-    expect(prompt).toContain('exactly "Hi Salem,"');
-    expect(prompt).toContain("CCTV and access control");
-    expect(prompt).toContain("Industry: Real estate");
   });
 });
 

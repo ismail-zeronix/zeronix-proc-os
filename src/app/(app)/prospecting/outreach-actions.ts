@@ -114,7 +114,7 @@ export async function setCampaignStatus(campaignId: number, status: "active" | "
         await tx
           .update(schema.outreachEnrollments)
           .set({ status: "stopped", stopReason: "Campaign finished", nextSendAt: null, updatedAt: new Date() })
-          .where(and(eq(schema.outreachEnrollments.campaignId, campaignId), inArray(schema.outreachEnrollments.status, ["writing", "draft", "active", "paused"])));
+          .where(and(eq(schema.outreachEnrollments.campaignId, campaignId), inArray(schema.outreachEnrollments.status, ["draft", "active", "paused"])));
       }
     });
     refresh();
@@ -236,7 +236,7 @@ export async function stopEnrollment(enrollmentId: number): Promise<Result<void>
     await db
       .update(schema.outreachEnrollments)
       .set({ status: "stopped", stopReason: "Stopped by hand", nextSendAt: null, updatedAt: new Date() })
-      .where(and(eq(schema.outreachEnrollments.id, enrollmentId), inArray(schema.outreachEnrollments.status, ["writing", "draft", "active", "paused"])));
+      .where(and(eq(schema.outreachEnrollments.id, enrollmentId), inArray(schema.outreachEnrollments.status, ["draft", "active", "paused"])));
     refresh();
   });
 }
