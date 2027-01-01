@@ -12,7 +12,7 @@ import { newsBrand, NEWS_LOGO_CID } from "./brand";
 import { blockedMap, suppress } from "./data";
 import { firstName } from "./import";
 import { newsProducts } from "@/lib/website/newsletter-products";
-import { docProductIds } from "./blocks";
+import { brandFor, docProductIds } from "./blocks";
 import { contentOf } from "./content";
 import { renderEmail } from "./render";
 import { unsubscribePageUrl, unsubscribePostUrl } from "./token";
@@ -54,21 +54,25 @@ async function compose(m: Mailbox, c: Pick<Campaign, "id" | "templateKey" | "sub
   const content = contentOf(c);
   if (!content) throw new Problem("This newsletter has no content.");
   const subject = `${subjectPrefix}${c.subject}`.slice(0, 200);
+  const override = content.doc?.brandOverride;
+  const customLogo = override?.logoSrc ?? "";
+  const { brand } = brandFor(ctx.brand.brand, "", content.doc);
   const { html, text } = renderEmail({
     ...content,
     subject,
     preheader: c.preheader,
     products: ctx.products,
-    brand: ctx.brand.brand,
-    logoSrc: ctx.brand.logo ? `cid:${NEWS_LOGO_CID}` : "",
+    brand,
+    logoSrc: customLogo || (ctx.brand.logo ? `cid:${NEWS_LOGO_CID}` : ""),
     firstName: firstName(to.name),
     unsubUrl: unsubscribePageUrl(sendId),
     reason: ctx.reason,
   });
   const messageId = `<${randomUUID()}@${m.email.split("@")[1] ?? "mail.local"}>`;
-  const logo = ctx.brand.logo;
+  // A custom (hosted) logo is linked, not attached; the profile's logo is only embedded when nothing overrides it.
+  const logo = customLogo ? null : ctx.brand.logo;
   const raw = await new MailComposer({
-    from: { name: m.fromName || m.email, address: m.email },
+    from: { name: override?.fromName || m.fromName || m.email, address: m.email },
     to: to.name ? { name: to.name, address: to.email } : to.email,
     replyTo: m.email,
     subject,
@@ -214,8 +218,8 @@ export async function cooloffDays(): Promise<number> {
   return Math.max(0, Math.min(365, Number.parseInt(await getSetting("newsletter_cooloff_days"), 10) || 0));
 }
 
-/** Builds the sending queue for a draft campaign and starts it. People who unsubscribed or were mailed lately are skipped, with the reason. */
-export async function startCampaign(id: number): Promise<{ queued: number; skipped: number }> {
+/** Builds the sending queue for a draft campaign and starts it. People who unsubscribed or were mailed lately are skipped, with the reason. `startAt` holds every send until then (null = as soon as a mailbox is free). */
+export async function startCampaign(id: number, startAt: Date | null = null): Promise<{ queued: number; skipped: number }> {
   const [c] = await db.select().from(schema.newsletterCampaigns).where(eq(schema.newsletterCampaigns.id, id));
   if (!c) throw new Problem("Newsletter not found.");
   if (c.status !== "draft") throw new Problem("This newsletter has already been started.");
@@ -253,7 +257,7 @@ export async function startCampaign(id: number): Promise<{ queued: number; skipp
   await db.transaction(async (tx) => {
     for (let i = 0; i < rows.length; i += 500) await tx.insert(schema.newsletterSends).values(rows.slice(i, i + 500)).onConflictDoNothing();
     for (const [email, status] of blocked) await tx.update(schema.newsletterContacts).set({ status }).where(eq(schema.newsletterContacts.email, email));
-    await tx.update(schema.newsletterCampaigns).set({ status: queued ? "sending" : "done" }).where(eq(schema.newsletterCampaigns.id, id));
+    await tx.update(schema.newsletterCampaigns).set({ status: queued ? "sending" : "done", startAt }).where(eq(schema.newsletterCampaigns.id, id));
   });
   return { queued, skipped };
 }

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { THEMES, withTheme } from "@/lib/newsletter/blocks";
+import { brandFor, THEMES, withTheme } from "@/lib/newsletter/blocks";
 import { renderEmail } from "@/lib/newsletter/render";
 import { BLANK_KEY, HTML_KEY, SAMPLE_PRODUCTS, withSamples } from "@/lib/newsletter/templates";
 import type { NewsBrand, TemplateDef } from "@/lib/newsletter/types";
@@ -69,7 +69,9 @@ export function Gallery({ templates, brand, logoSrc }: { templates: TemplateDef[
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {shown.map((t) => {
-          const { html } = renderEmail({ doc: withTheme(withSamples(t.doc), theme), subject: t.subject, preheader: t.preheader, products: SAMPLE_PRODUCTS, brand, logoSrc, firstName: "", unsubUrl: "#", reason: "" });
+          const d = withTheme(withSamples(t.doc), theme);
+          const eff = brandFor(brand, logoSrc, t.doc);
+          const { html } = renderEmail({ doc: d, subject: t.subject, preheader: t.preheader, products: SAMPLE_PRODUCTS, brand: eff.brand, logoSrc: eff.logoSrc, firstName: "", unsubUrl: "#", reason: "" });
           const hasProducts = t.doc.blocks.some((b) => b.type === "products");
           return (
             <section key={t.key} className="group overflow-hidden rounded-xl border bg-card transition-shadow hover:shadow-md">

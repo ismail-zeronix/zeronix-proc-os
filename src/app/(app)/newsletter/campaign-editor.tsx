@@ -1,6 +1,6 @@
 "use client";
 
-import { MousePointerClick, Monitor, Palette, Plus, Send, Smartphone } from "lucide-react";
+import { MousePointerClick, Monitor, Palette, Plus, Send, Smartphone, Timer } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
-import { blockDef, docProductIds, newBlock } from "@/lib/newsletter/blocks";
+import { blockDef, brandFor, docProductIds, newBlock } from "@/lib/newsletter/blocks";
 import { hasUnsubToken, MAX_HTML } from "@/lib/newsletter/custom";
 import { duplicateBlock, insertAfter, moveBlock, removeBlock, setField } from "@/lib/newsletter/doc-edit";
 import { renderEmail } from "@/lib/newsletter/render";
@@ -62,6 +62,8 @@ export function CampaignEditor({ init, lists, brand, logoSrc, userEmail, readyMa
   const [listId, setListId] = useState<number | null>(init.listId);
   const [testTo, setTestTo] = useState(userEmail);
   const [products, setProducts] = useState<ResolvedProduct[]>([]);
+  const [schedule, setSchedule] = useState(false);
+  const [scheduleAt, setScheduleAt] = useState("");
   const [saving, runSave] = useRun<number>();
   const [testing, runTest] = useRun<string>();
   const [starting, runStart] = useRun<{ queued: number; skipped: number }>();
@@ -69,6 +71,7 @@ export function CampaignEditor({ init, lists, brand, logoSrc, userEmail, readyMa
   const list = lists.find((l) => l.id === listId) ?? null;
   const idsKey = doc ? docProductIds(doc).join(",") : "";
   const block = doc?.blocks.find((b) => b.id === selected) ?? null;
+  const eff = useMemo(() => brandFor(brand, logoSrc, doc), [brand, logoSrc, doc]);
 
   // product cards for the preview
   useEffect(() => {
@@ -85,6 +88,7 @@ export function CampaignEditor({ init, lists, brand, logoSrc, userEmail, readyMa
     () => (isHtml ? renderEmail({ html, subject, preheader, products: [], brand, logoSrc, firstName: "", unsubUrl: "#", reason: "" }).html : ""),
     [isHtml, html, subject, preheader, brand, logoSrc],
   );
+  // The HTML (pasted-code) kind has no `doc`, so it always sends as the company profile; only block designs can override it.
 
   const payload = { name, templateKey: init.templateKey, subject, preheader, ...(isHtml ? { html } : { doc: doc ?? undefined }), listId };
   const empty = isHtml ? html.trim().length < 20 : !doc?.blocks.length;
@@ -164,13 +168,35 @@ export function CampaignEditor({ init, lists, brand, logoSrc, userEmail, readyMa
         <p className="text-xs text-muted-foreground">Open the test in Gmail and Outlook, on a phone too, before you start.</p>
       </div>
 
+      <div className="grid gap-1.5">
+        <Label className="text-xs">When</Label>
+        <div className="flex gap-2">
+          <Button type="button" variant={schedule ? "outline" : "secondary"} size="sm" onClick={() => setSchedule(false)}>
+            Send now
+          </Button>
+          <Button type="button" variant={schedule ? "secondary" : "outline"} size="sm" onClick={() => setSchedule(true)}>
+            <Timer /> Schedule for later
+          </Button>
+        </div>
+        {schedule && (
+          <>
+            <Input type="datetime-local" value={scheduleAt} onChange={(e) => setScheduleAt(e.target.value)} />
+            <p className="text-xs text-muted-foreground">Dubai time. Nobody is mailed before this moment; sending then follows the usual hours and daily limits.</p>
+          </>
+        )}
+      </div>
+
       <Button
         type="button"
         pending={saving || starting}
-        disabled={!name.trim() || !subject.trim() || !listId || !list?.active || empty}
+        disabled={!name.trim() || !subject.trim() || !listId || !list?.active || empty || (schedule && !scheduleAt)}
         onClick={() => {
-          if (!confirm(`Start sending "${subject}" to ${list?.active ?? 0} people? Emails go out over the next days, inside sending hours. You can pause at any time, but not edit.`)) return;
-          save((cid) => runStart(() => startNewsletter(cid), (r) => `Started: ${r.queued} queued${r.skipped ? `, ${r.skipped} skipped` : ""}`, () => router.replace(`/newsletter/campaigns/${cid}`)), "");
+          const when = schedule && scheduleAt ? ` from ${new Date(`${scheduleAt}:00+04:00`).toLocaleString("en-GB", { timeZone: "Asia/Dubai", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} Dubai time` : "";
+          if (!confirm(`Start sending "${subject}" to ${list?.active ?? 0} people${when}? Emails go out over the next days, inside sending hours. You can pause at any time, but not edit.`)) return;
+          save(
+            (cid) => runStart(() => startNewsletter(cid, schedule ? scheduleAt : undefined), (r) => `Started: ${r.queued} queued${r.skipped ? `, ${r.skipped} skipped` : ""}`, () => router.replace(`/newsletter/campaigns/${cid}`)),
+            "",
+          );
         }}
       >
         <Send /> Start sending
@@ -234,8 +260,8 @@ export function CampaignEditor({ init, lists, brand, logoSrc, userEmail, readyMa
           <Canvas
             doc={doc}
             products={shownProducts}
-            brand={brand}
-            logoSrc={logoSrc}
+            brand={eff.brand}
+            logoSrc={eff.logoSrc}
             selectedId={selected}
             phone={phone}
             subject={subject}
@@ -290,7 +316,9 @@ export function CampaignEditor({ init, lists, brand, logoSrc, userEmail, readyMa
             <SheetTitle>Design</SheetTitle>
             <SheetDescription>Colours and fonts for the whole newsletter.</SheetDescription>
           </SheetHeader>
-          <div className="overflow-y-auto px-4 pb-4">{doc && <DesignPanel style={doc.style} onChange={(style) => setDoc({ ...doc, style })} />}</div>
+          <div className="overflow-y-auto px-4 pb-4">
+            {doc && <DesignPanel style={doc.style} onChange={(style) => setDoc({ ...doc, style })} brandOverride={doc.brandOverride} onBrandOverrideChange={(brandOverride) => setDoc({ ...doc, brandOverride })} />}
+          </div>
         </SheetContent>
       </Sheet>
 

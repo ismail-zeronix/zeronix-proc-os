@@ -154,6 +154,57 @@ export const TEMPLATES: TemplateDef[] = [
     ]),
   },
   {
+    key: "ny2027-zeronix",
+    name: "New Year thank you — Zeronix",
+    category: "New Year thank you",
+    group: "Seasonal",
+    blurb: "Thank customers, suppliers and well-wishers for the year, in Zeronix's own navy and mint.",
+    subject: "Thank you, and happy new year from Zeronix",
+    preheader: "A short thank you as 2026 closes and 2027 begins.",
+    doc: doc([
+      newBlock("hero", {
+        eyebrow: "Happy New Year",
+        title: "Thank you for 2026",
+        text: "This has been a year full of great customers, suppliers and partners, and we could not have asked for a better one. Thank you for being part of it.",
+        buttonLabel: "Visit our website",
+        buttonUrl: DEFAULT_SITE,
+        tone: "accent",
+      }),
+      newBlock("text", {
+        text: "Hello {name},\n\nAs 2026 comes to an end, we wanted to take a moment for a proper thank you. Whether you bought from us, supplied us, recommended us to someone else, or simply believed in what we are building, you helped make this year what it was.\n\nIt has been a pleasure working alongside you, and we are genuinely looking forward to what 2027 brings.\n\nWishing you and your team a restful break and a wonderful new year.",
+      }),
+      newBlock("cta", { title: "Here's to 2027", text: "We cannot wait to keep working with you in the year ahead.", buttonLabel: "Get in touch", buttonUrl: QUOTE, tone: "dark" }),
+    ]),
+  },
+  {
+    key: "ny2027-eazytime",
+    name: "New Year thank you — EazyTime",
+    category: "New Year thank you",
+    group: "Seasonal",
+    blurb: "The same thank you, sent as EazyTime: its own ink, pink and cream, company name and website.",
+    subject: "Thank you, and happy new year from EazyTime",
+    preheader: "A short thank you as 2026 closes and 2027 begins.",
+    doc: {
+      v: 1,
+      style: { ...DEFAULT_STYLE, brand: "#17141C", accent: "#E8336D", page: "#F4EFEB" },
+      brandOverride: { company: "EazyTime", website: "https://eazytime.ae", fromName: "EazyTime" },
+      blocks: [
+        newBlock("hero", {
+          eyebrow: "Happy New Year",
+          title: "Thank you for a smoother 2026",
+          text: "To every team who trusted EazyTime with attendance and payroll this year — thank you. Here's to an even easier 2027.",
+          buttonLabel: "Visit eazytime.ae",
+          buttonUrl: "https://eazytime.ae",
+          tone: "accent",
+        }),
+        newBlock("text", {
+          text: "Hello {name},\n\nAs 2026 comes to a close, thank you for running your attendance and payroll with EazyTime. We know it is your team and your working hours behind every clock-in, and we do not take that trust for granted.\n\nWishing you a happy new year, and a productive 2027.",
+        }),
+        newBlock("cta", { title: "Here's to 2027", text: "We look forward to supporting your team in the year ahead.", buttonLabel: "Visit eazytime.ae", buttonUrl: "https://eazytime.ae", tone: "dark" }),
+      ],
+    },
+  },
+  {
     key: "monthly",
     name: "Monthly update",
     category: "Monthly update",

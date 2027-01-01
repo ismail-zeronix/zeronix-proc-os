@@ -86,6 +86,7 @@ export interface CampaignRow {
   status: "draft" | "sending" | "paused" | "done";
   listName: string | null;
   createdAt: Date;
+  startAt: Date | null;
   queued: number;
   sent: number;
   failed: number;
@@ -95,8 +96,8 @@ export interface CampaignRow {
 /** Newsletters, newest first, each with how many emails are waiting, sent, failed or skipped. */
 export async function listCampaigns(page: number, size: number): Promise<{ rows: CampaignRow[]; total: number }> {
   const [rows, [{ n }]] = await Promise.all([
-    db.execute<{ id: number; name: string; template_key: string; subject: string; status: CampaignRow["status"]; list_name: string | null; created_at: Date; queued: number; sent: number; failed: number; skipped: number }>(sql`
-      SELECT c.id, c.name, c.template_key, c.subject, c.status, l.name AS list_name, c.created_at,
+    db.execute<{ id: number; name: string; template_key: string; subject: string; status: CampaignRow["status"]; list_name: string | null; created_at: Date; start_at: Date | null; queued: number; sent: number; failed: number; skipped: number }>(sql`
+      SELECT c.id, c.name, c.template_key, c.subject, c.status, l.name AS list_name, c.created_at, c.start_at,
         count(s.id) FILTER (WHERE s.status = 'queued')::int AS queued,
         count(s.id) FILTER (WHERE s.status = 'sent')::int AS sent,
         count(s.id) FILTER (WHERE s.status = 'failed')::int AS failed,
@@ -109,7 +110,7 @@ export async function listCampaigns(page: number, size: number): Promise<{ rows:
   ]);
   return {
     total: n,
-    rows: rows.rows.map((r) => ({ id: r.id, name: r.name, templateKey: r.template_key, subject: r.subject, status: r.status, listName: r.list_name, createdAt: new Date(r.created_at), queued: r.queued, sent: r.sent, failed: r.failed, skipped: r.skipped })),
+    rows: rows.rows.map((r) => ({ id: r.id, name: r.name, templateKey: r.template_key, subject: r.subject, status: r.status, listName: r.list_name, createdAt: new Date(r.created_at), startAt: r.start_at ? new Date(r.start_at) : null, queued: r.queued, sent: r.sent, failed: r.failed, skipped: r.skipped })),
   };
 }
 

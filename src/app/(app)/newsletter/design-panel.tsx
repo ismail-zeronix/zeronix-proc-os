@@ -1,9 +1,10 @@
 "use client";
 
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { FONTS, THEMES } from "@/lib/newsletter/blocks";
-import type { FontKey, NewsStyle } from "@/lib/newsletter/types";
+import type { FontKey, NewsBrandOverride, NewsStyle } from "@/lib/newsletter/types";
 
 function Colour({ label, value, onChange, hint }: { label: string; value: string; onChange: (v: string) => void; hint?: string }) {
   return (
@@ -19,8 +20,22 @@ function Colour({ label, value, onChange, hint }: { label: string; value: string
 }
 
 /** Fonts, colours and the look of the whole newsletter. Every colour combination keeps readable text on buttons and bands. */
-export function DesignPanel({ style, onChange }: { style: NewsStyle; onChange: (s: NewsStyle) => void }) {
+export function DesignPanel({
+  style,
+  onChange,
+  brandOverride,
+  onBrandOverrideChange,
+}: {
+  style: NewsStyle;
+  onChange: (s: NewsStyle) => void;
+  brandOverride?: NewsBrandOverride;
+  onBrandOverrideChange: (b: NewsBrandOverride | undefined) => void;
+}) {
   const set = (p: Partial<NewsStyle>) => onChange({ ...style, ...p });
+  const setBrand = (p: Partial<NewsBrandOverride>) => {
+    const next = { ...brandOverride, ...p };
+    onBrandOverrideChange(Object.values(next).some((v) => v?.trim()) ? next : undefined);
+  };
   const fonts = Object.entries(FONTS) as [FontKey, { label: string }][];
   return (
     <div className="grid gap-4">
@@ -90,6 +105,37 @@ export function DesignPanel({ style, onChange }: { style: NewsStyle; onChange: (
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={style.logo} onChange={(e) => set({ logo: e.target.checked })} /> Show the logo bar at the top
         </label>
+      </section>
+
+      <section className="grid gap-3 rounded-xl border bg-card p-3">
+        <Label className="text-xs">Sending as (optional)</Label>
+        <p className="text-xs text-muted-foreground">Leave these blank to send as your company profile. Fill them in to send this one newsletter under a different name, for example a sister product.</p>
+        <div className="grid gap-1.5">
+          <Label htmlFor="ds-company" className="text-xs">
+            Company name shown
+          </Label>
+          <Input id="ds-company" value={brandOverride?.company ?? ""} onChange={(e) => setBrand({ company: e.target.value })} placeholder="Your company name" maxLength={160} />
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="ds-fromname" className="text-xs">
+            Sender name (shown as &ldquo;From&rdquo;)
+          </Label>
+          <Input id="ds-fromname" value={brandOverride?.fromName ?? ""} onChange={(e) => setBrand({ fromName: e.target.value })} placeholder="Your company name" maxLength={100} />
+          <p className="text-xs text-muted-foreground">The email still sends from the connected mailbox; this only changes the name readers see.</p>
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="ds-website" className="text-xs">
+            Website link
+          </Label>
+          <Input id="ds-website" value={brandOverride?.website ?? ""} onChange={(e) => setBrand({ website: e.target.value })} placeholder="https://example.com" maxLength={300} />
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="ds-logo" className="text-xs">
+            Logo picture address
+          </Label>
+          <Input id="ds-logo" value={brandOverride?.logoSrc ?? ""} onChange={(e) => setBrand({ logoSrc: e.target.value })} placeholder="https://.../logo.png" maxLength={2000} />
+          <p className="text-xs text-muted-foreground">An https picture address, for example from Admin › Media library. Blank shows the company name as text.</p>
+        </div>
       </section>
     </div>
   );

@@ -59,7 +59,10 @@ export default async function NewsletterHome({ searchParams }: PageProps<"/newsl
                   </div>
                 </TableCell>
                 <TableCell className="py-1.5 text-xs">{c.listName ?? "-"}</TableCell>
-                <TableCell className="py-1.5 text-xs">{STATUS[c.status]}</TableCell>
+                <TableCell className="py-1.5 text-xs">
+                  {STATUS[c.status]}
+                  {c.status === "sending" && c.startAt && c.startAt > new Date() && <> · starts {c.startAt.toLocaleString("en-GB", { timeZone: "Asia/Dubai", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</>}
+                </TableCell>
                 <TableCell className="py-1.5 text-right tabular-nums">{c.sent}</TableCell>
                 <TableCell className="py-1.5 text-right tabular-nums">{c.queued}</TableCell>
                 <TableCell className="py-1.5 text-right tabular-nums">

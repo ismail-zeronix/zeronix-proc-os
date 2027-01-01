@@ -1,4 +1,4 @@
-import type { Block, BlockType, FontKey, NewsDoc, NewsStyle } from "./types";
+import type { Block, BlockType, FontKey, NewsBrand, NewsBrandOverride, NewsDoc, NewsStyle } from "./types";
 
 /** The section types a newsletter is built from, what each one asks for, and the starting text of a new one. Pure data, shared by the editor and the renderer. */
 
@@ -301,6 +301,7 @@ export const THEMES: ThemeDef[] = [
   { key: "forest", label: "Forest and gold", brand: "#123D2E", accent: "#F2C14E", page: "#EDF3EF" },
   { key: "plum", label: "Plum and coral", brand: "#3B1F5C", accent: "#FF8A7A", page: "#F1ECF6" },
   { key: "crimson", label: "Wine and sand", brand: "#4A0E1B", accent: "#E9C46A", page: "#F6EDEE" },
+  { key: "eazytime", label: "EazyTime ink and pink", brand: "#17141C", accent: "#E8336D", page: "#F4EFEB" },
 ];
 
 export const DEFAULT_STYLE: NewsStyle = { headingFont: "arial", bodyFont: "arial", brand: "#0F2747", accent: "#2BD9A0", page: "#E9EFF6", round: true, logo: true };
@@ -310,7 +311,7 @@ export const isHex = (s: unknown): s is string => typeof s === "string" && /^#[0
 /** Anything read back from the database or a form becomes a safe design: unknown fonts, colours and sections are replaced or dropped. */
 export function normDoc(raw: unknown): NewsDoc | null {
   if (!raw || typeof raw !== "object") return null;
-  const r = raw as { style?: Partial<NewsStyle>; blocks?: unknown };
+  const r = raw as { style?: Partial<NewsStyle>; blocks?: unknown; brandOverride?: unknown };
   if (!Array.isArray(r.blocks)) return null;
   const s = r.style ?? {};
   const style: NewsStyle = {
@@ -329,7 +330,24 @@ export function normDoc(raw: unknown): NewsDoc | null {
     for (const [k, v] of Object.entries(b.p ?? {})) if (typeof v === "string") p[k] = v;
     blocks.push({ id: typeof b.id === "string" && b.id ? b.id : blockId(), type: b.type, p, ...(Array.isArray(b.ids) ? { ids: b.ids.filter((n): n is number => Number.isInteger(n)).slice(0, 12) } : {}) });
   }
-  return { v: 1, style, blocks };
+  const brandOverride = normBrandOverride(r.brandOverride);
+  return { v: 1, style, blocks, ...(brandOverride ? { brandOverride } : {}) };
+}
+
+/** Sanitizes a stored "send under a different identity" override: unknown keys dropped, blank fields dropped. */
+function normBrandOverride(raw: unknown): NewsBrandOverride | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const r = raw as Partial<Record<keyof NewsBrandOverride, unknown>>;
+  const out: NewsBrandOverride = {};
+  for (const k of ["company", "website", "fromName", "logoSrc"] as const) if (typeof r[k] === "string" && r[k].trim()) out[k] = r[k].trim().slice(0, 300);
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** The brand and logo to render with: the company profile, with this design's own override (if any) on top. */
+export function brandFor(brand: NewsBrand, logoSrc: string, doc?: NewsDoc | null): { brand: NewsBrand; logoSrc: string } {
+  const o = doc?.brandOverride;
+  if (!o) return { brand, logoSrc };
+  return { brand: { ...brand, company: o.company || brand.company, website: o.website || brand.website }, logoSrc: o.logoSrc || logoSrc };
 }
 
 /** The design with a colour theme applied (an unknown or empty key leaves it as designed). */

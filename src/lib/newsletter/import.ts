@@ -35,6 +35,20 @@ export function parseContacts(text: string): ParsedList {
   }
 
   for (const line of lines) {
+    // A flat paste ("a@x.com, b@y.com, c@z.com") holds several addresses on one line with no name/company either.
+    const flat = line.match(new RegExp(EMAIL.source, "gi")) ?? [];
+    if (!cols && flat.length > 1) {
+      for (const raw of flat) {
+        const e = raw.toLowerCase();
+        if (seen.has(e)) {
+          out.duplicates++;
+          continue;
+        }
+        seen.add(e);
+        out.contacts.push({ email: e, name: "", company: "" });
+      }
+      continue;
+    }
     let email = "";
     let name = "";
     let company = "";

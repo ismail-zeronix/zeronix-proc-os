@@ -140,7 +140,7 @@ export function AddEmailsDialog({ listId, trigger }: { listId: number; trigger: 
               />
             </div>
             <Textarea id="nl-emails" rows={9} value={text} onChange={(e) => setText(e.target.value)} placeholder={"sara@acme.ae\nOmar Ali <omar@beta.ae>\ninfo@gamma.ae, Layla Hassan, Gamma Trading"} className="font-mono text-xs" />
-            <p className="text-xs text-muted-foreground">One per line. A line can also hold a name and a company, or paste a CSV with the columns email, name, company.</p>
+            <p className="text-xs text-muted-foreground">One per line (optionally with a name and a company), a comma-separated list on one line, or a CSV with the columns email, name, company.</p>
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="nl-source">Where do these addresses come from?</Label>

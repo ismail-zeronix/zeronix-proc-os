@@ -45,10 +45,21 @@ export interface NewsStyle {
   logo: boolean;
 }
 
+/** Sends this one newsletter under a different identity than the company profile (for example a sister product). Blank fields fall back to the profile. */
+export interface NewsBrandOverride {
+  company?: string;
+  website?: string;
+  /** Shown as the "From" name; the sending address is still the connected mailbox. */
+  fromName?: string;
+  /** An https picture address. Blank falls back to the profile's logo (or the company name as text). */
+  logoSrc?: string;
+}
+
 export interface NewsDoc {
   v: 1;
   style: NewsStyle;
   blocks: Block[];
+  brandOverride?: NewsBrandOverride;
 }
 
 /** What is stored in a campaign's `fields`: a block design, or pasted HTML code. */

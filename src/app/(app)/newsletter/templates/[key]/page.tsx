@@ -5,7 +5,7 @@ import { PageToolbar } from "@/components/page-toolbar";
 import { Button } from "@/components/ui/button";
 import { requireApp } from "@/lib/auth/session";
 import { newsBrand } from "@/lib/newsletter/brand";
-import { withTheme } from "@/lib/newsletter/blocks";
+import { brandFor, withTheme } from "@/lib/newsletter/blocks";
 import { renderEmail } from "@/lib/newsletter/render";
 import { SAMPLE_PRODUCTS, templateByKey, withSamples } from "@/lib/newsletter/templates";
 import { MailFrame } from "../../mail-frame";
@@ -20,7 +20,8 @@ export default async function TemplatePage({ params, searchParams }: PageProps<"
   const t = templateByKey(key);
   if (!t) notFound();
   const { brand, previewSrc } = await newsBrand();
-  const { html } = renderEmail({ doc: withTheme(withSamples(t.doc), theme), subject: t.subject, preheader: t.preheader, products: SAMPLE_PRODUCTS, brand, logoSrc: previewSrc, firstName: "", unsubUrl: "#", reason: "" });
+  const eff = brandFor(brand, previewSrc, t.doc);
+  const { html } = renderEmail({ doc: withTheme(withSamples(t.doc), theme), subject: t.subject, preheader: t.preheader, products: SAMPLE_PRODUCTS, brand: eff.brand, logoSrc: eff.logoSrc, firstName: "", unsubUrl: "#", reason: "" });
   return (
     <div className="grid gap-3">
       <PageToolbar title={t.name} meta={t.blurb}>

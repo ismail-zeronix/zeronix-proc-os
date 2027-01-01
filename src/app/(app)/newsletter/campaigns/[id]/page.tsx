@@ -64,7 +64,10 @@ export default async function CampaignPage({ params, searchParams }: PageProps<"
   const all = counts.queued + counts.sent + counts.failed + counts.skipped;
   return (
     <div className="grid gap-3">
-      <PageToolbar title={c.name} meta={`${STATUS[c.status]} · ${counts.sent} of ${all} sent${counts.queued ? ` · ${counts.queued} waiting` : ""}${counts.failed ? ` · ${counts.failed} failed` : ""}${counts.skipped ? ` · ${counts.skipped} skipped` : ""}`}>
+      <PageToolbar
+        title={c.name}
+        meta={`${STATUS[c.status]}${c.status === "sending" && c.startAt && c.startAt > new Date() ? ` · starts ${c.startAt.toLocaleString("en-GB", { timeZone: "Asia/Dubai", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : ""} · ${counts.sent} of ${all} sent${counts.queued ? ` · ${counts.queued} waiting` : ""}${counts.failed ? ` · ${counts.failed} failed` : ""}${counts.skipped ? ` · ${counts.skipped} skipped` : ""}`}
+      >
         <BackButton fallback="/newsletter" />
         <Segmented items={FILTERS.map((f) => ({ href: f.key === "all" ? base : `${base}?status=${f.key}`, label: f.label, title: f.label, active: status === f.key }))} />
         {(c.status === "sending" || c.status === "paused") && <PauseButton id={c.id} paused={c.status === "paused"} />}

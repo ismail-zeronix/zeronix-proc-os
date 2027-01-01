@@ -30,6 +30,21 @@ describe("parseContacts", () => {
   it("returns nothing for empty text", () => {
     expect(parseContacts("").contacts).toEqual([]);
   });
+
+  it("reads a flat comma- or semicolon-separated list on one line", () => {
+    const r = parseContacts("a@one.ae, b@two.ae, B@Two.ae; c@three.ae");
+    expect(r.contacts).toEqual([
+      { email: "a@one.ae", name: "", company: "" },
+      { email: "b@two.ae", name: "", company: "" },
+      { email: "c@three.ae", name: "", company: "" },
+    ]);
+    expect(r.duplicates).toBe(1);
+  });
+
+  it("still uses the header's columns, not the flat-list shortcut, when a row happens to mention a second address", () => {
+    const r = parseContacts("Email,Company\na@one.ae,contact is b@two.ae");
+    expect(r.contacts).toEqual([{ email: "a@one.ae", name: "", company: "contact is b@two.ae" }]);
+  });
 });
 
 describe("firstName", () => {

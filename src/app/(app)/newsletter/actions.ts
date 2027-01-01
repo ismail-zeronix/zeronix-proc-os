@@ -70,9 +70,16 @@ export async function importContacts(listId: number, text: string, source: strin
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Colours look like #0F2747");
 const font = z.enum(["arial", "segoe", "verdana", "trebuchet", "georgia", "times"]);
+const brandOverrideSchema = z.object({
+  company: z.string().trim().max(160).optional(),
+  website: z.string().trim().max(300).optional(),
+  fromName: z.string().trim().max(100).optional(),
+  logoSrc: z.string().trim().max(2000).optional(),
+});
 const docSchema = z.object({
   v: z.literal(1),
   style: z.object({ headingFont: font, bodyFont: font, brand: hex, accent: hex, page: hex, round: z.boolean(), logo: z.boolean() }),
+  brandOverride: brandOverrideSchema.optional(),
   blocks: z
     .array(
       z.object({
@@ -134,10 +141,16 @@ export async function sendTestEmail(campaignId: number, to: string): Promise<Res
   });
 }
 
-export async function startNewsletter(id: number): Promise<Result<{ queued: number; skipped: number }>> {
+/** `startAt` is a "YYYY-MM-DDTHH:mm" local value from a `<input type="datetime-local">`, read as Dubai time; blank or past = send now. */
+export async function startNewsletter(id: number, startAt?: string): Promise<Result<{ queued: number; skipped: number }>> {
   return attempt(async () => {
     await assertApp("newsletter");
-    const r = await startCampaign(id);
+    let at: Date | null = null;
+    if (startAt?.trim()) {
+      at = new Date(`${startAt}:00+04:00`);
+      if (Number.isNaN(at.getTime())) throw new Problem("That date and time is not valid.");
+    }
+    const r = await startCampaign(id, at && at > new Date() ? at : null);
     refresh();
     return r;
   });

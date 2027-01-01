@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { newBlock } from "@/lib/newsletter/blocks";
+import { brandFor, newBlock, normDoc } from "@/lib/newsletter/blocks";
 import { duplicateBlock, insertAfter, moveBlock, removeBlock, setField, setLinePart } from "@/lib/newsletter/doc-edit";
 import { renderEmail } from "@/lib/newsletter/render";
 import { TEMPLATES, withSamples } from "@/lib/newsletter/templates";
@@ -64,6 +64,26 @@ describe("editable preview", () => {
     const html = renderEmail(base(doc, { edit: {} })).html;
     expect(html).not.toContain("<img src=x");
     expect(html).toContain("data-raw=\"a&quot;&gt;&lt;img src=x onerror=alert(1)&gt;\"");
+  });
+});
+
+describe("brand override (sending one newsletter under a different identity)", () => {
+  it("brandFor uses the company profile as-is when a design has no override", () => {
+    expect(brandFor(brand, "logo.png", intro)).toEqual({ brand, logoSrc: "logo.png" });
+  });
+
+  it("brandFor overrides only the fields a design sets, keeping the rest of the profile", () => {
+    const doc: NewsDoc = { ...intro, brandOverride: { company: "EazyTime", logoSrc: "https://x/logo.png" } };
+    expect(brandFor(brand, "logo.png", doc)).toEqual({ brand: { ...brand, company: "EazyTime" }, logoSrc: "https://x/logo.png" });
+  });
+
+  it("normDoc keeps a valid override and drops blank or unknown fields", () => {
+    const raw = { ...intro, brandOverride: { company: "EazyTime", fromName: "  ", bogus: "x" } };
+    expect(normDoc(raw)?.brandOverride).toEqual({ company: "EazyTime" });
+  });
+
+  it("normDoc drops the override entirely once every field is blank", () => {
+    expect(normDoc({ ...intro, brandOverride: { fromName: "   " } })?.brandOverride).toBeUndefined();
   });
 });
 
