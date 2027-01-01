@@ -198,3 +198,34 @@ describe("campaign-builder audience picking", async () => {
     expect(row?.personalized).toBe(2);
   });
 });
+
+describe("customerAudience", async () => {
+  const { db, schema } = await import("@/db");
+  const D = await import("drizzle-orm");
+  const { customerAudience } = await import("@/lib/prospecting/campaign-builder");
+  const companyIds: number[] = [];
+  const tag = `Customer Audience Test ${Date.now()}`;
+
+  afterAll(async () => {
+    if (companyIds.length) {
+      await db.delete(schema.contacts).where(D.inArray(schema.contacts.companyId, companyIds));
+      await db.delete(schema.companies).where(D.inArray(schema.companies.id, companyIds));
+    }
+  });
+
+  it("lists customers with who they'd be emailed at, and flags who has no usable email", async () => {
+    const [withCompanyEmail] = await db.insert(schema.companies).values({ name: `${tag} A`, nameNorm: `${tag} A`.toLowerCase(), email: "a@ctest.example", isCustomer: true }).returning({ id: schema.companies.id });
+    const [withContactEmail] = await db.insert(schema.companies).values({ name: `${tag} B`, nameNorm: `${tag} B`.toLowerCase(), isCustomer: true }).returning({ id: schema.companies.id });
+    const [noEmail] = await db.insert(schema.companies).values({ name: `${tag} C`, nameNorm: `${tag} C`.toLowerCase(), isCustomer: true }).returning({ id: schema.companies.id });
+    const [notACustomer] = await db.insert(schema.companies).values({ name: `${tag} D`, nameNorm: `${tag} D`.toLowerCase(), email: "d@ctest.example", isCustomer: false }).returning({ id: schema.companies.id });
+    companyIds.push(withCompanyEmail.id, withContactEmail.id, noEmail.id, notACustomer.id);
+    await db.insert(schema.contacts).values({ companyId: withContactEmail.id, name: "Sara", email: "sara@ctest.example", isDecisionMaker: true });
+
+    const rows = await customerAudience();
+    const byName = new Map(rows.map((r) => [r.name, r]));
+    expect(byName.get(`${tag} A`)).toMatchObject({ to: "a@ctest.example", hasEmail: true });
+    expect(byName.get(`${tag} B`)).toMatchObject({ to: "sara@ctest.example", hasEmail: true });
+    expect(byName.get(`${tag} C`)).toMatchObject({ to: "", hasEmail: false });
+    expect(byName.has(`${tag} D`)).toBe(false);
+  });
+});

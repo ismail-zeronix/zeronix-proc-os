@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { isFreeMail } from "./constants";
+import { domainOf, isFreeMail } from "./constants";
 import { enrollOutcome, firstName, greetingFor, offerLine, pickRecipients, render, shortCompany, whyNot, type MergeVars } from "./outreach-rules";
 import { UserError } from "@/lib/user-error";
 
@@ -236,7 +236,9 @@ export async function enroll(campaignId: number, companyIds: number[], userId: n
       toEmail: r?.to ?? "",
       companyStatus: c.status,
       suppressed: (!!c.domain && blocked.has(c.domain)) || (!r && allEmails.some((e) => blocked.has(e))),
-      inCrm: crm.get(c.id) ?? "",
+      // a row already deliberately linked to a CRM company (an existing customer, enrolled on purpose, or a past
+      // "convert to lead") is not an accidental match: only the fuzzy crmMatches() check blocks those.
+      inCrm: c.crmCompanyId ? "" : (crm.get(c.id) ?? ""),
       openEnrollment: mine.some((h) => OPEN.includes(h.status)),
       daysSinceLast: last === null ? null : Math.floor((now - last) / 86400_000),
     });
@@ -253,6 +255,39 @@ export async function enroll(campaignId: number, companyIds: number[], userId: n
     res.added++;
   }
   return res;
+}
+
+/**
+ * Ensures each CRM customer has a matching prospect_companies row (linked by crmCompanyId) so it can be enrolled in a
+ * campaign like any prospect, creating one the first time. Reused on every later campaign to the same customer.
+ * Status "customer" keeps it out of the cold-prospect pool (campaign-builder.ts QUALIFIED) forever after: it is only
+ * ever enrolled by deliberately choosing "Our customers", never picked up by an industry search.
+ */
+export async function prospectIdsForCustomers(customerCompanyIds: number[]): Promise<number[]> {
+  const ids: number[] = [];
+  for (const crmId of customerCompanyIds) {
+    const [existing] = await db.select({ id: schema.prospectCompanies.id }).from(schema.prospectCompanies).where(eq(schema.prospectCompanies.crmCompanyId, crmId));
+    if (existing) {
+      ids.push(existing.id);
+      continue;
+    }
+    const [co] = await db.select().from(schema.companies).where(eq(schema.companies.id, crmId));
+    if (!co) continue;
+    const row = { name: co.name, nameNorm: co.nameNorm, website: co.website, email: co.email, industry: co.industry, status: "customer" as const, crmCompanyId: co.id };
+    const [created] = await db
+      .insert(schema.prospectCompanies)
+      .values({ ...row, domain: domainOf(co.website) || null })
+      .onConflictDoNothing({ target: schema.prospectCompanies.domain })
+      .returning({ id: schema.prospectCompanies.id });
+    if (created) {
+      ids.push(created.id);
+      continue;
+    }
+    // the resolved domain belongs to an unrelated existing row (rare): keep this one undated instead of failing
+    const [createdNoDomain] = await db.insert(schema.prospectCompanies).values({ ...row, domain: null }).returning({ id: schema.prospectCompanies.id });
+    if (createdNoDomain) ids.push(createdNoDomain.id);
+  }
+  return ids;
 }
 
 /** Campaigns people can still add prospects to. */

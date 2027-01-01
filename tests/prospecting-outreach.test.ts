@@ -233,10 +233,7 @@ describe("launchCampaign", async () => {
 
     const res = await launchCampaign({
       name: "Test campaign",
-      industry,
-      take: 0,
-      onlyReady: false,
-      onlyPersonalized: false,
+      audience: { source: "prospects", industry, take: 0, onlyReady: false, onlyPersonalized: false },
       sequenceId: null,
       steps: [{ subject: "{company}: a quick question", body: DEFAULT_FIRST, delayDays: 0 }],
       mailboxIds: [],
@@ -261,10 +258,7 @@ describe("launchCampaign", async () => {
 
     const res = await launchCampaign({
       name: "Test campaign with nobody",
-      industry,
-      take: 0,
-      onlyReady: false,
-      onlyPersonalized: false,
+      audience: { source: "prospects", industry, take: 0, onlyReady: false, onlyPersonalized: false },
       sequenceId: null,
       steps: [{ subject: "{company}: a quick question", body: DEFAULT_FIRST, delayDays: 0 }],
       mailboxIds: [],
@@ -274,5 +268,91 @@ describe("launchCampaign", async () => {
     expect(res.error).toBeTruthy();
     const orphans = await db.select().from(schema.outreachSequences).where(D.sql`name like 'Test campaign with nobody%'`);
     expect(orphans).toHaveLength(0);
+  });
+});
+
+describe("emailing existing customers", async () => {
+  const { db, schema } = await import("@/db");
+  const D = await import("drizzle-orm");
+  const { enroll, prospectIdsForCustomers } = await import("@/lib/prospecting/outreach");
+  const { launchCampaign } = await import("@/app/(app)/prospecting/campaigns/new/actions");
+  const { pickedIds } = await import("@/lib/prospecting/campaign-builder");
+  const crmCompanyIds: number[] = [];
+  const prospectIds: number[] = [];
+  const sequenceIds: number[] = [];
+  const campaignIds: number[] = [];
+  const userIds: number[] = [];
+  const tag = `Customer Enroll Test ${Date.now()}`;
+
+  afterAll(async () => {
+    if (campaignIds.length) await db.delete(schema.outreachEnrollments).where(D.inArray(schema.outreachEnrollments.campaignId, campaignIds));
+    if (campaignIds.length) await db.delete(schema.outreachCampaigns).where(D.inArray(schema.outreachCampaigns.id, campaignIds));
+    if (sequenceIds.length) await db.delete(schema.outreachSequences).where(D.inArray(schema.outreachSequences.id, sequenceIds));
+    if (prospectIds.length) await db.delete(schema.prospectCompanies).where(D.inArray(schema.prospectCompanies.id, prospectIds));
+    if (crmCompanyIds.length) await db.delete(schema.companies).where(D.inArray(schema.companies.id, crmCompanyIds));
+    if (userIds.length) await db.delete(schema.users).where(D.inArray(schema.users.id, userIds));
+  });
+
+  it("creates one bridge prospect row per customer, reused on a second call, and enroll() does not reject it as 'already in the CRM'", async () => {
+    const [customer] = await db.insert(schema.companies).values({ name: tag, nameNorm: tag.toLowerCase(), email: `customer-${Date.now()}@ctest.example`, isCustomer: true }).returning({ id: schema.companies.id });
+    crmCompanyIds.push(customer.id);
+
+    const first = await prospectIdsForCustomers([customer.id]);
+    expect(first).toHaveLength(1);
+    prospectIds.push(first[0]);
+    const again = await prospectIdsForCustomers([customer.id]);
+    expect(again).toEqual(first); // same bridge row reused, not duplicated
+
+    const [seq] = await db.insert(schema.outreachSequences).values({ name: `${tag} sequence` }).returning({ id: schema.outreachSequences.id });
+    sequenceIds.push(seq.id);
+    await db.insert(schema.outreachSequenceSteps).values({ sequenceId: seq.id, position: 1, delayDays: 0, subject: "Thank you", body: "{greeting}, thank you for being a customer." });
+    const [u] = await db.insert(schema.users).values({ name: "Customer enroll owner", email: `customer-enroll-owner-${Date.now()}@example.test`, passwordHash: "x", role: "admin" }).returning({ id: schema.users.id });
+    userIds.push(u.id);
+    const [campaign] = await db.insert(schema.outreachCampaigns).values({ name: tag, sequenceId: seq.id, review: true, status: "active" }).returning({ id: schema.outreachCampaigns.id });
+    campaignIds.push(campaign.id);
+
+    const res = await enroll(campaign.id, first, u.id);
+    expect(res.skipped).toEqual([]);
+    expect(res.added).toBe(1);
+  });
+
+  it("never lets a customer's bridge row be picked up by a later cold industry search", async () => {
+    const industry = `${tag} industry`;
+    const [customer] = await db.insert(schema.companies).values({ name: `${tag} 3`, nameNorm: `${tag} 3`.toLowerCase(), email: `customer3-${Date.now()}@ctest.example`, industry, isCustomer: true }).returning({ id: schema.companies.id });
+    crmCompanyIds.push(customer.id);
+
+    const [bridgeId] = await prospectIdsForCustomers([customer.id]);
+    prospectIds.push(bridgeId);
+
+    const ids = await pickedIds({ industry, take: 0, onlyReady: false, onlyPersonalized: false });
+    expect(ids).not.toContain(bridgeId);
+  });
+
+  it("launches a campaign straight to a chosen list of customers, scheduled for a future moment", async () => {
+    const [customer] = await db.insert(schema.companies).values({ name: `${tag} 2`, nameNorm: `${tag} 2`.toLowerCase(), email: `customer2-${Date.now()}@ctest.example`, isCustomer: true }).returning({ id: schema.companies.id });
+    crmCompanyIds.push(customer.id);
+    const [u] = await db.insert(schema.users).values({ name: "Customer launch owner", email: `customer-launch-owner-${Date.now()}@example.test`, passwordHash: "x", role: "admin" }).returning({ id: schema.users.id });
+    userIds.push(u.id);
+    launchTestUser.id = u.id;
+    const future = new Date(Date.now() + 2 * 86400_000);
+    const start = future.toISOString().slice(0, 16);
+
+    const res = await launchCampaign({
+      name: `${tag} launch`,
+      audience: { source: "customers", customerIds: [customer.id] },
+      sequenceId: null,
+      steps: [{ subject: "Thank you", body: "{greeting}, thank you for being a customer.", delayDays: 0 }],
+      mailboxIds: [],
+      start,
+      review: true,
+    });
+    expect(res.error).toBeUndefined();
+    expect(res.value?.added).toBe(1);
+    if (res.value) campaignIds.push(res.value.campaignId);
+    const [campaign] = await db.select().from(schema.outreachCampaigns).where(D.eq(schema.outreachCampaigns.id, res.value!.campaignId));
+    sequenceIds.push(campaign.sequenceId);
+    expect(campaign.startAt?.getTime()).toBeGreaterThan(Date.now() + 86400_000);
+    const [prospectRow] = await db.select().from(schema.prospectCompanies).where(D.eq(schema.prospectCompanies.crmCompanyId, customer.id));
+    prospectIds.push(prospectRow.id);
   });
 });

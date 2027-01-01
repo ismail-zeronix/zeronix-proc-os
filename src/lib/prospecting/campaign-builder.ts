@@ -9,11 +9,12 @@ import { capOn } from "./sending";
 export const UNSORTED = "Not sorted yet";
 
 /**
- * Qualified for a campaign: at least one confirmed email (company inbox or a person's, never a guess), not already
- * being emailed, and not converted, disqualified, replied or snoozed. The do-not-contact list and the CRM are checked
- * again when they are added.
+ * Qualified for a cold campaign: at least one confirmed email (company inbox or a person's, never a guess), not
+ * already being emailed, and not converted, disqualified, replied, snoozed, or an existing customer's bridge row
+ * (prospectIdsForCustomers) — those are only ever enrolled by explicit choice, never picked up here. The do-not-contact
+ * list and the CRM are checked again when they are added.
  */
-const QUALIFIED = sql`c.status NOT IN ('converted','disqualified','replied','not_now','in_sequence')
+const QUALIFIED = sql`c.status NOT IN ('converted','disqualified','replied','not_now','in_sequence','customer')
   AND NOT EXISTS (SELECT 1 FROM outreach_enrollments e WHERE e.company_id = c.id AND e.status IN ('writing','draft','active','paused'))
   AND (c.email <> '' OR EXISTS (SELECT 1 FROM prospect_people p WHERE p.company_id = c.id AND p.email <> '' AND p.email_status <> 'guess'))`;
 
@@ -63,6 +64,32 @@ export async function recipientsFor(ids: number[]) {
     .map((c) => {
       const r = pickRecipients(c.email, people.filter((p) => p.companyId === c.id));
       return { companyId: c.id, name: c.name, ready: c.status === "ready", to: r?.to ?? "", cc: r?.cc ?? [], personId: r?.personId ?? null, personName: r?.personName ?? "" };
+    });
+}
+
+export interface CustomerRow {
+  companyId: number;
+  name: string;
+  to: string;
+  cc: string[];
+  /** False when neither the company nor any contact has an email on file: shown, but nothing can be sent to them yet. */
+  hasEmail: boolean;
+}
+
+/** Every CRM customer, with who they'd be emailed at (same To/Cc rule as a prospect: the decision maker, else the company inbox, everyone else on Cc). */
+export async function customerAudience(): Promise<CustomerRow[]> {
+  const [companies, allContacts] = await Promise.all([
+    db.select({ id: schema.companies.id, name: schema.companies.name, email: schema.companies.email }).from(schema.companies).where(eq(schema.companies.isCustomer, true)),
+    db.select({ id: schema.contacts.id, companyId: schema.contacts.companyId, name: schema.contacts.name, email: schema.contacts.email, isDecisionMaker: schema.contacts.isDecisionMaker }).from(schema.contacts),
+  ]);
+  return companies
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((c) => {
+      const people = allContacts
+        .filter((p) => p.companyId === c.id)
+        .map((p) => ({ id: p.id, name: p.name, email: p.email, emailStatus: "verified", isPrimary: false, roleKind: p.isDecisionMaker ? "decision" : "influencer" }));
+      const r = pickRecipients(c.email, people);
+      return { companyId: c.id, name: c.name, to: r?.to ?? "", cc: r?.cc ?? [], hasEmail: !!r?.to };
     });
 }
 

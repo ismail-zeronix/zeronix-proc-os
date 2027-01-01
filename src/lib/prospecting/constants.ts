@@ -9,6 +9,7 @@ export const STATUSES = [
   { key: "converted", label: "Converted", hint: "Turned into a CRM lead" },
   { key: "not_now", label: "Not now", hint: "Snoozed until a date" },
   { key: "disqualified", label: "Disqualified", hint: "Not a fit, not interested or unsubscribed" },
+  { key: "customer", label: "Customer", hint: "Stands in for an existing customer so they can be emailed from a campaign; not a cold prospect" },
 ] as const;
 
 export type StatusKey = (typeof STATUSES)[number]["key"];
