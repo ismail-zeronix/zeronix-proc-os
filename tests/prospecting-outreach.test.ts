@@ -4,6 +4,9 @@ import { checkEmail, DEFAULT_FIRST, layout, writePrompt } from "@/lib/prospectin
 import { guessIndustry } from "@/lib/prospecting/industry";
 
 vi.mock("server-only", () => ({}));
+vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+const launchTestUser = vi.hoisted(() => ({ id: 0 }));
+vi.mock("@/lib/prospecting/access", async (orig) => ({ ...(await orig<typeof import("@/lib/prospecting/access")>()), assertOutreachFull: async () => ({ id: launchTestUser.id }) }));
 
 describe("merge fields", () => {
   it("fills known fields and reports the empty ones", () => {
@@ -210,5 +213,88 @@ describe("enroll", async () => {
     expect(autoRow.status).toBe("active");
     expect(autoRow.nextSendAt).not.toBeNull();
     expect(unfilled(`${autoRow.subject} ${autoRow.body}`)).toEqual([]);
+  });
+});
+
+describe("launchCampaign", async () => {
+  const { db, schema } = await import("@/db");
+  const D = await import("drizzle-orm");
+  const companyIds: number[] = [];
+  const userIds: number[] = [];
+  const campaignIds: number[] = [];
+  const { launchCampaign } = await import("@/app/(app)/prospecting/campaigns/new/actions");
+
+  const newCompany = async (tag: string) => {
+    const [c] = await db
+      .insert(schema.prospectCompanies)
+      .values({ name: `Launch Test ${tag}`, nameNorm: `launchtest${tag}`, domain: `launch-test-${tag}-${Date.now()}.example`, email: `info@launch-test-${tag}-${Date.now()}.example`, status: "ready", industry: `Launch Test ${tag}` })
+      .returning({ id: schema.prospectCompanies.id });
+    companyIds.push(c.id);
+    return c.id;
+  };
+
+  afterAll(async () => {
+    if (campaignIds.length) {
+      const rows = await db.select({ sequenceId: schema.outreachCampaigns.sequenceId }).from(schema.outreachCampaigns).where(D.inArray(schema.outreachCampaigns.id, campaignIds));
+      await db.delete(schema.outreachEnrollments).where(D.inArray(schema.outreachEnrollments.campaignId, campaignIds));
+      await db.delete(schema.outreachCampaigns).where(D.inArray(schema.outreachCampaigns.id, campaignIds));
+      const seqIds = rows.map((r) => r.sequenceId);
+      if (seqIds.length) await db.delete(schema.outreachSequences).where(D.inArray(schema.outreachSequences.id, seqIds));
+    }
+    if (companyIds.length) await db.delete(schema.prospectCompanies).where(D.inArray(schema.prospectCompanies.id, companyIds));
+    if (userIds.length) await db.delete(schema.users).where(D.inArray(schema.users.id, userIds));
+  });
+
+  it("creates a campaign from a picked audience and a built-now sequence, with no AI involved", async () => {
+    const [u] = await db.insert(schema.users).values({ name: "Launch test owner", email: `launch-test-owner-${Date.now()}@example.test`, passwordHash: "x", role: "admin" }).returning({ id: schema.users.id });
+    userIds.push(u.id);
+    launchTestUser.id = u.id;
+    const industry = `Launch Test created`;
+    const companyId = await newCompany("created");
+    await db.update(schema.prospectCompanies).set({ industry }).where(D.eq(schema.prospectCompanies.id, companyId));
+
+    const res = await launchCampaign({
+      name: "Test campaign",
+      industry,
+      take: 0,
+      onlyReady: false,
+      onlyPersonalized: false,
+      sequenceId: null,
+      steps: [{ subject: "{company}: a quick question", body: DEFAULT_FIRST, delayDays: 0 }],
+      mailboxIds: [],
+      start: "now",
+      review: true,
+    });
+    expect(res.error).toBeUndefined();
+    expect(res.value?.added).toBe(1);
+    if (res.value) campaignIds.push(res.value.campaignId);
+    const [campaign] = await db.select().from(schema.outreachCampaigns).where(D.eq(schema.outreachCampaigns.id, res.value!.campaignId));
+    expect(campaign.brief).toBe("");
+  });
+
+  it("deletes the sequence it just created if nobody could be added", async () => {
+    const [u] = await db.insert(schema.users).values({ name: "Launch test owner 2", email: `launch-test-owner2-${Date.now()}@example.test`, passwordHash: "x", role: "admin" }).returning({ id: schema.users.id });
+    userIds.push(u.id);
+    launchTestUser.id = u.id;
+    const industry = "Launch Test nobody qualifies here";
+    // qualifies for pickedIds (a non-empty email) but pickRecipients rejects the address as not a real email, so enroll() adds nobody
+    await newCompany("unusable-email");
+    await db.update(schema.prospectCompanies).set({ industry, email: "not-a-real-email" }).where(D.inArray(schema.prospectCompanies.id, companyIds.slice(-1)));
+
+    const res = await launchCampaign({
+      name: "Test campaign with nobody",
+      industry,
+      take: 0,
+      onlyReady: false,
+      onlyPersonalized: false,
+      sequenceId: null,
+      steps: [{ subject: "{company}: a quick question", body: DEFAULT_FIRST, delayDays: 0 }],
+      mailboxIds: [],
+      start: "now",
+      review: true,
+    });
+    expect(res.error).toBeTruthy();
+    const orphans = await db.select().from(schema.outreachSequences).where(D.sql`name like 'Test campaign with nobody%'`);
+    expect(orphans).toHaveLength(0);
   });
 });
