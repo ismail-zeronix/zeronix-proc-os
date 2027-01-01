@@ -16,6 +16,7 @@ export interface SeqStep {
 
 /** Example values for the preview, so people see how an email reads before it goes to a real prospect. */
 const SAMPLE: MergeVars = {
+  greeting: "Hi Sara",
   first_name: "Sara",
   company: "Acme Trading",
   personal_line: "Congratulations on the new Meydan licence; setting up an office is usually when laptops, Wi-Fi and a website all land at once.",

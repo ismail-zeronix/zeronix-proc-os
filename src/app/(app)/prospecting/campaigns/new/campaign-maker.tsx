@@ -2,7 +2,7 @@
 
 import { Send } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -43,7 +43,8 @@ export function CampaignMaker({
   const [customN, setCustomN] = useState(10);
   const [onlyPersonalized, setOnlyPersonalized] = useState(false);
   const [preview, setPreview] = useState<{ count: number; rows: { companyId: number; name: string; to: string; cc: string[] }[] } | null>(null);
-  const [loadingPreview, setLoadingPreview] = useState(false);
+  const [loadingPreview, startPreview] = useTransition();
+  const [previewError, setPreviewError] = useState("");
   const [sequenceMode, setSequenceMode] = useState<"existing" | "build">(sequences.length ? "existing" : "build");
   const [sequenceId, setSequenceId] = useState<number | null>(sequences[0]?.id ?? null);
   const [steps, setSteps] = useState<SeqStep[]>(SEED_STEPS);
@@ -58,16 +59,22 @@ export function CampaignMaker({
   const take = sizeMode === "25" ? 25 : sizeMode === "10" ? 10 : sizeMode === "n" ? customN : 0;
 
   useEffect(() => {
-    if (!industry) return setPreview(null);
+    if (!industry) return;
     let live = true;
-    setLoadingPreview(true);
-    void previewPick({ industry, take, onlyReady, onlyPersonalized })
-      .then((res) => live && setPreview(res.value ?? null))
-      .finally(() => live && setLoadingPreview(false));
+    startPreview(async () => {
+      setPreviewError("");
+      try {
+        const res = await previewPick({ industry, take, onlyReady, onlyPersonalized });
+        if (!live) return;
+        if (res.error) setPreviewError(res.error);
+        setPreview(res.value ?? null);
+      } catch {
+        if (live) setPreviewError("That did not work. Try again.");
+      }
+    });
     return () => {
       live = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [industry, take, onlyReady, onlyPersonalized]);
 
   const count = preview?.count ?? 0;
@@ -128,7 +135,7 @@ export function CampaignMaker({
               {!!picked && picked.ready > 0 && picked.ready < picked.total && <NativeSelectOption value="ready">Only the {picked.ready} ready ones</NativeSelectOption>}
               <NativeSelectOption value="n">A number…</NativeSelectOption>
             </NativeSelect>
-            {sizeMode === "n" && <Input type="number" min={1} value={customN} onChange={(e) => setCustomN(Math.max(1, Number(e.target.value) || 1))} aria-label="How many prospects" />}
+            {sizeMode === "n" && <Input type="number" min={1} max={500} value={customN} onChange={(e) => setCustomN(Math.min(500, Math.max(1, Number(e.target.value) || 1)))} aria-label="How many prospects" />}
           </div>
         </div>
         <label className="flex items-center gap-2 text-sm">
@@ -137,6 +144,7 @@ export function CampaignMaker({
         </label>
 
         {loadingPreview && <p className="text-xs text-muted-foreground">Looking them up…</p>}
+        {!loadingPreview && previewError && <p className="text-xs text-destructive">{previewError}</p>}
         {!loadingPreview && preview && (
           <div className="grid gap-1 rounded-lg border bg-background p-2 text-xs">
             <p className="text-muted-foreground">

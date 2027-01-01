@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { addWorkingDays, enrollOutcome, firstName, greetingFor, offerLine, pickRecipients, render, schedule, shortCompany, unfilled, whyNot, type EligibilityInput, type RecipientPerson } from "@/lib/prospecting/outreach-rules";
-import { DEFAULT_FIRST } from "@/lib/prospecting/writer-rules";
+import { DEFAULT_FIRST, FOLLOW_UPS } from "@/lib/prospecting/writer-rules";
 import { guessIndustry } from "@/lib/prospecting/industry";
 
 vi.mock("server-only", () => ({}));
@@ -104,6 +104,11 @@ describe("the default first-email template", () => {
     const { missing } = render(DEFAULT_FIRST, vars);
     expect(missing).toEqual([]);
     expect(unfilled(render(DEFAULT_FIRST, vars).text)).toEqual([]);
+  });
+
+  it("the seeded follow-ups also fill with only fields every prospect has (no personal line, offer or signal)", () => {
+    const vars = { greeting: "Hi Sara" };
+    for (const f of FOLLOW_UPS) expect(render(f.body, vars).missing).toEqual([]);
   });
 });
 

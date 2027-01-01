@@ -69,15 +69,20 @@ export async function launchCampaign(input: LaunchInput): Promise<Result<{ campa
     const day = d.start === "tomorrow" ? addWorkingDays(today, 1) : today;
     const startAt = d.start === "tomorrow" ? new Date(`${day}T${cap.windowStart}:00+04:00`) : null;
 
-    const [c] = await db.insert(schema.outreachCampaigns).values({ name: d.name, sequenceId, ownerId: me.id, mailboxIds: d.mailboxIds, review: d.review, startAt, status: "active" }).returning({ id: schema.outreachCampaigns.id });
-    const res = await enroll(c.id, ids, me.id);
-    if (!res.added) {
-      // nothing could be added: leave no empty campaign (or sequence we just created) behind
-      await db.delete(schema.outreachCampaigns).where(eq(schema.outreachCampaigns.id, c.id));
+    // From here, any failure (including one enroll() throws, not just "nobody added") must leave no empty
+    // campaign or freshly-created sequence behind.
+    let campaignId: number | null = null;
+    try {
+      const [c] = await db.insert(schema.outreachCampaigns).values({ name: d.name, sequenceId, ownerId: me.id, mailboxIds: d.mailboxIds, review: d.review, startAt, status: "active" }).returning({ id: schema.outreachCampaigns.id });
+      campaignId = c.id;
+      const res = await enroll(c.id, ids, me.id);
+      if (!res.added) throw new Problem(`None of them could be added: ${[...new Set(res.skipped.map((s) => s.reason))].slice(0, 3).join("; ")}.`);
+      revalidatePath("/prospecting", "layout");
+      return { campaignId: c.id, added: res.added, skipped: res.skipped };
+    } catch (err) {
+      if (campaignId) await db.delete(schema.outreachCampaigns).where(eq(schema.outreachCampaigns.id, campaignId));
       if (createdSequence) await db.delete(schema.outreachSequences).where(eq(schema.outreachSequences.id, sequenceId));
-      throw new Problem(`None of them could be added: ${[...new Set(res.skipped.map((s) => s.reason))].slice(0, 3).join("; ")}.`);
+      throw err;
     }
-    revalidatePath("/prospecting", "layout");
-    return { campaignId: c.id, added: res.added, skipped: res.skipped };
   });
 }
